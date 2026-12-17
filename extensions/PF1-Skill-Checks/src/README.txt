@@ -1,4 +1,4 @@
-PF1 SKILL CHECKS 1.4.10
+PF1 SKILL CHECKS 1.4.11
 Fantasy Grounds Unity / Pathfinder 1E (PFRPG) and D&D 3.5E
 
 This free community extension adds configurable checks to spells and weapons
@@ -13,7 +13,7 @@ corresponding source. Open Sans has its own license in graphics/dialog.
 
 INSTALLATION
 
-For a manual installation, put PF1-Skill-Checks-v1.4.10.ext in the Fantasy
+For a manual installation, put PF1-Skill-Checks-v1.4.11.ext in the Fantasy
 Grounds data folder under extensions. Remove the previous manually installed
 copy and enable Feature: PF1 Skill Checks in your PFRPG or 3.5E campaign.
 
@@ -27,14 +27,17 @@ ATTACK CHECK
 3. Choose Against. Static DC compares a fixed defense and Opposed d20 rolls
    for the defender. Choose Other skill for a custom skill or specialty.
 4. Set any flat modifiers or add terms. Add effects if wanted and Save.
-   For Cast Actions, saving selects native Melee if Attack was None.
-   Select None again to disable the check without deleting its settings.
+   For Cast Actions, saving selects Attack Check in the native Attack
+   selector. Choose None to skip the attack phase, or a native option to
+   roll that attack. Choose Attack Check again to use the saved settings.
 5. Put both actors in the Combat Tracker. Target the defender and click the
    usual attack control, or drag the roll onto the target.
 
-Each Cast Action may have its own settings. A weapon uses its own settings
-for individual and full attacks. A rolled Attack against static AC with
-default settings and empty effects follows the normal ruleset attack flow.
+Each Cast Action may have its own settings. The check uses the native attack
+type selected when you save, or Melee if the check has no previous type.
+A weapon uses its own settings for individual and full attacks. For weapons,
+a rolled Attack against static AC with default settings and empty effects
+follows the normal ruleset attack flow.
 With Auto Damage 1.1.4 enabled, a successful Attack Check can also run the
 configured Action Link.
 

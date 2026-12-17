@@ -3,6 +3,8 @@
 -- GM evaluates the configured defense, publishes the outcome, and applies any
 -- success effects. See PF1CheckEffects for the action's saved effect rows.
 local sConfig = "pf1attackcheck."
+local sCastCheck = "pf1attackcheck"
+local sCastCheckLabel = "Attack Check"
 -- The editor uses zero-based indices for its controls. Persist the mode keys so
 -- window label or ordering changes leave existing campaign records readable.
 local aRollModes = {
@@ -104,6 +106,24 @@ function isOpposedByDefault(sType)
     return sType == "cmb" or sType == "skill" or sType == "ability"
 end
 
+function addCastAttackOption(control)
+    control.addItem({ sValue = sCastCheck, sText = sCastCheckLabel })
+end
+
+local function hasConfig(node)
+    return node and DB.getValue(node, sConfig .. "rollmode", "standard") ~= "standard"
+end
+
+local function selectCastCheck(node, sAttackType)
+    -- Preserve the attack type used as the check's base, even when the player
+    -- later cycles through other options to get back to Attack Check.
+    if sAttackType ~= "" and sAttackType ~= "none" and sAttackType ~= sCastCheck then
+        DB.setValue(node, sConfig .. "castattacktype", "string", sAttackType)
+    end
+    DB.setValue(node, "atktype", "string", sCastCheck)
+    DB.setValue(node, sConfig .. "castmode", "string", "selector")
+end
+
 local function trim(value)
     return (tostring(value or ""):gsub("^%s+", ""):gsub("%s+$", ""))
 end
@@ -203,14 +223,8 @@ function save(node, config)
         DB.setValue(node, sConfig .. sField, "number", config[sField])
     end
     DB.setValue(node, sConfig .. "rollmode", "string", sRollType)
-    -- A configured cast needs a native attack phase. Do not replace the native control.
     if DB.getValue(node, "type", "") == "cast" then
-        local attackType = DB.getValue(node, "atktype", "")
-        if attackType == "" or attackType == "none" then
-            DB.setValue(node, "atktype", "string", "melee")
-        end
-        -- Clear the disabled marker left by the previous experimental selector.
-        DB.setValue(node, sConfig .. "castmode", "string", "")
+        selectCastCheck(node, DB.getValue(node, "atktype", ""))
     end
     return true
 end
@@ -218,16 +232,19 @@ end
 -- Treat an unconfigured action or an unmodified standard attack versus AC as a
 -- normal native roll. A custom check opts in through its own saved action.
 local function activeConfig(node)
-    if not node or DB.getValue(node, sConfig .. "rollmode", "standard") == "standard" then return end
+    if not hasConfig(node) then return end
+    local bCastCheckSelected = false
     if DB.getValue(node, "type", "") == "cast" then
         local attackType = DB.getValue(node, "atktype", "")
         if attackType == "" or attackType == "none" then return end
+        bCastCheckSelected = attackType == sCastCheck
+        if not bCastCheckSelected and DB.getValue(node, sConfig .. "castmode", "") == "selector" then return end
     end
     local config = read(node)
     if config.problem then return config end
     local rollModes, targetModes = getEditorModes()
     config.sRollType, config.sTargetType = rollModes[config.rollmode + 1].key, targetModes[config.targetmode + 1].key
-    if config.sRollType == "attack" and config.sTargetType == "ac" and
+    if not bCastCheckSelected and config.sRollType == "attack" and config.sTargetType == "ac" and
         config.rollmod == 0 and config.targetmod == 0 and #config.effects == 0 and config.targetopposed == 0 and
         config.rollstatic == 0 and config.rollterms == "" and config.targetterms == "" and config.reverseactors == 0 then return end
     if config.reverseactors == 1 and config.sRollType == "attack" then
@@ -243,6 +260,49 @@ local function activeConfig(node)
     if config.sRollType == "stored" then config.sRollChoice = config.rollstored end
     if config.sTargetType == "stored" then config.sTargetChoice = config.targetstored end
     return config
+end
+
+-- Older saves used the native attack type to schedule the check. Keep those
+-- rolls working until the owner opens the Cast editor or resaves the check.
+function migrateCastSelector(node)
+    if not hasConfig(node) or (DB.isReadOnly and DB.isReadOnly(node)) or
+        DB.getValue(node, sConfig .. "castmode", "") == "selector" then return end
+    if activeConfig(node) then
+        selectCastCheck(node, DB.getValue(node, "atktype", ""))
+    else
+        DB.setValue(node, sConfig .. "castmode", "string", "selector")
+    end
+end
+
+-- The native cast builder interprets the new value as melee. Restore the
+-- saved base's range, flags and bonus on the action table before it rolls.
+local function applyCastAttackBase(node, rActor, action)
+    local sBase = DB.getValue(node, sConfig .. "castattacktype", "melee")
+    local bRanged = sBase == "ranged" or sBase == "rtouch"
+    action.atktype = sBase
+    action.range = bRanged and "R" or "M"
+    action.touch = sBase == "mtouch" or sBase == "rtouch"
+    action.cm = sBase == "cm"
+    if not bRanged and not action.cm then return end
+
+    local bPC = ActorManager.isPC(rActor)
+    local sAbility = bRanged and "dexterity" or "strength"
+    local nDifference = 0
+    if bPC then
+        local nodeActor = ActorManager.getCreatureNode(rActor)
+        local sAttack = bRanged and "attackbonus.ranged." or "attackbonus.grapple."
+        local sOverride = DB.getValue(nodeActor, sAttack .. "ability", "")
+        if sOverride ~= "" then sAbility = sOverride end
+        nDifference = DB.getValue(nodeActor, sAttack .. "size", 0) + DB.getValue(nodeActor, sAttack .. "misc", 0)
+            - DB.getValue(nodeActor, "attackbonus.melee.size", 0) - DB.getValue(nodeActor, "attackbonus.melee.misc", 0)
+    end
+    if action.cm and not bPC then
+        nDifference = ActorManager35E.getAbilityScore(rActor, "cmb") - ActorManager35E.getAbilityScore(rActor, "bab")
+    else
+        nDifference = nDifference + ActorManager35E.getAbilityBonus(rActor, sAbility)
+    end
+    action.modifier = action.modifier + nDifference - ActorManager35E.getAbilityBonus(rActor, action.stat)
+    action.stat = sAbility
 end
 
 -- A full Cast can resolve its cast/SR phase before its custom attack check.
@@ -1001,6 +1061,7 @@ local function install()
         if nodeCasting and node == nodeCasting then
             rAction.nPF1CasterLevel = rAction.nPF1CasterLevel or PF1SkillRolls.getActionCasterLevel(node)
         end
+        if rAction.atktype == sCastCheck then applyCastAttackBase(node, rActor, rAction) end
         local native = previous(rActor, rAction, ...)
         return getAttackRoll(rActor, rAction, node, config, native, ...)
     end) then
@@ -1008,16 +1069,25 @@ local function install()
         return
     end
 
+    PF1FG.wrap(SpellManager, "getCastActionData", function(previous, node, data, ...)
+        local action = previous(node, data, ...)
+        if action and action.atktype == sCastCheck then
+            if hasConfig(node) then
+                applyCastAttackBase(node, data and data.rActor, action)
+            else
+                action.atktype = ""
+            end
+        end
+        return action
+    end)
+
     PF1FG.wrap(SpellManager, "getSpellAction", function(previous, rActor, node, sSubRoll, ...)
         local action = previous(rActor, node, sSubRoll, ...)
-        local config = action and action.type == "cast" and (not sSubRoll or sSubRoll == "" or sSubRoll == "atk") and activeConfig(node)
-        if config then
+        if action and action.type == "cast" and (not sSubRoll or sSubRoll == "" or sSubRoll == "atk") and activeConfig(node) then
             action.nodePF1AttackCheck = node
             -- Capture the spell class CL while the native action is built.
             -- Some extensions temporarily adjust the class for this cast.
             action.nPF1CasterLevel = PF1SkillRolls.getActionCasterLevel(node)
-            -- A Cast Action with Attack set to None still gets a check when configured here.
-            if config.sRollType ~= "attack" and (action.range or "") == "" then action.range = "M" end
         end
         return action
     end)
@@ -1053,6 +1123,7 @@ local function install()
         if config and config.sRollType ~= "attack" then
             return config.sRollChoice .. (config.rollmod == 0 and "" or string.format(" %+g", config.rollmod))
         end
+        if config and DB.getValue(node, "atktype", "") == sCastCheck then return sCastCheckLabel end
         return previous(node, ...)
     end)
 

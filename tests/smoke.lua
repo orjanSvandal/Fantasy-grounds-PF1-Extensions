@@ -35,3 +35,4 @@ line.size = 11
 assert(wall.trace(profile, line, 5) == nil)
 
 print("Passed pure-Lua checks for Power Words, Spell Targeting, and Wall Draw")
+dofile("tests/skill_checks_cast.lua")
