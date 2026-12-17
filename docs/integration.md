@@ -4,6 +4,7 @@ The reported load orders come from the packaged manifests. Actual execution orde
 
 | Extension | Declared load order | Interaction |
 | --- | ---: | --- |
+| Map & Geometry Manager | 1090 | Standalone host geometry service and PC Combat tab controls. [API and examples](../extensions/PF1-Map-Geometry-Manager/API.md). |
 | Skill Checks | 1100 | Attaches check data to native attacks. If Auto Damage is available, Stored Roll reads the active action context. |
 | Auto Damage | 1150 | Observes attack/check outcomes and damage application. Can use Skill Checks results to start links. Exposes transient action data for other extensions. |
 | Power Words | 1160 | Chains native Cast and effect hooks. Spell Targeting checks whether the action has ONCAST rows when handling compatible preview requests. |
@@ -35,3 +36,5 @@ Use a disposable campaign and repeat applicable scenarios in PFRPG and 3.5E. Run
 4. Create and manage a wall with Spell Targeting and Wall Draw, including removing or breaching a panel. Check the wall's art with Wall Art installed, then verify behavior when the asset pack is absent. Close/reopen the map and save/reload the campaign to check persisted wall settings.
 
 Static source inspection and package validation cannot exercise the tabletop, genuine network delivery, native ruleset callbacks, or compatibility with other extensions. The repository's pure-Lua smoke checks cover selected calculations outside Fantasy Grounds.
+
+For map compatibility and multiplayer checks follow the [geometry test plan](../extensions/PF1-Map-Geometry-Manager/TESTING.md). The service skips Spell Targeting markers and Wall Draw panel combatants. Only exported occluders affect blocking.

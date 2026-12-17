@@ -1,0 +1,266 @@
+-- Only the host populates spatial state. The sheet uses native ownership
+-- and ordinary character fields instead of an OOB write channel.
+fields={"mg_disabled","mg_profile","mg_mode1","mg_mode2","mg_value1","mg_value2","mg_min1","mg_min2"}
+local images,byToken,dirty,errors = {},{},{},{}
+local busy=false
+function config(node)
+    local cfg={enabled=DB.getValue(node,"mg_disabled",0)==0,
+        active=DB.getValue(node,"mg_profile","")=="2" and 2 or 1}
+    for i=1,2 do
+        cfg[i]={mode=DB.getValue(node,"mg_mode"..i,""),value=DB.getValue(node,"mg_value"..i,0),
+            minimum=DB.getValue(node,"mg_min"..i,0)}
+    end
+    return cfg
+end
+function problems() return errors end
+function controls() return images end
+function resolve(ref)
+    if type(ref)=="table" and ref.id then return ref.id end
+    local ok,node=pcall(ActorManager.getCTNode,ref)
+    if ok and node then return DB.getPath(node) end
+end
+function later(seconds,fn)
+    if Timer and Timer.start then
+        local ok,value=pcall(Timer.start,seconds,fn)
+        if ok and value~=false then return true end
+    end
+    return false
+end
+local function forget(id)
+    local a=MGRegistry.actors[id]
+    if a then
+        byToken[a.token]=nil
+        MGRegistry.remove(id)
+        MGOverlay.changed(a.map)
+    end
+end
+local function tokenKey(t)
+    local node=t and t.getContainerNode()
+    if node then return DB.getPath(node).."#"..tostring(t.getId()),DB.getPath(node) end
+end
+local function locate(m,t,size)
+    local x,y=t.getPosition()
+    return math.floor((x-m.ox)/m.grid-size/2+.5),math.floor((y-m.oy)/m.grid-size/2+.5),
+        t.getHeight and t.getHeight() or 0,x,y
+end
+local function commit(a)
+    local prior=MGRegistry.actors[a.id]
+    local current=MGRegistry.put(a,os.time())
+    byToken[current.token]=current.id
+    if current.due and not current.scheduled then
+        local function expire()
+            if MGRegistry.actors[current.id]~=current or not current.due then return end
+            MGRegistry.complete(current)
+            if current.faction=="friend" then MGOverlay.changed(current.map) end
+        end
+        current.scheduled=later(5,expire)
+    end
+    if current.faction=="friend" or (prior and prior.faction=="friend") then MGOverlay.changed(current.map) end
+end
+local function sync(ct)
+    if not ct then return end
+    local id=DB.getPath(ct)
+    local t=CombatManager.getTokenFromCT(ct)
+    local token,map=tokenKey(t)
+    local m=MGRegistry.maps[map]
+    if not m or DB.getValue(ct,"pf1at_marker",0)==1 or DB.getValue(ct,"pf1wd_wall","")~="" then
+        forget(id)
+        return
+    end
+    local old=MGRegistry.actors[id]
+    if old and old.token~=token then byToken[old.token]=nil; MGOverlay.changed(old.map) end
+    local actor=ActorManager.resolveActor(ct)
+    local record=ActorManager.getRecordType(actor)=="charsheet" and ActorManager.getCreatureNode(actor) or ct
+    local space=DB.getValue(ct,"space",m.units)
+    local size=math.max(1,math.ceil(space/m.units))
+    if GameSystem.getDistanceUnitsPerGrid()==m.units and TokenManager.calcTokenSpace then
+        size=math.ceil(TokenManager.calcTokenSpace(space))
+    end
+    if size>32 then forget(id); return end
+    local x,y,z,px,py=locate(m,t,size)
+    local a={id=id,token=token,instance=t,map=map,x=x,y=y,z=z,px=px,py=py,space=space,size=size,
+        record=record,name=DB.getValue(ct,"name",""),owner=ActorManager.getOwner(actor) or "",
+        faction=DB.getValue(ct,"friendfoe","neutral"),base=DB.getValue(ct,"reach",m.units),
+        config=config(record)}
+    commit(a)
+end
+
+-- Avoid CoreRPG's linear CT reverse scan on the common movement path.
+local function moved(t)
+    if not (Timer and Timer.start) then pump() end
+    local token,map=tokenKey(t)
+    local a=MGRegistry.actors[byToken[token]]
+    if not a then sync(CombatManager.getCTFromToken(t)); return end
+    local x,y,z,px,py=locate(MGRegistry.maps[map],t,a.size)
+    if x==a.x and y==a.y then a.z,a.px,a.py=z,px,py; return end
+    commit({id=a.id,token=token,instance=t,map=map,x=x,y=y,z=z,px=px,py=py,space=a.space,size=a.size,
+        record=a.record,name=a.name,owner=a.owner,faction=a.faction,base=a.base,config=a.config})
+end
+local function deleted(t)
+    local token=tokenKey(t)
+    if token then forget(byToken[token]) end
+end
+local function transferred(t,old,id)
+    local actor=old and byToken[DB.getPath(old).."#"..tostring(id)]
+    if actor then sync(DB.findNode(actor)) else moved(t) end
+end
+local function fieldChanged(field) sync(DB.getParent(field)) end
+local function sheetChanged(field)
+    local node=DB.getParent(field)
+    local ct=ActorManager.getCTNode(node)
+    if ct then sync(ct) end
+end
+
+local function snapshot(m)
+    local stamp=MGGrid.clock()
+    local data,problem=MGWalls.capture(m.node)
+    local segments={}
+    if data then
+        for _,s in ipairs(data.segments) do
+            s.ax,s.bx=(s.ax-m.ox)/m.grid,(s.bx-m.ox)/m.grid
+            s.ay,s.by=(s.ay-m.oy)/m.grid,(s.by-m.oy)/m.grid
+            if math.max(math.abs(s.ax-s.bx),math.abs(s.ay-s.by))>4096 then
+                problem="unsupported segment length"
+                segments={}
+                break
+            end
+            segments[#segments+1]=s
+        end
+    end
+    m.source=data and (data.disabled and "LoS off" or (data.empty and "no occluders" or "live")) or "failed"
+    m.checked=os.time()
+    if MGRegistry.geometry(m,segments,problem) then MGOverlay.changed(m.id) end
+    MGGrid.count("exports")
+    MGGrid.timed("export",stamp)
+end
+local function discard(id)
+    local m=MGRegistry.maps[id]
+    if m then
+        for _,a in pairs(m.actors) do byToken[a.token]=nil end
+        MGRegistry.drop(id)
+    end
+    MGOverlay.clear(id)
+end
+local function readMap(id,full)
+    local image=images[id]
+    if not image then return end
+    local node=image.getDatabaseNode()
+    local grid=image.getGridSize()
+    local _,height=Image.getGridSize(node)
+    local units=Image.getDistanceBaseUnits(node)
+    local ox,oy=image.getGridOffset()
+    ox,oy=ox or 0,oy or 0
+    local w,h=Image.getSize(node)
+    local diag=Interface.getDistanceDiagMult()
+    diag=diag=="*" and "*" or tonumber(diag) or 1.5
+    if image.getGridType()~="square" or not grid or grid<=0 or (height and height~=grid)
+        or not units or units<=0 or not w or not h or w<=0 or h<=0 then
+        discard(id)
+        errors[id]="requires a bounded square grid with positive scale"
+        return
+    end
+    local m=MGRegistry.maps[id]
+    local spec=table.concat({grid,units,ox,oy,w,h,diag},"/")
+    if not m or m.spec~=spec then
+        discard(id)
+        m=MGRegistry.register({id=id,node=node,grid=grid,gridType="square",units=units,
+            suffix=Image.getDistanceSuffix(node),ox=ox,oy=oy,diagonal=diag,spec=spec,
+            bounds={left=math.ceil(-ox/grid),top=math.ceil(-oy/grid),
+                right=math.floor((w-ox)/grid),bottom=math.floor((h-oy)/grid)}})
+        full=true
+    end
+    errors[id]=nil
+    snapshot(m)
+    if full then
+        local found={}
+        for _,ct in pairs(CombatManager.getCombatantNodes()) do
+            if DB.getValue(ct,"tokenrefnode","")==id then sync(ct); found[DB.getPath(ct)]=true end
+        end
+        for actor in pairs(m.actors) do if not found[actor] then forget(actor) end end
+    end
+end
+
+local function refreshMap(id,full)
+    dirty[id]=nil
+    local ok,err=pcall(readMap,id,full)
+    if not ok then
+        errors[id]=tostring(err)
+        local m=MGRegistry.maps[id]
+        if m then MGRegistry.geometry(m,{},"image read failed") end
+    end
+end
+function refresh()
+    if not Session.IsHost then return end
+    for id in pairs(images) do refreshMap(id,true) end
+    MGOverlay.draw()
+end
+local function dirtyImage(node)
+    local id=DB.getPath(node)
+    if dirty[id] then return end
+    dirty[id]=true
+    later(.4,function() if dirty[id] then refreshMap(id,false) end end)
+end
+local function opened(image)
+    local node=image.getDatabaseNode()
+    if not node then return end
+    local id=DB.getPath(node)
+    if not images[id] then DB.addHandler(id,"onUpdate",dirtyImage)
+    elseif images[id]~=image then MGOverlay.clear(id) end
+    images[id]=image
+    refreshMap(id,true)
+end
+local function closed(image)
+    local node=image.getDatabaseNode()
+    if not node then return end
+    local id=DB.getPath(node)
+    if images[id]~=image then return end
+    for _,other in ipairs(ImageManager.getActiveImages()) do
+        if other~=image and other.getDatabaseNode()==node then opened(other); return end
+    end
+    DB.removeHandler(id,"onUpdate",dirtyImage)
+    discard(id)
+    images[id],dirty[id],errors[id]=nil,nil,nil
+end
+
+-- No reliable per-door callback was found. Coalesce image notifications,
+-- then audit active combat maps periodically in case an edit was silent.
+function pump()
+    if busy or not ready then return end
+    busy=true
+    local now=os.time()
+    for id,m in pairs(MGRegistry.maps) do
+        if dirty[id] or (next(m.actors) and now-(m.checked or 0)>=10) then refreshMap(id,false) end
+    end
+    MGRegistry.flush(now)
+    busy=false
+end
+local function audit()
+    if not ready then return end
+    pump()
+    later(10,audit)
+end
+
+function onTabletopInit()
+    if not Session.IsHost or ready then return end
+    ready=true
+    GameManager.addEventFunction("onImageInit",opened)
+    GameManager.addEventFunction("onImageClose",closed)
+    Token.addEventHandler("onMove",moved)
+    Token.addEventHandler("onDelete",deleted)
+    Token.addEventHandler("onContainerChanged",transferred)
+    Token.addEventHandler("onAdd",function(t) sync(CombatManager.getCTFromToken(t)) end)
+    for _,field in ipairs({"space","reach","friendfoe","tokenrefnode","tokenrefid","name","link",
+        "pf1at_marker","pf1wd_wall"}) do
+        CombatManager.addAllCombatantFieldChangeHandler(field,"onUpdate",fieldChanged)
+    end
+    for _,field in ipairs(fields) do
+        DB.addHandler("charsheet.*."..field,"onUpdate",sheetChanged)
+        CombatManager.addAllCombatantFieldChangeHandler(field,"onUpdate",fieldChanged)
+    end
+    DB.addHandler(CombatManager.getTrackerPath()..".*","onDelete",function(ct) forget(DB.getPath(ct)) end)
+    OptionsManager.registerCallback("HRDD",refresh)
+    for _,image in ipairs(ImageManager.getActiveImages()) do opened(image) end
+    MGDebug.install()
+    later(10,audit)
+end
+function onClose() ready=false end

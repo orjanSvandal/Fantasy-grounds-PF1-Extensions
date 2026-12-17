@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root version="3.0">
+    <properties>
+        <name>Feature: Map &amp; Geometry Manager</name>
+        <version>0.1.0</version>
+        <description>Host spatial queries, reach, movement events and combat pathfinding.</description>
+        <loadorder>1090</loadorder>
+        <ruleset><name>3.5E</name></ruleset>
+        <ruleset><name>PFRPG</name></ruleset>
+    </properties>
+    <base>
+        <script name="MGVersion" file="scripts/announce_version.lua" />
+        <script name="MGGrid" file="scripts/grid.lua" />
+        <script name="MGRegistry" file="scripts/registry.lua" />
+        <script name="MGPath" file="scripts/path.lua" />
+        <script name="MGCombat" file="scripts/combat.lua" />
+        <script name="MGWalls" file="scripts/walls.lua" />
+        <script name="PF1MapGeometry" file="scripts/api.lua" />
+        <script name="MGOverlay" file="scripts/overlay.lua" />
+        <script name="MGDebug" file="scripts/debug.lua" />
+        <script name="MGNative" file="scripts/native.lua" />
+        <icon name="pf1mg_cell" file="graphics/cell.png" />
+        <includefile source="campaign/reach.xml" />
+    </base>
+</root>

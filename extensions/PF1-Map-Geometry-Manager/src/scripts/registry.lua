@@ -1,0 +1,219 @@
+-- Session-local host state. No CT or campaign writes from geometry code.
+maps, actors, listeners = {}, {}, {}
+local templates, templateCount = {},0
+
+function register(info)
+    maps[info.id] = MGGrid.new(info)
+    return info
+end
+
+function profile(config,base)
+    local p = config[config.active] or {}
+    local value = p.value or 0
+    if p.mode == "add" then base = base+value elseif p.mode == "static" then base = value end
+    return math.max(0,base), math.max(0,p.minimum or 0)
+end
+
+local function template(m,a)
+    local key = table.concat({m.units,m.diagonal,a.size,a.minimum,a.effective},"/")
+    if templates[key] then MGGrid.count("templateHits"); return templates[key] end
+    local offsets, body = {}, MGGrid.point(0,0,a.size)
+    local n = math.floor(a.effective/m.units)
+    for y=-n,n+a.size-1 do
+        for x=-n,n+a.size-1 do
+            local p = MGGrid.point(x,y)
+            if not MGGrid.covers(body,x,y) and MGGrid.inRange(m,body,p,a.minimum,a.effective) then
+                offsets[#offsets+1] = p
+            end
+        end
+    end
+    if templateCount>=64 then templates,templateCount = {},0 end
+    templates[key],templateCount = offsets,templateCount+1
+    return offsets
+end
+
+local function invalidate(m,a)
+    if a.geometric then MGGrid.index(m.reverse,a.geometric,a.id,nil) end
+    a.geometric = nil
+end
+
+local function finish(m,a)
+    invalidate(m,a)
+    a.due = nil
+    if m.problem then a.status = "unavailable"; return end
+    local start = MGGrid.clock()
+    a.geometric = {}
+    for _,p in ipairs(a.raw) do
+        if MGGrid.clear(m,a,p,"effect",a.effective,true) then
+            a.geometric[#a.geometric+1] = p
+        end
+    end
+    MGGrid.index(m.reverse,a.geometric,a.id,a)
+    a.status = "valid"
+    MGGrid.count("reachBuilds")
+    MGGrid.timed("reach",start)
+end
+
+function complete(a)
+    if a.due and actors[a.id]==a then finish(maps[a.map],a) end
+end
+
+function flush(now)
+    for _,m in pairs(maps) do
+        for _,a in pairs(m.allies or {}) do
+            if a.due and not a.scheduled and a.due<=now then
+                finish(m,a)
+                if MGOverlay then MGOverlay.changed(m.id) end
+            end
+        end
+    end
+end
+
+local function rebuild(m,a,moving,now)
+    invalidate(m,a)
+    a.due,a.raw = nil,{}
+    m.allies = m.allies or {}
+    m.allies[a.id] = nil
+    if not a.config.enabled then a.status = "disabled"; return end
+    if a.faction~="friend" then a.status = "untracked"; return end
+    if a.effective/m.units>64 or a.size>32 then a.status = "unsupported"; return end
+    m.allies[a.id] = a
+    for _,offset in ipairs(template(m,a)) do
+        local p = MGGrid.point(a.x+offset.x,a.y+offset.y)
+        if MGGrid.inside(m,p.x,p.y,1) then a.raw[#a.raw+1] = p end
+    end
+    if moving then
+        a.status,a.due = "pending",now+5
+    else finish(m,a) end
+end
+
+function geometry(m,segments,problem)
+    local changed,all = MGGrid.replace(m,segments,problem)
+    if not all and #changed==0 then return false end
+    for _,a in pairs(m.allies or {}) do
+        local radius = a.effective/m.units
+        local affected = all
+        for _,s in ipairs(changed) do
+            if math.max(s.ax,s.bx)>=a.x-radius and math.min(s.ax,s.bx)<=a.x+a.size+radius
+                and math.max(s.ay,s.by)>=a.y-radius and math.min(s.ay,s.by)<=a.y+a.size+radius then
+                affected = true
+                break
+            end
+        end
+        if affected and not a.due then finish(m,a) end
+    end
+    return true
+end
+
+function remove(id)
+    local a = actors[id]
+    if not a then return end
+    local m = maps[a.map]
+    invalidate(m,a)
+    MGGrid.index(m.occupied,a.cells,id,nil)
+    m.actors[id], actors[id] = nil,nil
+    if m.allies then m.allies[id] = nil end
+end
+
+function drop(map)
+    local m = maps[map]
+    if m then
+        for id in pairs(m.actors) do remove(id) end
+        maps[map] = nil
+    end
+end
+
+-- Joining registrations at read time keeps activation O(1).
+function lookup(m,points,active,mover,predicate)
+    local out = {}
+    for _,p in ipairs(points) do
+        local row = m.reverse[MGGrid.key(p.x,p.y)]
+        if row then
+            for id,other in pairs(row) do
+                if not mover or (id~=mover.id and (predicate or other.faction~=mover.faction)) then
+                    if not active then out[id] = true
+                    else
+                        for name,data in pairs(other.registrations) do
+                            if not predicate or predicate(mover,other,name,data) then
+                                out[id] = out[id] or {}
+                                out[id][name] = data
+                            end
+                        end
+                    end
+                end
+            end
+        end
+    end
+    return out
+end
+function merge(to,from)
+    for id,regs in pairs(from) do
+        to[id] = to[id] or {}
+        for name,data in pairs(regs) do to[id][name] = data end
+    end
+end
+
+-- Exact traversed anchors may be supplied by a movement provider. For a
+-- native jump with no intermediate samples only report the observed delta.
+function movement(m,a,old,steps)
+    local event = {id=a.id, token=a.token, map=m.id, size=a.size, before=old.cells,
+        after=a.cells, previous=a.previous, position=MGGrid.point(a.x,a.y,a.size),
+        path={a.previous}, departed={}, entered={}, exposure={}, transitions={},
+        exact=steps~=nil or math.max(math.abs(old.x-a.x),math.abs(old.y-a.y))<=1}
+    event.freshness = freshness(m)
+    local prev = a.previous
+    local function advance(p)
+        if p.x==prev.x and p.y==prev.y then return end
+        local q = MGGrid.point(p.x,p.y,a.size)
+        local left,joined = MGGrid.difference(prev,q),MGGrid.difference(q,prev)
+        local exposure = lookup(m,left,true,a)
+        merge(event.exposure,exposure)
+        for _,v in ipairs(left) do event.departed[#event.departed+1] = v end
+        for _,v in ipairs(joined) do event.entered[#event.entered+1] = v end
+        event.transitions[#event.transitions+1] = {from=prev,to=q,departed=left,entered=joined,exposure=exposure}
+        event.path[#event.path+1],prev = q,q
+    end
+    for _,p in ipairs(steps or {}) do advance(p) end
+    advance(a)
+    return event
+end
+
+function put(a,now,steps)
+    local m = maps[a.map]
+    if not m then return nil,"unknown map" end
+    local old = actors[a.id]
+    local same = old and old.map==a.map and old.token==a.token
+    local moved = same and old.size==a.size and (old.x~=a.x or old.y~=a.y)
+    a.registrations = old and old.registrations or {}
+    a.config = a.config or {enabled=true,active=1,{},{}}
+    a.effective,a.minimum = profile(a.config,a.base or m.units)
+    a.previous = moved and MGGrid.point(old.x,old.y,old.size) or (same and old.previous or nil)
+    local unchanged = same and not moved and old.size==a.size and old.faction==a.faction
+        and old.effective==a.effective and old.minimum==a.minimum and old.config.enabled==a.config.enabled
+        and old.config.active==a.config.active
+    if unchanged then
+        for k,v in pairs(a) do old[k] = v end
+        return old
+    end
+    if old then remove(a.id) end
+    a.cells = MGGrid.cells(a)
+    actors[a.id],m.actors[a.id] = a,a
+    MGGrid.index(m.occupied,a.cells,a.id,a)
+    rebuild(m,a,moved,now or os.time())
+    if moved then
+        local event = movement(m,a,old,steps)
+        for _,fn in pairs(listeners) do
+            local ok = pcall(fn,event)
+            if not ok then MGGrid.count("listenerErrors") end
+        end
+    end
+    return a
+end
+
+function freshness(m)
+    if m.problem then return "unavailable" end
+    for _,a in pairs(m.allies or {}) do
+        if a.due then return "pending" end
+    end
+    return "valid"
+end

@@ -1,0 +1,47 @@
+# Map & Geometry Manager
+
+Current version: 0.1.0
+
+A standalone **PFRPG and 3.5E** extension for Fantasy Grounds Unity. Test candidate for square-grid play. It provides a host geometry service, PC reach settings, local map highlights and movement previews. It never moves a token, spends an action or decides whether a reaction is legal.
+
+[Public API](API.md) · [Design and measurements](DESIGN.md) · [Tabletop test plan](TESTING.md) · [Changes](CHANGELOG.md)
+
+## First session
+
+1. Download the Map & Geometry Manager artifact from the pull request's **Validate and build** run. Extract the outer ZIP. Put **PF1-Map-Geometry-Manager-v0.1.0.ext** in the Fantasy Grounds data folder under **extensions**. Leave the extension itself compressed. Remove duplicate versions.
+2. In a disposable PFRPG or 3.5E campaign, enable **Feature: Map & Geometry Manager**. No other extension is required. Check the startup version in chat.
+3. Open a square-grid map as GM. Place a friendly PC and an enemy from the Combat Tracker (CT). Run `/mgstatus`. Verify scale, counts and wall source. Use `/mgrefresh` after edits, especially before relying on door state.
+4. Select the PC and run `/mgoverlay selected`, then `/mgreach`. Move one square. Gold shows raw reach while moving. Mint shows direct geometric reach after five seconds. Light blue marks overlapping reach. Use `/mgoverlay off` to clear all previews.
+5. Run `/mgactive on`, then `/mgoverlay active` for purple test threats. Select the enemy, enable `/mgmovementdebug on` and walk through the area one square at a time. Compare `/mgreachable 30` and `/mgreachable 30 safe`.
+
+## Reach on a character
+
+The **Combat** tab has a **Reach** button beside base attack and a quick profile switch. Click the active profile label to alternate between 1 and 2. Each PC stores both profiles and the active choice. The GM and owner use native sheet editing permissions. **Enable Reach** starts checked. Clearing it removes automatic reach and highlights while keeping occupancy and general queries.
+
+Click a mode to cycle through **Default**, **Default + value** and **Static**. Default uses current CT reach, with native size-based reach for an unplaced character's sheet summary. Enter a signed modifier or a fixed maximum in map distance units. Minimum is inclusive. A minimum above the maximum yields empty reach. A 5-foot default plus 5 with minimum 10 threatens the 10-foot band and excludes adjacent cells. Use the summary to check the effective value. A profile change takes effect immediately. The CT's native reach field is untouched.
+
+## GM commands
+
+Select exactly one CT token across open maps. For a two-actor query give the source one native CT target on that map. Coordinates are grid indices from the grid offset, increasing right and down. For larger tokens use the top-left occupied square. Use `/mgreach` on any token to see its current coordinates.
+
+| Command | Result |
+| --- | --- |
+| `/mghelp`, `/mgstatus`, `/mgrefresh` | Examples, registry health and forced reread of open maps and CT links. |
+| `/mgdebug on` or `off` | Extra actor, position and map details. Default off. |
+| `/mgreach` | Size, coordinates, active profile, limits, cell counts, status and reaction count. |
+| `/mgoverlay off`, `selected`, `all` | Clear, follow selected allies or follow every enabled ally. |
+| `/mgoverlay raw`, `geometric`, `active` | Inspect one representation for all allies. Pending actors have no geometric or active cells. |
+| `/mgactive on` or `off` | Add or remove just the temporary mg.test registration. |
+| `/mgdistance`, `/mglos`, `/mgloe`, `/mgspread` | Grid distance and native comparison when available, geometric visibility, direct effect, or spread around obstacles. |
+| `/mgmovementdebug on` or `off` | Log observed transitions and potential reactions locally. Default off. |
+| `/mgpath shortest 9 4 30`, `/mgpath safe 9 4 30` | Preview the route to X 9, Y 4 for up to 30 units. Budget defaults to 300. Blue route and yellow destination. |
+| `/mgreachable 30 [safe]` | Mark legal destination anchors in blue. |
+| `/mgcombat 30 0 5 80 10` | Speed, minimum melee, maximum melee, ranged increment, increment count. Prints twelve numbered results per ally. Zero maximum or zero ranged input skips that attack type. |
+| `/mgshow 1 2` | Preview option 2 for target 1 in the last report. Rerun combat after map or token changes. |
+| `/mgstats`, `/mgstats reset` | Session counters and cumulative CPU milliseconds, or reset. |
+
+## Scope before deployment
+
+Host-only widgets avoid giving clients hidden actors, occluders or routes. Players can edit their owned PC settings. Geometry is planar, uses complete square cells and assumes the image starts at pixel (0,0). Irregular maps, masks, lighting, invisibility, vertical combat, terrain inferred from artwork, squeezing, special movement, cover and reaction eligibility need GM judgement. Wall interpretation uses a live image export. Verify it against native movement on each map. A missing timer delays automatic updates until an event or query. Exact intermediate positions cannot be inferred from a single drag jump. See [known limitations](DESIGN.md) before use.
+
+Run `lua5.1 tests/smoke.lua`, `lua5.1 tests/map_geometry_perf.lua`, `python3 tools/build.py build PF1-Map-Geometry-Manager` and `python3 tools/build.py verify PF1-Map-Geometry-Manager` from the repository root with Lua 5.1 on PATH.

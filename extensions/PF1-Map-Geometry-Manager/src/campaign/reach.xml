@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+    <template name="pf1mg_profile">
+        <button_stringcycler>
+            <parameters><defaultlabel>Profile 1</defaultlabel><labels>Profile 2</labels><values>2</values></parameters>
+            <tooltip text="Click to switch the active reach profile" />
+        </button_stringcycler>
+    </template>
+    <template name="pf1mg_mode">
+        <button_stringcycler>
+            <parameters><defaultlabel>Default</defaultlabel><labels>Default + value|Static</labels><values>add|static</values></parameters>
+            <tooltip text="Click to cycle through default, modified and static reach" />
+        </button_stringcycler>
+    </template>
+    <windowclass name="charsheet_combat" merge="join">
+        <sheetdata>
+            <button_text_sm name="mg_settings">
+                <anchored to="attackframe" position="insidetopleft" offset="197,14" width="60" height="18" />
+                <state text="Reach" />
+                <script>function onButtonPress() Interface.openWindow("pf1mg_reach",window.getDatabaseNode()) end</script>
+            </button_text_sm>
+            <pf1mg_profile name="mg_profile">
+                <anchored to="attackframe" position="insidetopleft" offset="275,14" width="72" height="18" />
+            </pf1mg_profile>
+        </sheetdata>
+    </windowclass>
+    <windowclass name="pf1mg_reach">
+        <frame>utilitybox</frame>
+        <placement><size width="384" height="212" /></placement>
+        <sizelimits><minimum width="384" height="212" /></sizelimits>
+        <script file="campaign/reach.lua" />
+        <sheetdata>
+            <button_text_sm name="dismiss"><anchored position="insidetopright" offset="14,12" width="20" height="20" /><state text="X" /><script>function onButtonPress() window.close() end</script></button_text_sm>
+            <buttonfield name="mg_disabled">
+                <anchored position="insidetopleft" offset="24,28" width="20" height="20" />
+                <state icon="button_checkon" /><state icon="button_checkoff" />
+            </buttonfield>
+            <label name="enabled"><anchored position="insidetopleft" offset="48,28" width="128" height="20" /><static>Enable Reach</static></label>
+            <pf1mg_profile name="mg_profile"><anchored position="insidetopleft" offset="224,28" width="104" height="20" /></pf1mg_profile>
+            <label name="mode"><anchored position="insidetopleft" offset="78,68" width="100" height="20" /><static>Reach mode</static></label>
+            <label name="value"><anchored position="insidetopleft" offset="212,68" width="56" height="20" /><static>Value</static></label>
+            <label name="minimum"><anchored position="insidetopleft" offset="280,68" width="85" height="20" /><static>Minimum</static></label>
+            <label name="one"><anchored position="insidetopleft" offset="28,94" width="24" height="20" /><static>1</static></label>
+            <pf1mg_mode name="mg_mode1"><anchored position="insidetopleft" offset="58,94" width="128" height="20" /></pf1mg_mode>
+            <basicnumber name="mg_value1"><anchored position="insidetopleft" offset="212,94" width="46" height="20" /></basicnumber>
+            <basicnumber name="mg_min1"><anchored position="insidetopleft" offset="294,94" width="46" height="20" /><min>0</min></basicnumber>
+            <label name="two"><anchored position="insidetopleft" offset="28,126" width="24" height="20" /><static>2</static></label>
+            <pf1mg_mode name="mg_mode2"><anchored position="insidetopleft" offset="58,126" width="128" height="20" /></pf1mg_mode>
+            <basicnumber name="mg_value2"><anchored position="insidetopleft" offset="212,126" width="46" height="20" /></basicnumber>
+            <basicnumber name="mg_min2"><anchored position="insidetopleft" offset="294,126" width="46" height="20" /><min>0</min></basicnumber>
+            <stringcontrol name="summary"><anchored position="insidetopleft" offset="22,162" width="340" height="24" /><font>sheettext</font><center /><readonly /></stringcontrol>
+        </sheetdata>
+    </windowclass>
+</root>

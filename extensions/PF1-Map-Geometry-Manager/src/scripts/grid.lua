@@ -1,0 +1,231 @@
+-- Grid positions are integer top-left cells. Walls use continuous grid
+-- coordinates, so (0,0) is the corner and (.5,.5) the center of cell 0,0.
+local min, max, abs, floor = math.min, math.max, math.abs, math.floor
+local bucket = 8
+local epsilon = 1e-7
+local stats = {}
+function reset() stats = {} end
+function count(name, amount) stats[name] = (stats[name] or 0) + (amount or 1) end
+function measurements() return stats end
+function clock() return os and os.clock and os.clock() * 1000 or 0 end
+function timed(name, start) count(name .. "Ms", clock() - start) end
+
+function key(x,y) return (x+0) .. "," .. (y+0) end
+function point(x,y,size) return {x=x, y=y, size=size or 1} end
+function cells(p)
+    local list = {}
+    for y=p.y,p.y+(p.size or 1)-1 do
+        for x=p.x,p.x+(p.size or 1)-1 do list[#list+1] = point(x,y) end
+    end
+    return list
+end
+function inside(m,x,y,n)
+    local b = m.bounds
+    return not b or (x >= b.left and y >= b.top and x+n <= b.right and y+n <= b.bottom)
+end
+function covers(p,x,y)
+    return x >= p.x and x < p.x+p.size and y >= p.y and y < p.y+p.size
+end
+function difference(a,b)
+    local out = {}
+    for _,p in ipairs(cells(a)) do
+        if not covers(b,p.x,p.y) then out[#out+1] = p end
+    end
+    return out
+end
+
+function distance(m,a,b,metric)
+    local dx = max(0, a.x-b.x-(b.size or 1)+1, b.x-a.x-(a.size or 1)+1)
+    local dy = max(0, a.y-b.y-(b.size or 1)+1, b.y-a.y-(a.size or 1)+1)
+    if metric == "direct" or m.diagonal == "*" then return math.sqrt(dx*dx+dy*dy)*m.units end
+    local d = max(dx,dy)
+    if m.diagonal ~= 1 then d = d + floor(min(dx,dy)/2) end
+    return d*m.units
+end
+
+-- A 10-foot reach includes the second diagonal on a standard d20 grid.
+function melee(m,d,limit)
+    return d <= limit or (limit == 10 and m.units == 5 and d == 15 and m.diagonal == 1.5)
+end
+function inRange(m,a,b,lo,hi)
+    local d = distance(m,a,b)
+    if d < lo then return false end
+    if d <= hi then return true end
+    return melee(m,d,hi) and max(a.x-b.x-b.size+1,b.x-a.x-a.size+1,
+        a.y-b.y-b.size+1,b.y-a.y-a.size+1) == 2
+end
+
+function new(info)
+    info.units, info.diagonal = info.units or 5, info.diagonal or 1.5
+    info.walls, info.index, info.terrain = {}, {}, info.terrain or {}
+    info.actors, info.occupied, info.reverse = {}, {}, {}
+    info.revision, info.lines, info.lineCount = 0, {}, 0
+    return info
+end
+
+local function bins(a,b) return floor(min(a,b)/bucket), floor(max(a,b)/bucket) end
+local function signature(s)
+    return string.format("%.12g/%.12g/%.12g/%.12g/%s/%s/%s/%s/%s",s.ax,s.ay,s.bx,s.by,
+        tostring(s.move),tostring(s.sight),tostring(s.effect),tostring(s.open),tostring(s.door))
+end
+
+-- Multisegment doors and reordered exports compare by geometry, not row index.
+function replace(m,segments,problem)
+    local changed, nextWalls = {}, {}
+    for _,s in ipairs(segments) do
+        local id = signature(s)
+        if not m.walls[id] and not nextWalls[id] then changed[#changed+1] = s end
+        nextWalls[id] = s
+    end
+    for id,s in pairs(m.walls) do
+        if not nextWalls[id] then changed[#changed+1] = s end
+    end
+    local all = m.problem ~= problem
+    if all or #changed > 0 then
+        m.problem, m.walls, m.index = problem, nextWalls, {}
+        m.lines, m.lineCount, m.revision = {}, 0, m.revision+1
+        for _,s in pairs(nextWalls) do
+            if not s.open then
+                local l,r = bins(s.ax,s.bx)
+                local t,b = bins(s.ay,s.by)
+                for x=l,r do
+                    for y=t,b do
+                        local k = key(x,y)
+                        local list = m.index[k] or {}
+                        list[#list+1], m.index[k] = s, list
+                    end
+                end
+            end
+        end
+    end
+    return changed, all
+end
+
+local function cross(ax,ay,bx,by,cx,cy)
+    return (bx-ax)*(cy-ay)-(by-ay)*(cx-ax)
+end
+local function touches(s,x,y,u,v)
+    if max(s.ax,s.bx)<min(x,u) or min(s.ax,s.bx)>max(x,u)
+        or max(s.ay,s.by)<min(y,v) or min(s.ay,s.by)>max(y,v) then return false end
+    return cross(x,y,u,v,s.ax,s.ay)*cross(x,y,u,v,s.bx,s.by) <= epsilon
+        and cross(s.ax,s.ay,s.bx,s.by,x,y)*cross(s.ax,s.ay,s.bx,s.by,u,v) <= epsilon
+end
+
+-- Clip the wall against the open rectangle occupied by the entire body.
+-- For diagonal sweeps, two additional parallel planes trim the unused corners.
+local function clip(lo,hi,p,d,a,b)
+    if abs(d) < epsilon then
+        if p <= a or p >= b then return 1,0 end
+        return lo,hi
+    end
+    local t,u = (a-p)/d,(b-p)/d
+    return max(lo,min(t,u)), min(hi,max(t,u))
+end
+local function swept(s,x,y,u,v,n)
+    local dx,dy = s.bx-s.ax,s.by-s.ay
+    local lo,hi = clip(0,1,s.ax,dx,min(x,u)+epsilon,max(x,u)+n-epsilon)
+    if lo>hi then return false end
+    lo,hi = clip(lo,hi,s.ay,dy,min(y,v)+epsilon,max(y,v)+n-epsilon)
+    if lo>hi then return false end
+    if x~=u and y~=v then
+        local slope = (v-y)/(u-x)
+        local start = y-slope*x
+        lo,hi = clip(lo,hi,s.ay-slope*s.ax,dy-slope*dx,
+            start-max(n*slope,0)+epsilon,
+            start+n-min(n*slope,0)-epsilon)
+    end
+    return lo<=hi
+end
+
+function blocked(m,x,y,u,v,kind,n,hits)
+    count("indexQueries")
+    if not next(m.index) then return false end
+    local l,r = bins(min(x,u), max(x,u)+(n or 0))
+    local t,b = bins(min(y,v), max(y,v)+(n or 0))
+    if l==r and t==b and not hits then
+        local list = m.index[key(l,t)]
+        if not list then return false end
+        for _,s in ipairs(list) do
+            if s[kind]~=false and ((n and swept(s,x,y,u,v,n)) or
+                (not n and touches(s,x,y,u,v))) then return true end
+        end
+        return false
+    end
+    local seen = hits and {}
+    for i=l,r do
+        for j=t,b do
+            local list = m.index[key(i,j)]
+            if list then
+                for _,s in ipairs(list) do
+                    if s[kind] ~= false and (not seen or not seen[s])
+                        and ((n and swept(s,x,y,u,v,n)) or (not n and touches(s,x,y,u,v))) then
+                        if not hits then return true end
+                        seen[s], hits[#hits+1] = true, s
+                    end
+                end
+            end
+        end
+    end
+    return hits and #hits>0 or false
+end
+
+-- A clear ray must come from an eligible source cell, including when a
+-- farther square of a large token can see past a corner but cannot strike.
+function clear(m,a,b,kind,limit,isMelee)
+    if m.problem then return nil,m.problem end
+    count(kind.."Checks")
+    if not next(m.index) then return true end
+    for y=a.y,a.y+a.size-1 do
+        for x=a.x,a.x+a.size-1 do
+            for v=b.y,b.y+b.size-1 do
+                for u=b.x,b.x+b.size-1 do
+                    local p,q = point(x,y),point(u,v)
+                    if not limit or distance(m,p,q)<=limit or (isMelee and inRange(m,p,q,0,limit)) then
+                        local id = kind..key(x,y).."/"..key(u,v)
+                        local clearRay = m.lines[id]
+                        if clearRay == nil then
+                            count("misses")
+                            clearRay = not blocked(m,x+.5,y+.5,u+.5,v+.5,kind)
+                            if m.lineCount >= 4096 then m.lines,m.lineCount = {},0 end
+                            m.lines[id], m.lineCount = clearRay,m.lineCount+1
+                        else count("hits") end
+                        if clearRay then return true end
+                    end
+                end
+            end
+        end
+    end
+    return false
+end
+
+function index(indexTable,points,id,value)
+    for _,p in ipairs(points) do
+        local k = key(p.x,p.y)
+        local row = indexTable[k] or {}
+        row[id] = value
+        if next(row) then indexTable[k] = row else indexTable[k] = nil end
+    end
+end
+
+function placement(m,a,x,y,spread)
+    local n = a.size
+    if not inside(m,x,y,n) then return false,false end
+    if blocked(m,x,y,x,y,spread and "effect" or "move",n) then return false,false end
+    if spread then return true,true,1 end
+    local canEnd, terrain = true,1
+    for j=y,y+n-1 do
+        for i=x,x+n-1 do
+            local k = key(i,j)
+            terrain = max(terrain,m.terrain[k] or 1)
+            if m.occupied[k] then
+                for id,other in pairs(m.occupied[k]) do
+                    if id~=a.id then
+                        if other.faction~=a.faction or other.faction=="neutral" then return false,false end
+                        canEnd = false
+                    end
+                end
+            end
+        end
+    end
+    return true,canEnd,terrain
+end
