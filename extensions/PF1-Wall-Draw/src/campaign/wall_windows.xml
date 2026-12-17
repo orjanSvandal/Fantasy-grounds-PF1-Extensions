@@ -1,0 +1,234 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+    <template name="pf1wd_modify">
+        <buttoncontrol>
+            <state icon="pf1at_check_off" />
+            <state icon="pf1at_check_on" />
+            <script>function onValueChanged() window.update() end</script>
+        </buttoncontrol>
+    </template>
+    <windowclass name="pf1wd_setup">
+        <frame>pf1at_dialog_panel_frame</frame>
+        <placement><size width="652" height="604" /><nosave /></placement>
+        <script file="campaign/wall_settings.lua" />
+        <sheetdata>
+            <pf1at_dialog_close name="exit" />
+            <stringcontrol name="title">
+                <bounds>18,12,585,26</bounds><font>pf1at_dialog_title</font><readonly />
+            </stringcontrol>
+            <stringcontrol name="caster">
+                <bounds>18,45,600,22</bounds><font>pf1at_dialog_hint</font><readonly />
+            </stringcontrol>
+            <pf1at_form_label name="manualNameLabel">
+                <bounds>18,45,92,20</bounds><static text="Wall name" /><invisible />
+            </pf1at_form_label>
+            <pf1at_form_amount name="manualName"><bounds>111,41,249,25</bounds><invisible /></pf1at_form_amount>
+            <pf1at_form_label name="manualStyleLabel">
+                <bounds>372,45,75,20</bounds><static text="Material" /><invisible />
+            </pf1at_form_label>
+            <pf1at_form_choice name="manualStyle"><bounds>453,41,178,25</bounds><invisible /></pf1at_form_choice>
+            <pf1at_form_label name="wallFormLabel"><bounds>18,72,155,20</bounds><static text="Form" /></pf1at_form_label>
+            <pf1at_form_choice name="wallForm"><bounds>18,93,155,28</bounds></pf1at_form_choice>
+            <pf1at_form_label name="lengthModeLabel"><bounds>187,72,170,20</bounds><static text="Length calculation" /></pf1at_form_label>
+            <pf1at_form_choice name="lengthMode">
+                <bounds>187,93,170,28</bounds>
+                <tooltip text="Scale with height recalculates the length for the current height. Use Modify beside Length to edit this calculation." />
+                <script>function onValueChanged() window.lengthModeChanged() end</script>
+            </pf1at_form_choice>
+            <pf1at_form_label name="sightModeLabel"><bounds>372,72,260,20</bounds><static text="Map occlusion" /></pf1at_form_label>
+            <pf1at_form_choice name="sightMode"><bounds>372,93,260,28</bounds></pf1at_form_choice>
+            <pf1at_form_label name="fixedHeading"><bounds>189,138,72,20</bounds><static text="Fixed" /></pf1at_form_label>
+            <pf1at_form_label name="rateHeading"><bounds>275,138,75,20</bounds><static text="Per step" /></pf1at_form_label>
+            <pf1at_form_label name="everyHeading"><bounds>363,138,79,20</bounds><static text="Levels/step" /></pf1at_form_label>
+            <pf1at_form_label name="minHeading"><bounds>455,138,72,20</bounds><static text="Minimum" /></pf1at_form_label>
+            <pf1at_form_label name="resultHeading"><bounds>545,138,83,20</bounds><static text="Result" /></pf1at_form_label>
+            <pf1at_form_label name="lengthLabel"><bounds>18,160,169,20</bounds></pf1at_form_label>
+            <pf1wd_modify name="lengthModify">
+                <bounds>18,182,19,19</bounds><tooltip text="Unlock length or radius. Editing a calculated length switches it to Custom length." />
+            </pf1wd_modify>
+            <pf1at_form_label name="lengthModifyLabel">
+                <bounds>43,181,118,20</bounds><font>pf1at_dialog_hint</font><static text="Modify" />
+            </pf1at_form_label>
+            <pf1at_form_amount name="lengthBase"><bounds>189,164,72,28</bounds><script>function onValueChanged() window.lengthChanged() end</script></pf1at_form_amount>
+            <pf1at_form_amount name="lengthRate"><bounds>275,164,75,28</bounds><script>function onValueChanged() window.lengthChanged() end</script></pf1at_form_amount>
+            <pf1at_form_amount name="lengthEvery"><bounds>363,164,79,28</bounds><script>function onValueChanged() window.lengthChanged() end</script></pf1at_form_amount>
+            <pf1at_form_amount name="lengthMin"><bounds>455,164,72,28</bounds><script>function onValueChanged() window.lengthChanged() end</script></pf1at_form_amount>
+            <stringcontrol name="lengthResult"><bounds>545,168,89,20</bounds><font>pf1at_dialog_body</font><readonly /></stringcontrol>
+            <pf1at_form_label name="heightLabel"><bounds>18,206,169,20</bounds><static text="Height (ft)" /></pf1at_form_label>
+            <pf1wd_modify name="heightModify"><bounds>18,228,19,19</bounds><tooltip text="Unlock the height formula." /></pf1wd_modify>
+            <pf1at_form_label name="heightModifyLabel">
+                <bounds>43,227,118,20</bounds><font>pf1at_dialog_hint</font><static text="Modify" />
+            </pf1at_form_label>
+            <pf1at_form_amount name="heightBase"><bounds>189,210,72,28</bounds><script>function onValueChanged() window.update() end</script></pf1at_form_amount>
+            <pf1at_form_amount name="heightRate"><bounds>275,210,75,28</bounds><script>function onValueChanged() window.update() end</script></pf1at_form_amount>
+            <pf1at_form_amount name="heightEvery"><bounds>363,210,79,28</bounds><script>function onValueChanged() window.update() end</script></pf1at_form_amount>
+            <pf1at_form_amount name="heightMin"><bounds>455,210,72,28</bounds><script>function onValueChanged() window.update() end</script></pf1at_form_amount>
+            <stringcontrol name="heightResult"><bounds>545,214,89,20</bounds><font>pf1at_dialog_body</font><readonly /></stringcontrol>
+            <pf1at_form_label name="thicknessLabel"><bounds>18,252,169,20</bounds><static text="Thickness (in)" /></pf1at_form_label>
+            <pf1wd_modify name="thicknessModify">
+                <bounds>18,274,19,19</bounds><tooltip text="Unlock the thickness formula." />
+            </pf1wd_modify>
+            <pf1at_form_label name="thicknessModifyLabel">
+                <bounds>43,273,118,20</bounds><font>pf1at_dialog_hint</font><static text="Modify" />
+            </pf1at_form_label>
+            <pf1at_form_amount name="thicknessBase"><bounds>189,256,72,28</bounds><script>function onValueChanged() window.update() end</script></pf1at_form_amount>
+            <pf1at_form_amount name="thicknessRate"><bounds>275,256,75,28</bounds><script>function onValueChanged() window.update() end</script></pf1at_form_amount>
+            <pf1at_form_amount name="thicknessEvery"><bounds>363,256,79,28</bounds><script>function onValueChanged() window.update() end</script></pf1at_form_amount>
+            <pf1at_form_amount name="thicknessMin"><bounds>455,256,72,28</bounds><script>function onValueChanged() window.update() end</script></pf1at_form_amount>
+            <stringcontrol name="thicknessResult"><bounds>545,260,89,20</bounds><font>pf1at_dialog_body</font><readonly /></stringcontrol>
+            <pf1at_form_label name="radiusLabel"><bounds>18,306,74,20</bounds><static text="Radius (ft)" /></pf1at_form_label>
+            <pf1at_form_choice name="radiusMode"><bounds>92,302,88,28</bounds></pf1at_form_choice>
+            <pf1at_form_amount name="radiusBase"><bounds>189,302,72,28</bounds><script>function onValueChanged() window.update() end</script></pf1at_form_amount>
+            <pf1at_form_amount name="radiusRate"><bounds>275,302,75,28</bounds><script>function onValueChanged() window.update() end</script></pf1at_form_amount>
+            <pf1at_form_amount name="radiusEvery"><bounds>363,302,79,28</bounds><script>function onValueChanged() window.update() end</script></pf1at_form_amount>
+            <pf1at_form_amount name="radiusMin"><bounds>455,302,72,28</bounds><script>function onValueChanged() window.update() end</script></pf1at_form_amount>
+            <stringcontrol name="radiusResult"><bounds>545,306,89,20</bounds><font>pf1at_dialog_body</font><readonly /></stringcontrol>
+            <pf1at_dialog_button name="halve"><bounds>18,354,155,28</bounds><text>Normal thickness</text><script>function onButtonPress() window.toggleThickness() end</script></pf1at_dialog_button>
+            <pf1at_form_label name="edgeLabel"><bounds>189,333,103,20</bounds><static text="Section (ft)" /></pf1at_form_label>
+            <pf1at_form_amount name="edge"><bounds>189,354,72,28</bounds><script>function onValueChanged() window.update() end</script></pf1at_form_amount>
+            <pf1at_form_label name="hardnessLabel"><bounds>275,333,82,20</bounds><static text="Hardness" /></pf1at_form_label>
+            <pf1at_form_amount name="hardness"><bounds>275,354,75,28</bounds><script>function onValueChanged() window.update() end</script></pf1at_form_amount>
+            <pf1at_form_label name="panelHPLabel"><bounds>363,333,73,20</bounds><static text="HP" /></pf1at_form_label>
+            <pf1at_form_amount name="panelHP"><bounds>363,354,79,28</bounds><tooltip text="Enter zero to use manual breaches." /><script>function onValueChanged() window.update() end</script></pf1at_form_amount>
+            <pf1at_form_label name="hpModeLabel"><bounds>18,385,232,20</bounds><static text="HP calculation" /></pf1at_form_label>
+            <pf1at_form_choice name="hpMode"><bounds>18,406,232,28</bounds></pf1at_form_choice>
+            <pf1at_form_label name="hpScopeLabel"><bounds>266,385,190,20</bounds><static text="HP applies to" /></pf1at_form_label>
+            <pf1at_form_choice name="hpScope"><bounds>266,406,190,28</bounds></pf1at_form_choice>
+            <pf1at_form_label name="breakDCLabel"><bounds>18,466,112,21</bounds><static text="Break DC" /></pf1at_form_label>
+            <pf1wd_modify name="breakDCModify"><bounds>18,488,19,19</bounds><tooltip text="Unlock the Break DC formula." /></pf1wd_modify>
+            <pf1at_form_label name="breakDCModifyLabel">
+                <bounds>43,487,90,20</bounds><font>pf1at_dialog_hint</font><static text="Modify" />
+            </pf1at_form_label>
+            <pf1at_form_label name="breakDCBaseLabel"><bounds>139,450,66,20</bounds><static text="Base" /></pf1at_form_label>
+            <pf1at_form_amount name="breakDCBase"><bounds>139,471,64,28</bounds><script>function onValueChanged() window.update() end</script></pf1at_form_amount>
+            <pf1at_form_label name="breakDCRateLabel"><bounds>216,450,67,20</bounds><static text="Per step" /></pf1at_form_label>
+            <pf1at_form_amount name="breakDCRate"><bounds>216,471,65,28</bounds><script>function onValueChanged() window.update() end</script></pf1at_form_amount>
+            <pf1at_form_label name="breakDCEveryLabel"><bounds>295,450,84,20</bounds><static text="Levels/step" /></pf1at_form_label>
+            <pf1at_form_amount name="breakDCEvery">
+                <bounds>295,471,81,28</bounds><tooltip text="Caster levels required for each full step." />
+                <script>function onValueChanged() window.update() end</script>
+            </pf1at_form_amount>
+            <pf1at_form_label name="breakDCPerInchLabel"><bounds>389,450,74,20</bounds><static text="Per inch" /></pf1at_form_label>
+            <pf1at_form_amount name="breakDCPerInch">
+                <bounds>389,471,73,28</bounds><tooltip text="Applied to the current wall thickness, including half thickness." />
+                <script>function onValueChanged() window.update() end</script>
+            </pf1at_form_amount>
+            <pf1at_form_label name="breakDCMinLabel"><bounds>474,450,72,20</bounds><static text="Minimum" /></pf1at_form_label>
+            <pf1at_form_amount name="breakDCMin"><bounds>474,471,70,28</bounds><script>function onValueChanged() window.update() end</script></pf1at_form_amount>
+            <pf1at_form_label name="breakDCResultLabel"><bounds>557,450,76,20</bounds><static text="Result" /></pf1at_form_label>
+            <stringcontrol name="breakDCResult"><bounds>557,475,76,21</bounds><font>pf1at_dialog_body</font><readonly /></stringcontrol>
+            <stringcontrol name="breakDCHint"><bounds>18,508,615,22</bounds><font>pf1at_dialog_hint</font><readonly /></stringcontrol>
+            <stringcontrol name="summary">
+                <bounds>18,530,613,26</bounds><font>pf1at_dialog_hint</font><readonly />
+            </stringcontrol>
+            <pf1at_dialog_button name="cancel"><bounds>18,560,87,28</bounds><text>Cancel</text><script>function onButtonPress() window.close() end</script></pf1at_dialog_button>
+            <pf1at_dialog_button name="saveButton"><bounds>394,560,100,28</bounds><text>Save</text><script>function onButtonPress() window.save() end</script></pf1at_dialog_button>
+            <pf1at_dialog_primary name="placeButton"><bounds>507,560,126,28</bounds><text>Place on map</text><script>function onButtonPress() window.place() end</script></pf1at_dialog_primary>
+        </sheetdata>
+    </windowclass>
+    <windowclass name="pf1wd_manage">
+        <frame>pf1at_dialog_panel_frame</frame>
+        <placement><size width="485" height="386" /><nosave /></placement>
+        <script file="campaign/wall_management.lua" />
+        <sheetdata>
+            <pf1at_dialog_close name="exit" />
+            <stringcontrol name="title">
+                <bounds>18,12,412,26</bounds><font>pf1at_dialog_title</font><readonly />
+            </stringcontrol>
+            <stringcontrol name="health">
+                <bounds>18,47,448,23</bounds><font>pf1at_dialog_body</font><readonly />
+            </stringcontrol>
+            <stringcontrol name="currentPanel">
+                <bounds>18,77,448,23</bounds><font>pf1at_dialog_label</font><readonly />
+            </stringcontrol>
+            <pf1at_form_label name="columnLabel"><bounds>18,112,74,20</bounds><static text="Column" /></pf1at_form_label>
+            <pf1at_form_amount name="column"><bounds>18,134,67,27</bounds></pf1at_form_amount>
+            <pf1at_form_label name="levelLabel"><bounds>103,112,74,20</bounds><static text="Level" /></pf1at_form_label>
+            <pf1at_form_amount name="level"><bounds>103,134,67,27</bounds></pf1at_form_amount>
+            <pf1at_dialog_button name="selectButton">
+                <bounds>186,134,127,27</bounds><text>Use section</text>
+                <script>function onButtonPress() window.activate() end</script>
+            </pf1at_dialog_button>
+            <pf1at_dialog_primary name="pickButton">
+                <bounds>323,134,143,27</bounds><text>Pick on map</text>
+                <script>function onButtonPress() window.pickColumn() end</script>
+            </pf1at_dialog_primary>
+            <pf1at_form_label name="hardnessAmountLabel"><bounds>18,181,79,20</bounds><static text="Hardness" /></pf1at_form_label>
+            <pf1at_form_amount name="hardnessAmount">
+                <bounds>103,174,67,27</bounds>
+                <tooltip text="Resistance to all damage on the wall's Combat Tracker token. Zero clears the wall's effect." />
+            </pf1at_form_amount>
+            <pf1at_dialog_button name="hardnessButton">
+                <bounds>186,174,127,27</bounds><text>Apply hardness</text>
+                <script>function onButtonPress() window.applyHardness() end</script>
+            </pf1at_dialog_button>
+            <stringcontrol name="message">
+                <bounds>18,218,448,45</bounds><font>pf1at_dialog_hint</font><multilinespacing>17</multilinespacing><readonly />
+            </stringcontrol>
+            <pf1at_dialog_button name="breachButton">
+                <bounds>18,268,112,28</bounds><text>Breach panel</text>
+                <script>function onButtonPress() window.applyBreach(false) end</script>
+            </pf1at_dialog_button>
+            <pf1at_dialog_button name="restoreButton">
+                <bounds>139,268,112,28</bounds><text>Restore panel</text>
+                <script>function onButtonPress() window.applyBreach(true) end</script>
+            </pf1at_dialog_button>
+            <pf1at_dialog_button name="redrawButton">
+                <bounds>260,268,82,28</bounds><text>Redraw</text>
+                <script>function onButtonPress() window.redraw() end</script>
+            </pf1at_dialog_button>
+            <pf1at_dialog_button name="removeButton">
+                <bounds>351,268,115,28</bounds><text>Remove wall</text>
+                <script>function onButtonPress() window.remove() end</script>
+            </pf1at_dialog_button>
+            <pf1at_dialog_button name="previousWall">
+                <bounds>18,305,112,28</bounds><text>Previous wall</text><invisible />
+                <script>function onButtonPress() window.shiftWall(-1) end</script>
+            </pf1at_dialog_button>
+            <pf1at_dialog_button name="nextWall">
+                <bounds>139,305,112,28</bounds><text>Next wall</text><invisible />
+                <script>function onButtonPress() window.shiftWall(1) end</script>
+            </pf1at_dialog_button>
+            <pf1at_dialog_primary name="done">
+                <bounds>383,342,83,28</bounds><text>Done</text>
+                <script>function onButtonPress() window.close() end</script>
+            </pf1at_dialog_primary>
+        </sheetdata>
+    </windowclass>
+    <icon name="pf1wd_tool_draw_wall" file="graphics/tool_draw_wall.png" />
+    <icon name="pf1wd_tool_manage_walls" file="graphics/tool_manage_walls.png" />
+    <string name="pf1wd_tooltip_draw_wall">Draw Wall</string>
+    <string name="pf1wd_tooltip_manage_walls">Manage walls on this map</string>
+    <windowclass name="imagewindow_toolbar" merge="join">
+        <sheetdata>
+            <toolbar_action_right name="pf1wd_draw_wall"><initbyname /></toolbar_action_right>
+            <toolbar_action_right name="pf1wd_manage_walls"><initbyname /></toolbar_action_right>
+        </sheetdata>
+    </windowclass>
+    <template name="pf1wd_map_pick_control">
+        <genericcontrol>
+            <anchored>
+                <left parent="image" anchor="left" /><right parent="image" anchor="right" />
+                <top parent="image" anchor="top" /><bottom parent="image" anchor="bottom" />
+            </anchored>
+            <invisible />
+            <script>
+                function onClickDown(button) return button == 1 end
+                function onClickRelease(button, x, y)
+                    return button == 1 and PF1WallDraw.pickAt(self, x, y)
+                end
+                function onClose() PF1WallDraw.mapClosed(self) end
+            </script>
+        </genericcontrol>
+    </template>
+    <windowclass name="imagewindow" merge="join">
+        <sheetdata>
+            <pf1wd_map_pick_control name="pf1wd_map_input" />
+        </sheetdata>
+    </windowclass>
+    <windowclass name="imagepanelwindow" merge="join">
+        <sheetdata>
+            <pf1wd_map_pick_control name="pf1wd_map_input" />
+        </sheetdata>
+    </windowclass>
+</root>

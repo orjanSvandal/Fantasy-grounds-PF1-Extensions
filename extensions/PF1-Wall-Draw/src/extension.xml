@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root version="3.0">
+    <properties>
+        <name>Feature: PF1 Wall Draw</name>
+        <version>1.8.5</version>
+        <description>Draw and manage walls from the map or from a Pathfinder or 3.5E Cast action.</description>
+        <loadorder>1209</loadorder>
+        <dependency><name>PF1-Spell-Targeting</name></dependency>
+    </properties>
+    <base>
+        <script name="PF1WallDrawBuild" file="scripts/announce_version.lua" />
+        <script name="PF1WallDrawProfiles" file="scripts/wall_profiles.lua" />
+        <script name="PF1WallDrawGeometry" file="scripts/wall_geometry.lua" />
+        <script name="PF1WallDrawSight" file="scripts/wall_sight.lua" />
+        <script name="PF1WallDrawRender" file="scripts/wall_render.lua" />
+        <script name="PF1WallDraw" file="scripts/manager_wall_draw.lua" />
+        <script name="PF1WallDrawToolbar" file="scripts/map_toolbar.lua" />
+        <includefile source="campaign/wall_windows.xml" />
+    </base>
+</root>

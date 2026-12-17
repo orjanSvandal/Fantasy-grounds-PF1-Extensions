@@ -1,0 +1,68 @@
+name: Release package
+
+on:
+  workflow_dispatch:
+    inputs:
+      package:
+        description: Package to build and attach to a draft GitHub Release
+        required: true
+        type: choice
+        options:
+          - PF1-Auto-Damage
+          - PF1-Combat-Rewind
+          - PF1-Power-Words
+          - PF1-Skill-Checks
+          - PF1-Spell-Targeting
+          - PF1-Wall-Draw
+          - PF1-Wall-Art
+
+permissions:
+  contents: read
+
+concurrency:
+  group: package-release-${{ inputs.package }}
+
+jobs:
+  draft:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      PACKAGE: ${{ inputs.package }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install Lua 5.1
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y lua5.1
+      - name: Build and verify selected package
+        run: |
+          python3 tools/build.py build "$PACKAGE"
+          python3 tools/build.py verify "$PACKAGE"
+      - name: Create draft GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          shopt -s nullglob
+          files=(dist/*.ext dist/*.mod)
+          if [[ ${#files[@]} -ne 1 ]]; then
+            echo "Expected exactly one release file" >&2
+            exit 1
+          fi
+          asset=${files[0]}
+          if [[ $asset == *.mod ]]; then
+            tag="$PACKAGE-${GITHUB_SHA:0:12}"
+          else
+            tag=$(basename "$asset" .ext)
+          fi
+          refs=$(git ls-remote --refs origin "refs/tags/$tag")
+          if [[ -n $refs ]]; then
+            echo "A tag already exists for $tag" >&2
+            exit 1
+          fi
+          gh release create "$tag" "$asset" --draft --target "$GITHUB_SHA" \
+            --title "$tag" --notes "See the package changelog in the source for this release."

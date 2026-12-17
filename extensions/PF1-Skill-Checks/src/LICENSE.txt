@@ -1,0 +1,20 @@
+PF1 Skill Checks reuse terms
+
+To the extent the maintainer can grant these rights, anyone may use, copy,
+study, modify, maintain, and redistribute all or part of the original PF1
+Skill Checks material. This permission includes reuse in other projects and
+publishing or maintaining a free fork.
+
+If you distribute the original material, a modified version, or another work
+that includes it, keep this notice with it. Make the corresponding source for
+the included or modified PF1 Skill Checks material available, for free, in its
+preferred editable form and under these same terms. You may distribute the
+material or versions containing it only free of charge. Sale, paywalled access,
+and inclusion in a paid product or bundle are prohibited.
+
+You are free to keep changes made for your own use private. The source-sharing
+condition applies when you distribute the material.
+
+The original material includes this project's Lua and XML source, documentation,
+and original interface graphics. Third-party components keep their own terms.
+The bundled Open Sans license is in graphics/dialog/OpenSans-LICENSE.txt.

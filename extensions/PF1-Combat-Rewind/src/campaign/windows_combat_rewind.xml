@@ -1,0 +1,211 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+    <icon name="pf1rw_tool_rewind_round" file="graphics/dialog/rewind_round.png" />
+    <windowclass name="combattracker_host" merge="join">
+        <sheetdata>
+            <buttoncontrol name="pf1rw_rewind_round">
+                <anchored width="30" height="30">
+                    <left offset="42" />
+                    <bottom offset="-4" />
+                </anchored>
+                <icon normal="pf1rw_tool_rewind_round" />
+                <tooltip text="Open Combat Rewind" />
+                <script>
+                    function onInit()
+                        local advance = window.nextActorButton or window.nextactor or window.button_nextactor
+                        if advance then
+                            local anchor = advance.getName()
+                            setAnchor("left", anchor, "right", "relative", 5)
+                            setAnchor("bottom", anchor, "bottom", "absolute", 0)
+                        end
+                    end
+                    function onButtonPress() PF1CombatRewind.openFromTracker() end
+                </script>
+            </buttoncontrol>
+        </sheetdata>
+    </windowclass>
+
+    <!-- Keep the native Cast row so other extensions can select it as a follow-up. -->
+    <windowclass name="power_action_editor_cast" merge="join">
+        <sheetdata>
+            <label name="pf1rw_cast_label" insertbefore="header_attack">
+                <anchored width="155" height="20">
+                    <top parent="columnanchor" anchor="bottom" relation="relative" offset="6" />
+                    <left offset="5" />
+                </anchored>
+                <static textres="pf1rw_cast_label" />
+            </label>
+            <button_checkbox name="pf1rw_cast" insertbefore="header_attack">
+                <anchored to="pf1rw_cast_label" position="righthigh" offset="5,0" width="20" height="20" />
+                <tooltip textres="pf1rw_cast_tooltip" />
+            </button_checkbox>
+            <pf1rw_dialog_button name="pf1rw_setup" insertbefore="header_attack">
+                <anchored to="pf1rw_cast" position="righthigh" offset="8,-1" width="112" height="23" />
+                <text>Rewind Setup</text>
+                <tooltip text="Save the destination and resource cost for this Cast action." />
+                <script>function onButtonPress() PF1RewindCast.setup(window.getDatabaseNode()) end</script>
+            </pf1rw_dialog_button>
+        </sheetdata>
+    </windowclass>
+
+    <windowclass name="pf1rw_cast_settings">
+        <frame>pf1rw_dialog_panel_frame</frame>
+        <placement><size width="500" height="258" /><nosave /></placement>
+        <script file="campaign/combat_rewind_settings.lua" />
+        <sheetdata>
+            <pf1rw_dialog_close name="exit" />
+            <stringcontrol name="title">
+                <bounds>18,12,420,26</bounds><font>pf1rw_dialog_title</font><static text="Rewind Setup" />
+            </stringcontrol>
+            <stringcontrol name="scope_label">
+                <bounds>18,50,462,20</bounds><font>pf1rw_dialog_label</font><static text="Rewind to" />
+            </stringcontrol>
+            <combobox name="scope">
+                <bounds>18,72,464,28</bounds><font>pf1rw_dialog_input_text</font>
+                <frame name="pf1rw_dialog_input_frame" offset="3,1,3,1" />
+                <listdirection>down</listdirection><listmaxsize>3</listmaxsize><unsorted />
+            </combobox>
+            <stringcontrol name="payment_label">
+                <bounds>18,111,354,20</bounds><font>pf1rw_dialog_label</font><static text="Resource cost" />
+            </stringcontrol>
+            <combobox name="payment">
+                <bounds>18,133,354,28</bounds><font>pf1rw_dialog_input_text</font>
+                <frame name="pf1rw_dialog_input_frame" offset="3,1,3,1" />
+                <listdirection>down</listdirection><listmaxsize>7</listmaxsize><unsorted />
+                <script>function onValueChanged() window.updateCost() end</script>
+            </combobox>
+            <stringcontrol name="amount_label">
+                <bounds>390,111,92,20</bounds><font>pf1rw_dialog_label</font><static text="Amount" /><invisible />
+            </stringcontrol>
+            <stringcontrol name="amount">
+                <bounds>390,133,92,28</bounds><font>pf1rw_dialog_input_text</font>
+                <frame name="pf1rw_dialog_input_frame" offset="3,1,3,1" /><invisible />
+            </stringcontrol>
+            <stringcontrol name="status">
+                <bounds>18,170,464,39</bounds><font>pf1rw_dialog_hint</font><multilinespacing>16</multilinespacing><readonly />
+            </stringcontrol>
+            <pf1rw_dialog_button name="cancel">
+                <bounds>300,214,85,29</bounds><text>Cancel</text>
+                <script>function onButtonPress() window.close() end</script>
+            </pf1rw_dialog_button>
+            <pf1rw_dialog_primary name="save_button">
+                <bounds>395,214,87,29</bounds><text>Save</text>
+                <script>function onButtonPress() window.save() end</script>
+            </pf1rw_dialog_primary>
+        </sheetdata>
+    </windowclass>
+
+    <windowclass name="pf1rw_window">
+        <frame>pf1rw_dialog_panel_frame</frame>
+        <placement><size width="552" height="335" /><nosave /></placement>
+        <script file="campaign/combat_rewind_menu.lua" />
+        <sheetdata>
+            <pf1rw_dialog_close name="exit" />
+            <stringcontrol name="title">
+                <bounds>18,12,480,26</bounds><font>pf1rw_dialog_title</font><static text="Combat Rewind" />
+            </stringcontrol>
+            <stringcontrol name="scope_label">
+                <bounds>18,51,510,20</bounds><font>pf1rw_dialog_label</font><static text="Rewind to" />
+            </stringcontrol>
+            <combobox name="scope">
+                <bounds>18,73,516,28</bounds><font>pf1rw_dialog_input_text</font>
+                <frame name="pf1rw_dialog_input_frame" offset="3,1,3,1" />
+                <listdirection>down</listdirection><listmaxsize>3</listmaxsize><unsorted />
+                <script>function onValueChanged() window.updateSelection() end</script>
+            </combobox>
+            <stringcontrol name="checkpoint_label">
+                <bounds>18,109,510,20</bounds><font>pf1rw_dialog_label</font><static text="Recorded turn" /><invisible />
+            </stringcontrol>
+            <combobox name="checkpoint">
+                <bounds>18,131,516,28</bounds><font>pf1rw_dialog_input_text</font>
+                <frame name="pf1rw_dialog_input_frame" offset="3,1,3,1" />
+                <listdirection>down</listdirection><listmaxsize>5</listmaxsize><unsorted /><invisible />
+                <script>function onValueChanged() window.updateSelection() end</script>
+            </combobox>
+            <stringcontrol name="payment_label">
+                <bounds>18,167,510,20</bounds><font>pf1rw_dialog_label</font><static text="Cost to apply after the rewind" /><invisible />
+            </stringcontrol>
+            <combobox name="payment">
+                <bounds>18,189,516,28</bounds><font>pf1rw_dialog_input_text</font>
+                <frame name="pf1rw_dialog_input_frame" offset="3,1,3,1" />
+                <listdirection>down</listdirection><listmaxsize>4</listmaxsize><unsorted /><invisible />
+                <tooltip text="The chosen cost is applied to the requesting character after restoring the checkpoint." />
+            </combobox>
+            <stringcontrol name="status">
+                <bounds>18,228,516,32</bounds><font>pf1rw_dialog_body</font><multilinespacing>15</multilinespacing><readonly />
+            </stringcontrol>
+            <stringcontrol name="hint">
+                <bounds>18,264,516,20</bounds><font>pf1rw_dialog_hint</font><static text="Resolve any outstanding rolls and saving throws before confirming." />
+            </stringcontrol>
+            <pf1rw_dialog_button name="cancel">
+                <bounds>290,292,88,29</bounds><text>Cancel</text>
+                <script>function onButtonPress() window.close() end</script>
+            </pf1rw_dialog_button>
+            <pf1rw_dialog_primary name="confirm_button">
+                <bounds>388,292,146,29</bounds><text>Confirm rewind</text>
+                <script>function onButtonPress() window.confirmRewind() end</script>
+            </pf1rw_dialog_primary>
+        </sheetdata>
+    </windowclass>
+
+    <windowclass name="pf1rw_confirm">
+        <frame>pf1rw_dialog_panel_frame</frame>
+        <placement><size width="480" height="196" /><nosave /></placement>
+        <script file="campaign/combat_rewind_menu.lua" />
+        <sheetdata>
+            <pf1rw_dialog_close name="exit" />
+            <stringcontrol name="title">
+                <bounds>18,12,420,26</bounds><font>pf1rw_dialog_title</font><static text="Combat Rewind" />
+            </stringcontrol>
+            <stringcontrol name="question">
+                <bounds>18,51,444,21</bounds><font>pf1rw_dialog_label</font><static text="Are you sure you want to rewind?" />
+            </stringcontrol>
+            <stringcontrol name="status">
+                <bounds>18,80,444,38</bounds><font>pf1rw_dialog_body</font><multilinespacing>17</multilinespacing><readonly />
+            </stringcontrol>
+            <stringcontrol name="hint">
+                <bounds>18,126,444,19</bounds><font>pf1rw_dialog_hint</font><static text="Resolve any outstanding rolls before confirming." />
+            </stringcontrol>
+            <pf1rw_dialog_button name="cancel">
+                <bounds>218,153,88,29</bounds><text>Cancel</text>
+                <script>function onButtonPress() window.close() end</script>
+            </pf1rw_dialog_button>
+            <pf1rw_dialog_primary name="confirm_button">
+                <bounds>316,153,146,29</bounds><text>Confirm rewind</text>
+                <script>function onButtonPress() window.confirmRewind() end</script>
+            </pf1rw_dialog_primary>
+        </sheetdata>
+    </windowclass>
+
+    <windowclass name="pf1rw_approval">
+        <frame>pf1rw_dialog_panel_frame</frame>
+        <placement><size width="510" height="233" /><nosave /></placement>
+        <script file="campaign/combat_rewind_approval.lua" />
+        <sheetdata>
+            <pf1rw_dialog_close name="exit" />
+            <stringcontrol name="title">
+                <bounds>18,12,444,26</bounds><font>pf1rw_dialog_title</font><static text="Approve Combat Rewind" />
+            </stringcontrol>
+            <stringcontrol name="requester">
+                <bounds>18,52,474,37</bounds><font>pf1rw_dialog_body</font><multilinespacing>16</multilinespacing><readonly />
+            </stringcontrol>
+            <stringcontrol name="destination_label">
+                <bounds>18,89,474,19</bounds><font>pf1rw_dialog_label</font><static text="Restore to" />
+            </stringcontrol>
+            <stringcontrol name="destination">
+                <bounds>18,109,474,30</bounds><font>pf1rw_dialog_body</font><multilinespacing>15</multilinespacing><readonly />
+            </stringcontrol>
+            <stringcontrol name="payment">
+                <bounds>18,147,474,34</bounds><font>pf1rw_dialog_hint</font><multilinespacing>16</multilinespacing><readonly />
+            </stringcontrol>
+            <pf1rw_dialog_button name="decline">
+                <bounds>287,189,95,29</bounds><text>Decline</text>
+                <script>function onButtonPress() window.answer(false) end</script>
+            </pf1rw_dialog_button>
+            <pf1rw_dialog_primary name="approve">
+                <bounds>392,189,100,29</bounds><text>Approve</text>
+                <script>function onButtonPress() window.answer(true) end</script>
+            </pf1rw_dialog_primary>
+        </sheetdata>
+    </windowclass>
+</root>

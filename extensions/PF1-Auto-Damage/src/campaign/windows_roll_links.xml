@@ -1,0 +1,95 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+    <windowclass name="pf1ad_roll_links">
+        <frame>pf1ad_dialog_panel_frame</frame>
+        <placement><size width="700" height="484" /><nosave /></placement>
+        <script file="campaign/edit_roll_links.lua" />
+        <sheetdata>
+            <pf1ad_dialog_close name="exit" />
+            <stringcontrol name="title">
+                <bounds>18,12,630,25</bounds><font>pf1ad_dialog_title</font><static text="Roll &amp; Link" />
+            </stringcontrol>
+            <stringcontrol name="dice_label">
+                <bounds>18,48,80,22</bounds><font>pf1ad_dialog_label</font><static text="Dice" />
+            </stringcontrol>
+            <stringcontrol name="dice">
+                <bounds>104,44,104,27</bounds><font>pf1ad_dialog_input_text</font>
+                <frame name="pf1ad_dialog_input_frame" offset="3,1,3,1" />
+                <tooltip text="Examples are 1d8, 2d6+1 and 1d100." />
+            </stringcontrol>
+            <stringcontrol name="dice_help">
+                <bounds>220,48,315,22</bounds><font>pf1ad_dialog_hint</font><static text="Roll separately for each triggering target." />
+            </stringcontrol>
+            <pf1ad_dialog_button name="add">
+                <bounds>558,43,124,28</bounds><text>+ Result</text>
+                <script>function onButtonPress() window.addResult() end</script>
+            </pf1ad_dialog_button>
+            <stringcontrol name="from_label">
+                <bounds>18,88,54,20</bounds><font>pf1ad_dialog_label</font><static text="From" />
+            </stringcontrol>
+            <stringcontrol name="to_label">
+                <bounds>79,88,54,20</bounds><font>pf1ad_dialog_label</font><static text="To" />
+            </stringcontrol>
+            <stringcontrol name="action_label">
+                <bounds>140,88,382,20</bounds><font>pf1ad_dialog_label</font><static text="Follow-up" />
+            </stringcontrol>
+            <stringcontrol name="draws_label">
+                <bounds>541,88,100,20</bounds><font>pf1ad_dialog_label</font><static text="Extra rolls" />
+            </stringcontrol>
+            <windowlist name="results">
+                <bounds>18,112,647,256</bounds><class>pf1ad_roll_link_row</class><skipempty />
+            </windowlist>
+            <scrollbar_list name="results_scroll">
+                <anchored to="results" /><target>results</target>
+            </scrollbar_list>
+            <stringcontrol name="hint">
+                <bounds>18,377,647,34</bounds><font>pf1ad_dialog_hint</font><multilinespacing>16</multilinespacing>
+                <static text="Each extra roll uses this table. If it selects Roll again, reroll that draw. Unlisted results do nothing." />
+            </stringcontrol>
+            <stringcontrol name="status">
+                <bounds>18,419,420,47</bounds><font>pf1ad_dialog_hint</font><multilinespacing>16</multilinespacing><readonly />
+            </stringcontrol>
+            <pf1ad_dialog_button name="cancel">
+                <bounds>486,436,82,29</bounds><text>Cancel</text>
+                <script>function onButtonPress() window.close() end</script>
+            </pf1ad_dialog_button>
+            <pf1ad_dialog_primary name="accept">
+                <bounds>576,436,106,29</bounds><text>Done</text>
+                <script>function onButtonPress() window.acceptResults() end</script>
+            </pf1ad_dialog_primary>
+        </sheetdata>
+    </windowclass>
+
+    <windowclass name="pf1ad_roll_link_row">
+        <sizelimits><minimum height="31" /></sizelimits>
+        <script file="campaign/roll_link_row.lua" />
+        <sheetdata>
+            <numbercontrol name="result_from">
+                <bounds>0,1,54,26</bounds><font>pf1ad_dialog_input_text</font>
+                <frame name="pf1ad_dialog_input_frame" offset="3,1,3,1" />
+            </numbercontrol>
+            <numbercontrol name="result_to">
+                <bounds>61,1,54,26</bounds><font>pf1ad_dialog_input_text</font>
+                <frame name="pf1ad_dialog_input_frame" offset="3,1,3,1" />
+            </numbercontrol>
+            <stringcontrol name="selection">
+                <bounds>122,1,289,26</bounds><font>pf1ad_dialog_input_text</font><readonly />
+                <frame name="pf1ad_dialog_input_frame" offset="3,1,3,1" />
+            </stringcontrol>
+            <pf1ad_dialog_button name="pick">
+                <bounds>417,1,93,26</bounds><text>Choose</text>
+                <script>function onButtonPress() window.pickResult() end</script>
+            </pf1ad_dialog_button>
+            <numbercontrol name="draws">
+                <bounds>523,1,62,26</bounds><font>pf1ad_dialog_input_text</font>
+                <frame name="pf1ad_dialog_input_frame" offset="3,1,3,1" /><min>1</min><max>20</max>
+                <tooltip text="How many new results to draw when the initial roll matches this row." />
+            </numbercontrol>
+            <pf1ad_dialog_button name="remove">
+                <bounds>594,1,46,26</bounds><text>×</text>
+                <tooltip text="Remove this result range." />
+                <script>function onButtonPress() window.removeResult() end</script>
+            </pf1ad_dialog_button>
+        </sheetdata>
+    </windowclass>
+</root>
