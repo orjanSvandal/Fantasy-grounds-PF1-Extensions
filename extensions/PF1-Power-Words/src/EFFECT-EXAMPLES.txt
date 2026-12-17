@@ -1,0 +1,58 @@
+Stat-Based Effects — examples for Pathfinder 1E and 3.5E
+
+Copy each individual line into its own Effect action. Use the normal
+Cast action alongside rows that have ONCAST. The source and target are
+the caster and the creature against which the spell resolved.
+
+Examples for a regular Effect action
+------------------------------------
+
+Against greater Hit Dice; APPLYIF: [T.HD] > [S.HD]; Stunned
+Above half my Hit Dice; APPLYIF: [T.HD] > {_ [S.HD] / 2 _}; Stunned
+Under half HP; APPLYIF: {_ [T.HPMAX] / 2 _} > [T.HP]; STATDUR: {_ 1d4 + [S.HD] // 2 _}; Shaken
+Hit Dice bonus; AC: {_ [S.HD] // 2 _}
+Mindless; APPLYIF: [T.INT] = 0; AC: -2
+Animal Intelligence; APPLYIF: [T.INT] >= 1; APPLYIF: 2 >= [T.INT]; ATK: -2
+
+Power Word Stun
+---------------
+
+Use a Cast action with no attack or save and spell resistance allowed.
+These rows include temporary HP in the threshold through HPEFFECTIVE.
+
+Power Word Stun; ONCAST: RESOLVE; APPLYIF: 50 >= [T.HPEFFECTIVE]; STATDUR: {_ 4d4 _}; Stunned
+Power Word Stun; ONCAST: RESOLVE; APPLYIF: [T.HPEFFECTIVE] > 50; APPLYIF: 100 >= [T.HPEFFECTIVE]; STATDUR: {_ 2d4 _}; Stunned
+Power Word Stun; ONCAST: RESOLVE; APPLYIF: [T.HPEFFECTIVE] > 100; APPLYIF: 150 >= [T.HPEFFECTIVE]; STATDUR: {_ 1d4 _}; Stunned
+
+Power Word Blind
+----------------
+
+Use a Cast action with no attack or save and spell resistance allowed.
+
+Power Word Blind; ONCAST: RESOLVE; APPLYIF: 50 >= [T.HPEFFECTIVE]; STATDUR: 0; Blinded
+Power Word Blind; ONCAST: RESOLVE; APPLYIF: [T.HPEFFECTIVE] > 50; APPLYIF: 100 >= [T.HPEFFECTIVE]; STATDUR: {_ (1d4 + 1) * 10 _}; Blinded
+Power Word Blind; ONCAST: RESOLVE; APPLYIF: [T.HPEFFECTIVE] > 100; APPLYIF: 200 >= [T.HPEFFECTIVE]; STATDUR: {_ 1d4 + 1 _}; Blinded
+
+Power Word Kill
+---------------
+
+Use a Cast action with no attack or save and spell resistance allowed.
+
+Power Word Kill; ONCAST: RESOLVE; APPLYIF: 100 >= [T.HPEFFECTIVE]; DEATHEFFECT
+
+Color Spray
+-----------
+
+Use the normal Will negates Cast action with spell resistance allowed.
+Select creatures in the cone that can be affected by the spell. Choose
+the normal spell tags for your ruleset and apply its immunity and sight
+restrictions when selecting the targets. Each eligible creature gets
+its own duration rolls. All three conditions begin together, then their
+shared durations end at the appropriate times.
+
+Color Spray; ONCAST: FAILSAVE; APPLYIF: 2 >= [T.HD]; APPLYIF: [T.LIVING] = 1; ROLLVAR: FIRST = {_ 2d4 _}; STATDUR: [FIRST]; Unconscious
+Color Spray; ONCAST: FAILSAVE; APPLYIF: 2 >= [T.HD]; ROLLVAR: FIRST = {_ 2d4 _}; ROLLVAR: NEXT = {_ 1d4 _}; STATDUR: {_ [FIRST] + [NEXT] _}; Blinded
+Color Spray; ONCAST: FAILSAVE; APPLYIF: 2 >= [T.HD]; ROLLVAR: FIRST = {_ 2d4 _}; ROLLVAR: NEXT = {_ 1d4 _}; STATDUR: {_ [FIRST] + [NEXT] + 1 _}; Stunned
+Color Spray; ONCAST: FAILSAVE; APPLYIF: [T.HD] > 2; APPLYIF: 4 >= [T.HD]; ROLLVAR: NEXT = {_ 1d4 _}; STATDUR: [NEXT]; Blinded
+Color Spray; ONCAST: FAILSAVE; APPLYIF: [T.HD] > 2; APPLYIF: 4 >= [T.HD]; ROLLVAR: NEXT = {_ 1d4 _}; STATDUR: {_ [NEXT] + 1 _}; Stunned
+Color Spray; ONCAST: FAILSAVE; APPLYIF: [T.HD] > 4; STATDUR: 1; Stunned

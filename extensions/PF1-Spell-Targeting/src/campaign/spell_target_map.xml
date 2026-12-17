@@ -1,0 +1,215 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+    <icon name="pf1at_tool_area_targets" file="graphics/tool_area_targets.png" />
+    <string name="pf1at_tooltip_area_targets">Area Targets</string>
+    <windowclass name="imagewindow_toolbar" merge="join">
+        <sheetdata>
+            <toolbar_action_right name="pf1at_area_targets">
+                <initbyname />
+                <script>
+                    function onInit()
+                        if super and super.onInit then super.onInit() end
+                        if not (Session.IsHost and PF1SpellTargeting.showMapLauncher()) then setVisible(false) end
+                    end
+                </script>
+            </toolbar_action_right>
+        </sheetdata>
+    </windowclass>
+    <template name="pf1at_map_input_control">
+        <genericcontrol>
+            <anchored>
+                <left parent="image" anchor="left" /><right parent="image" anchor="right" />
+                <top parent="image" anchor="top" /><bottom parent="image" anchor="bottom" />
+            </anchored>
+            <invisible />
+            <script file="campaign/map_input.lua" />
+        </genericcontrol>
+    </template>
+    <!-- Only text controls receive character events. This local control takes
+         focus during placement and never writes to the campaign database. -->
+    <template name="pf1at_map_keys_control">
+        <stringcontrol>
+            <anchored width="1" height="1">
+                <left parent="pf1at_map_capture" anchor="left" />
+                <top parent="pf1at_map_capture" anchor="top" />
+            </anchored>
+            <font>pf1at_dialog_body</font><invisible />
+            <script file="campaign/map_keys.lua" />
+        </stringcontrol>
+    </template>
+    <template name="pf1at_map_status_control">
+        <stringcontrol>
+            <anchored height="80">
+                <left parent="pf1at_map_capture" anchor="left" offset="12" />
+                <right parent="pf1at_map_capture" anchor="right" offset="-12" />
+                <bottom parent="pf1at_map_capture" anchor="bottom" offset="-46" />
+            </anchored>
+            <frame name="pf1at_dialog_panel_frame" offset="5,3,5,3" />
+            <font>pf1at_dialog_body</font><multilinespacing>17</multilinespacing><readonly /><invisible />
+        </stringcontrol>
+    </template>
+    <template name="pf1at_map_confirm_control">
+        <pf1at_dialog_primary>
+            <anchored width="188" height="30">
+                <left parent="pf1at_map_capture" anchor="left" offset="12" />
+                <top parent="pf1at_map_capture" anchor="top" offset="12" />
+            </anchored>
+            <text>Cast on highlighted targets</text><invisible />
+            <script>function onButtonPress() PF1SpellTargeting.confirm(window.pf1at_map_capture) end</script>
+        </pf1at_dialog_primary>
+    </template>
+    <template name="pf1at_map_auto_control">
+        <pf1at_dialog_button>
+            <anchored width="214" height="29">
+                <left parent="pf1at_map_confirm" anchor="left" />
+                <top parent="pf1at_map_confirm" anchor="bottom" offset="6" />
+            </anchored>
+            <text>Target all relevant creatures</text><invisible />
+            <tooltip text="Add creatures nearest to the first target. Each must be within the caster's spell range and have line of effect from the caster." />
+            <script>function onButtonPress() PF1SpellTargeting.autoTarget(window.pf1at_map_capture) end</script>
+        </pf1at_dialog_button>
+    </template>
+    <template name="pf1at_map_marked_control">
+        <pf1at_dialog_button>
+            <anchored width="236" height="29">
+                <left parent="pf1at_map_reset" anchor="right" offset="8" />
+                <bottom parent="pf1at_map_capture" anchor="bottom" offset="-9" />
+            </anchored>
+            <text>Cast on previous marked targets</text><invisible />
+            <script>function onButtonPress() PF1SpellTargeting.castMarked(window.pf1at_map_capture) end</script>
+        </pf1at_dialog_button>
+    </template>
+    <template name="pf1at_map_cancel_control">
+        <pf1at_dialog_button>
+            <anchored width="78" height="29">
+                <left parent="pf1at_map_capture" anchor="left" offset="12" />
+                <bottom parent="pf1at_map_capture" anchor="bottom" offset="-9" />
+            </anchored>
+            <text>Cancel</text><invisible />
+            <script>function onButtonPress() PF1SpellTargeting.stop(window.pf1at_map_capture) end</script>
+        </pf1at_dialog_button>
+    </template>
+    <template name="pf1at_map_reset_control">
+        <pf1at_dialog_button>
+            <anchored width="78" height="29">
+                <left parent="pf1at_map_cancel" anchor="right" offset="8" />
+                <bottom parent="pf1at_map_capture" anchor="bottom" offset="-9" />
+            </anchored>
+            <text>Reset</text><invisible />
+            <script>function onButtonPress() PF1SpellTargeting.reset(window.pf1at_map_capture) end</script>
+        </pf1at_dialog_button>
+    </template>
+    <template name="pf1at_map_height_label">
+        <stringcontrol>
+            <font>pf1at_dialog_body</font><frame name="pf1at_dialog_panel_frame" offset="4,2,4,2" />
+            <readonly /><invisible />
+        </stringcontrol>
+    </template>
+    <template name="pf1at_map_height_status_control">
+        <pf1at_map_height_label>
+            <anchored height="25">
+                <left parent="pf1at_map_capture" anchor="left" offset="12" />
+                <right parent="pf1at_map_capture" anchor="right" offset="-12" />
+                <bottom parent="pf1at_map_capture" anchor="bottom" offset="-171" />
+            </anchored>
+            <font>pf1at_dialog_label</font>
+        </pf1at_map_height_label>
+    </template>
+    <template name="pf1at_map_height_entry">
+        <pf1at_form_amount>
+            <invisible />
+            <script>function onValueChanged() PF1SpellTargeting.heightChanged(window.pf1at_map_capture) end</script>
+        </pf1at_form_amount>
+    </template>
+    <template name="pf1at_map_start_label_control">
+        <pf1at_map_height_label>
+            <anchored width="111" height="24">
+                <left parent="pf1at_map_capture" anchor="left" offset="12" />
+                <bottom parent="pf1at_map_capture" anchor="bottom" offset="-140" />
+            </anchored>
+        </pf1at_map_height_label>
+    </template>
+    <template name="pf1at_map_start_height_control">
+        <pf1at_map_height_entry>
+            <anchored width="68" height="24">
+                <left parent="pf1at_map_start_label" anchor="right" offset="6" />
+                <top parent="pf1at_map_start_label" anchor="top" />
+            </anchored>
+            <tooltip text="Offset is measured from the creature's feet. Z is absolute map elevation. Blank uses the default height." />
+        </pf1at_map_height_entry>
+    </template>
+    <template name="pf1at_map_end_label_control">
+        <pf1at_map_height_label>
+            <anchored width="106" height="24">
+                <left parent="pf1at_map_capture" anchor="left" offset="212" />
+                <bottom parent="pf1at_map_capture" anchor="bottom" offset="-140" />
+            </anchored>
+        </pf1at_map_height_label>
+    </template>
+    <template name="pf1at_map_end_height_control">
+        <pf1at_map_height_entry>
+            <anchored width="68" height="24">
+                <left parent="pf1at_map_end_label" anchor="right" offset="6" />
+                <top parent="pf1at_map_end_label" anchor="top" />
+            </anchored>
+            <tooltip text="Offset is measured from the creature's feet. Z is absolute map elevation. Blank uses the creature's base or the start height." />
+        </pf1at_map_height_entry>
+    </template>
+    <template name="pf1at_map_spacing_label_control">
+        <pf1at_map_height_label>
+            <anchored width="88" height="24">
+                <left parent="pf1at_map_capture" anchor="left" offset="12" />
+                <bottom parent="pf1at_map_capture" anchor="bottom" offset="-140" />
+            </anchored>
+        </pf1at_map_height_label>
+    </template>
+    <template name="pf1at_map_spacing_control">
+        <pf1at_form_amount>
+            <anchored width="62" height="24">
+                <left parent="pf1at_map_spacing_label" anchor="right" offset="6" />
+                <top parent="pf1at_map_spacing_label" anchor="top" />
+            </anchored>
+            <invisible />
+            <tooltip text="Maximum distance for this cast, measured using the spell's target distance rule. Use 0 for no limit." />
+            <script>function onValueChanged() PF1SpellTargeting.spacingChanged(window.pf1at_map_capture) end</script>
+        </pf1at_form_amount>
+    </template>
+    <windowclass name="imagewindow" merge="join">
+        <sheetdata>
+            <pf1at_map_input_control name="pf1at_map_capture" />
+            <pf1at_map_keys_control name="pf1at_map_keys" />
+            <pf1at_map_status_control name="pf1at_map_status" />
+            <pf1at_map_cancel_control name="pf1at_map_cancel" />
+            <pf1at_map_reset_control name="pf1at_map_reset" />
+            <pf1at_map_marked_control name="pf1at_map_marked" />
+            <pf1at_map_confirm_control name="pf1at_map_confirm" />
+            <pf1at_map_auto_control name="pf1at_map_auto" />
+            <pf1at_map_height_status_control name="pf1at_map_height_status" />
+            <pf1at_map_start_label_control name="pf1at_map_start_label" />
+            <pf1at_map_start_height_control name="pf1at_map_start_height" />
+            <pf1at_map_end_label_control name="pf1at_map_end_label" />
+            <pf1at_map_end_height_control name="pf1at_map_end_height" />
+            <pf1at_map_spacing_label_control name="pf1at_map_spacing_label" />
+            <pf1at_map_spacing_control name="pf1at_map_spacing" />
+        </sheetdata>
+    </windowclass>
+    <windowclass name="imagepanelwindow" merge="join">
+        <sheetdata>
+            <pf1at_map_input_control name="pf1at_map_capture" />
+            <pf1at_map_keys_control name="pf1at_map_keys" />
+            <pf1at_map_status_control name="pf1at_map_status" />
+            <pf1at_map_cancel_control name="pf1at_map_cancel" />
+            <pf1at_map_reset_control name="pf1at_map_reset" />
+            <pf1at_map_marked_control name="pf1at_map_marked" />
+            <pf1at_map_confirm_control name="pf1at_map_confirm" />
+            <pf1at_map_auto_control name="pf1at_map_auto" />
+            <pf1at_map_height_status_control name="pf1at_map_height_status" />
+            <pf1at_map_start_label_control name="pf1at_map_start_label" />
+            <pf1at_map_start_height_control name="pf1at_map_start_height" />
+            <pf1at_map_end_label_control name="pf1at_map_end_label" />
+            <pf1at_map_end_height_control name="pf1at_map_end_height" />
+            <pf1at_map_spacing_label_control name="pf1at_map_spacing_label" />
+            <pf1at_map_spacing_control name="pf1at_map_spacing" />
+        </sheetdata>
+    </windowclass>
+</root>

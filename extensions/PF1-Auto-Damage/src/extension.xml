@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root version="3.0">
+    <properties>
+        <name>Feature: PF1 and 3.5E Auto Damage</name>
+        <version>1.4.1</version>
+        <description>Link native actions to hits, casts, applied damage, and configurable dice results.</description>
+        <loadorder>1150</loadorder>
+        <ruleset><name>PFRPG</name></ruleset>
+        <ruleset><name>3.5E</name></ruleset>
+    </properties>
+    <base>
+        <script name="PF1AutoDamageBuild" file="scripts/announce_version.lua" />
+        <script name="PF1AutoDamageRecords" file="scripts/manager_auto_damage_records.lua" />
+        <script name="PF1AutoDamageData" file="scripts/manager_auto_damage_data.lua" />
+        <script name="PF1AutoDamageRoll" file="scripts/manager_auto_damage_roll.lua" />
+        <script name="PF1AutoDamageAfter" file="scripts/manager_auto_damage_after.lua" />
+        <script name="PF1AutoDamageCasts" file="scripts/manager_auto_damage_cast.lua" />
+        <script name="PF1AutoDamage" file="scripts/manager_auto_damage.lua" />
+        <includefile source="strings/strings_auto_damage.xml" />
+        <includefile source="graphics/dialog.xml" />
+        <includefile source="campaign/windows_auto_damage.xml" />
+        <includefile source="campaign/windows_roll_links.xml" />
+        <includefile source="campaign/window_pick_link.xml" />
+    </base>
+</root>

@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+    <string name="option_label_pf1rw_approval">Combat Rewind: Player Requests</string>
+    <string name="option_val_pf1rw_ask">GM Approval</string>
+    <string name="option_val_pf1rw_auto">Automatic</string>
+    <string name="pf1rw_cast_label">Open Combat Rewind</string>
+    <string name="pf1rw_cast_tooltip">Use this Cast action for Combat Rewind. Open Rewind Setup to save a destination and cost.</string>
+</root>

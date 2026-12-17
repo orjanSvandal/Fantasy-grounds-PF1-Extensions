@@ -1,0 +1,32 @@
+name: Validate and build
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  packages:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Lua 5.1
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y lua5.1
+      - name: Run pure-Lua smoke checks
+        run: lua5.1 tests/smoke.lua
+      - name: Build and validate
+        run: python3 tools/build.py build all
+      - name: Verify packages
+        run: python3 tools/build.py verify all
+      - uses: actions/upload-artifact@v4
+        with:
+          name: fantasy-grounds-packages
+          path: |
+            dist/*.ext
+            dist/*.mod
+          if-no-files-found: error

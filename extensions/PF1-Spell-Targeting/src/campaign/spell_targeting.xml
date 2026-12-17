@@ -1,0 +1,356 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+    <windowclass name="power_action_cast" merge="join" ruleset="PFRPG|3.5E|5E">
+        <sheetdata>
+            <!-- Use the native Cast button's location for manual interaction.
+                 Leave its template, the other sub-roll buttons, and native
+                 action dispatch available to linked actions and extensions. -->
+            <genericcontrol name="pf1at_cast_input">
+                <anchored>
+                    <left parent="castbutton" anchor="left" /><right parent="castbutton" anchor="right" />
+                    <top parent="castbutton" anchor="top" /><bottom parent="castbutton" anchor="bottom" />
+                </anchored>
+                <invisible />
+                <tooltip text="Cast. Hover to preview range on the open map." />
+                <script file="campaign/target_rows.lua" />
+            </genericcontrol>
+        </sheetdata>
+    </windowclass>
+    <windowclass name="power_action_mini" merge="join" ruleset="PFRPG|3.5E">
+        <script file="campaign/target_compact.lua" />
+    </windowclass>
+    <windowclass name="power_action_editor_cast" merge="join" ruleset="PFRPG|3.5E">
+        <sheetdata>
+            <pf1at_dialog_button name="pf1at_target_setup" insertbefore="header_attack">
+                <anchored width="133" height="23">
+                    <top parent="columnanchor" anchor="bottom" relation="relative" offset="6" />
+                    <left offset="5" />
+                </anchored>
+                <text>Area Targets</text>
+                <tooltip text="Configure placement from this Cast action." />
+                <script>function onButtonPress() PF1SpellTargeting.configure(window.getDatabaseNode()) end</script>
+            </pf1at_dialog_button>
+        </sheetdata>
+    </windowclass>
+
+    <template name="pf1at_form_label">
+        <stringcontrol><font>pf1at_dialog_label</font><readonly /></stringcontrol>
+    </template>
+    <template name="pf1at_form_choice">
+        <combobox>
+            <font>pf1at_dialog_input_text</font><frame name="pf1at_dialog_input_frame" offset="3,1,3,1" />
+            <listdirection>down</listdirection><listmaxsize>7</listmaxsize><unsorted />
+            <script>function onValueChanged() window.update() end</script>
+        </combobox>
+    </template>
+    <template name="pf1at_form_amount">
+        <stringcontrol>
+            <font>pf1at_dialog_input_text</font><frame name="pf1at_dialog_input_frame" offset="3,1,3,1" />
+        </stringcontrol>
+    </template>
+    <windowclass name="pf1at_duration_fields" ruleset="PFRPG|3.5E">
+        <sheetdata>
+            <pf1at_form_label name="diceLabel"><bounds>0,0,80,20</bounds><static textres="power_label_effect_durdice" /></pf1at_form_label>
+            <basicdice name="durdice"><bounds>0,22,80,24</bounds></basicdice>
+            <pf1at_form_label name="diceTimes"><bounds>84,24,12,20</bounds><static text="×" /></pf1at_form_label>
+            <pf1at_form_label name="diceStatLabel"><bounds>100,0,82,20</bounds><static text="Dice scale" /></pf1at_form_label>
+            <button_stringcycler name="durdicestat">
+                <bounds>100,22,78,24</bounds>
+                <parameters>
+                    <defaultlabelres>dash</defaultlabelres>
+                    <labelsres>cl|evencl|oddcl|thirdcl</labelsres>
+                    <values>cl|halfcl|oddcl|thirdcl</values>
+                </parameters>
+            </button_stringcycler>
+            <pf1at_form_label name="diceMaxLabel"><bounds>187,0,44,20</bounds><static text="Max" /></pf1at_form_label>
+            <basicnumber name="durdicestatmax">
+                <bounds>187,22,44,24</bounds><min>0</min><tooltip textres="power_tooltip_dicemax" />
+            </basicnumber>
+            <pf1at_form_label name="dicePlus"><bounds>237,24,15,20</bounds><static text="+" /></pf1at_form_label>
+            <pf1at_form_label name="multLabel"><bounds>255,0,74,20</bounds><static text="Multiplier" /></pf1at_form_label>
+            <basicnumber name="durmult">
+                <bounds>255,22,62,24</bounds><default>1</default><min>1</min><tooltip textres="power_tooltip_statmult" />
+            </basicnumber>
+            <pf1at_form_label name="statTimes"><bounds>322,24,14,20</bounds><static text="×" /></pf1at_form_label>
+            <pf1at_form_label name="statLabel"><bounds>339,0,102,20</bounds><static textres="power_label_effect_durstat" /></pf1at_form_label>
+            <cycler_ability name="durstat">
+                <bounds>339,22,89,24</bounds>
+                <parameters>
+                    <defaultlabelres>dash</defaultlabelres>
+                    <labelsres>cl|evencl|oddcl|thirdcl|str|dex|con|int|wis|cha</labelsres>
+                    <values>cl|halfcl|oddcl|thirdcl|strength|dexterity|constitution|intelligence|wisdom|charisma</values>
+                </parameters>
+            </cycler_ability>
+            <pf1at_form_label name="statMaxLabel"><bounds>437,0,44,20</bounds><static text="Max" /></pf1at_form_label>
+            <basicnumber name="dmaxstat">
+                <bounds>437,22,44,24</bounds><min>0</min><tooltip textres="power_tooltip_statmax" />
+            </basicnumber>
+            <pf1at_form_label name="statPlus"><bounds>488,24,15,20</bounds><static text="+" /></pf1at_form_label>
+            <pf1at_form_label name="fixedLabel"><bounds>506,0,50,20</bounds><static text="Fixed" /></pf1at_form_label>
+            <basicnumber name="durmod">
+                <bounds>506,22,50,24</bounds><tooltip text="Fixed duration to add. An all-zero duration keeps the token until removed." />
+            </basicnumber>
+            <pf1at_form_label name="unitLabel"><bounds>0,56,56,20</bounds><static text="Units" /></pf1at_form_label>
+            <cycler_ability name="durunit">
+                <bounds>61,53,80,24</bounds>
+                <parameters>
+                    <defaultlabelres>effect_label_durunitrnd</defaultlabelres>
+                    <labelsres>effect_label_durunitmin|effect_label_durunithr|effect_label_durunitday</labelsres>
+                    <values>minute|hour|day</values>
+                </parameters>
+            </cycler_ability>
+        </sheetdata>
+    </windowclass>
+    <windowclass name="pf1at_settings">
+        <frame>pf1at_dialog_panel_frame</frame>
+        <placement><size width="594" height="701" /><nosave /></placement>
+        <script file="campaign/target_settings.lua" />
+        <sheetdata>
+            <pf1at_dialog_close name="exit" />
+            <stringcontrol name="title">
+                <bounds>18,12,514,26</bounds><font>pf1at_dialog_title</font><static text="Area Targets" />
+            </stringcontrol>
+            <stringcontrol name="spell">
+                <bounds>18,43,552,21</bounds><font>pf1at_dialog_body</font><readonly />
+            </stringcontrol>
+            <stringcontrol name="rangeText">
+                <bounds>18,64,552,21</bounds><font>pf1at_dialog_hint</font><readonly />
+            </stringcontrol>
+            <pf1at_form_label name="manualPresetLabel"><bounds>18,43,62,20</bounds><static text="Preset" /><invisible /></pf1at_form_label>
+            <pf1at_form_choice name="manualPreset">
+                <bounds>82,39,217,24</bounds><invisible />
+                <script>function onValueChanged() window.choosePreset() end</script>
+            </pf1at_form_choice>
+            <pf1at_form_label name="manualSourceLabel"><bounds>316,43,71,20</bounds><static text="Source" /><invisible /></pf1at_form_label>
+            <pf1at_form_choice name="manualSource"><bounds>389,39,185,24</bounds><invisible /></pf1at_form_choice>
+            <pf1at_form_label name="manualNameLabel">
+                <bounds>18,69,206,19</bounds><static text="Preset / marker name" /><invisible />
+            </pf1at_form_label>
+            <pf1at_form_amount name="manualName"><bounds>226,65,348,24</bounds><invisible /></pf1at_form_amount>
+
+            <pf1at_form_label name="shapeLabel"><bounds>18,94,260,20</bounds><static text="Shape" /></pf1at_form_label>
+            <pf1at_form_choice name="shape"><bounds>18,115,260,27</bounds></pf1at_form_choice>
+            <pf1at_form_label name="originLabel"><bounds>300,94,274,20</bounds><static text="Start / center" /></pf1at_form_label>
+            <pf1at_form_choice name="origin"><bounds>300,115,274,27</bounds></pf1at_form_choice>
+            <stringcontrol name="wallHint">
+                <bounds>18,164,550,36</bounds><font>pf1at_dialog_hint</font>
+                <static text="Cast opens Wall Draw to choose the wall's form, dimensions, and durability." /><invisible /><readonly />
+            </stringcontrol>
+            <pf1at_form_label name="factionLabel"><bounds>18,152,260,20</bounds><static text="Creatures" /></pf1at_form_label>
+            <pf1at_form_choice name="faction"><bounds>18,173,260,27</bounds></pf1at_form_choice>
+            <pf1at_form_label name="selfLabel"><bounds>300,152,274,20</bounds><static text="Caster in selection" /></pf1at_form_label>
+            <pf1at_form_choice name="excludeSelf"><bounds>300,173,274,27</bounds></pf1at_form_choice>
+
+            <pf1at_form_label name="sizeLabel"><bounds>18,218,125,20</bounds></pf1at_form_label>
+            <pf1at_form_choice name="sizeMode"><bounds>18,240,125,27</bounds></pf1at_form_choice>
+            <pf1at_form_label name="sizeSkillLabel"><bounds>150,218,149,20</bounds><static text="Caster skill" /><invisible /></pf1at_form_label>
+            <pf1at_form_choice name="sizeSkill"><bounds>150,240,149,27</bounds><invisible /></pf1at_form_choice>
+            <pf1at_form_label name="sizeFixedLabel"><bounds>306,218,77,20</bounds><static text="Feet" /></pf1at_form_label>
+            <pf1at_form_amount name="sizeFixed"><bounds>306,240,77,27</bounds></pf1at_form_amount>
+            <pf1at_form_label name="sizeBaseLabel"><bounds>306,218,77,20</bounds><static text="Base (ft)" /><invisible /></pf1at_form_label>
+            <pf1at_form_amount name="sizeBase">
+                <bounds>306,240,77,27</bounds><invisible />
+                <tooltip text="Fixed feet added after multiplying the caster level or skill ranks." />
+            </pf1at_form_amount>
+            <pf1at_form_label name="sizeStepLabel"><bounds>390,218,43,20</bounds><static text="Every" /><invisible /></pf1at_form_label>
+            <pf1at_form_amount name="sizeStep">
+                <bounds>390,240,43,27</bounds><invisible />
+                <tooltip text="Caster levels or skill ranks needed for each increment. The formula counts complete groups before multiplying." />
+            </pf1at_form_amount>
+            <pf1at_form_label name="sizeMultiplierLabel"><bounds>440,218,67,20</bounds><static text="Multiplier" /></pf1at_form_label>
+            <pf1at_form_amount name="sizeMultiplier"><bounds>440,240,67,27</bounds></pf1at_form_amount>
+            <pf1at_form_label name="coneAngleLabel"><bounds>512,218,62,20</bounds><static text="Angle (°)" /></pf1at_form_label>
+            <pf1at_form_amount name="coneAngle"><bounds>512,240,62,27</bounds></pf1at_form_amount>
+
+            <pf1at_form_label name="rangeLabel"><bounds>18,280,125,20</bounds><static text="Placement range" /></pf1at_form_label>
+            <pf1at_form_choice name="rangeMode"><bounds>18,302,125,27</bounds></pf1at_form_choice>
+            <pf1at_form_label name="rangeSkillLabel"><bounds>150,280,149,20</bounds><static text="Caster skill" /><invisible /></pf1at_form_label>
+            <pf1at_form_choice name="rangeSkill"><bounds>150,302,149,27</bounds><invisible /></pf1at_form_choice>
+            <pf1at_form_label name="rangeFixedLabel"><bounds>306,280,77,20</bounds><static text="Feet" /></pf1at_form_label>
+            <pf1at_form_amount name="rangeFixed"><bounds>306,302,77,27</bounds></pf1at_form_amount>
+            <pf1at_form_label name="rangeBaseLabel"><bounds>306,280,77,20</bounds><static text="Base (ft)" /><invisible /></pf1at_form_label>
+            <pf1at_form_amount name="rangeBase">
+                <bounds>306,302,77,27</bounds><invisible />
+                <tooltip text="Fixed feet added after multiplying the caster level or skill ranks." />
+            </pf1at_form_amount>
+            <pf1at_form_label name="rangeStepLabel"><bounds>390,280,43,20</bounds><static text="Every" /><invisible /></pf1at_form_label>
+            <pf1at_form_amount name="rangeStep">
+                <bounds>390,302,43,27</bounds><invisible />
+                <tooltip text="Caster levels or skill ranks needed for each increment. The formula counts complete groups before multiplying." />
+            </pf1at_form_amount>
+            <pf1at_form_label name="rangeMultiplierLabel"><bounds>440,280,67,20</bounds><static text="Multiplier" /></pf1at_form_label>
+            <pf1at_form_amount name="rangeMultiplier"><bounds>440,302,67,27</bounds></pf1at_form_amount>
+
+            <pf1at_form_label name="countLabel"><bounds>18,342,125,20</bounds><static text="Maximum targets" /></pf1at_form_label>
+            <pf1at_form_choice name="countMode"><bounds>18,364,125,27</bounds></pf1at_form_choice>
+            <pf1at_form_label name="countSkillLabel"><bounds>150,342,149,20</bounds><static text="Caster skill" /><invisible /></pf1at_form_label>
+            <pf1at_form_choice name="countSkill"><bounds>150,364,149,27</bounds><invisible /></pf1at_form_choice>
+            <pf1at_form_label name="countFixedLabel"><bounds>306,342,77,20</bounds><static text="Count" /></pf1at_form_label>
+            <pf1at_form_amount name="countFixed"><bounds>306,364,77,27</bounds></pf1at_form_amount>
+            <pf1at_form_label name="countBaseLabel"><bounds>306,342,77,20</bounds><static text="Base count" /><invisible /></pf1at_form_label>
+            <pf1at_form_amount name="countBase">
+                <bounds>306,364,77,27</bounds><invisible />
+                <tooltip text="Fixed number of targets or cubes added after multiplying the caster level or skill ranks." />
+            </pf1at_form_amount>
+            <pf1at_form_label name="countStepLabel"><bounds>390,342,43,20</bounds><static text="Every" /><invisible /></pf1at_form_label>
+            <pf1at_form_amount name="countStep">
+                <bounds>390,364,43,27</bounds><invisible />
+                <tooltip text="Caster levels or skill ranks needed for each increment. The formula counts complete groups before multiplying." />
+            </pf1at_form_amount>
+            <pf1at_form_label name="countMultiplierLabel"><bounds>440,342,67,20</bounds><static text="Multiplier" /></pf1at_form_label>
+            <pf1at_form_amount name="countMultiplier"><bounds>440,364,67,27</bounds></pf1at_form_amount>
+            <pf1at_form_label name="capLabel"><bounds>512,342,62,20</bounds><static text="Hard cap" /></pf1at_form_label>
+            <pf1at_form_amount name="countCap">
+                <bounds>512,364,62,27</bounds><tooltip text="Optional upper bound. Use 0 for no hard cap." />
+            </pf1at_form_amount>
+
+            <pf1at_form_label name="endOriginLabel"><bounds>18,404,260,20</bounds><static text="End / direction" /></pf1at_form_label>
+            <pf1at_form_choice name="endOrigin">
+                <bounds>18,425,260,27</bounds>
+                <tooltip text="Use a point, creature, or the caster as the tip, up to the spell's length. Map direction keeps the full length." />
+            </pf1at_form_choice>
+            <pf1at_form_label name="spreadLabel"><bounds>300,404,274,20</bounds><static text="Spread around corners" /></pf1at_form_label>
+            <pf1at_form_choice name="spread">
+                <bounds>300,425,132,27</bounds>
+                <tooltip text="Allow a clear path around walls. On by default for shapable cubes and spells with spread in Area, Effect, or Targets." />
+            </pf1at_form_choice>
+            <pf1at_form_label name="spacingModeLabel">
+                <bounds>18,404,248,20</bounds><static text="Measure target distance" />
+            </pf1at_form_label>
+            <pf1at_form_choice name="spacingMode">
+                <bounds>18,425,248,27</bounds>
+                <tooltip text="Measure the limit between all pairs, or measure each other creature from the first selected target." />
+            </pf1at_form_choice>
+            <pf1at_form_label name="maxSpacingLabel">
+                <bounds>286,404,234,20</bounds><static text="Maximum distance (ft)" />
+            </pf1at_form_label>
+            <pf1at_form_amount name="maxSpacing">
+                <bounds>286,425,84,27</bounds>
+                <tooltip text="Limit for automatic selection and preview warnings. Use 0 for no separation limit." />
+            </pf1at_form_amount>
+            <buttoncontrol name="createToken">
+                <bounds>18,462,19,19</bounds>
+                <state icon="pf1at_check_off" />
+                <state icon="pf1at_check_on" />
+                <tooltip text="Place a small Combat Tracker token at the confirmed spell area and apply ONCASTTOKEN effects to it." />
+                <script>function onValueChanged() window.update() end</script>
+            </buttoncontrol>
+            <pf1at_form_label name="createTokenLabel"><bounds>45,460,230,22</bounds><static text="Create spell token" /></pf1at_form_label>
+            <pf1at_form_label name="tokenRoundsLabel"><bounds>286,459,164,22</bounds><static text="Token duration (rounds)" /></pf1at_form_label>
+            <pf1at_form_amount name="tokenRounds">
+                <bounds>452,454,122,27</bounds>
+                <invisible />
+                <tooltip text="Auto uses the spell's duration. Enter a number to override it. Zero lasts until removed." />
+            </pf1at_form_amount>
+            <stringcontrol name="tokenDurationNote">
+                <bounds>18,489,384,31</bounds><font>pf1at_dialog_hint</font><multilinespacing>14</multilinespacing>
+                <readonly /><invisible />
+            </stringcontrol>
+            <pf1at_dialog_button name="readTokenDuration">
+                <bounds>415,489,159,25</bounds><text>Use spell duration</text><invisible />
+                <script>function onButtonPress() window.restoreSpellDuration() end</script>
+            </pf1at_dialog_button>
+            <subwindow name="tokenDurationFields">
+                <bounds>18,526,558,81</bounds><noscroll /><invisible />
+            </subwindow>
+            <stringcontrol name="status">
+                <bounds>18,611,556,41</bounds><font>pf1at_dialog_hint</font><multilinespacing>16</multilinespacing><readonly />
+            </stringcontrol>
+            <pf1at_dialog_button name="cancel">
+                <bounds>356,656,80,29</bounds><text>Cancel</text>
+                <script>function onButtonPress() window.close() end</script>
+            </pf1at_dialog_button>
+            <pf1at_dialog_primary name="saveOnly">
+                <bounds>446,656,128,29</bounds><text>Save</text>
+                <script>function onButtonPress() window.save() end</script>
+            </pf1at_dialog_primary>
+            <pf1at_dialog_button name="castOrdinary">
+                <bounds>227,656,119,29</bounds><text>Cast normally</text><invisible />
+                <script>function onButtonPress() window.runOrdinaryCast() end</script>
+            </pf1at_dialog_button>
+            <pf1at_dialog_button name="manualSave">
+                <bounds>232,656,114,29</bounds><text>Save preset</text><invisible />
+                <script>function onButtonPress() window.savePreset() end</script>
+            </pf1at_dialog_button>
+            <pf1at_dialog_primary name="manualPreview">
+                <bounds>446,656,128,29</bounds><text>Preview</text><invisible />
+                <script>function onButtonPress() window.preview() end</script>
+            </pf1at_dialog_primary>
+        </sheetdata>
+    </windowclass>
+
+    <windowclass name="pf1at_cast_choices">
+        <frame>pf1at_dialog_panel_frame</frame>
+        <placement><size width="432" height="149" /><nosave /></placement>
+        <script>
+            local actionPath, resumeCast
+            function loadAction(path, name, reason, resume)
+                actionPath, resumeCast = path, resume
+                spell.setValue(name)
+                status.setValue(reason)
+            end
+            function cast()
+                local path, resume = actionPath, resumeCast
+                close()
+                PF1SpellTargeting.castNative(path, nil, nil, resume)
+            end
+        </script>
+        <sheetdata>
+            <pf1at_dialog_close name="exit" />
+            <stringcontrol name="spell">
+                <bounds>18,12,360,25</bounds><font>pf1at_dialog_title</font><readonly />
+            </stringcontrol>
+            <stringcontrol name="status">
+                <bounds>18,48,394,44</bounds><font>pf1at_dialog_body</font><multilinespacing>17</multilinespacing><readonly />
+            </stringcontrol>
+            <pf1at_dialog_button name="cancel">
+                <bounds>86,102,82,29</bounds><text>Cancel</text>
+                <script>function onButtonPress() window.close() end</script>
+            </pf1at_dialog_button>
+            <pf1at_dialog_primary name="cast_marked">
+                <bounds>178,102,234,29</bounds><text>Cast on previous marked targets</text>
+                <script>function onButtonPress() window.cast() end</script>
+            </pf1at_dialog_primary>
+        </sheetdata>
+    </windowclass>
+
+    <windowclass name="pf1at_target_warning">
+        <frame>pf1at_dialog_panel_frame</frame>
+        <placement><size width="476" height="209" /><nosave /></placement>
+        <script>
+            local onChoice
+            function loadWarning(message, callback, manual)
+                status.setValue(message)
+                question.setValue(manual and "Apply these targets anyway?" or "Cast on these targets anyway?")
+                local label = manual and "Apply anyway" or "Cast anyway"
+                cast_anyway.setText(label, label)
+                onChoice = callback
+            end
+            function choose(cast)
+                local callback = onChoice
+                close()
+                if callback then callback(cast) end
+            end
+        </script>
+        <sheetdata>
+            <pf1at_dialog_close name="exit" />
+            <stringcontrol name="title">
+                <bounds>18,12,400,25</bounds><font>pf1at_dialog_title</font><static text="Check spell targets" />
+            </stringcontrol>
+            <stringcontrol name="status">
+                <bounds>18,46,440,87</bounds><font>pf1at_dialog_body</font><multilinespacing>18</multilinespacing><readonly />
+            </stringcontrol>
+            <stringcontrol name="question">
+                <bounds>18,137,440,24</bounds><font>pf1at_dialog_body</font><readonly />
+            </stringcontrol>
+            <pf1at_dialog_button name="reset">
+                <bounds>184,165,133,29</bounds><text>Reset selection</text>
+                <script>function onButtonPress() window.choose(false) end</script>
+            </pf1at_dialog_button>
+            <pf1at_dialog_primary name="cast_anyway">
+                <bounds>327,165,131,29</bounds><text>Cast anyway</text>
+                <script>function onButtonPress() window.choose(true) end</script>
+            </pf1at_dialog_primary>
+        </sheetdata>
+    </windowclass>
+</root>

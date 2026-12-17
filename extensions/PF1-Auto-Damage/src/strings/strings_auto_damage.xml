@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+    <string name="option_label_PF1AD_MODE">Auto Damage on Hit</string>
+    <string name="option_val_PF1AD_ask">Ask</string>
+    <string name="option_val_PF1AD_always">Always</string>
+    <string name="option_val_PF1AD_off">Off</string>
+</root>

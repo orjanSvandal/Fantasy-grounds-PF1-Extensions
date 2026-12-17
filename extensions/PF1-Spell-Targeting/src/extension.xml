@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root version="3.0">
+    <properties>
+        <name>Feature: PF1 Spell Targeting</name>
+        <version>1.28.0</version>
+        <description>Preview areas from compatible Cast actions or from the map toolbar.</description>
+        <loadorder>1210</loadorder>
+    </properties>
+    <base>
+        <script name="PF1SpellTargetingBuild" file="scripts/announce_version.lua" />
+        <script name="PF1SpellTargetCubes" file="scripts/target_cubes.lua" />
+        <script name="PF1SpellTargetSkills" file="scripts/target_skills.lua" />
+        <script name="PF1SpellTargetRules" file="scripts/target_rules.lua" />
+        <script name="PF1SpellTargetSuggestions" file="scripts/spell_suggestions.lua" />
+        <script name="PF1SpellTargetWallMap" file="scripts/target_wall_map.lua" />
+        <script name="PF1SpellTargetWallEffect" file="scripts/target_wall_effect.lua" />
+        <script name="PF1SpellTargetGraphics" file="scripts/target_graphics.lua" />
+        <script name="PF1SpellTargetPreview" file="scripts/target_preview.lua" />
+        <script name="PF1SpellTargetDuration" file="scripts/target_duration.lua" />
+        <script name="PF1SpellTargetMarkers" file="scripts/target_markers.lua" />
+        <script name="PF1SpellTargetPresets" file="scripts/target_presets.lua" />
+        <script name="PF1SpellTargeting" file="scripts/manager_spell_targeting.lua" />
+        <script name="PF1SpellTargetToolbar" file="scripts/map_toolbar.lua" />
+        <includefile source="graphics/dialog.xml" />
+        <includefile source="campaign/spell_targeting.xml" />
+        <includefile source="campaign/spell_target_map.xml" />
+    </base>
+</root>

@@ -1,0 +1,2 @@
+# Preserve imported package bytes, including on Windows.
+extensions/**/src/** -text

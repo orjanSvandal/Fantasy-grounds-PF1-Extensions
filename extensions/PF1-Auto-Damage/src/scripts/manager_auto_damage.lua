@@ -1,0 +1,1522 @@
+-- Pathfinder 1E and 3.5E share these native attack and damage managers.
+-- This controller observes their results and queues normal ruleset rolls.
+-- It never calculates, applies, or changes a creature's damage itself.
+
+local tResultHooks = {}
+local tProfiles, tProfileSlots, tAttempts, tDamage = {}, {}, {}, {}
+local tPrompts, rPrompt, wPrompt = {}, nil, nil
+local rSequence, rResultFrame, rDamageFrame, rLinkedCast, bForceCritical, bReady, bTagDamageNotice
+local bTracksDamage, bSequenceReplies
+local rDamageApplication, rFortification
+local sDamageManager, sStartupError
+local bStatusRegistered
+local rSpellAction
+local Data
+local nSerial, nProfileSlot = 0, 0
+local sSessionKey, sLastAttack
+local sMarker = "%s*%[PF1AD ([WNQFDS]) ([%w%.%-_]+)%]"
+local sSequenceReply = "pf1ad_sequence_damage_applied"
+local sRetargetDrag = "pf1adretarget"
+local tPauseOutcomes = { dying = true, dead = true, gone = true }
+
+function nextId()
+    nSerial = nSerial + 1
+    return sSessionKey .. "-" .. nSerial
+end
+
+local function mode()
+    local value = OptionsManager.getOption("PF1AD_MODE")
+    if value == "always" or value == "off" then return value end
+    return "ask"
+end
+
+function enabled()
+    return bReady and mode() ~= "off"
+end
+
+function tell(message)
+    Comm.addChatMessage({ font = "systemfont", text = "Auto Damage — " .. message })
+end
+
+function defer(fn)
+    -- Finish the native result callback and its modifier stack before starting
+    -- another roll. Older runtimes can continue after the chained handler ends.
+    if not Timer or not Timer.start or not pcall(Timer.start, 0.01, fn) then fn() end
+end
+
+local function marker(desc)
+    if type(desc) == "string" then return desc:match(sMarker) end
+end
+
+local function setMarker(roll, kind, id)
+    local desc = (roll.sDesc or ""):gsub(sMarker, "")
+    roll.sDesc = string.format("%s [PF1AD %s %s]", desc, kind, id)
+end
+
+local function visibleDesc(desc)
+    return PF1AutoDamageData.clean(desc)
+end
+
+local function sameActor(first, second)
+    if not first or not second then return false end
+    if first == second then return true end
+    local key = PF1AutoDamageRecords.sourceKey(first)
+    return key ~= "" and key == PF1AutoDamageRecords.sourceKey(second)
+end
+
+local function sameTarget(targets, actor)
+    if type(targets) ~= "table" then return false end
+    if targets[1] then
+        if #targets ~= 1 then return false end
+        if type(targets[1]) == "table" and targets[1][1] then return sameTarget(targets[1], actor) end
+        return sameActor(targets[1], actor)
+    end
+    return sameActor(targets, actor)
+end
+
+local function wrap(manager, name, callback)
+    local previous = manager and manager[name]
+    if type(previous) ~= "function" then return false end
+    manager[name] = function(...) return callback(previous, ...) end
+    return true
+end
+
+local function linkWeapon(previous, node, ...)
+    local actor, action = previous(node, ...)
+    if action and node then action.pf1adRecord = DB.getPath(node) end
+    return actor, action
+end
+
+local function linkCast(previous, actor, node, ...)
+    local action = previous(actor, node, ...)
+    if action and node then
+        if action.type == "cast" then
+            action.pf1adRecord = DB.getPath(node)
+        elseif action.type == "damage" then
+            action.pf1adDamageRecord = DB.getPath(node)
+        end
+    end
+    return action
+end
+
+function spellActionPath(kind)
+    if rSpellAction and rSpellAction.kind == kind then return rSpellAction.path end
+end
+
+local function observeSpellAction(previous, drag, node, subRoll, ...)
+    local kind = PF1AutoDamageRecords.recordKind(node)
+    local old = rSpellAction
+    -- The ruleset can call its internal getSpellAction directly, bypassing
+    -- the public builder. Carry the exact sheet path to the roll builders in
+    -- that case, scoped to this native entry point and cleared on error.
+    rSpellAction = (kind == "cast" or kind == "damage")
+        and { kind = kind, path = DB.getPath(node), attackOnly = subRoll == "atk" } or nil
+    local ok, result = pcall(previous, drag, node, subRoll, ...)
+    rSpellAction = old
+    if not ok then error(result) end
+    return result
+end
+
+local function linkWeaponDamage(previous, node, ...)
+    local actor, action = previous(node, ...)
+    if action and node then action.pf1adDamageRecord = DB.getPath(node) end
+    return actor, action
+end
+
+local function markDamage(previous, actor, action, ...)
+    local roll = previous(actor, action, ...)
+    local path = spellActionPath("damage") or (action and (action.pf1adDamageRecord or action.weaponPath))
+    if roll and path and enabled() and PF1AutoDamageRecords.afterDamageRoute(actor, path) then
+        PF1AutoDamageAfter.stamp(roll, path, nil, "")
+    end
+    return roll
+end
+
+local function pairNPCRecords(previous, ...)
+    local attacks, damages, combos = previous(...)
+    if type(attacks) == "table" and type(damages) == "table" then
+        for index, attack in ipairs(attacks) do attack.pf1adDamage = damages[index] end
+    end
+    return attacks, damages, combos
+end
+
+local function rememberProfile(actor, route, label)
+    local id = nextId()
+    -- NPC roll descriptions can cross the drag/hotkey boundary. Retain their
+    -- pairings for this session, with a bound for long-running campaigns.
+    nProfileSlot = nProfileSlot % 2048 + 1
+    local expired = tProfileSlots[nProfileSlot]
+    if expired then tProfiles[expired] = nil end
+    tProfileSlots[nProfileSlot] = id
+    tProfiles[id] = { sourceKey = PF1AutoDamageRecords.sourceKey(actor), route = PF1AutoDamageRecords.copy(route), label = label }
+    return id
+end
+
+function skillCheckPath(roll)
+    return roll.sPF1ACPath or (roll.sDesc or ""):match("%[PF1AC ([^%]]+)%]")
+end
+
+local isSkillCheck = skillCheckPath
+
+local function markAttack(previous, actor, action, ...)
+    local roll = previous(actor, action, ...)
+    if not bReady or not actor or not action or not roll or roll.sType ~= "attack" or action.cm
+        or isSkillCheck(roll) then return roll end
+    local isCast = action.type == "cast"
+    local spellPath = spellActionPath("cast") or (isCast and action.pf1adRecord)
+    if spellPath then
+        if PF1AutoDamageRecords.characterRoute(actor, spellPath) then
+            PF1AutoDamageCasts.stampOrigin(roll, spellPath)
+            -- Attack performs a standalone attack roll, even if the full
+            -- Cast from the same action would also perform SR and a save.
+            if action.subtype == "atk" or (rSpellAction and rSpellAction.attackOnly) then
+                setMarker(roll, "W", spellPath)
+            end
+        end
+        return roll
+    end
+    local path = not isCast and action.pf1adRecord
+    if path then
+        setMarker(roll, "W", path)
+    elseif not isCast and not action.spell and not ActorManager.isPC(actor) then
+        local ok, route = pcall(PF1AutoDamageRecords.npcRoute, actor, action)
+        if ok and route then setMarker(roll, "N", rememberProfile(actor, route, action.label)) end
+    end
+    return roll
+end
+
+local function routeFor(actor, kind, id)
+    if kind == "W" then return PF1AutoDamageRecords.characterRoute(actor, id) end
+    local profile = kind == "N" and tProfiles[id]
+    if profile and profile.sourceKey ~= "" and profile.sourceKey == PF1AutoDamageRecords.sourceKey(actor) then
+        return profile.route, profile.label
+    end
+end
+
+local function identifyAttack(source, roll, modified)
+    if not source or roll.sType ~= "attack" or isSkillCheck(roll) or PF1AutoDamageCasts.read(roll.sDesc) then return end
+    local kind, id = marker(roll.sDesc)
+    if kind then return kind, id end
+    local spell = PF1AutoDamageCasts.origin(roll)
+    if spell then
+        if routeFor(source, "W", spell) then return "W", spell end
+        return
+    end
+    local ok, spellPath = pcall(PF1AutoDamageRecords.spellRecordForAttack, source, roll)
+    if ok and spellPath and routeFor(source, "W", spellPath) then return "W", spellPath end
+    if ActorManager.isPC(source) then
+        local ok, path = pcall(PF1AutoDamageRecords.weaponRecordForRoll, source, roll, modified)
+        if ok and path then return "W", path end
+    else
+        local ok, route, label = pcall(PF1AutoDamageRecords.npcRouteForRoll, source, roll, modified)
+        if ok and route then return "N", rememberProfile(source, route, label) end
+    end
+end
+
+local function prepareDamageGroup(source, _, rolls)
+    if not enabled() or not source or type(rolls) ~= "table" then return end
+    for _, roll in ipairs(rolls) do
+        if (roll.sType == "damage" or roll.sType == "spdamage") and not PF1AutoDamageAfter.origin(roll) then
+            local path = spellActionPath("damage") or PF1AutoDamageRecords.damageRecordForRoll(source, roll)
+            if path and PF1AutoDamageRecords.afterDamageRoute(source, path) then
+                PF1AutoDamageAfter.stamp(roll, path, nil, PF1AutoDamageAfter.chain(roll.sDesc))
+            end
+        end
+    end
+end
+
+local function prepareAttackGroup(source, _, rolls)
+    if not enabled() or not source or type(rolls) ~= "table" then return end
+    -- The same targeting event runs for a click or a drop on a token. A full
+    -- Cast already has its own resolver, including for unarmed spell attacks.
+    for _, roll in ipairs(rolls) do
+        if roll.sType == "cast" then return end
+        if roll.sType == "castclc" or roll.sType == "castsave" or roll.sType == "spellsave" then return end
+    end
+    for _, roll in ipairs(rolls) do
+        local path = roll.sType == "attack" and spellActionPath("cast")
+        if path and PF1AutoDamageRecords.characterRoute(source, path) then PF1AutoDamageCasts.stampOrigin(roll, path) end
+        if not marker(roll.sDesc) then
+            local kind, id = identifyAttack(source, roll, false)
+            if kind then setMarker(roll, kind, id) end
+        end
+    end
+end
+
+local function selectedTarget(actor)
+    local targets = TargetingManager.getFullTargets(actor) or {}
+    if #targets == 1 and ActorManager.getCTNode(targets[1]) then return targets[1] end
+end
+
+local function automaticTarget(actor)
+    if ModifierStack and ModifierStack.getTargeting and not ModifierStack.getTargeting() then return end
+    return selectedTarget(actor)
+end
+
+local function downStatus(actor)
+    local status
+    if ActorHealthManager and ActorHealthManager.getHealthStatus then
+        local ok, result = pcall(ActorHealthManager.getHealthStatus, actor)
+        if ok then status = result end
+    end
+    if not status then
+        local getWounds = (ActorManager35E and ActorManager35E.getWoundPercent)
+            or (ActorManager2 and ActorManager2.getPercentWounded)
+        if getWounds then
+            local ok, _, result = pcall(getWounds, actor)
+            if ok then status = result end
+        end
+    end
+    if type(status) ~= "string" or status == "" then return end
+    local key = status:lower()
+    if key == "dying" or status == (ActorHealthManager and ActorHealthManager.STATUS_DYING) then return "dying" end
+    if key == "dead" or status == (ActorHealthManager and ActorHealthManager.STATUS_DEAD) then return "dead" end
+    return false
+end
+
+local function newAttempt(source, target, route, label, sequence, context)
+    local id = nextId()
+    local ticket = { id = id, source = source, target = target, route = route, label = label,
+        sequence = sequence, results = {}, depth = 0, awaiting = "attack" }
+    ticket.context, ticket.lease = Data.acquire(context or (not sequence and Data.getActiveContext()) or nil, "action link")
+    Data.associate(ticket.lease, source, nil, target)
+    if sequence then
+        ticket.targetKey = PF1AutoDamageRecords.actorKey(target)
+        ticket.targetName = ActorManager.getDisplayName(target)
+    end
+    tAttempts[id] = ticket
+    return ticket
+end
+
+local function complete(ticket, outcome)
+    if not ticket or ticket.completed then return end
+    ticket.completed = true
+    tAttempts[ticket.id], tDamage[ticket.id] = nil, nil
+    local sequence = ticket.sequence
+    if sequence and rSequence == sequence and sequence.current == ticket then
+        sequence.current = nil
+        if outcome == "failed" then
+            rSequence = nil
+            tell("The ruleset could not apply the damage. Full Attack stopped.")
+        elseif tPauseOutcomes[outcome] and sequence.steps[sequence.index] then
+            sequence.decision = { id = ticket.id, targetKey = ticket.targetKey, targetName = ticket.targetName,
+                outcome = outcome, lease = ticket.lease }
+            ticket.lease = nil
+            defer(function() PF1AutoDamage.showSequencePause(sequence) end)
+        else
+            defer(function() PF1AutoDamage.advance(sequence) end)
+        end
+    end
+    Data.release(ticket.lease)
+end
+
+function warnChain(reason)
+    if reason == "loop" then
+        tell("The linked actions would form a loop. The chain stopped.")
+    elseif reason == "limit" then
+        tell("The linked actions reached the 20-action limit. The chain stopped.")
+    else
+        tell("The action link has an invalid chain. The chain stopped.")
+    end
+end
+
+local function playLinkedAction(ticket)
+    if ticket.completed then return end
+    local targetKey = PF1AutoDamageRecords.actorKey(ticket.target)
+    local nodeTarget = targetKey ~= "" and DB.findNode(targetKey)
+    if not nodeTarget then
+        tell("The target has left the Combat Tracker.")
+        complete(ticket)
+        return
+    end
+    local route, target = ticket.route, ActorManager.resolveActor(nodeTarget)
+    if not target then complete(ticket); return end
+    local kind = route.kind or "damage"
+    local trail, reason = PF1AutoDamageRecords.addToChain(ticket.chain, PF1AutoDamageRecords.chainKind(route) or kind, route.path)
+    if not trail or PF1AutoDamageRecords.loopAction(route) then
+        warnChain(reason or "loop")
+        complete(ticket)
+        return
+    end
+    if kind == "roll" then
+        sLastAttack = "Roll & Link started for " .. route.label .. "."
+        PF1AutoDamageRoll.start(ticket.source, target, route, ticket.bSecret, ticket.bTower,
+            function(resultTarget, resultRoute)
+                -- Sibling outcomes share the parent trail. They can both
+                -- choose the same action, while a true return to an ancestor
+                -- still trips the existing chain guard.
+                PF1AutoDamage.launchLinked(ticket.source, resultTarget, resultRoute, trail,
+                    ticket.bSecret, ticket.bTower, ticket.critical, ticket.context)
+            end, function() complete(ticket) end, ticket.context)
+        return
+    end
+    if kind == "cast" then
+        local node = route.path and DB.findNode(route.path)
+        local previous = rLinkedCast
+        local context = { source = ticket.source, target = target, chain = trail, secret = ticket.bSecret, tower = ticket.bTower }
+        rLinkedCast = context
+        local ok, err
+        if node and SpellManager and SpellManager.onSpellAction then ok, err = pcall(SpellManager.onSpellAction, nil, node) end
+        rLinkedCast = previous
+        if not ok or not context.launched then
+            tell("The linked Cast action could not be started.")
+            if err and Debug and Debug.console then Debug.console("Auto Damage", err) end
+        end
+        complete(ticket)
+        return
+    end
+    if kind == "attack" then
+        local node = route.path and DB.findNode(route.path)
+        local _, attack
+        if node and CharManager and CharManager.getWeaponAttackRollStructures then
+            _, attack = CharManager.getWeaponAttackRollStructures(node, 1)
+        end
+        local manager = PF1AutoDamageRecords.attackManager()
+        if attack and manager then
+            local roll = manager.getRoll(ticket.source, attack)
+            if roll then
+                roll.bSecret, roll.bTower = ticket.bSecret, ticket.bTower
+                roll.sDesc = PF1AutoDamageAfter.withChain(roll.sDesc, trail)
+                ActionsManager.actionDirect(ticket.source, roll.sType, { roll }, { { target } })
+            end
+        else
+            tell("The linked weapon attack could not be built.")
+        end
+        complete(ticket)
+        return
+    end
+    local ok, roll = pcall(PF1AutoDamageRecords.damageRoll, ticket.source, ticket.route)
+    if not ok or not roll then
+        tell("The linked damage could not be built. Roll it from the sheet.")
+        if not ok and Debug and Debug.console then Debug.console("PF1 Auto Damage", roll) end
+        complete(ticket)
+        return
+    end
+    -- Use a fresh target actor for a separate, single-target damage action.
+    -- Native multi-target attack results may give the original target an nOrder.
+    roll.bSecret, roll.bTower = ticket.bSecret, ticket.bTower
+    roll.bCritical = ticket.critical
+    if bTracksDamage then
+        -- A player keeps the queue, but only the host knows the result of
+        -- applying damage. Ask for a receipt with the usual damage notice.
+        ticket.damageMarker = ticket.sequence and not Session.IsHost and "S" or "D"
+        if ticket.sequence and Session.IsHost then ticket.downBefore = downStatus(target) end
+        setMarker(roll, ticket.damageMarker, ticket.id)
+        roll.sPF1ADTicketId = ticket.id
+        tDamage[ticket.id] = ticket
+    end
+    if route.path and PF1AutoDamageRecords.afterDamageRoute(ticket.source, route.path) then
+        PF1AutoDamageAfter.stamp(roll, route.path, ticket.id, trail)
+    end
+    local criticalManager = ActionAttackCore and ActionAttackCore.clearCritState and ActionAttackCore
+        or PF1AutoDamageRecords.attackManager()
+    if ticket.critical and criticalManager and criticalManager.clearCritState and bTracksDamage then
+        criticalManager.clearCritState(ticket.source, target)
+    end
+    local launched, err = pcall(ActionsManager.actionDirect, ticket.source, roll.sType, { roll }, { { target } })
+    if not launched then
+        tell("The native damage action failed. Check chat before rerolling.")
+        if Debug and Debug.console then Debug.console("PF1 Auto Damage", err) end
+        complete(ticket)
+    else
+        sLastAttack = "Linked damage sent to the ruleset."
+        if not bTracksDamage then complete(ticket) end
+    end
+end
+
+local function playLink(ticket)
+    return Data.dispatch(ticket.context, playLinkedAction, ticket)
+end
+
+function launchLinked(source, target, route, chain, secret, tower, critical, context)
+    if not enabled() or not route then return end
+    local ticket = newAttempt(source, target, route, route.label, nil, context)
+    ticket.chain, ticket.bSecret, ticket.bTower, ticket.critical = chain, secret, tower, critical == true
+    playLink(ticket)
+end
+
+function showPrompt()
+    if rPrompt then return end
+    while #tPrompts > 0 do
+        local ticket = table.remove(tPrompts, 1)
+        if not ticket.completed then
+            local currentMode = mode()
+            if currentMode == "always" then
+                playLink(ticket)
+            elseif currentMode == "off" then
+                complete(ticket)
+            else
+                rPrompt = ticket
+                local opened, window = pcall(Interface.openWindow, "pf1ad_damage_prompt", "")
+                wPrompt = opened and window or nil
+                if wPrompt and wPrompt.loadHit then
+                    local source = ActorManager.getDisplayName(ticket.source)
+                    local target = ActorManager.getDisplayName(ticket.target)
+                    local rendered = pcall(wPrompt.loadHit, ticket.id, source, target, ticket.label or "Attack", ticket.critical,
+                        ticket.route.kind, ticket.route.label)
+                    if rendered then return end
+                end
+                rPrompt, window, wPrompt = nil, wPrompt, nil
+                if window and window.close then window.close() end
+                sLastAttack = "The confirmation window could not open."
+                tell(sLastAttack .. " Use Always in Auto Damage on Hit to run links without a prompt.")
+                complete(ticket)
+            end
+        end
+    end
+end
+
+function answer(id, accepted, alreadyClosing)
+    if not rPrompt or rPrompt.id ~= id then return end
+    local ticket, window = rPrompt, wPrompt
+    rPrompt, wPrompt = nil, nil
+    if window and not alreadyClosing then window.close() end
+    defer(function()
+        if accepted and mode() ~= "off" then playLink(ticket) else complete(ticket) end
+        PF1AutoDamage.showPrompt()
+    end)
+end
+
+local function offerLink(ticket)
+    if mode() == "always" then
+        defer(function() if enabled() then playLink(ticket) else complete(ticket) end end)
+    else
+        tPrompts[#tPrompts + 1] = ticket
+        defer(PF1AutoDamage.showPrompt)
+    end
+end
+
+function linkedHit(source, target, route, chain, hidden, tower, critical, context)
+    if not enabled() then return end
+    local ticket = newAttempt(source, target, route, route.label, nil, context)
+    ticket.chain, ticket.bSecret, ticket.bTower, ticket.critical = chain, hidden, tower, critical
+    offerLink(ticket)
+end
+
+local function skillCheckResolved(source, target, check)
+    if type(check) ~= "table" or not source then return end
+    local roll = check.roll or { sType = "attack", sDesc = check.sDesc, bSecret = check.bSecret }
+    local key = Data.rollKey(roll) or Data.read(check.sDesc)
+    local gate = PF1AutoDamageCasts.read(check.sDesc)
+    local context, lease = Data.acquire(Data.contextOf(key) or (gate and gate.context)
+        or Data.getActiveContext(), "opposed result")
+    Data.publish(source, target, roll, check.sResult, nil, context, key)
+    if not enabled() or PF1AutoDamageRecords.actorKey(target) == "" then return Data.release(lease) end
+    local path = check.sRecordPath
+    local phase = PF1AutoDamageRecords.attackPhase(path)
+    if not phase then return Data.release(lease) end
+    local hit = check.sResult == "hit"
+    if gate then
+        if gate.path == path then
+            PF1AutoDamageCasts.report(gate, source, target, "a", hit and "passed" or "failed", check.bSecret, nil, context)
+        end
+        return Data.release(lease)
+    end
+    if hit then
+        local route = PF1AutoDamageRecords.characterRoute(source, path)
+        if route then
+            local trail, reason = PF1AutoDamageRecords.addToChain(PF1AutoDamageAfter.chain(check.sDesc), phase, path, true)
+            if trail then linkedHit(source, target, route, trail, check.bSecret, false, false, context)
+            else warnChain(reason) end
+        end
+    end
+    Data.release(lease)
+end
+
+local function finishAttack(ticket)
+    if ticket.completed or ticket.awaiting or ticket.depth > 0 then return end
+    local attack, confirm, concealment = ticket.results.attack, ticket.results.critconfirm, ticket.results.misschance
+    if not attack then complete(ticket); return end
+    local bHit = attack.result == "hit" or attack.result == "crit" or attack.threat
+    local bCritical = attack.result == "crit" and not attack.threat
+    if confirm then bCritical = confirm.result == "crit" end
+    -- Failed confirmation still leaves the original hit intact. Conversely,
+    -- a critical threat or concealment check with no known result is unfinished.
+    local needsConcealment = attack.missChance > 0 or (confirm and confirm.missChance > 0)
+    local uncertain = ticket.manualDefense or (attack.threat and (not confirm or not confirm.result))
+        or (needsConcealment and not concealment and bHit)
+        or (concealment and concealment.result == nil)
+    if concealment and concealment.result == "miss" then bHit = false end
+    if ticket.openingRoll then
+        local result = attack.result
+        if concealment and concealment.result == "miss" then result = "miss"
+        elseif uncertain and attack.threat then result = "critical threat"
+        elseif not uncertain and bHit then result = bCritical and "crit" or "hit" end
+        Data.publish(ticket.source, ticket.target, ticket.openingRoll, result, nil, ticket.context)
+    end
+    if uncertain and bHit and ticket.route and mode() ~= "off" then
+        tell("A follow-up defense needs manual resolution for this hit. Roll its damage from the sheet if it hits.")
+    end
+    if ticket.castGate then
+        local result = bHit and not uncertain and (bCritical and "critical" or "passed") or "failed"
+        PF1AutoDamageCasts.report(ticket.castGate, ticket.source, ticket.target, "a", result, ticket.bSecret, ticket.bTower,
+            ticket.context)
+        complete(ticket)
+        return
+    end
+    if not bHit or uncertain or not ticket.route or mode() == "off" then
+        sLastAttack = uncertain and "A follow-up defense was unresolved." or "No qualifying hit."
+        if not attack.result and not attack.threat then sLastAttack = "The ruleset did not report a hit or miss for the attack." end
+        complete(ticket)
+        return
+    end
+    ticket.critical = bCritical
+    sLastAttack = mode() == "ask" and "Hit confirmed. Waiting for the confirmation window." or "Hit confirmed. Running the action link."
+    offerLink(ticket)
+end
+
+local function summarizePhase(kind, roll, desc, message)
+    local state = roll.sResult
+    if type(state) == "string" then state = state:lower() end
+    if state == "fumble" then state = "miss" end
+    if state ~= "hit" and state ~= "miss" and state ~= "crit" then state = nil end
+    local summary = roll.sDesc or ""
+    if type(roll.sResults) == "string" then summary = summary .. " " .. roll.sResults end
+    for _, line in ipairs(type(roll.aMessages) == "table" and roll.aMessages or {}) do
+        if type(line) == "string" then summary = summary .. " " .. line end
+    end
+    if message and type(message.text) == "string" then summary = summary .. " " .. message.text end
+    if not state then
+        -- Consume native results including variants that report the outcome
+        -- only in the chat result, without calculating defense a second time.
+        if summary:find("[CRITICAL HIT]", 1, true) then state = "crit"
+        elseif summary:find("[MISS]", 1, true) or summary:find("[AUTOMATIC MISS]", 1, true)
+            or summary:find("[CRIT NOT CONFIRMED]", 1, true) then state = "miss"
+        elseif summary:find("[HIT]", 1, true) or summary:find("[AUTOMATIC HIT]", 1, true) then state = "hit" end
+        if not state and type(roll.bHit) == "boolean" then state = roll.bHit and "hit" or "miss" end
+        if not state and kind == "misschance" and ActionsManager.total then
+            local chance = tonumber(desc:match("%[MISS CHANCE (%d+)%%%]"))
+            if chance then state = ActionsManager.total(roll) > chance and "hit" or "miss" end
+        end
+    end
+    return { result = state, threat = roll.bCritThreat == true or summary:find("[CRITICAL THREAT]", 1, true) ~= nil,
+        missChance = tonumber(roll.nMissChance) or 0 }
+end
+
+local function noteFollowUp(source, targets, roll)
+    local ticket = rResultFrame and rResultFrame.ticket
+    if ticket and type(roll) == "table" and sameActor(source, ticket.source) and sameTarget(targets, ticket.target) then
+        local kind = roll.sType or ""
+        if kind == "critconfirm" or kind == "misschance" then
+            if tResultHooks[kind] then
+                ticket.awaiting = kind
+                setMarker(roll, "F", ticket.id)
+            else
+                ticket.manualDefense = true
+            end
+        elseif kind:lower():find("mirror", 1, true) then
+            -- Mirror Image extensions may replace the struck target. A damage
+            -- roll remains manual until that extension supplies an exact result.
+            ticket.manualDefense = true
+        end
+    end
+end
+
+local function launchFollowUp(previous, source, targets, roll, ...)
+    noteFollowUp(source, targets, roll)
+    PF1AutoDamageCasts.noteFollowUp(source, targets, roll)
+    return previous(source, targets, roll, ...)
+end
+
+local function observeResult(previous, kind, source, target, roll, ...)
+    -- Skill Checks publishes its own final verdict. Keep the original chain
+    -- and Cast markers available to that extension until its result arrives.
+    if type(roll) ~= "table" or (kind == "attack" and isSkillCheck(roll)) then
+        return previous(source, target, roll, ...)
+    end
+    local tag, id = marker(roll.sDesc)
+    local castGate = PF1AutoDamageCasts.read(roll.sDesc)
+    if not tag and not castGate then
+        if kind == "attack" and enabled() then
+            if PF1AutoDamageRecords.actorKey(target) ~= "" then tag, id = identifyAttack(source, roll, true) end
+            if not tag and source and not isSkillCheck(roll) then
+                sLastAttack = target and "No unique action link for the attack." or "The attack had no target."
+            end
+        end
+        if not tag then return previous(source, target, roll, ...) end
+    end
+    local ticket
+    if tag == "Q" or tag == "F" then
+        ticket = tAttempts[id]
+        if ticket and (ticket.awaiting ~= kind or not sameActor(source, ticket.source)
+                or not sameActor(target, ticket.target)) then ticket = nil end
+    elseif kind == "attack" and mode() ~= "off" and PF1AutoDamageRecords.actorKey(target) ~= "" then
+        local route, label = routeFor(source, tag, id)
+        if (route or castGate) and not isSkillCheck(roll) then
+            ticket = newAttempt(source, target, route, label)
+            ticket.castGate = castGate
+            local trail = PF1AutoDamageAfter.chain(roll.sDesc)
+            local phase = tag == "W" and PF1AutoDamageRecords.attackPhase(id) or "attack"
+            local reason
+            ticket.chain, reason = PF1AutoDamageRecords.addToChain(trail, phase, tag == "W" and id or nil, true)
+            if not ticket.chain then
+                warnChain(reason)
+                complete(ticket)
+                ticket = nil
+            end
+        else
+            sLastAttack = "No enabled action link or damage profile for the attack."
+        end
+    elseif kind == "attack" and tag and mode() ~= "off" then
+        sLastAttack = "The attack had no Combat Tracker target."
+    end
+
+    local originalDesc = roll.sDesc
+    local desc = visibleDesc(originalDesc)
+    roll.sDesc = desc
+    local previousFrame = rResultFrame
+    local frame
+    -- Scope continuation capture to this exact native callback. If the engine
+    -- resolves a secondary roll synchronously, depth postpones finalization
+    -- until both it and the opening result have returned.
+    if ticket then
+        ticket.depth = ticket.depth + 1
+        ticket.awaiting = nil
+        ticket.bSecret = ticket.bSecret or roll.bSecret
+        ticket.bTower = ticket.bTower or roll.bTower
+        ticket.label = ticket.label or roll.sLabel or desc:gsub("^%s*%b[]%s*", ""):gsub("%s*%b[]", "")
+        frame = { ticket = ticket, kind = kind, roll = roll }
+    end
+    rResultFrame = frame
+    local ok, result = pcall(previous, source, target, roll, ...)
+    rResultFrame = previousFrame
+    roll.sDesc = originalDesc
+    if ticket then
+        if kind == "attack" and ok then
+            -- The underlying resolver and the published event may both see
+            -- the same roll. Mark the exact target, since one roll can hit many.
+            local targetKey = PF1AutoDamageRecords.actorKey(target)
+            local handled = roll.pf1adResolved or {}
+            handled[targetKey] = true
+            roll.pf1adResolved = handled
+            if frame.nativeResult then frame.nativeResult.pf1adResolved = handled end
+        end
+        ticket.depth = ticket.depth - 1
+        if ok then
+            ticket.results[kind] = summarizePhase(kind, frame.nativeResult or roll, desc, frame.message)
+            local phase = ticket.results[kind]
+            if kind == "attack" then
+                ticket.openingRoll = roll
+                if ticket.awaiting then
+                    Data.publish(source, target, roll, phase.threat and "critical threat" or phase.result, nil, ticket.context)
+                end
+            else
+                Data.publish(source, target, roll, phase.result, nil, ticket.context)
+            end
+            finishAttack(ticket)
+        else
+            complete(ticket)
+        end
+    end
+    if not ok then error(result) end
+    return result
+end
+
+local function rememberNativeResult(source, target, roll)
+    if type(roll) ~= "table" then return end
+    Data.rememberResult(source, target, roll)
+    local frame = rResultFrame
+    if frame then
+        if sameActor(source, frame.ticket.source) and sameActor(target, frame.ticket.target)
+            and roll.sType == frame.kind then frame.nativeResult = roll end
+        return
+    end
+    -- Some native or extension-owned actions call the resolver directly.
+    -- Observe the published result when it did not pass a wrapped handler.
+    local targetKey = PF1AutoDamageRecords.actorKey(target)
+    if enabled() and roll.sType == "attack" and not (roll.pf1adResolved and roll.pf1adResolved[targetKey]) then
+        Data.withResult(function(...) return observeResult(function() end, "attack", ...) end, source, target, roll)
+    end
+end
+
+local function observeNativeResolve(previous, source, target, roll, ...)
+    -- Another extension can call the ruleset resolver without the registered
+    -- result handler. Use the same hit path when that happens. An attack
+    -- already being observed finishes through the outer handler only.
+    if not rResultFrame and enabled() and type(roll) == "table" and roll.sType == "attack" then
+        if isSkillCheck(roll) then
+            local desc = roll.sDesc
+            roll.sDesc = visibleDesc(desc)
+            local ok, result = pcall(previous, source, target, roll, ...)
+            roll.sDesc = desc
+            if not ok then error(result) end
+            return result
+        end
+        return Data.withResult(function(...) return observeResult(previous, "attack", ...) end, source, target, roll, ...)
+    end
+    return previous(source, target, roll, ...)
+end
+
+local function damageTicket(kind, id, source, target)
+    local ticket = id and tDamage[id]
+    if ticket and kind == ticket.damageMarker and sameActor(source, ticket.source) and sameActor(target, ticket.target) then
+        return ticket
+    end
+end
+
+local function setupAutoCritical(previous, roll, source, target, ...)
+    local kind, id = marker(roll.sDesc)
+    local ticket = damageTicket(kind, id, source, target)
+    if not ticket then return previous(roll, source, target, ...) end
+    -- Native critical state is shared by source/target. Pin these damage dice
+    -- to this exact attack, leaving the native state available for other rolls.
+    local old = bForceCritical
+    bForceCritical = ticket.critical
+    roll.bCritical = ticket.critical
+    local ok, result = pcall(previous, roll, source, target, ...)
+    bForceCritical = old
+    roll.bCritical = ticket.critical
+    if not ok then error(result) end
+    return result
+end
+
+local function readCritical(previous, ...)
+    if bForceCritical ~= nil then return false end
+    return previous(...)
+end
+
+local function applyModernModifiers(previous, source, target, roll, ...)
+    if type(roll) == "table" and roll.sType == "damage" then
+        -- The shared d20 builder uses ActionsManager for modifiers and
+        -- ActionAttackCore for the native per-target critical token.
+        return setupAutoCritical(function(r, s, t, ...) return previous(s, t, r, ...) end, roll, source, target, ...)
+    end
+    return previous(source, target, roll, ...)
+end
+
+local function cleanChatRecord(message)
+    if type(message) ~= "table" or type(message.text) ~= "string"
+        or not message.text:find("[PF1AD", 1, true) then return message end
+    local copy = {}
+    for key, value in pairs(message) do copy[key] = value end
+    copy.text = visibleDesc(message.text)
+    return copy
+end
+
+local function cleanActionMessage(previous, source, roll, ...)
+    local message = previous(source, roll, ...)
+    -- Damage messages can double as payloads in the legacy ruleset. The
+    -- notify wrapper restores the private markers for host application.
+    if bTagDamageNotice or not rDamageFrame then message = cleanChatRecord(message) end
+    PF1AutoDamageCasts.capture(roll, message)
+    if message then Data.capture(source, message.text, message.secret) end
+    if rResultFrame and roll == rResultFrame.roll then rResultFrame.message = message end
+    return message
+end
+
+local function cleanResultOutput(previous, secret, source, target, long, short, ...)
+    if long then Data.capture(source, long.text, secret or long.secret) end
+    return previous(secret, source, target, cleanChatRecord(long), cleanChatRecord(short), ...)
+end
+
+local function cleanChatDelivery(previous, message, ...)
+    if type(message) == "table" then Data.capture(nil, message.text, message.secret) end
+    return previous(cleanChatRecord(message), ...)
+end
+
+local function tagDamageNotice(previous, source, target, a, b, c, ...)
+    local frame = rDamageFrame
+    if frame and (not sameActor(source, frame.source) or not sameTarget(target, frame.target)) then frame = nil end
+    local dataKey = Data.rollKey(type(a) == "table" and a) or (frame and Data.rollKey(frame.roll)) or Data.read(c)
+    local lease
+    if not dataKey and Data.actorId(source) and Data.actorId(target) then
+        local id
+        id, lease = Data.acquire(nil, "damage notice")
+        dataKey = Data.makeKey(id)
+    end
+    -- Only the native health notification needs the correlation ID. Its
+    -- normal chat output and spell/weapon matching keep the same description.
+    local function notice(text)
+        if frame then
+            text = visibleDesc(text)
+            if frame.ticket then
+                text = string.format("%s [PF1AD %s %s]", text, frame.ticket.damageMarker, frame.ticket.id)
+            end
+            text = PF1AutoDamageAfter.carryToDamageText(text, frame.roll)
+        end
+        return Data.tag(text, dataKey)
+    end
+    if type(c) == "string" then
+        c = notice(c)
+        if frame and tonumber((...)) then frame.roll.nTotal = tonumber((...)) end
+    elseif type(a) == "table" then
+        local payload = {}
+        for key, value in pairs(a) do payload[key] = value end
+        a = payload
+        if type(a.sDesc) == "string" then a.sDesc = notice(a.sDesc) end
+        if type(a.sDamage) == "string" then a.sDamage = notice(a.sDamage) end
+        if dataKey then a.sPF1ADData = dataKey end
+        local path, id, trail = PF1AutoDamageAfter.origin(a)
+        if enabled() then
+            path = path or PF1AutoDamageRecords.damageRecordForRoll(source, a)
+            if not id or id == "0" then
+                if path and PF1AutoDamageRecords.afterDamageRoute(source, path) then
+                    PF1AutoDamageAfter.stamp(a, path, nextId(), trail)
+                end
+            end
+        end
+        PF1AutoDamageAfter.rememberNotice(source, target, a)
+    end
+    if dataKey and bTracksDamage then Data.wait("damage", dataKey, source, target) end
+    local ok, result = pcall(previous, source, target, a, b, c, ...)
+    if not ok or result == false then Data.unwait("damage", dataKey, source, target) end
+    Data.release(lease)
+    if not ok then error(result, 0) end
+    return result
+end
+
+local function sequenceOwnerNode(source)
+    if ActorManager.isPC(source) then return ActorManager.getCreatureNode(source) end
+    return ActorManager.getCTNode(source)
+end
+
+local function damageApplication(source, target, kind, id)
+    if not Session.IsHost or not id then return end
+    if kind == "S" and bSequenceReplies then
+        local node = sequenceOwnerNode(source)
+        local owner = node and DB.getOwner(node)
+        local targetKey = PF1AutoDamageRecords.actorKey(target)
+        if owner and owner ~= "" and targetKey ~= "" then
+            return { source = source, target = target, targetKey = targetKey, owner = owner, id = id,
+                sourceKey = PF1AutoDamageRecords.sourceKey(source) }
+        end
+    elseif kind == "D" then
+        local ticket = damageTicket(kind, id, source, target)
+        if ticket then
+            return { source = source, target = target, targetKey = ticket.targetKey, ticket = ticket }
+        end
+    end
+end
+
+local function finishDamageApplication(application, applied)
+    if not application then return end
+    local outcome = applied and "applied" or "failed"
+    if applied and application.targetKey then
+        if not DB.findNode(application.targetKey) then
+            outcome = "gone"
+        elseif application.downBefore == false then
+            outcome = downStatus(application.target) or outcome
+        end
+    end
+    if application.ticket then
+        complete(application.ticket, outcome)
+    else
+        Comm.deliverOOBMessage({ type = sSequenceReply, id = application.id,
+            source = application.sourceKey, target = application.targetKey,
+            outcome = outcome }, application.owner)
+    end
+end
+
+local function receiveSequenceReply(msg)
+    if Session.IsHost then return end
+    local ticket = tDamage[msg.id or ""]
+    if not ticket or ticket.damageMarker ~= "S"
+        or msg.source ~= ticket.sequence.sourceKey or msg.target ~= ticket.targetKey then return end
+    if msg.outcome == "applied" or msg.outcome == "failed" or tPauseOutcomes[msg.outcome] then
+        complete(ticket, msg.outcome)
+    end
+end
+
+local function applyDamage(previous, source, target, a, b, c, ...)
+    -- The legacy damage manager passes its text separately. Versions using the
+    -- roll object carry the same encoded marker in its description instead.
+    local field = type(a) == "table" and (type(a.sDesc) == "string" and "sDesc" or "sDamage")
+    local desc = field and a[field] or c
+    if rFortification and sameActor(source, rFortification.source) and sameActor(target, rFortification.target)
+        and desc == rFortification.desc then
+        return previous(source, target, a, b, c, ...)
+    end
+    local kind, id = marker(desc)
+    local application = damageApplication(source, target, kind, id)
+    local ticket = application and application.ticket
+    if application and application.targetKey then application.downBefore = downStatus(target) end
+    local hidden = type(a) == "table" and (a.bSecret or a.bTower) or a == true
+    local frame = PF1AutoDamageAfter.begin(source, target, desc, hidden or (ticket and ticket.bSecret),
+        type(a) == "table" and a or nil, b, tonumber((...)))
+    if type(desc) == "string" and desc:find("[PF1AD", 1, true) then
+        if field then
+            a[field] = visibleDesc(desc)
+            if type(a.sDamage) == "string" then a.sDamage = visibleDesc(a.sDamage) end
+        else c = visibleDesc(desc) end
+    end
+    local old = rDamageApplication
+    rDamageApplication = application or old
+    local ok, result = pcall(Data.scope, frame and frame.context, previous, source, target, a, b, c, ...)
+    rDamageApplication = old
+    PF1AutoDamageAfter.finish(frame, ok)
+    finishDamageApplication(application, ok)
+    if not ok then error(result) end
+    return result
+end
+
+local function nativeDamageResolved(source, target, roll)
+    if type(roll) ~= "table" then return end
+    PF1AutoDamageAfter.damageResolved(source, target, roll)
+    -- A wrapped application reports after it returns, including when the
+    -- ruleset also publishes this event inside the health callback.
+    if rDamageApplication and sameActor(source, rDamageApplication.source)
+        and sameActor(target, rDamageApplication.target) then return end
+    local kind, id = marker(roll.sDesc or roll.sDamage)
+    local application = damageApplication(source, target, kind or "D", id or roll.sPF1ADTicketId)
+    if application and application.ticket then application.downBefore = application.ticket.downBefore end
+    finishDamageApplication(application, true)
+end
+
+local function observeDamage(previous, source, target, roll, ...)
+    if type(roll) ~= "table" then return previous(source, target, roll, ...) end
+    local kind, id = marker(roll.sDesc)
+    local ticket = damageTicket(kind, id, source, target)
+    local path, id, trail = PF1AutoDamageAfter.origin(roll)
+    local oldDesc, oldId = roll.sDesc, roll.sPF1ADDamageId
+    if path and (not id or id == "0") then PF1AutoDamageAfter.stamp(roll, path, nextId(), trail) end
+    local old = rDamageFrame
+    rDamageFrame = { ticket = ticket, roll = roll, source = source, target = target }
+    local ok, result = pcall(previous, source, target, roll, ...)
+    rDamageFrame = old
+    roll.sDesc, roll.sPF1ADDamageId = oldDesc, oldId
+    if ticket and not ok then
+        complete(ticket, "failed")
+    elseif ticket and not Session.IsHost and not ticket.sequence then
+        complete(ticket)
+    end
+    if not ok then error(result) end
+    return result
+end
+
+local function observeFortification(previous, defender, attacker, roll, ...)
+    -- Some defenses roll with attacker and defender reversed, then apply
+    -- damage directly in a local callback. Match the original application text.
+    local kind, id = marker(type(roll) == "table" and roll.aType and tonumber(roll.aTotal) and roll.aMessagetext)
+    local application = damageApplication(attacker, defender, kind, id)
+    local desc = type(roll) == "table" and roll.aMessagetext
+    if not application and not PF1AutoDamageAfter.read(desc) and not Data.read(desc) then return previous(defender, attacker, roll, ...) end
+    if application and application.targetKey then application.downBefore = downStatus(defender) end
+    local frame = PF1AutoDamageAfter.begin(attacker, defender, desc, roll.bTower, nil, roll.aType, tonumber(roll.aTotal))
+    roll.aMessagetext = visibleDesc(desc)
+    local old, oldFortification = rDamageApplication, rFortification
+    rDamageApplication = application or old
+    rFortification = { source = attacker, target = defender, desc = roll.aMessagetext }
+    local ok, result = pcall(Data.scope, frame and frame.context, previous, defender, attacker, roll, ...)
+    rDamageApplication, rFortification = old, oldFortification
+    PF1AutoDamageAfter.finish(frame, ok)
+    finishDamageApplication(application, ok)
+    if not ok then error(result) end
+    return result
+end
+
+local function addFullTag(roll)
+    if not (roll.sDesc or ""):find("[FULL]", 1, true) then roll.sDesc = (roll.sDesc or "") .. " [FULL]" end
+end
+
+function showSequencePause(sequence)
+    local decision = sequence.decision
+    if rSequence ~= sequence or not decision or decision.window then return end
+    local ok, window = pcall(Interface.openWindow, "pf1ad_full_attack_pause", "")
+    if ok and window and window.loadPause then
+        decision.window = window
+        local loaded = pcall(window.loadPause, decision.id, decision.targetName, #sequence.steps - sequence.index + 1,
+            decision.outcome)
+        if loaded then return end
+        decision.window = nil
+    end
+    tell("Full Attack paused. Use /autofullattack next to reopen the choice or /autofullattack stop to cancel.")
+end
+
+function dragSequenceTarget(id, drag)
+    local sequence = rSequence
+    local decision = sequence and sequence.decision
+    if not decision or decision.id ~= id then return false end
+    local roll = { sType = sRetargetDrag, sDesc = "Choose New Target", aDice = {}, nMod = 0 }
+    ActionsManager.performMultiAction(drag, sequence.source, sRetargetDrag, { roll })
+    drag.setSlot(1)
+    drag.setMetaData(sRetargetDrag, id)
+    return true
+end
+
+function answerSequence(id, action, target, alreadyClosing)
+    local sequence = rSequence
+    local decision = sequence and sequence.decision
+    if not decision or id ~= decision.id then return end
+    if action == "cancel" then
+        rSequence = nil
+        tell("The remaining attacks were canceled.")
+    elseif action == "continue" or action == "retarget" then
+        local hint
+        if action == "continue" then
+            local node = DB.findNode(decision.targetKey)
+            target = node and ActorManager.resolveActor(node)
+            hint = "The original target has left the Combat Tracker. Choose a new target or cancel."
+        else
+            if not target or not ActorManager.getCTNode(target)
+                or PF1AutoDamageRecords.actorKey(target) == decision.targetKey then
+                target = nil
+            end
+            hint = "Drag and drop onto a different token or Combat Tracker entry."
+        end
+        if not target then
+            if decision.window then decision.window.setHint(hint) end
+            return
+        end
+        sequence.fixedTarget = target
+    else
+        return
+    end
+    sequence.decision = nil
+    Data.release(decision.lease)
+    if decision.window and not alreadyClosing then decision.window.close() end
+    if rSequence == sequence then defer(function() PF1AutoDamage.advance(sequence) end) end
+end
+
+function advance(sequence)
+    if rSequence ~= sequence or sequence.current or sequence.decision then return end
+    local step = sequence.steps[sequence.index]
+    if not step then rSequence = nil; return end
+    if not DB.findNode(sequence.sourceKey) then
+        rSequence = nil
+        tell("The attacker has left the Combat Tracker. Full Attack stopped.")
+        return
+    end
+    -- A native drop names its target for the whole batch. The target list can
+    -- be empty or point somewhere else, and active initiative is unrelated.
+    local target = sequence.fixedTarget or sequence.firstTarget or selectedTarget(sequence.source)
+    sequence.firstTarget = nil
+    if sequence.fixedTarget and not ActorManager.getCTNode(target) then
+        rSequence = nil
+        tell("The target has left the Combat Tracker. Full Attack ended.")
+        return
+    end
+    if not target then
+        if not sequence.paused then tell("Select one target for the attacker, then use /autofullattack next.") end
+        sequence.paused = true
+        return
+    end
+    sequence.paused = false
+    local route = step.route
+    if step.damage and step.damage.clauses and #step.damage.clauses > 0 then route = { damage = step.damage } end
+    local roll = step.roll
+    if not roll then
+        local attack = PF1AutoDamageRecords.copy(step.attack)
+        attack.pf1adDamage = step.damage
+        local manager = PF1AutoDamageRecords.attackManager()
+        if manager then roll = manager.getRoll(sequence.source, attack) end
+        local ct = ActorManager.getCTNode(sequence.source)
+        if roll and CombatManager.isCTHidden and CombatManager.isCTHidden(ct) then roll.bSecret = true end
+    end
+    if not roll then
+        rSequence = nil
+        tell("The native attack could not be built. Full Attack stopped.")
+        return
+    end
+    local ticket = newAttempt(sequence.source, target, route, step.label, sequence)
+    if step.weaponPath then
+        local trail = PF1AutoDamageAfter.chain(roll.sDesc)
+        local reason
+        ticket.chain, reason = PF1AutoDamageRecords.addToChain(trail, "attack", step.weaponPath, true)
+        if not ticket.chain then
+            warnChain(reason)
+            ticket.route = nil
+        end
+    end
+    sequence.index = sequence.index + 1
+    sequence.current = ticket
+    if not ActorManager.isPC(sequence.source) then addFullTag(roll) end
+    setMarker(roll, "Q", ticket.id)
+    Data.associate(ticket.lease, sequence.source, roll, target)
+    local ok, err = pcall(ActionsManager.actionDirect, sequence.source, "attack", { roll }, { { target } })
+    if not ok then
+        rSequence = nil
+        complete(ticket)
+        tell("The native attack roll failed. Full Attack stopped.")
+        if Debug and Debug.console then Debug.console("PF1 Auto Damage", err) end
+    end
+end
+
+local function startSequence(source, steps, firstTarget, fixedTarget)
+    if rSequence then tell("Finish the current Full Attack or use /autofullattack stop."); return end
+    rSequence = { source = source, sourceKey = PF1AutoDamageRecords.sourceKey(source), steps = steps,
+        index = 1, firstTarget = firstTarget, fixedTarget = fixedTarget }
+    PF1AutoDamage.advance(rSequence)
+end
+
+local function canAutomateNPC(source)
+    return source and not ActorManager.isPC(source) and PF1AutoDamageRecords.sourceKey(source) ~= ""
+end
+
+local function nativeAttackRoute(source, roll)
+    local tag, id = marker(roll.sDesc)
+    local route, label = routeFor(source, tag, id)
+    if route or (tag and tag ~= "N") then return route, label end
+    local ok, parsed, parsedLabel = pcall(PF1AutoDamageRecords.npcRouteForRoll, source, roll)
+    if ok then return parsed, parsedLabel end
+end
+
+local function sequenceNative(source, rolls, target)
+    if not enabled() or not bTracksDamage or not source or PF1AutoDamageRecords.sourceKey(source) == ""
+        or type(rolls) ~= "table" or #rolls < 2 or not target then return false end
+    if not Session.IsHost then
+        local node = sequenceOwnerNode(source)
+        if not bSequenceReplies or not node or not DB.isOwner(node) then return false end
+    end
+    local steps = {}
+    local hasDamage = false
+    for _, roll in ipairs(rolls) do
+        if roll.sType ~= "attack" or isSkillCheck(roll) or roll.bSpell == true
+            or PF1AutoDamageCasts.read(roll.sDesc) or PF1AutoDamageCasts.origin(roll) then return false end
+        local tag, id = marker(roll.sDesc)
+        if not tag and ActorManager.isPC(source) then tag, id = identifyAttack(source, roll, false) end
+        local weaponPath = tag == "W" and id
+        if tag and tag ~= "W" and tag ~= "N" then return false end
+        if weaponPath and PF1AutoDamageRecords.attackPhase(weaponPath) ~= "attack" then return false end
+        local route, label
+        if weaponPath then
+            route, label = routeFor(source, tag, id)
+        elseif not ActorManager.isPC(source) then
+            route, label = nativeAttackRoute(source, roll)
+        end
+        if route then hasDamage = true end
+        steps[#steps + 1] = { roll = PF1AutoDamageRecords.copy(roll), route = route, label = label, weaponPath = weaponPath }
+    end
+    if not hasDamage then return false end
+    startSequence(source, steps, nil, target)
+    return true
+end
+
+local function droppedNPC(source, rolls)
+    -- The encoded source normally survives CoreRPG's drag decoding. When all
+    -- roll markers agree, they also identify the original CT entry in case a
+    -- targeting extension replaced the decoded source during transport.
+    local sourceKey
+    for _, roll in ipairs(rolls) do
+        local tag, id = marker(roll.sDesc)
+        local profile = tag == "N" and tProfiles[id]
+        if not profile or profile.sourceKey == "" then return source end
+        if sourceKey and sourceKey ~= profile.sourceKey then return nil end
+        sourceKey = profile.sourceKey
+    end
+    if sourceKey and PF1AutoDamageRecords.sourceKey(source) ~= sourceKey then
+        local node = DB.findNode(sourceKey)
+        return node and ActorManager.resolveActor(node)
+    end
+    return source
+end
+
+local function nativeDrop(previous, drag, target, ...)
+    local kind = drag and drag.getType()
+    if kind == sRetargetDrag then
+        -- The native combat drop supplies the token's or row's actor. The
+        -- drag only changes the queued target. It carries no attack dice.
+        local slot = drag.getSlot()
+        drag.setSlot(1)
+        local id = drag.getMetaData(sRetargetDrag)
+        drag.setSlot(slot)
+        PF1AutoDamage.answerSequence(id, "retarget", target)
+        return true
+    end
+    -- CoreRPG's drop handler can dispatch directly through actionRoll, so the
+    -- actionDirect wrapper on its own does not see every targeted drag.
+    if enabled() and kind == "attack"
+        and target and ActorManager.getCTNode(target) and ActionsManager.decodeActionFromDrag then
+        local slot = drag.getSlot and drag.getSlot()
+        local ok, encoded, rolls = pcall(ActionsManager.decodeActionFromDrag, drag, false)
+        if slot and drag.setSlot then drag.setSlot(slot) end
+        if ok and type(rolls) == "table" and #rolls > 0 then
+            local source = droppedNPC(encoded, rolls)
+            if sequenceNative(source, rolls, target) then return true end
+            if Session.IsHost and canAutomateNPC(source) then
+                local roll = #rolls == 1 and rolls[1]
+                if roll and roll.sType == "attack" and not isSkillCheck(roll) then
+                    local tag, id = marker(roll.sDesc)
+                    local route, label = nativeAttackRoute(source, roll)
+                    -- An ordinary, marked single attack uses the stock drop.
+                    -- Re-enter through native actionDirect only if a drop
+                    -- needs its original source or an unambiguous profile recovered.
+                    if route and (source ~= encoded or not routeFor(source, tag, id)) then
+                        setMarker(roll, "N", rememberProfile(source, route, label))
+                        ActionsManager.actionDirect(source, "attack", { roll }, { { target } })
+                        return true
+                    end
+                end
+            end
+        end
+    end
+    return previous(drag, target, ...)
+end
+
+local function nativeMultiAction(previous, drag, source, kind, rolls, ...)
+    if not drag and kind == "cast" and rLinkedCast then
+        local context = rLinkedCast
+        if not sameActor(source, context.source) then return false end
+        PF1AutoDamageCasts.prepare(source, rolls, spellActionPath("cast"), context.chain)
+        for _, roll in ipairs(rolls) do
+            roll.bSecret = roll.bSecret or context.secret
+            roll.bTower = roll.bTower or context.tower
+        end
+        context.launched = true
+        return ActionsManager.actionDirect(source, kind, rolls, { { context.target } })
+    end
+    PF1AutoDamageCasts.prepare(source, rolls, spellActionPath("cast"))
+    if kind == "attack" then prepareAttackGroup(source, nil, rolls) end
+    prepareDamageGroup(source, nil, rolls)
+    if not drag and kind == "attack" and source and select(1, ...) == nil
+        and sequenceNative(source, rolls, automaticTarget(source)) then return end
+    return previous(drag, source, kind, rolls, ...)
+end
+
+local function explicitTarget(targets)
+    if type(targets) ~= "table" then return end
+    if #targets == 0 then
+        if ActorManager.getCTNode(targets) then return targets end
+    elseif #targets == 1 then
+        return explicitTarget(targets[1])
+    end
+end
+
+local function nativeDirect(previous, source, kind, rolls, targets, ...)
+    -- Preserve exact explicit targets when a stock control launches the batch
+    -- directly. Mixed action types, multiple targets, and other callers pass through.
+    if kind == "cast" and rLinkedCast and not rLinkedCast.launched and type(rolls) == "table" then
+        if not sameActor(source, rLinkedCast.source) then return false end
+        PF1AutoDamageCasts.prepare(source, rolls, spellActionPath("cast"), rLinkedCast.chain)
+        for _, roll in ipairs(rolls) do
+            roll.bSecret = roll.bSecret or rLinkedCast.secret
+            roll.bTower = roll.bTower or rLinkedCast.tower
+        end
+        targets = { { rLinkedCast.target } }
+        rLinkedCast.launched = true
+    else
+        PF1AutoDamageCasts.prepare(source, rolls, spellActionPath("cast"))
+    end
+    if type(rolls) == "table" and #rolls == 1 then
+        if rResultFrame then noteFollowUp(source, targets, rolls[1]) end
+        PF1AutoDamageCasts.noteFollowUp(source, targets, rolls[1])
+    end
+    if kind == "attack" and source and type(rolls) == "table" and #rolls > 1 and select(1, ...) == nil then
+        local target = targets and explicitTarget(targets)
+        if not targets then target = automaticTarget(source) end
+        if sequenceNative(source, rolls, target) then return end
+    end
+    if kind == "attack" then prepareAttackGroup(source, targets, rolls) end
+    prepareDamageGroup(source, targets, rolls)
+    return previous(source, kind, rolls, targets, ...)
+end
+
+local function choose(heading, detail, help, options, selected, button, callback)
+    local existing = Interface.findWindow("pf1ad_choose_damage", "")
+    if existing then existing.close() end
+    local window = Interface.openWindow("pf1ad_choose_damage", "")
+    if window then window.loadChoices(heading, detail, help, options, selected, button, callback) end
+end
+
+function chooseLink(options, callback)
+    local existing = Interface.findWindow("pf1ad_pick_link", "")
+    if existing then existing.close() end
+    local window = Interface.openWindow("pf1ad_pick_link", "")
+    if window then window.loadLinks(options, callback) end
+end
+
+function editLink(node)
+    if not node or DB.isReadOnly(node) then return end
+    if not PF1AutoDamageRecords.recordKind(node) then return end
+    local existing = Interface.findWindow("pf1ad_action_links", "")
+    if existing then existing.close() end
+    local window = Interface.openWindow("pf1ad_action_links", "")
+    if window then window.loadLinks(node) end
+end
+
+local function chooseRoutine(choices, source)
+    choose("NPC Full Attack", ActorManager.getDisplayName(source), "Choose one attack routine from the stat block.",
+        choices, nil, "Roll Attacks", function(choice) PF1AutoDamage.runRoutine(source, choice) end)
+end
+
+function runRoutine(source, choice)
+    if not choice then return end
+    local target = selectedTarget(source)
+    if not target then tell("Target exactly one creature with the NPC before rolling."); return end
+    startSequence(source, choice.steps, target)
+end
+
+local function fullAttack(_, parameter)
+    if not bReady then tell("Native attack or damage hooks are unavailable. Check the console."); return end
+    local command = (parameter or ""):match("^%s*(.-)%s*$"):lower()
+    if command == "stop" then
+        local sequence = rSequence
+        if not sequence then return end
+        if sequence.decision then
+            PF1AutoDamage.answerSequence(sequence.decision.id, "cancel")
+            return
+        end
+        rSequence = nil
+        if rPrompt and sequence.current == rPrompt then PF1AutoDamage.answer(rPrompt.id, false) end
+        if sequence.current then Data.cancel(sequence.current.context) end
+        complete(sequence.current)
+        tell("Full Attack stopped.")
+        return
+    end
+    if command == "next" then
+        if not rSequence then return end
+        if rSequence.decision then PF1AutoDamage.showSequencePause(rSequence); return end
+        if rPrompt and rSequence.current == rPrompt then
+            tell("Choose Roll Damage or Skip in the confirmation first.")
+            return
+        end
+        -- Recovery for canceled dice or another extension handling the rest of
+        -- a roll without the native callback. The in-flight hit will not reroll.
+        if rSequence.current then
+            Data.cancel(rSequence.current.context)
+            complete(rSequence.current)
+        else
+            PF1AutoDamage.advance(rSequence)
+        end
+        return
+    end
+    if not Session.IsHost then tell("The GM starts NPC Full Attacks."); return end
+    if rSequence then tell("Finish the current Full Attack or use /autofullattack stop."); return end
+    local node = CombatManager.getActiveCT and CombatManager.getActiveCT()
+    if not node and CombatManager.getCombatantNodes then
+        for _, entry in pairs(CombatManager.getCombatantNodes()) do
+            if DB.getValue(entry, "active", 0) == 1 then node = entry; break end
+        end
+    end
+    local source = node and ActorManager.resolveActor(node)
+    if not source or ActorManager.isPC(source) then tell("Activate the NPC in the Combat Tracker first."); return end
+    if not selectedTarget(source) then tell("Target exactly one creature with the NPC before rolling."); return end
+    local choices = PF1AutoDamageRecords.fullAttackChoices(source)
+    if #choices == 0 then
+        tell("The ruleset could not read a Full Attack routine from this NPC.")
+    elseif #choices == 1 then
+        PF1AutoDamage.runRoutine(source, choices[1])
+    else
+        chooseRoutine(choices, source)
+    end
+end
+
+local function hookResult(kind, callback)
+    if type(ActionsManager.registerResultHandler) ~= "function" then return false end
+    local previous = ActionsManager.getResultHandler and ActionsManager.getResultHandler(kind)
+    if type(previous) ~= "function" then return false end
+    if tResultHooks[kind] then return true end
+    local function handler(...) return callback(previous, ...) end
+    ActionsManager.registerResultHandler(kind, handler)
+    tResultHooks[kind] = handler
+    return true
+end
+
+local function showStatus()
+    local state = bReady and "Ready" or "The native attack result or damage builder is unavailable"
+    if sStartupError then state = "Initialization stopped: " .. sStartupError
+    elseif not sSessionKey then state = "Loaded, waiting for tabletop initialization" end
+    tell(state .. ". Auto Damage on Hit is " .. mode() .. ".")
+    if sDamageManager then tell("Native damage builder " .. sDamageManager .. ".") end
+    local current = ActionsManager and ActionsManager.getResultHandler and ActionsManager.getResultHandler("attack")
+    if bReady and tResultHooks.attack and current ~= tResultHooks.attack then
+        tell("The attack handler changed after Auto Damage started.")
+    end
+    if bReady and not bTracksDamage then tell("Pre-hit HP will be captured from the damage notification when available.") end
+    if PF1AutoDamageAfter.status() then tell(PF1AutoDamageAfter.status()) end
+    if sLastAttack then tell(sLastAttack) end
+end
+
+function onInit()
+    if bStatusRegistered then return end
+    Comm.registerSlashHandler("pf1adstatus", showStatus, "Show Auto Damage status and the latest hit decision")
+    bStatusRegistered = true
+end
+
+local function install()
+    -- A hotkey might preserve a native NPC die roll across sessions. Distinct
+    -- IDs prevent its old profile slot from naming a new attack's damage.
+    sSessionKey = string.format("%06x%06x", math.random(0, 0xffffff), math.random(0, 0xffffff))
+    Data = PF1AutoDamageData
+    local label = "option_label_PF1AD_MODE"
+    if OptionsManager.registerOptionData then
+        OptionsManager.registerOptionData({ sKey = "PF1AD_MODE", sGroupRes = "option_header_game",
+            sLabelRes = label, sType = "option_entry_cycler",
+            tCustom = { labelsres = "option_val_PF1AD_ask|option_val_PF1AD_always|option_val_PF1AD_off",
+                values = "ask|always|off", default = "ask" } })
+    elseif OptionsManager.registerOption2 then
+        OptionsManager.registerOption2("PF1AD_MODE", false, "option_header_game", label,
+            "option_entry_cycler", { labels = "option_val_PF1AD_always|option_val_PF1AD_off", values = "always|off",
+                baselabel = "option_val_PF1AD_ask", baseval = "ask", default = "ask" })
+    end
+    Comm.registerSlashHandler("autofullattack", fullAttack, "Roll the active NPC's Full Attack with linked damage")
+    if not ActionsManager or not ActionsManager.actionDirect then return end
+    local damage = PF1AutoDamageRecords.damageManager()
+    local attack = PF1AutoDamageRecords.attackManager()
+    local nativeEvents = GameManager and GameManager.addEventFunction
+    local attackReady = hookResult("attack", function(previous, ...) return observeResult(previous, "attack", ...) end)
+    bReady = damage and (attackReady or nativeEvents) and true or false
+    if not bReady then
+        if Debug and Debug.console then Debug.console("PF1 Auto Damage: Native attack/damage adapter is unavailable.") end
+        Data.install()
+        return
+    end
+    if OOBManager and OOBManager.registerOOBMsgHandler and Comm.deliverOOBMessage then
+        OOBManager.registerOOBMsgHandler(sSequenceReply, receiveSequenceReply)
+        bSequenceReplies = true
+    end
+    local retargetAction = { sIcon = "action_attack", sTargeting = "each", bUseModStack = false }
+    if GameManager and GameManager.addAction then
+        GameManager.addAction(sRetargetDrag, retargetAction)
+    elseif GameSystem and GameSystem.actions then
+        GameSystem.actions[sRetargetDrag] = retargetAction
+    end
+    if ActionsManager.registerResultHandler then ActionsManager.registerResultHandler(sRetargetDrag, function() end) end
+    sDamageManager = damage == ActionDamageD20 and "ActionDamageD20" or "ActionDamage"
+    -- Supplemental defenses and HP callbacks vary by ruleset and extension.
+    -- Register each available stage without disabling ordinary hits when a
+    -- helper is absent. A required but unobserved defense stays unresolved.
+    for _, kind in ipairs({ "critconfirm", "misschance" }) do
+        hookResult(kind, function(previous, ...) return observeResult(previous, kind, ...) end)
+    end
+    for _, kind in ipairs({ "damage", "spdamage" }) do hookResult(kind, observeDamage) end
+    hookResult("fortification", observeFortification)
+    wrap(ActionsManager, "roll", launchFollowUp)
+    if damage == ActionDamageD20 then
+        wrap(ActionAttackCore, "getCritState", readCritical)
+        wrap(ActionsManager, "applyModifiers", applyModernModifiers)
+        -- Current d20 damage is sent as a roll object. The host applies it
+        -- through ActionHealthD20 for both weapon and spell damage.
+        bTracksDamage = wrap(ActionHealthD20, "apply", applyDamage)
+    else
+        wrap(attack, "isCrit", readCritical)
+        wrap(damage, "setupModRoll", setupAutoCritical)
+    end
+    if not bTracksDamage then bTracksDamage = wrap(damage, "applyDamage", applyDamage) end
+    wrap(attack, "getRoll", markAttack)
+    wrap(attack, "onAttackResolve", observeNativeResolve)
+    wrap(CharManager, "getWeaponAttackRollStructures", linkWeapon)
+    wrap(CharManager, "getWeaponDamageRollStructures", linkWeaponDamage)
+    wrap(SpellManager, "getSpellAction", linkCast)
+    wrap(SpellManager, "onSpellAction", observeSpellAction)
+    wrap(damage, "getRoll", markDamage)
+    wrap(CombatManager2, "parseAttackLine", pairNPCRecords)
+    wrap(ActionsManager, "performMultiAction", nativeMultiAction)
+    wrap(ActionsManager, "actionDirect", nativeDirect)
+    wrap(ActionsManager, "actionDrop", nativeDrop)
+    bTagDamageNotice = wrap(damage, "notifyApplyDamage", tagDamageNotice)
+    wrap(ActionsManager, "createActionMessage", cleanActionMessage)
+    wrap(ActionsManager, "outputResult", cleanResultOutput)
+    -- Final delivery catches descriptions rebuilt after createActionMessage.
+    -- Some older engines do not allow writes to the built-in Comm package.
+    pcall(wrap, Comm, "deliverChatMessage", cleanChatDelivery)
+    pcall(wrap, Comm, "addChatMessage", cleanChatDelivery)
+    if nativeEvents then
+        GameManager.addEventFunction("onActionPostTargeting", prepareAttackGroup)
+        GameManager.addEventFunction("onActionPostTargeting", prepareDamageGroup)
+        GameManager.addEventFunction("onAttackPostResolve", rememberNativeResult)
+        GameManager.addEventFunction("onDamagePostResolve", nativeDamageResolved)
+        GameManager.addEventFunction("onPF1AttackCheckResolved", skillCheckResolved)
+    end
+    Data.install()
+end
+
+function onTabletopInit()
+    onInit()
+    if sSessionKey then return end
+    local ok, err = pcall(install)
+    if not ok then
+        bReady = false
+        sStartupError = tostring(err)
+        if Debug and Debug.console then Debug.console("PF1 Auto Damage", err) end
+    end
+end

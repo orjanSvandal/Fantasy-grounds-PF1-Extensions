@@ -1,0 +1,4 @@
+/dist/
+/.fg-references/
+__pycache__/
+*.pyc

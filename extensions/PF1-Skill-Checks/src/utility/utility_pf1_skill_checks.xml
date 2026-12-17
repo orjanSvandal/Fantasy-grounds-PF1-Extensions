@@ -1,0 +1,134 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+    <string name="pf1_skill_checks_title">Skill Checks</string>
+    <!--
+        Standalone utility bound to window controls only. It sends a one-off check
+        to the controller and does not create an Attack Check record on a character.
+    -->
+    <windowclass name="pf1_skill_checks">
+        <frame>utilitybox</frame>
+        <placement>
+            <size width="468" height="248"/>
+            <nosave/>
+        </placement>
+        <script file="utility/scripts/pf1_skill_checks_window.lua"/>
+        <sheetdata>
+            <stringcontrol name="title">
+                <bounds>16,12,310,25</bounds>
+                <font>sheetlabel</font>
+                <static text="Skill Checks"/>
+            </stringcontrol>
+            <stringcontrol name="rollerlabel">
+                <bounds>16,43,98,22</bounds>
+                <font>sheetlabel</font>
+                <static text="Roller"/>
+            </stringcontrol>
+            <stringcontrol name="roller">
+                <bounds>110,43,207,22</bounds>
+                <font>sheettext</font>
+                <frame name="fieldlight" offset="3,2,3,2"/>
+                <readonly/>
+                <tooltip text="Drop a character or Combat Tracker link here."/>
+                <script>function onDrop(x, y, draginfo) return window.pickRoller(draginfo) end</script>
+            </stringcontrol>
+            <buttoncontrol name="usecurrent">
+                <bounds>329,41,123,25</bounds>
+                <font>sheetlabel</font>
+                <state text="Use Current"/>
+                <tooltip text="Use the current character or active combatant."/>
+                <script>function onButtonPress() window.useCurrentActor() end</script>
+            </buttoncontrol>
+            <stringcontrol name="targetlabel">
+                <bounds>16,73,98,22</bounds>
+                <font>sheetlabel</font>
+                <static text="Target"/>
+            </stringcontrol>
+            <!--
+                Read the source's selected target by default. The Lua controller also accepts
+                a dropped target link from a GM.
+            -->
+            <stringcontrol name="target">
+                <bounds>110,73,207,22</bounds>
+                <font>sheettext</font>
+                <frame name="fieldlight" offset="3,2,3,2"/>
+                <readonly/>
+                <tooltip text="Uses the roller's selected target. The GM can drop a Combat Tracker link here."/>
+                <script>function onDrop(x, y, draginfo) return window.pickTarget(draginfo) end</script>
+            </stringcontrol>
+            <buttoncontrol name="useselected">
+                <bounds>329,71,123,25</bounds>
+                <font>sheetlabel</font>
+                <state text="Use Selected"/>
+                <script>function onButtonPress() window.useSelectedTarget() end</script>
+            </buttoncontrol>
+            <stringcontrol name="skilllabel">
+                <bounds>16,104,98,22</bounds>
+                <font>sheetlabel</font>
+                <static text="Skill"/>
+            </stringcontrol>
+            <stringcontrol name="skill">
+                <bounds>110,104,207,22</bounds>
+                <font>sheettext</font>
+                <frame name="fieldlight" offset="3,2,3,2"/>
+                <tooltip text="Type a skill name, such as Acrobatics, or drag a skill roll here."/>
+                <script>function onDrop(x, y, draginfo) return window.pickSkill(self, draginfo) end</script>
+            </stringcontrol>
+            <buttoncontrol name="checktype">
+                <bounds>329,102,123,25</bounds>
+                <font>sheetlabel</font>
+                <state text="vs CMD"/>
+                <state text="Opposed Skill"/>
+                <tooltip text="Click to switch between CMD and an opposed skill check."/>
+                <script>function onValueChanged() window.updateMode() end</script>
+            </buttoncontrol>
+            <!--
+                The CMD adjustment overlaps the opposing skill field. updateMode shows the
+                pair selected by the check-type control.
+            -->
+            <stringcontrol name="cmdadjustmentlabel">
+                <bounds>16,135,98,22</bounds>
+                <font>sheetlabel</font>
+                <static text="CMD adjustment"/>
+            </stringcontrol>
+            <numbercontrol name="cmdadjustment">
+                <bounds>110,135,55,22</bounds>
+                <font>sheettext</font>
+                <frame name="fieldlight" offset="3,2,3,2"/>
+                <default>0</default>
+                <displaysign/>
+                <tooltip text="Add to the target's CMD. For example, enter +5 for Acrobatics through an occupied square."/>
+            </numbercontrol>
+            <stringcontrol name="skilldefencelabel">
+                <bounds>16,135,98,22</bounds>
+                <font>sheetlabel</font>
+                <static text="Opposing Skill"/>
+                <invisible/>
+            </stringcontrol>
+            <stringcontrol name="skilldefence">
+                <bounds>110,135,207,22</bounds>
+                <font>sheettext</font>
+                <frame name="fieldlight" offset="3,2,3,2"/>
+                <invisible/>
+                <tooltip text="Type the target's skill, such as Sense Motive, or drag a skill roll here."/>
+                <script>function onDrop(x, y, draginfo) return window.pickSkill(self, draginfo) end</script>
+            </stringcontrol>
+            <stringcontrol name="status">
+                <bounds>16,168,432,22</bounds>
+                <font>sheettext</font>
+                <readonly/>
+            </stringcontrol>
+            <buttoncontrol name="closebutton">
+                <bounds>267,204,82,25</bounds>
+                <font>sheetlabel</font>
+                <state text="Close"/>
+                <script>function onButtonPress() window.close() end</script>
+            </buttoncontrol>
+            <buttoncontrol name="rollcheck">
+                <bounds>360,204,92,25</bounds>
+                <font>sheetlabel</font>
+                <state text="Roll Check"/>
+                <script>function onButtonPress() window.rollCheck() end</script>
+            </buttoncontrol>
+        </sheetdata>
+    </windowclass>
+</root>

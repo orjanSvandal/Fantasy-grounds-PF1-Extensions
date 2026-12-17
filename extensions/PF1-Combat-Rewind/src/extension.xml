@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root version="3.0">
+    <properties>
+        <name>Feature: PF1 Combat Rewind</name>
+        <version>1.4.1</version>
+        <description>Open the rewind menu from the GM Combat Tracker, a spell, or the tabletop.</description>
+        <loadorder>1200</loadorder>
+        <ruleset><name>PFRPG</name></ruleset>
+        <ruleset><name>3.5E</name></ruleset>
+    </properties>
+    <base>
+        <script name="PF1CombatRewindBuild" file="scripts/announce_version.lua" />
+        <script name="PF1RewindState" file="scripts/manager_rewind_state.lua" />
+        <script name="PF1CombatRewind" file="scripts/manager_combat_rewind.lua" />
+        <script name="PF1RewindCast" file="scripts/manager_rewind_cast.lua" />
+        <includefile source="strings/strings_combat_rewind.xml" />
+        <includefile source="graphics/dialog.xml" />
+        <includefile source="campaign/windows_combat_rewind.xml" />
+    </base>
+</root>
