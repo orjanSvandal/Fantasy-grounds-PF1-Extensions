@@ -1,5 +1,9 @@
 # Skill Checks changelog
 
+## 1.4.12
+
+- Show **PF1 Skill Checks** in the Fantasy Grounds extension picker.
+
 ## 1.4.11
 
 - Added **Attack Check** to the native Cast Action Attack selector in PFRPG and 3.5E. Saving a check selects it automatically.

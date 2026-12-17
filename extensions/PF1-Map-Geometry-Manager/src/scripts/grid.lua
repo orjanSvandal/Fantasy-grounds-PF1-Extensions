@@ -1,6 +1,6 @@
 -- Grid positions are integer top-left cells. Walls use continuous grid
 -- coordinates, so (0,0) is the corner and (.5,.5) the center of cell 0,0.
-local min, max, abs, floor = math.min, math.max, math.abs, math.floor
+-- FGU may load this script before it exposes the math library.
 local bucket = 8
 local epsilon = 1e-7
 local stats = {}
@@ -35,11 +35,11 @@ function difference(a,b)
 end
 
 function distance(m,a,b,metric)
-    local dx = max(0, a.x-b.x-(b.size or 1)+1, b.x-a.x-(a.size or 1)+1)
-    local dy = max(0, a.y-b.y-(b.size or 1)+1, b.y-a.y-(a.size or 1)+1)
+    local dx = math.max(0, a.x-b.x-(b.size or 1)+1, b.x-a.x-(a.size or 1)+1)
+    local dy = math.max(0, a.y-b.y-(b.size or 1)+1, b.y-a.y-(a.size or 1)+1)
     if metric == "direct" or m.diagonal == "*" then return math.sqrt(dx*dx+dy*dy)*m.units end
-    local d = max(dx,dy)
-    if m.diagonal ~= 1 then d = d + floor(min(dx,dy)/2) end
+    local d = math.max(dx,dy)
+    if m.diagonal ~= 1 then d = d + math.floor(math.min(dx,dy)/2) end
     return d*m.units
 end
 
@@ -51,7 +51,7 @@ function inRange(m,a,b,lo,hi)
     local d = distance(m,a,b)
     if d < lo then return false end
     if d <= hi then return true end
-    return melee(m,d,hi) and max(a.x-b.x-b.size+1,b.x-a.x-a.size+1,
+    return melee(m,d,hi) and math.max(a.x-b.x-b.size+1,b.x-a.x-a.size+1,
         a.y-b.y-b.size+1,b.y-a.y-a.size+1) == 2
 end
 
@@ -63,7 +63,7 @@ function new(info)
     return info
 end
 
-local function bins(a,b) return floor(min(a,b)/bucket), floor(max(a,b)/bucket) end
+local function bins(a,b) return math.floor(math.min(a,b)/bucket), math.floor(math.max(a,b)/bucket) end
 local function signature(s)
     return string.format("%.12g/%.12g/%.12g/%.12g/%s/%s/%s/%s/%s",s.ax,s.ay,s.bx,s.by,
         tostring(s.move),tostring(s.sight),tostring(s.effect),tostring(s.open),tostring(s.door))
@@ -105,8 +105,8 @@ local function cross(ax,ay,bx,by,cx,cy)
     return (bx-ax)*(cy-ay)-(by-ay)*(cx-ax)
 end
 local function touches(s,x,y,u,v)
-    if max(s.ax,s.bx)<min(x,u) or min(s.ax,s.bx)>max(x,u)
-        or max(s.ay,s.by)<min(y,v) or min(s.ay,s.by)>max(y,v) then return false end
+    if math.max(s.ax,s.bx)<math.min(x,u) or math.min(s.ax,s.bx)>math.max(x,u)
+        or math.max(s.ay,s.by)<math.min(y,v) or math.min(s.ay,s.by)>math.max(y,v) then return false end
     return cross(x,y,u,v,s.ax,s.ay)*cross(x,y,u,v,s.bx,s.by) <= epsilon
         and cross(s.ax,s.ay,s.bx,s.by,x,y)*cross(s.ax,s.ay,s.bx,s.by,u,v) <= epsilon
 end
@@ -114,25 +114,25 @@ end
 -- Clip the wall against the open rectangle occupied by the entire body.
 -- For diagonal sweeps, two additional parallel planes trim the unused corners.
 local function clip(lo,hi,p,d,a,b)
-    if abs(d) < epsilon then
+    if math.abs(d) < epsilon then
         if p <= a or p >= b then return 1,0 end
         return lo,hi
     end
     local t,u = (a-p)/d,(b-p)/d
-    return max(lo,min(t,u)), min(hi,max(t,u))
+    return math.max(lo,math.min(t,u)), math.min(hi,math.max(t,u))
 end
 local function swept(s,x,y,u,v,n)
     local dx,dy = s.bx-s.ax,s.by-s.ay
-    local lo,hi = clip(0,1,s.ax,dx,min(x,u)+epsilon,max(x,u)+n-epsilon)
+    local lo,hi = clip(0,1,s.ax,dx,math.min(x,u)+epsilon,math.max(x,u)+n-epsilon)
     if lo>hi then return false end
-    lo,hi = clip(lo,hi,s.ay,dy,min(y,v)+epsilon,max(y,v)+n-epsilon)
+    lo,hi = clip(lo,hi,s.ay,dy,math.min(y,v)+epsilon,math.max(y,v)+n-epsilon)
     if lo>hi then return false end
     if x~=u and y~=v then
         local slope = (v-y)/(u-x)
         local start = y-slope*x
         lo,hi = clip(lo,hi,s.ay-slope*s.ax,dy-slope*dx,
-            start-max(n*slope,0)+epsilon,
-            start+n-min(n*slope,0)-epsilon)
+            start-math.max(n*slope,0)+epsilon,
+            start+n-math.min(n*slope,0)-epsilon)
     end
     return lo<=hi
 end
@@ -140,8 +140,8 @@ end
 function blocked(m,x,y,u,v,kind,n,hits)
     count("indexQueries")
     if not next(m.index) then return false end
-    local l,r = bins(min(x,u), max(x,u)+(n or 0))
-    local t,b = bins(min(y,v), max(y,v)+(n or 0))
+    local l,r = bins(math.min(x,u), math.max(x,u)+(n or 0))
+    local t,b = bins(math.min(y,v), math.max(y,v)+(n or 0))
     if l==r and t==b and not hits then
         local list = m.index[key(l,t)]
         if not list then return false end
@@ -216,7 +216,7 @@ function placement(m,a,x,y,spread)
     for j=y,y+n-1 do
         for i=x,x+n-1 do
             local k = key(i,j)
-            terrain = max(terrain,m.terrain[k] or 1)
+            terrain = math.max(terrain,m.terrain[k] or 1)
             if m.occupied[k] then
                 for id,other in pairs(m.occupied[k]) do
                     if id~=a.id then

@@ -1,8 +1,8 @@
-PF1 and 3.5E Power Words 2.0.4 — Stat-Based Effects
-==================================================
+PF1 Power Words 2.0.6 — Stat-Based Effects
+==========================================
 
 Replace the older .ext in the Fantasy Grounds extensions folder. Enable
-Feature: PF1 and 3.5E Power Words in a PFRPG or 3.5E campaign. Add the rules
+PF1 Power Words in a PFRPG or 3.5E campaign. Add the rules
 you want to normal Effect actions or Combat Tracker effect templates.
 
 Statistics and tests

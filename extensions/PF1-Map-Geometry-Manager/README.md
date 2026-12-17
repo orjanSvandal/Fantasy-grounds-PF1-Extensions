@@ -1,6 +1,6 @@
 # Map & Geometry Manager
 
-Current version: 0.1.0
+Current version: 0.1.1
 
 A standalone **PFRPG and 3.5E** extension for Fantasy Grounds Unity. Test candidate for square-grid play. It provides a host geometry service, PC reach settings, local map highlights and movement previews. It never moves a token, spends an action or decides whether a reaction is legal.
 
@@ -8,8 +8,8 @@ A standalone **PFRPG and 3.5E** extension for Fantasy Grounds Unity. Test candid
 
 ## First session
 
-1. Download the Map & Geometry Manager artifact from the pull request's **Validate and build** run. Extract the outer ZIP. Put **PF1-Map-Geometry-Manager-v0.1.0.ext** in the Fantasy Grounds data folder under **extensions**. Leave the extension itself compressed. Remove duplicate versions.
-2. In a disposable PFRPG or 3.5E campaign, enable **Feature: Map & Geometry Manager**. No other extension is required. Check the startup version in chat.
+1. Download the Map & Geometry Manager artifact from the pull request's **Validate and build** run. Extract the outer ZIP. Put **PF1-Map-Geometry-Manager-v0.1.1.ext** in the Fantasy Grounds data folder under **extensions**. Leave the extension itself compressed. Remove duplicate versions.
+2. In a disposable PFRPG or 3.5E campaign, enable **PF1 Map & Geometry Manager**. No other extension is required. Check the startup version in chat.
 3. Open a square-grid map as GM. Place a friendly PC and an enemy from the Combat Tracker (CT). Run `/mgstatus`. Verify scale, counts and wall source. Use `/mgrefresh` after edits, especially before relying on door state.
 4. Select the PC and run `/mgoverlay selected`, then `/mgreach`. Move one square. Gold shows raw reach while moving. Mint shows direct geometric reach after five seconds. Light blue marks overlapping reach. Use `/mgoverlay off` to clear all previews.
 5. Run `/mgactive on`, then `/mgoverlay active` for purple test threats. Select the enemy, enable `/mgmovementdebug on` and walk through the area one square at a time. Compare `/mgreachable 30` and `/mgreachable 30 safe`.

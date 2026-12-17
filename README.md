@@ -15,7 +15,7 @@ Community extensions for Fantasy Grounds Unity, primarily for Pathfinder 1st Edi
 
 ## Installation
 
-Download the package from [GitHub Releases](https://github.com/orjanSvandal/Fantasy-grounds-PF1-Extensions/releases) when available, or build it locally. Open the data folder from the Fantasy Grounds launcher. Place `.ext` files in `extensions/` and `PF1-Wall-Art.mod` in `modules/`. Remove previous copies of the same package to avoid duplicate entries. Select the desired extensions when loading the campaign. Enable Spell Targeting when using Wall Draw.
+Download the package from [GitHub Releases](https://github.com/orjanSvandal/Fantasy-grounds-PF1-Extensions/releases) when available, or build it locally. Open the data folder from the Fantasy Grounds launcher. Place `.ext` files in `extensions/` and `PF1-Wall-Art.mod` in `modules/`. Remove previous copies of the same package to avoid duplicate entries. Look for **PF1** followed by the extension name when loading the campaign. After replacing older packages, check your selections again. Enable Spell Targeting when using Wall Draw.
 
 ## Development
 

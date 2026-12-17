@@ -1,4 +1,4 @@
-Map & Geometry Manager 0.1.0
+PF1 Map & Geometry Manager 0.1.1
 PFRPG and 3.5E tabletop test build
 
 Load on a disposable campaign. Open a square-grid combat map with linked CT tokens.

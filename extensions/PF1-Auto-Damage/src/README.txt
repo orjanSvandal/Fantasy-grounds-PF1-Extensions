@@ -1,9 +1,9 @@
-PF1 and 3.5E Auto Damage 1.4.1
-===============================
+PF1 Auto Damage 1.4.2
+=====================
 
 Replace the earlier Auto Damage .ext in the Fantasy Grounds Unity
 extensions folder. Enable
-"Feature: PF1 and 3.5E Auto Damage" when loading a PFRPG or 3.5E campaign.
+"PF1 Auto Damage" when loading a PFRPG or 3.5E campaign.
 
 In Options, set Auto Damage on Hit to Ask, Always, or Off. Ask is the
 default and offers the linked action after each qualifying hit or cast.

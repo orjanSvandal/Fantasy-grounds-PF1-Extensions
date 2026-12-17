@@ -1,6 +1,6 @@
 # Implementation and verification report
 
-Map & Geometry Manager 0.1.0 is a standalone host service with an owner-editable PC configuration. It leaves native callback chains, movement approval, targeting and CT action resolution intact. No native source or reference archives ship with the extension. The single-color widget texture was generated for this package.
+PF1 Map & Geometry Manager 0.1.1 is a standalone host service with an owner-editable PC configuration. It leaves native callback chains, movement approval, targeting and CT action resolution intact. No native source or reference archives ship with the extension. The single-color widget texture was generated for this package.
 
 ## Integration evidence
 
