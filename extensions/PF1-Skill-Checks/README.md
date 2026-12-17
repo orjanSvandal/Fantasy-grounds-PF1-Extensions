@@ -1,10 +1,12 @@
 # Skill Checks
 
-Current version: 1.4.10
+Current version: 1.4.11
 
 Copy the .ext to the Fantasy Grounds data folder under `extensions/`. Replace any earlier copy before enabling it. See [installation](../../README.md#installation).
 
 Enable **Feature: PF1 Skill Checks** in PFRPG or 3.5E. Use **Attack Check** on a weapon or Cast action to configure a dice or static check against a DC or opposed roll, including optional success effects. Use **Skill Checks** in Options or `/skillcheck` for a one-off check. CMB and CMD are Pathfinder-only. See the [packaged guide](src/README.txt) for Feint, reverse actors, formulas, and legacy settings.
+
+Saving a Cast Action check selects **Attack Check** in the native Attack selector. Choose **None** to disable the attack phase or a native option to make that attack. Choose **Attack Check** again to use the saved check.
 
 Settings and success effects are stored on native actions in `pf1attackcheck`; the editor uses draft nodes. Feint uses effect fields on the Combat Tracker. The GM handles the target side of opposed checks. Run `/pf1checkstatus` for diagnostics.
 

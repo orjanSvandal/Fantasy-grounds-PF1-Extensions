@@ -6,6 +6,15 @@
     -->
     <windowclass name="power_action_editor_cast" merge="join">
         <sheetdata>
+            <button_stringcycler name="atktype" merge="join">
+                <script>
+                    function onInit()
+                        super.onInit()
+                        PF1AttackChecks.addCastAttackOption(self)
+                        PF1AttackChecks.migrateCastSelector(window.getDatabaseNode())
+                    end
+                </script>
+            </button_stringcycler>
             <buttoncontrol name="pf1_attackcheck_open">
                 <anchored height="20" width="105">
                     <top parent="atktype" anchor="top" />
