@@ -185,37 +185,106 @@ function parse(xml, field)
     return nil, "Image data missing from export."
 end
 
+local function findImage(xml, path)
+    -- Match the exact database path, including the image list or reference
+    -- branch. Different image lists can reuse the same id-00001 record name.
+    local names, depth, matched, content = { "root" }, 0, 0, nil
+    for name in path:gmatch("[^.]+") do names[#names + 1] = name end
+    for first, close, name, attributes, last in xml:gmatch("()<(/?)([%a_][%w_.-]*)([^>]*)>()") do
+        if close == "/" then
+            if content and depth == #names and matched == depth then return xml:sub(content, first - 1) end
+            depth = depth - 1
+            matched = math.min(depth, matched)
+        elseif not attributes:match("/%s*$") then
+            depth = depth + 1
+            if matched == depth - 1 and names[depth] == name then
+                matched = depth
+                if depth == #names and imageType(attributes) then content = last end
+            end
+        end
+    end
+end
+
+-- Only for GM movement previews when no live export is available. Never
+-- install a saved door state in the live map, ray cache or reaction index.
+function saved(node)
+    if not (Session.IsHost and File and File.getCampaignFolder and File.openTextFile) then return end
+    local folder,id=File.getCampaignFolder(),DB.getPath(node)
+    if not folder or folder=="" then return end
+    local path,module=id:match("^([^@]+)@(.+)$")
+    local file="db.xml"
+    if module then
+        if module:find('[/\\:*?"<>|]') then return end
+        file="moduledb/"..module..".xml"
+    end
+    local ok,xml=pcall(File.openTextFile,folder.."/"..file)
+    if not ok or type(xml)~="string" then return end
+    local image=findImage(xml,path or id)
+    if not image then return end
+    local map=readImage(image,xml)
+    if map and #map.segments>0 then return map end
+end
+
 local function empty(text)
-    return not text or text:gsub("^\239\187\191", ""):match("^%s*$") ~= nil
+    return not text or (type(text)=="string" and text:gsub("^\239\187\191",""):match("^%s*$")~=nil)
 end
 
-local function exportImage(path, record, field)
-    local old = File.openTextFile(path)
-    if not empty(old) and not old:find("<" .. snapshotName .. "%f[%s>]") then
-        return nil, "Snapshot filename already in use."
+local function clear(path)
+    -- Some hosts ignore an empty write. A nonempty, recognizable marker
+    -- also removes the temporary image data and prevents stale reads.
+    local marker="<"..snapshotName.." />"
+    for _,value in ipairs({"",marker}) do
+        local ok=pcall(File.saveTextFile,path,value)
+        local read,after=pcall(File.openTextFile,path)
+        if ok and read and (empty(after) or after==marker) then return true end
     end
-    -- Export the parent record so the XML includes the typed image field.
-    -- The temporary file is separate from the campaign's saved data.
-    File.saveTextFile(path, "")
-    if not empty(File.openTextFile(path)) then return nil, "Could not clear previous image export." end
-    local exported = pcall(DB.export, path, record, snapshotName)
-    local read, xml = pcall(File.openTextFile, path)
-    local cleared = pcall(File.saveTextFile, path, "")
-    if not (exported and read and cleared and empty(File.openTextFile(path))) then
-        return nil, "Could not read or clear image export."
-    end
-    return parse(xml, field)
+    return false
 end
 
--- Never substitute a saved campaign for a failed live export. It could
--- silently undo a door change. Do not transmit snapshots to clients.
+local function attempt(path,source,field,tag)
+    local ok,result
+    if tag then ok,result=pcall(DB.export,path,source,snapshotName)
+    else ok,result=pcall(DB.export,path,source) end
+    local read,xml=pcall(File.openTextFile,path)
+    if not clear(path) then return nil,"could not clear temporary image file",true end
+    if not ok then return nil,"DB.export error: "..tostring(result):sub(1,160) end
+    if result==false then return nil,"DB.export declined record" end
+    if not read then return nil,"file read error: "..tostring(xml):sub(1,160) end
+    if type(xml)~="string" or empty(xml) or xml=="<"..snapshotName.." />" then
+        return nil,"empty export"
+    end
+    local map,reason=parse(xml,field)
+    return map,reason
+end
+
+-- CoreRPG exports by database path. Older adapters also accept a node.
+-- Always keep the module suffix, even when two modules reuse a record ID.
 function capture(node)
     if not (Session.IsHost and File and File.getCampaignFolder and File.openTextFile
         and File.saveTextFile and DB.export) then return nil,"live export unavailable" end
-    local folder,record = File.getCampaignFolder(),DB.getParent(node)
+    local folder,record=File.getCampaignFolder(),DB.getParent(node)
     if not record or not folder or folder=="" then return nil,"map record unavailable" end
-    local field = (DB.getPath(node):match("^[^@]+") or ""):match("([^.]+)$") or "image"
-    local ok,map,why = pcall(exportImage,folder.."/"..snapshotFile,record,field)
-    if not ok then return nil,"image export failed" end
-    return map,why
+    local path=folder.."/"..snapshotFile
+    local read,old=pcall(File.openTextFile,path)
+    if not read then return nil,"could not inspect temporary file" end
+    if not empty(old) and (type(old)~="string" or not old:find("<"..snapshotName.."%f[%s/>]")) then
+        return nil,"Snapshot filename already in use."
+    end
+    if not clear(path) then return nil,"could not prepare temporary file" end
+    local id=DB.getPath(node)
+    local field=(id:match("^[^@]+") or ""):match("([^.]+)$") or "image"
+    local parent=DB.getPath(record)
+    local trace={}
+    for _,variant in ipairs({{"path",parent,true},{"node",record,true},{"plain",parent,false},{"plain node",record,false}}) do
+        if variant[2] then
+            local data,reason,stop=attempt(path,variant[2],field,variant[3])
+            if data and data.empty and id:find("@",1,true) then
+                data,reason=nil,"module export omitted occluders"
+            end
+            trace[#trace+1]=variant[1].." "..(reason or "ok")
+            if data then return data,nil,table.concat(trace," | ") end
+            if stop then return nil,reason,table.concat(trace," | ") end
+        end
+    end
+    return nil,"Live walls unavailable",table.concat(trace," | ")
 end

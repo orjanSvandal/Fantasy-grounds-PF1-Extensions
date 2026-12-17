@@ -1,7 +1,7 @@
 -- Private host widgets, never shared paint layers or token underlays.
 local mode,views,preview,scheduled="off",{},nil,false
-local colors={raw="56FFBC48",geometric="504BE6B1",active="6BBD82FF",
-    overlap="808CC6FF",path="9073BCFF",goal="BEFFDE63",range="555AA7FF"}
+local colors={raw="86FFBB39",geometric="7549F1BC",active="8BD39BFF",
+    overlap="808CC6FF",path="9073BCFF",goal="BEFFDE63",range="775AA7FF",estimate="85FFA642"}
 function clear(id)
     local v=views[id]
     if v then
@@ -37,7 +37,7 @@ local function paint(id,m,image)
             if mode~="selected" or selected[a.token] then
                 local kind=mode
                 if mode=="all" or mode=="selected" then
-                    kind=a.status=="pending" and "raw" or "geometric"
+                    kind=(a.status=="pending" or a.status=="unavailable") and "raw" or "geometric"
                 end
                 local cells=kind=="raw" and a.raw or a.geometric
                 if kind=="active" and not next(a.registrations) then cells=nil end
@@ -46,7 +46,8 @@ local function paint(id,m,image)
         end
     end
     if preview and preview.map==id then
-        for _,p in ipairs(preview.points) do add(p,preview.path and "path" or "range",true) end
+        local color=preview.estimate and "estimate" or (preview.path and "path" or "range")
+        for _,p in ipairs(preview.points) do add(p,color,true) end
         if preview.path and #preview.points>0 then
             for _,p in ipairs(MGGrid.cells(preview.points[#preview.points])) do add(p,"goal",true) end
         end
@@ -95,9 +96,14 @@ function changed(id)
     if views[id] then views[id].signature=nil end
     if not scheduled and (mode~="off" or preview) then tick() end
 end
-function show(value,map,points,path)
+function invalidate(id)
+    if preview and preview.map==id then preview=nil end
+    if views[id] and mode=="off" and not preview then clear(id); return end
+    changed(id)
+end
+function show(value,map,points,path,estimate)
     if value then mode=value end
-    preview=points and {map=map,points=points,path=path}
+    preview=points and {map=map,points=points,path=path,estimate=estimate}
     for id,v in pairs(views) do
         v.signature=nil
         if mode=="off" and not preview then clear(id) end

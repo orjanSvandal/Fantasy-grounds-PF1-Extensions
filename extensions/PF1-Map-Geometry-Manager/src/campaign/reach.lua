@@ -6,9 +6,23 @@ function update()
     if ct then base = DB.getValue(ct,"reach",base) end
     base = base or GameSystem.getDistanceUnitsPerGrid()
     local config = MGNative.config(node)
+    local values,unused,maxima={mg_value1,mg_value2},{unused1,unused2},{max1,max2}
+    for i=1,2 do
+        local p=config[i]
+        local editable=p.mode=="add" or p.mode=="static"
+        values[i].setVisible(editable)
+        unused[i].setVisible(not editable)
+        local limit=MGRegistry.profile(config,base,i)
+        maxima[i].setValue(tostring(limit))
+    end
     local high,low = MGRegistry.profile(config,base)
-    local label = config.enabled and ("Effective "..high.."   Minimum "..low) or "Disabled"
-    summary.setValue("Default "..base.."     "..label)
+    summary.setValue("Profile "..config.active.."     Base "..base.."     Minimum "..low.."     Effective "..high)
+    local message=""
+    if not config.enabled then message="Reach is disabled for both profiles."
+    elseif low>high then message="No reach. Lower Minimum or increase the maximum."
+    elseif high==0 then message="No reach. The active maximum is zero."
+    elseif config[config.active].mode=="" then message="Default uses base reach. Value is ignored." end
+    warning.setValue(message)
 end
 function onInit()
     local node = getDatabaseNode()

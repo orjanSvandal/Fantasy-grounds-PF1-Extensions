@@ -7,8 +7,8 @@ function register(info)
     return info
 end
 
-function profile(config,base)
-    local p = config[config.active] or {}
+function profile(config,base,index)
+    local p = config[index or config.active] or {}
     local value = p.value or 0
     if p.mode == "add" then base = base+value elseif p.mode == "static" then base = value end
     return math.max(0,base), math.max(0,p.minimum or 0)
@@ -178,7 +178,7 @@ function movement(m,a,old,steps)
     return event
 end
 
-function put(a,now,steps)
+function put(a,now,steps,immediate)
     local m = maps[a.map]
     if not m then return nil,"unknown map" end
     local old = actors[a.id]
@@ -199,7 +199,7 @@ function put(a,now,steps)
     a.cells = MGGrid.cells(a)
     actors[a.id],m.actors[a.id] = a,a
     MGGrid.index(m.occupied,a.cells,a.id,a)
-    rebuild(m,a,moved,now or os.time())
+    rebuild(m,a,moved and not immediate and not m.problem,now or os.time())
     if moved then
         local event = movement(m,a,old,steps)
         for _,fn in pairs(listeners) do

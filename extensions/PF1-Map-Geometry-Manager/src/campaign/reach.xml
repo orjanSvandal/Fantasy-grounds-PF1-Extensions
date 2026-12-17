@@ -2,13 +2,19 @@
 <root>
     <template name="pf1mg_profile">
         <button_stringcycler>
+            <font>pf1mg_ink</font>
+            <frame mergerule="replace" name="pf1mg_input" offset="3,1,3,1" />
+            <stateframe mergerule="replace"><hover name="pf1mg_input" offset="4,2,4,2" /></stateframe>
             <parameters><defaultlabel>Profile 1</defaultlabel><labels>Profile 2</labels><values>2</values></parameters>
             <tooltip text="Click to switch the active reach profile" />
         </button_stringcycler>
     </template>
     <template name="pf1mg_mode">
         <button_stringcycler>
-            <parameters><defaultlabel>Default</defaultlabel><labels>Default + value|Static</labels><values>add|static</values></parameters>
+            <font>pf1mg_ink</font>
+            <frame mergerule="replace" name="pf1mg_input" offset="3,1,3,1" />
+            <stateframe mergerule="replace"><hover name="pf1mg_input" offset="4,2,4,2" /></stateframe>
+            <parameters><defaultlabel>Default</defaultlabel><labels>Base + value|Static</labels><values>add|static</values></parameters>
             <tooltip text="Click to cycle through default, modified and static reach" />
         </button_stringcycler>
     </template>
@@ -24,31 +30,61 @@
             </pf1mg_profile>
         </sheetdata>
     </windowclass>
+    <template name="pf1mg_caption">
+        <stringcontrol><font>pf1mg_label</font><readonly /><nodrag /></stringcontrol>
+    </template>
+    <template name="pf1mg_amount">
+        <numberfield>
+            <font>pf1mg_ink</font><center />
+            <frame name="pf1mg_input" offset="3,1,3,1" />
+        </numberfield>
+    </template>
     <windowclass name="pf1mg_reach">
-        <frame>utilitybox</frame>
-        <placement><size width="384" height="212" /></placement>
-        <sizelimits><minimum width="384" height="212" /></sizelimits>
+        <frame>pf1mg_panel</frame>
+        <placement><size width="476" height="288" /></placement>
+        <sizelimits><minimum width="476" height="288" /></sizelimits>
         <script file="campaign/reach.lua" />
         <sheetdata>
-            <button_text_sm name="dismiss"><anchored position="insidetopright" offset="14,12" width="20" height="20" /><state text="X" /><script>function onButtonPress() window.close() end</script></button_text_sm>
+            <stringcontrol name="title">
+                <bounds>20,12,400,26</bounds><font>pf1mg_title</font><readonly /><static>Reach profiles</static>
+            </stringcontrol>
+            <buttoncontrol name="dismiss">
+                <bounds>435,11,28,28</bounds>
+                <icon><normal>pf1mg_close</normal><hover>pf1mg_close_hover</hover><pressed>pf1mg_close_pressed</pressed></icon>
+                <tooltip text="Close window" />
+                <script>function onButtonPress() window.close() end</script>
+            </buttoncontrol>
             <buttonfield name="mg_disabled">
-                <anchored position="insidetopleft" offset="24,28" width="20" height="20" />
-                <state icon="button_checkon" /><state icon="button_checkoff" />
+                <bounds>20,51,20,20</bounds>
+                <state icon="pf1mg_on" /><state icon="pf1mg_off" />
+                <tooltip text="Toggle automatic reach for this character" />
             </buttonfield>
-            <label name="enabled"><anchored position="insidetopleft" offset="48,28" width="128" height="20" /><static>Enable Reach</static></label>
-            <pf1mg_profile name="mg_profile"><anchored position="insidetopleft" offset="224,28" width="104" height="20" /></pf1mg_profile>
-            <label name="mode"><anchored position="insidetopleft" offset="78,68" width="100" height="20" /><static>Reach mode</static></label>
-            <label name="value"><anchored position="insidetopleft" offset="212,68" width="56" height="20" /><static>Value</static></label>
-            <label name="minimum"><anchored position="insidetopleft" offset="280,68" width="85" height="20" /><static>Minimum</static></label>
-            <label name="one"><anchored position="insidetopleft" offset="28,94" width="24" height="20" /><static>1</static></label>
-            <pf1mg_mode name="mg_mode1"><anchored position="insidetopleft" offset="58,94" width="128" height="20" /></pf1mg_mode>
-            <basicnumber name="mg_value1"><anchored position="insidetopleft" offset="212,94" width="46" height="20" /></basicnumber>
-            <basicnumber name="mg_min1"><anchored position="insidetopleft" offset="294,94" width="46" height="20" /><min>0</min></basicnumber>
-            <label name="two"><anchored position="insidetopleft" offset="28,126" width="24" height="20" /><static>2</static></label>
-            <pf1mg_mode name="mg_mode2"><anchored position="insidetopleft" offset="58,126" width="128" height="20" /></pf1mg_mode>
-            <basicnumber name="mg_value2"><anchored position="insidetopleft" offset="212,126" width="46" height="20" /></basicnumber>
-            <basicnumber name="mg_min2"><anchored position="insidetopleft" offset="294,126" width="46" height="20" /><min>0</min></basicnumber>
-            <stringcontrol name="summary"><anchored position="insidetopleft" offset="22,162" width="340" height="24" /><font>sheettext</font><center /><readonly /></stringcontrol>
+            <pf1mg_caption name="enabled"><bounds>48,50,135,22</bounds><static>Enable Reach</static></pf1mg_caption>
+            <pf1mg_caption name="active_label"><bounds>251,50,75,22</bounds><static>Active</static></pf1mg_caption>
+            <pf1mg_profile name="mg_profile"><anchored position="insidetopleft" offset="327,49" width="122" height="25" /></pf1mg_profile>
+            <pf1mg_caption name="profile_label"><bounds>20,91,65,22</bounds><static>Profile</static></pf1mg_caption>
+            <pf1mg_caption name="mode"><bounds>87,91,152,22</bounds><static>Reach mode</static></pf1mg_caption>
+            <pf1mg_caption name="value"><bounds>247,91,60,22</bounds><center /><static>Value</static></pf1mg_caption>
+            <pf1mg_caption name="minimum"><bounds>316,91,78,22</bounds><center /><static>Minimum</static></pf1mg_caption>
+            <pf1mg_caption name="maximum"><bounds>400,91,56,22</bounds><center /><static>Max</static></pf1mg_caption>
+            <pf1mg_caption name="one"><bounds>20,120,60,24</bounds><static>1</static></pf1mg_caption>
+            <pf1mg_mode name="mg_mode1"><anchored position="insidetopleft" offset="87,119" width="140" height="26" /></pf1mg_mode>
+            <pf1mg_amount name="mg_value1"><bounds>252,119,50,26</bounds></pf1mg_amount>
+            <pf1mg_caption name="unused1"><bounds>240,120,74,24</bounds><center /><static>Unused</static></pf1mg_caption>
+            <pf1mg_amount name="mg_min1"><bounds>330,119,50,26</bounds><min>0</min></pf1mg_amount>
+            <pf1mg_caption name="max1"><bounds>400,120,56,24</bounds><center /></pf1mg_caption>
+            <pf1mg_caption name="two"><bounds>20,161,60,24</bounds><static>2</static></pf1mg_caption>
+            <pf1mg_mode name="mg_mode2"><anchored position="insidetopleft" offset="87,160" width="140" height="26" /></pf1mg_mode>
+            <pf1mg_amount name="mg_value2"><bounds>252,160,50,26</bounds></pf1mg_amount>
+            <pf1mg_caption name="unused2"><bounds>240,161,74,24</bounds><center /><static>Unused</static></pf1mg_caption>
+            <pf1mg_amount name="mg_min2"><bounds>330,160,50,26</bounds><min>0</min></pf1mg_amount>
+            <pf1mg_caption name="max2"><bounds>400,161,56,24</bounds><center /></pf1mg_caption>
+            <stringcontrol name="help">
+                <bounds>20,199,438,23</bounds><font>pf1mg_hint</font><readonly />
+                <static>Click a mode to cycle. Static uses Value as the maximum.</static>
+            </stringcontrol>
+            <pf1mg_caption name="summary"><bounds>20,224,438,22</bounds></pf1mg_caption>
+            <stringcontrol name="warning"><bounds>20,249,438,23</bounds><font>pf1mg_warning</font><readonly /></stringcontrol>
         </sheetdata>
     </windowclass>
 </root>

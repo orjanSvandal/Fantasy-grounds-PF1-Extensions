@@ -6,7 +6,7 @@ local function load(name)
     return env
 end
 local events,handlers,timers,commands,chat,widgets={},{},{},{},{},{}
-local img={path="image.id-1.image",parent={}}
+local img={path="image.id-1.image",parent={path="image.id-1"}}
 local pc={path="charsheet.id-1",mg_mode2="static",mg_value2=15}
 local unit={path="combattracker.list.id-1",name="Ally",record=pc,friendfoe="friend",
     space=10,reach=10,tokenrefnode=img.path}
@@ -131,6 +131,133 @@ MGNative.refresh()
 assert(contents=="unrelated" and api.freshness(img.path)=="unavailable")
 contents=""
 MGNative.refresh()
+
+-- Regression from a module map on a host without Timer.start. Use the
+-- observed inbound arrow (monster targets ally) with no outgoing CT rows.
+Timer=nil
+commands.mgoverlay("","off")
+events.onImageClose(image)
+img.path="image.id-00014.image@FG Battle Maps"
+img.parent.path="image.id-00014@FG Battle Maps"
+unit.tokenrefnode,npc.tokenrefnode=img.path,img.path
+grid="square"
+chosen=t
+local source,format
+local liveExport=DB.export
+DB.export=function(filename,record,tag)
+    source,format=record,tag
+    assert(type(record)=="string" and record==img.parent.path)
+    liveExport(filename,record,tag)
+end
+DB.getChildList=function() return {} end
+t.getTargets=function() return {} end
+other.getTargets=function() return {"1"} end
+events.onImageInit(image)
+assert(source==img.parent.path and format=="pf1mg_wall_snapshot")
+assert(api.freshness(img.path)=="valid")
+commands.mgdistance("","")
+assert(chat[#chat]:find("Ally to Monster | distance"))
+local third={path="combattracker.list.id-3",name="Other",space=5,reach=5,friendfoe="foe",tokenrefnode=img.path}
+local thirdToken=token(third,3,485,195)
+thirdToken.getTargets=function() return {1} end
+events.onAdd(thirdToken)
+commands.mgdistance("","")
+assert(chat[#chat]:find("Multiple target links"))
+events.onDelete(thirdToken)
+commands.mgpath("","shortest")
+assert(chat[#chat]:find("Ally toward Monster"))
+image.getSelectedTokens=function() return {t,other} end
+other.getTargets=function() return {} end
+commands.mgloe("","")
+assert(chat[#chat]:find("effect true"))
+image.getSelectedTokens=function() return {t} end
+t.getTargets=function() return {2} end
+commands.mgoverlay("","selected")
+commands.mgmovementdebug("","on")
+t.move(160,120)
+events.onMove(t)
+assert(api.reach(t).status=="valid" and #api.reach(t).cells>0)
+assert(chat[#chat]:find("Left") and chat[#chat]:find("Entered"))
+
+-- Exercise the actual window controller for the conflicting profile in the report.
+local editor=load("campaign/reach.lua")
+editor.getDatabaseNode=function() return pc end
+ActorCommonManager={getSpaceReach=function() return 10,5 end}
+unit.reach=5
+handlers.reach({parent=unit})
+for _,name in ipairs({"mg_value1","mg_value2","unused1","unused2","max1","max2","summary","warning"}) do
+    local control={}
+    control.setVisible=function(v) control.visible=v end
+    control.setValue=function(v) control.value=v end
+    editor[name]=control
+end
+pc.mg_mode2,pc.mg_value2,pc.mg_min2="",20,10
+handlers["charsheet.*.mg_mode2"]({parent=pc})
+editor.update()
+assert(editor.unused2.visible and not editor.mg_value2.visible and editor.max2.value=="5")
+assert(editor.warning.value:find("No reach") and #api.reach(t,"raw").cells==0)
+pc.mg_mode2="static"
+handlers["charsheet.*.mg_mode2"]({parent=pc})
+editor.update()
+assert(editor.mg_value2.visible and editor.max2.value=="20" and editor.warning.value=="")
+assert(#api.reach(t).cells>0)
+pc.mg_mode2="add"
+editor.update()
+assert(editor.max2.value=="25")
+
+-- Refused export must leave authority unavailable. Normal previews are
+-- labeled estimates. A safe preview cannot rely on a missing wall index.
+DB.export=function() error("export denied") end
+commands.mgrefresh("","")
+local module=api.getMap(img.path)
+assert(module.trace:find("export denied") and module.problem and contents=="")
+assert(not api.measure(img.path,t,other,"effect") and not api.reachable(t,30))
+assert(api.reach(t).status=="unavailable" and not api.reach(t).cells)
+commands.mgoverlay("","selected")
+local function hasColor(c)
+    for _,w in ipairs(widgets) do if w.visible and not w.dead and w.color==c then return true end end
+end
+assert(hasColor("86FFBB39"))
+commands.mgreachable("","30")
+assert(chat[#chat]:find("estimated stops") and hasColor("85FFA642"))
+commands.mgpath("","shortest")
+assert(chat[#chat]:find("unverified") and chat[#chat-1]:find("Walls and doors ignored"))
+commands.mgpath("","safe")
+assert(chat[#chat]:find("Safe preview needs"))
+commands.mgreachable("","30 safe")
+assert(chat[#chat]:find("Safe preview needs"))
+local open=File.openTextFile
+File.openTextFile=function(path)
+    if path=="test/moduledb/FG Battle Maps.xml" then
+        local saved='<image type="image"><occluders><occluder><points>310,0,310,-1550</points></occluder></occluders></image>'
+        return '<root><image><id-00015>'..saved..'</id-00015><id-00014>'..saved..'</id-00014></image></root>'
+    end
+    return open(path)
+end
+commands.mgpath("","shortest")
+assert(chat[#chat-1]:find("saved walls") and chat[#chat]:find("No adjacent"))
+assert(api.freshness(img.path)=="unavailable")
+File.openTextFile=open
+DB.export=function(_,record,tag)
+    if tag then return false end
+    assert(record==img.parent.path)
+    contents='<root><image type="image"><occluders/></image></root>'
+end
+commands.mgrefresh("","")
+assert(api.freshness(img.path)=="valid" and module.trace:find("plain ok"))
+assert(api.reach(t).status=="valid")
+DB.export=function() contents='<root><image type="image"><layers/></image></root>' end
+commands.mgrefresh("","")
+assert(api.freshness(img.path)=="unavailable" and module.trace:find("omitted occluders"))
+DB.export=liveExport
+local save=File.saveTextFile
+File.saveTextFile=function(path,value) if value~="" then save(path,value) end end
+commands.mgrefresh("","")
+assert(api.freshness(img.path)=="valid" and contents=="<pf1mg_wall_snapshot />")
+File.saveTextFile=save
+commands.mgrefresh("","")
+assert(contents=="")
+print("Passed module export, timerless movement, reach editor, target arrows and preview isolation")
 events.onDelete(other)
 assert(not api.getActor(other))
 grid="hex"

@@ -2,7 +2,7 @@
 -- and ordinary character fields instead of an OOB write channel.
 fields={"mg_disabled","mg_profile","mg_mode1","mg_mode2","mg_value1","mg_value2","mg_min1","mg_min2"}
 local images,byToken,dirty,errors = {},{},{},{}
-local busy=false
+local busy,timerFailed=false,false
 function config(node)
     local cfg={enabled=DB.getValue(node,"mg_disabled",0)==0,
         active=DB.getValue(node,"mg_profile","")=="2" and 2 or 1}
@@ -19,19 +19,27 @@ function resolve(ref)
     local ok,node=pcall(ActorManager.getCTNode,ref)
     if ok and node then return DB.getPath(node) end
 end
+function hasTimer()
+    return not timerFailed and Timer and type(Timer.start)=="function"
+end
 function later(seconds,fn)
-    if Timer and Timer.start then
+    if hasTimer() then
         local ok,value=pcall(Timer.start,seconds,fn)
         if ok and value~=false then return true end
+        timerFailed=true
     end
     return false
+end
+local function invalidate(map)
+    MGDebug.invalidate(map)
+    MGOverlay.invalidate(map)
 end
 local function forget(id)
     local a=MGRegistry.actors[id]
     if a then
         byToken[a.token]=nil
         MGRegistry.remove(id)
-        MGOverlay.changed(a.map)
+        invalidate(a.map)
     end
 end
 local function tokenKey(t)
@@ -45,7 +53,8 @@ local function locate(m,t,size)
 end
 local function commit(a)
     local prior=MGRegistry.actors[a.id]
-    local current=MGRegistry.put(a,os.time())
+    local moved=prior and (prior.x~=a.x or prior.y~=a.y or prior.size~=a.size)
+    local current=MGRegistry.put(a,os.time(),nil,not hasTimer())
     byToken[current.token]=current.id
     if current.due and not current.scheduled then
         local function expire()
@@ -54,8 +63,10 @@ local function commit(a)
             if current.faction=="friend" then MGOverlay.changed(current.map) end
         end
         current.scheduled=later(5,expire)
+        if not current.scheduled then MGRegistry.complete(current) end
     end
-    if current.faction=="friend" or (prior and prior.faction=="friend") then MGOverlay.changed(current.map) end
+    if moved or not prior then invalidate(current.map)
+    elseif current.faction=="friend" or (prior and prior.faction=="friend") then MGOverlay.changed(current.map) end
 end
 local function sync(ct)
     if not ct then return end
@@ -87,7 +98,7 @@ end
 
 -- Avoid CoreRPG's linear CT reverse scan on the common movement path.
 local function moved(t)
-    if not (Timer and Timer.start) then pump() end
+    if not hasTimer() then pump() end
     local token,map=tokenKey(t)
     local a=MGRegistry.actors[byToken[token]]
     if not a then sync(CombatManager.getCTFromToken(t)); return end
@@ -111,25 +122,47 @@ local function sheetChanged(field)
     if ct then sync(ct) end
 end
 
-local function snapshot(m)
-    local stamp=MGGrid.clock()
-    local data,problem=MGWalls.capture(m.node)
+local function convert(m,data)
     local segments={}
     if data then
         for _,s in ipairs(data.segments) do
             s.ax,s.bx=(s.ax-m.ox)/m.grid,(s.bx-m.ox)/m.grid
             s.ay,s.by=(s.ay-m.oy)/m.grid,(s.by-m.oy)/m.grid
             if math.max(math.abs(s.ax-s.bx),math.abs(s.ay-s.by))>4096 then
-                problem="unsupported segment length"
-                segments={}
-                break
+                return {},"unsupported segment length"
             end
             segments[#segments+1]=s
         end
     end
+    return segments
+end
+
+-- Only debug commands can request an estimate. The live map retains its
+-- error and no unverified walls or reactions enter the public API.
+function previewMap(m)
+    if not m.problem then return m end
+    local estimate=MGGrid.new({id=m.id,units=m.units,bounds=m.bounds,diagonal=m.diagonal,terrain=m.terrain})
+    estimate.occupied=m.occupied
+    local ok,data=pcall(MGWalls.saved,m.node)
+    if ok and data then
+        local segments=convert(m,data)
+        if #segments>0 then
+            MGGrid.replace(estimate,segments)
+            return estimate,"Estimate using saved walls. Doors may have changed."
+        end
+    end
+    return estimate,"Grid estimate only. Walls and doors ignored."
+end
+
+local function snapshot(m)
+    local stamp=MGGrid.clock()
+    local data,problem,trace=MGWalls.capture(m.node)
+    local segments,invalid=convert(m,data)
+    problem=problem or invalid
+    m.trace=trace
     m.source=data and (data.disabled and "LoS off" or (data.empty and "no occluders" or "live")) or "failed"
     m.checked=os.time()
-    if MGRegistry.geometry(m,segments,problem) then MGOverlay.changed(m.id) end
+    if MGRegistry.geometry(m,segments,problem) then invalidate(m.id) end
     MGGrid.count("exports")
     MGGrid.timed("export",stamp)
 end
@@ -139,6 +172,7 @@ local function discard(id)
         for _,a in pairs(m.actors) do byToken[a.token]=nil end
         MGRegistry.drop(id)
     end
+    MGDebug.invalidate(id)
     MGOverlay.clear(id)
 end
 local function readMap(id,full)
@@ -186,7 +220,7 @@ local function refreshMap(id,full)
     if not ok then
         errors[id]=tostring(err)
         local m=MGRegistry.maps[id]
-        if m then MGRegistry.geometry(m,{},"image read failed") end
+        if m then MGRegistry.geometry(m,{},"image read failed"); invalidate(id) end
     end
 end
 function refresh()
@@ -229,9 +263,14 @@ function pump()
     busy=true
     local now=os.time()
     for id,m in pairs(MGRegistry.maps) do
-        if dirty[id] or (next(m.actors) and now-(m.checked or 0)>=10) then refreshMap(id,false) end
+        local age=now-(m.checked or 0)
+        -- Avoid exporting a failed module on every step of a drag.
+        if (dirty[id] and (not m.problem or age>=2)) or (next(m.actors) and age>=10) then
+            refreshMap(id,false)
+        end
     end
     MGRegistry.flush(now)
+    if not hasTimer() then MGOverlay.draw() end
     busy=false
 end
 local function audit()
@@ -246,6 +285,10 @@ function onTabletopInit()
     GameManager.addEventFunction("onImageInit",opened)
     GameManager.addEventFunction("onImageClose",closed)
     Token.addEventHandler("onMove",moved)
+    Token.addEventHandler("onTargetUpdate",function() MGOverlay.draw() end)
+    Token.addEventHandler("onHover",function()
+        if not hasTimer() then MGOverlay.draw() end
+    end)
     Token.addEventHandler("onDelete",deleted)
     Token.addEventHandler("onContainerChanged",transferred)
     Token.addEventHandler("onAdd",function(t) sync(CombatManager.getCTFromToken(t)) end)

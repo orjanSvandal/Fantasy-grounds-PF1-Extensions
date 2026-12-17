@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+    <!-- Local copies of the repository's dialog assets. See graphics/dialog/OpenSans-LICENSE.txt. -->
+    <framedef name="pf1mg_panel">
+        <bitmap>graphics/dialog/panel.png</bitmap>
+        <offset>8,8,8,8</offset>
+    </framedef>
+    <framedef name="pf1mg_input">
+        <bitmap>graphics/dialog/input.png</bitmap>
+        <offset>8,8,8,8</offset>
+    </framedef>
+    <icon name="pf1mg_close" file="graphics/dialog/close.png" />
+    <icon name="pf1mg_close_hover" file="graphics/dialog/close_hover.png" />
+    <icon name="pf1mg_close_pressed" file="graphics/dialog/close_pressed.png" />
+    <icon name="pf1mg_on" file="graphics/dialog/check_on.png" />
+    <icon name="pf1mg_off" file="graphics/dialog/check_off.png" />
+    <font name="pf1mg_title">
+        <ttf file="graphics/dialog/OpenSans-Semibold.ttf" name="Open Sans Semibold" size="18" />
+        <color value="#F6FAFF" />
+    </font>
+    <font name="pf1mg_label">
+        <ttf file="graphics/dialog/OpenSans-Semibold.ttf" name="Open Sans Semibold" size="14" />
+        <color value="#F6FAFF" />
+    </font>
+    <font name="pf1mg_hint">
+        <ttf file="graphics/dialog/OpenSans-Regular.ttf" name="Open Sans" size="14" />
+        <color value="#D3E1F0" />
+    </font>
+    <font name="pf1mg_warning">
+        <ttf file="graphics/dialog/OpenSans-Semibold.ttf" name="Open Sans Semibold" size="14" />
+        <color value="#FFD58A" />
+    </font>
+    <font name="pf1mg_ink">
+        <ttf file="graphics/dialog/OpenSans-Semibold.ttf" name="Open Sans Semibold" size="14" />
+        <color value="#172331" />
+    </font>
+</root>

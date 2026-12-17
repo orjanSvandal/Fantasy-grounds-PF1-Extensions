@@ -2,7 +2,7 @@
 <root version="3.0">
     <properties>
         <name>PF1 Map &amp; Geometry Manager</name>
-        <version>0.1.1</version>
+        <version>0.1.2</version>
         <description>Host spatial queries, reach, movement events and combat pathfinding.</description>
         <loadorder>1090</loadorder>
         <ruleset><name>3.5E</name></ruleset>
@@ -20,6 +20,7 @@
         <script name="MGDebug" file="scripts/debug.lua" />
         <script name="MGNative" file="scripts/native.lua" />
         <icon name="pf1mg_cell" file="graphics/cell.png" />
+        <includefile source="graphics/dialog.xml" />
         <includefile source="campaign/reach.xml" />
     </base>
 </root>
