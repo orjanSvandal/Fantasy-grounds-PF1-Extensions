@@ -1,5 +1,11 @@
 # Map & Geometry Manager changelog
 
+## 0.1.3
+
+- Export a private temporary copy of module image records on the host. Guard the temporary name and check cleanup after success or failure.
+- Show cyan geometric reach and estimate sight, effect, spread and normal combat options from matching saved walls if current geometry cannot be read.
+- Keep estimates separate from live queries, safe routes and reaction checks. Invalidate previews when the saved walls change.
+
 ## 0.1.2
 
 - Give the Reach editor its own high-contrast palette, make unused values explicit and warn when minimum exceeds maximum.

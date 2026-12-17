@@ -1,7 +1,7 @@
 -- Private host widgets, never shared paint layers or token underlays.
 local mode,views,preview,scheduled="off",{},nil,false
 local colors={raw="86FFBB39",geometric="7549F1BC",active="8BD39BFF",
-    overlap="808CC6FF",path="9073BCFF",goal="BEFFDE63",range="775AA7FF",estimate="85FFA642"}
+    overlap="808CC6FF",path="9073BCFF",goal="BEFFDE63",range="775AA7FF",estimate="85FFA642",saved="9324D8FF"}
 function clear(id)
     local v=views[id]
     if v then
@@ -33,6 +33,7 @@ local function paint(id,m,image)
         layer[k]={x=p.x,y=p.y,color=color}
     end
     if mode~="off" then
+        local saved=MGNative.savedMap(m)
         for _,a in pairs(m.allies or {}) do
             if mode~="selected" or selected[a.token] then
                 local kind=mode
@@ -40,6 +41,9 @@ local function paint(id,m,image)
                     kind=(a.status=="pending" or a.status=="unavailable") and "raw" or "geometric"
                 end
                 local cells=kind=="raw" and a.raw or a.geometric
+                if saved and mode~="raw" and mode~="active" then
+                    cells,kind=MGRegistry.filterReach(saved,a),"saved"
+                end
                 if kind=="active" and not next(a.registrations) then cells=nil end
                 for _,p in ipairs(cells or {}) do add(p,kind) end
             end

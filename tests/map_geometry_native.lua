@@ -227,16 +227,123 @@ assert(chat[#chat]:find("Safe preview needs"))
 commands.mgreachable("","30 safe")
 assert(chat[#chat]:find("Safe preview needs"))
 local open=File.openTextFile
+local savedWall="<occluder><points>310,0,310,-1550</points></occluder>"
+local reads=0
 File.openTextFile=function(path)
     if path=="test/moduledb/FG Battle Maps.xml" then
-        local saved='<image type="image"><occluders><occluder><points>310,0,310,-1550</points></occluder></occluders></image>'
-        return '<root><image><id-00015>'..saved..'</id-00015><id-00014>'..saved..'</id-00014></image></root>'
+        reads=reads+1
+        local saved='<image type="image"><occluders>'..savedWall..'</occluders></image>'
+        return '<root><image><id-00015><image type="image"><occluders/></image></id-00015><id-00014>'..saved..'</id-00014></image></root>'
     end
     return open(path)
 end
+commands.mgrefresh("","")
+assert(reads==1 and chat[#chat]:find("Saved walls only"))
 commands.mgpath("","shortest")
 assert(chat[#chat-1]:find("saved walls") and chat[#chat]:find("No adjacent"))
 assert(api.freshness(img.path)=="unavailable")
+-- Saved walls must filter reach and direct lines without leaking into
+-- live geometry. A closed barrier blocks an otherwise in-range shot.
+commands.mgoverlay("","geometric")
+assert(hasColor("9324D8FF") and not hasColor("86FFBB39"))
+commands.mgreach("","")
+local raw,filtered=chat[#chat]:match("raw (%d+) | geometric (%d+) estimated from saved walls")
+assert(tonumber(filtered)>0 and tonumber(filtered)<tonumber(raw))
+commands.mglos("","")
+assert(chat[#chat]:find("saved wall estimate") and chat[#chat]:find("false"))
+commands.mgloe("","")
+assert(chat[#chat]:find("false"))
+commands.mgoverlay("","raw")
+assert(hasColor("86FFBB39") and not hasColor("9324D8FF"))
+commands.mgoverlay("","selected")
+assert(hasColor("9324D8FF"))
+commands.mgactive("","on")
+commands.mgoverlay("","active")
+assert(not hasColor("8BD39BFF") and not next(module.reverse))
+commands.mgpath("","safe")
+assert(chat[#chat]:find("Safe preview needs"))
+assert(not api.evaluate(other,{speed=50,meleeMin=5,meleeMax=5,increment=40,increments=5}))
+image.getSelectedTokens=function() return {other} end
+local function combat()
+    local first=#chat+1
+    commands.mgcombat("","50 5 5 40 5")
+    return table.concat(chat,"\n",first)
+end
+local report=combat()
+assert(report:find("Combat estimate") and report:find("3 Shortest ranged normal %- search limit"))
+assert(not report:find("2 Shortest melee safe") and not report:find("leave none") and reads==1)
+commands.mgshow("","1 11")
+assert(chat[#chat]:find("estimate") and hasColor("85FFA642"))
+commands.mgshow("","1 2")
+assert(chat[#chat]:find("Choose an available"))
+-- The updated saved wall permits a detour, though the direct shot is blocked.
+savedWall="<occluder><points>310,0,310,-270</points></occluder>"
+commands.mgrefresh("","")
+commands.mgshow("","1 11")
+assert(chat[#chat]:find("Choose an available"))
+report=combat()
+assert(report:find("1 Shortest melee normal %(estimate%)"))
+commands.mgshow("","1 1")
+assert(chat[#chat]:find("estimate") and hasColor("85FFA642"))
+
+-- Simulate FGU refusing every direct module export but allowing the
+-- exact record to be copied into a private campaign node.
+local temp,fail,copies,deletes=nil,nil,0,0
+local key="pf1mg_private_export"
+DB.findNode=function(path) if path==key then return temp end end
+DB.createNode=function(path)
+    assert(path==key and not temp)
+    temp={path=key}
+    return temp
+end
+DB.setPublic=function(node,value) assert(node==temp and value==false); temp.private=true end
+DB.copyNode=function(record,target)
+    assert(record==img.parent and target==temp and target.private)
+    copies=copies+1
+    if fail=="copy" then error("copy refused") end
+    temp.wall=wall
+    return temp
+end
+DB.deleteNode=function(node)
+    assert(node==temp and node~=img.parent)
+    deletes=deletes+1
+    temp=nil
+end
+DB.export=function(filename,record,tag)
+    if record~=key then error("Only non-module database nodes can be exported") end
+    assert(temp and temp.private and temp.wall==wall)
+    if fail=="export" then error("temporary export error") end
+    liveExport(filename,record,tag)
+end
+wall="<occluder><door/><points>310,0,310,-1550</points></occluder>"
+commands.mgrefresh("","")
+assert(not temp and copies==1 and deletes==1 and contents=="")
+assert(module.trace=="module copy ok" and api.freshness(img.path)=="valid" and not MGNative.savedMap(module))
+assert(api.measure(img.path,t,other,"effect")==false)
+commands.mgoverlay("","geometric")
+assert(hasColor("7549F1BC") and not hasColor("9324D8FF"))
+local closedCount=#api.reach(t).cells
+report=combat()
+assert(report:find("3 Shortest ranged normal %- search limit") and report:find("2 Shortest melee safe"))
+wall=wall:gsub("<door/>","<door/><open/>")
+commands.mgrefresh("","")
+assert(api.measure(img.path,t,other,"effect") and #api.reach(t).cells>closedCount)
+report=combat()
+assert(report:find("3 Shortest ranged normal .-cost 0") and not report:find("estimate"))
+commands.mgshow("","1 3")
+assert(chat[#chat]:find("Shortest ranged"))
+for _,step in ipairs({"copy","export","empty"}) do
+    fail=step
+    if fail=="empty" then wall="" end
+    commands.mgrefresh("","")
+    assert(not temp and copies==deletes and contents=="" and module.problem)
+    assert(MGNative.savedMap(module) and not next(module.reverse))
+end
+temp={unrelated=true}
+commands.mgrefresh("","")
+assert(temp.unrelated and module.trace:find("already in use") and deletes==copies)
+temp=nil
+DB.createNode,DB.deleteNode,DB.copyNode,DB.setPublic,DB.findNode=nil,nil,nil,nil,nil
 File.openTextFile=open
 DB.export=function(_,record,tag)
     if tag then return false end

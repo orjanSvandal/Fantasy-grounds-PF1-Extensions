@@ -37,17 +37,24 @@ local function invalidate(m,a)
     a.geometric = nil
 end
 
+-- The same line-of-effect check is used on live and preview maps.
+-- Only finish() may populate the live reverse index.
+function filterReach(m,a)
+    local cells = {}
+    for _,p in ipairs(a.raw) do
+        if MGGrid.clear(m,a,p,"effect",a.effective,true) then
+            cells[#cells+1] = p
+        end
+    end
+    return cells
+end
+
 local function finish(m,a)
     invalidate(m,a)
     a.due = nil
     if m.problem then a.status = "unavailable"; return end
     local start = MGGrid.clock()
-    a.geometric = {}
-    for _,p in ipairs(a.raw) do
-        if MGGrid.clear(m,a,p,"effect",a.effective,true) then
-            a.geometric[#a.geometric+1] = p
-        end
-    end
+    a.geometric = filterReach(m,a)
     MGGrid.index(m.reverse,a.geometric,a.id,a)
     a.status = "valid"
     MGGrid.count("reachBuilds")
@@ -211,6 +218,7 @@ function put(a,now,steps,immediate)
 end
 
 function freshness(m)
+    if m.estimated then return "estimated" end
     if m.problem then return "unavailable" end
     for _,a in pairs(m.allies or {}) do
         if a.due then return "pending" end

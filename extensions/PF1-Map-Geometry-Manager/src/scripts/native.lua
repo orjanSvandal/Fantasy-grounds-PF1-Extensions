@@ -137,21 +137,40 @@ local function convert(m,data)
     return segments
 end
 
--- Only debug commands can request an estimate. The live map retains its
--- error and no unverified walls or reactions enter the public API.
-function previewMap(m)
-    if not m.problem then return m end
-    local estimate=MGGrid.new({id=m.id,units=m.units,bounds=m.bounds,diagonal=m.diagonal,terrain=m.terrain})
-    estimate.occupied=m.occupied
-    local ok,data=pcall(MGWalls.saved,m.node)
-    if ok and data then
-        local segments=convert(m,data)
-        if #segments>0 then
-            MGGrid.replace(estimate,segments)
-            return estimate,"Estimate using saved walls. Doors may have changed."
+-- Saved walls live in a separate GM-only map with its own ray cache.
+-- Read once per snapshot, never per token, redraw or combat candidate.
+local estimates={}
+local function estimateMap(m)
+    local map=MGGrid.new({id=m.id,units=m.units,bounds=m.bounds,diagonal=m.diagonal,terrain=m.terrain,
+        estimated=true})
+    map.occupied=m.occupied
+    return map
+end
+local function updateEstimate(m,problem)
+    local old=estimates[m.id]
+    if problem then
+        local ok,data=pcall(MGWalls.saved,m.node)
+        if ok and data then
+            local segments=convert(m,data)
+            if #segments>0 then
+                local map=old or estimateMap(m)
+                local changed=MGGrid.replace(map,segments)
+                estimates[m.id]=map
+                return #changed>0
+            end
         end
     end
-    return estimate,"Grid estimate only. Walls and doors ignored."
+    estimates[m.id]=nil
+    return old~=nil
+end
+function savedMap(m)
+    if m.problem then return estimates[m.id] end
+end
+function previewMap(m)
+    if not m.problem then return m end
+    local map=savedMap(m)
+    if map then return map,"Estimate using saved walls. Doors may have changed." end
+    return estimateMap(m),"Grid estimate only. Walls and doors ignored."
 end
 
 local function snapshot(m)
@@ -162,11 +181,13 @@ local function snapshot(m)
     m.trace=trace
     m.source=data and (data.disabled and "LoS off" or (data.empty and "no occluders" or "live")) or "failed"
     m.checked=os.time()
-    if MGRegistry.geometry(m,segments,problem) then invalidate(m.id) end
+    local changed=updateEstimate(m,problem)
+    if MGRegistry.geometry(m,segments,problem) or changed then invalidate(m.id) end
     MGGrid.count("exports")
     MGGrid.timed("export",stamp)
 end
 local function discard(id)
+    estimates[id]=nil
     local m=MGRegistry.maps[id]
     if m then
         for _,a in pairs(m.actors) do byToken[a.token]=nil end
@@ -218,6 +239,7 @@ local function refreshMap(id,full)
     dirty[id]=nil
     local ok,err=pcall(readMap,id,full)
     if not ok then
+        estimates[id]=nil
         errors[id]=tostring(err)
         local m=MGRegistry.maps[id]
         if m then MGRegistry.geometry(m,{},"image read failed"); invalidate(id) end

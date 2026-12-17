@@ -103,7 +103,8 @@ function evaluate(m,a,opt,targets)
     local double = opt.speed*2
     -- Bounded continuation only for unresolved routes/attack eligibility.
     local limit = double + (opt.lookahead or math.max(8*m.units,opt.speed))
-    for offset=0,1 do
+    -- Saved walls support a GM route estimate, never reaction avoidance.
+    for offset=0,(m.estimated and 0 or 1) do
         local need,remaining = {},0
         for _,t in ipairs(targets) do
             need[t.id] = {contact=true,melee=opt.meleeMax>0,ranged=opt.range>0}

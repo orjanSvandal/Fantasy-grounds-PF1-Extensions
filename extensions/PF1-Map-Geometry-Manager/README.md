@@ -1,6 +1,6 @@
 # Map & Geometry Manager
 
-Current version: 0.1.2
+Current version: 0.1.3
 
 A standalone **PFRPG and 3.5E** extension for Fantasy Grounds Unity. Test candidate for square-grid play. It provides a host geometry service, PC reach settings, local map highlights and movement previews. It never moves a token, spends an action or decides whether a reaction is legal.
 
@@ -8,10 +8,10 @@ A standalone **PFRPG and 3.5E** extension for Fantasy Grounds Unity. Test candid
 
 ## First session
 
-1. Download the Map & Geometry Manager artifact from the pull request's **Validate and build** run. Extract the outer ZIP. Put **PF1-Map-Geometry-Manager-v0.1.2.ext** in the Fantasy Grounds data folder under **extensions**. Leave the extension itself compressed. Remove duplicate versions.
+1. Download the Map & Geometry Manager artifact from the pull request's **Validate and build** run. Extract the outer ZIP. Put **PF1-Map-Geometry-Manager-v0.1.3.ext** in the Fantasy Grounds data folder under **extensions**. Leave the extension itself compressed. Remove duplicate versions.
 2. In a disposable PFRPG or 3.5E campaign, enable **PF1 Map & Geometry Manager**. No other extension is required. Check the startup version in chat.
 3. Open a square-grid map as GM. Place a friendly PC and an enemy from the Combat Tracker (CT). Run `/mgstatus`. Verify scale, counts and wall source. Use `/mgrefresh` after edits, especially before relying on door state.
-4. Select the PC and run `/mgoverlay selected`, then `/mgreach`. Move one square. Gold shows raw reach while moving. Mint shows direct geometric reach after five seconds with timers or immediately without them. Gold also denotes raw-only fallback when the host cannot read walls. Light blue marks overlapping reach. Use `/mgoverlay off` to clear all previews.
+4. Select the PC and run `/mgoverlay selected`, then `/mgreach`. Move one square. Gold shows raw reach while moving. Mint shows direct geometric reach after five seconds with timers or immediately without them. Cyan estimates geometric reach from saved walls if a current export fails. Gold also indicates raw reach when no walls can be read. Light blue marks overlapping reach. Use `/mgoverlay off` to clear all previews.
 5. Run `/mgactive on`, then `/mgoverlay active` for purple test threats. Select the enemy, enable `/mgmovementdebug on` and walk through the area one square at a time. Compare `/mgreachable 30` and `/mgreachable 30 safe`.
 
 ## Reach on a character
@@ -37,19 +37,20 @@ Select exactly one CT token across open maps. For a measurement, select two CT t
 | `/mgpath shortest`, `/mgpath safe` | Select the mover and link one target. Preview the cheapest adjacent stop. No coordinates needed. |
 | `/mgpath shortest 9 4 30`, `/mgpath safe 9 4 30` | Preview the route to X 9, Y 4 for up to 30 units. Budget defaults to 300. Blue route and yellow destination. |
 | `/mgreachable 30 [safe]` | Mark legal destination anchors in blue. |
-| `/mgcombat 30 0 5 80 10` | Speed, minimum melee, maximum melee, ranged increment, increment count. Prints twelve numbered results per ally. Zero maximum or zero ranged input skips that attack type. |
+| `/mgcombat 30 0 5 80 10` | Speed, minimum melee, maximum melee, ranged increment, increment count. Select the hostile mover. Prints twelve numbered results per ally with current walls or six odd-numbered estimates with saved walls. Zero maximum or zero ranged input skips that attack type. |
 | `/mgshow 1 2` | Preview option 2 for target 1 in the last report. Rerun combat after map or token changes. |
 | `/mgstats`, `/mgstats reset` | Session counters and cumulative CPU milliseconds, or reset. |
 
 ## If the map shows no reach
 
-1. Run `/mgrefresh` and check the **Image export** line. A recognized grid and CT token count can coexist with unavailable walls. On a module map, compare a campaign-owned square-grid map. Send the status and export lines if the issue persists. No campaign files are needed.
-2. Try a friendly PC with **Enable Reach**, **Default** and minimum **0**. Run `/mgreach` and `/mgoverlay selected`. Raw-only gold cells ignore walls. Geometric and active modes need a live export. A test registration alone cannot create reach.
-3. Enable `/mgmovementdebug on` and move the token one square. Try `/mgreachable 30` or `/mgpath shortest` with a target arrow. With inaccessible walls, amber previews use exact-record saved walls if present or just grid and occupants. Chat labels those estimates. Safe previews and combat evaluation require live geometry. These commands never execute movement.
-4. Without timer support, movement updates are immediate. Pan, zoom or selection changes may need a token hover or another overlay command. Force a reread with `/mgrefresh` after changing doors.
+1. Run `/mgdebug on` and `/mgrefresh` and check the **Image export** line. On module maps, look for `module copy ok` and a plausible live segment count. A recognized grid and CT token count can coexist with unavailable walls. On a module map, compare a campaign-owned square-grid map. Send the status and export lines if the issue persists. No campaign files are needed.
+2. Try a friendly PC with **Enable Reach**, **Default** and minimum **0**. Run `/mgreach` and `/mgoverlay selected`. Raw-only gold cells ignore walls. Cyan uses saved walls for geometric reach. Active mode needs current walls. A test registration alone cannot create reach.
+3. Enable `/mgmovementdebug on` and move the token one square. Try `/mgreachable 30` or `/mgpath shortest` with a target arrow. Movement can go around a corner where direct reach fails. Amber previews use saved walls when present or just grid and occupants. Chat labels those estimates. These commands never execute movement.
+4. Select a hostile CT token and run `/mgcombat 50 5 5 40 5`. Preview a listed option with `/mgshow 1 1` for melee or `/mgshow 1 3` for ranged. With saved walls only, the GM gets normal options 1, 3, 5, 7, 9 and 11. Safe options and reactions require live geometry. Without any readable walls, combat stays unavailable.
+5. Without timer support, movement updates are immediate. Pan, zoom or selection changes may need a token hover or another overlay command. Force a reread with `/mgrefresh` after changing doors.
 
 ## Scope before deployment
 
-Host-only widgets avoid giving clients hidden actors, occluders or routes. Players can edit their owned PC settings. Geometry is planar, uses complete square cells and assumes the image starts at pixel (0,0). Irregular maps, masks, lighting, invisibility, vertical combat, terrain inferred from artwork, squeezing, special movement, cover and reaction eligibility need GM judgement. Wall interpretation uses a live image export. Verify it against native movement on each map. Exact intermediate positions cannot be inferred from a single drag jump. See [known limitations](DESIGN.md) before use.
+Host-only widgets avoid giving clients hidden actors, occluders or routes. Players can edit their owned PC settings. Geometry is planar, uses complete square cells and assumes the image starts at pixel (0,0). Irregular maps, masks, lighting, invisibility, vertical combat, terrain inferred from artwork, squeezing, special movement, cover and reaction eligibility need GM judgement. The host uses a temporary private campaign record to export module images and removes it immediately. When only saved walls are available, door state may be stale. Save the campaign and run `/mgrefresh` to reread it. Check a known closed door with `/mgloe` and compare after opening it. Verify it against native movement on each map. Exact intermediate positions cannot be inferred from a single drag jump. See [known limitations](DESIGN.md) before use.
 
 Run `lua5.1 tests/smoke.lua`, `lua5.1 tests/map_geometry_perf.lua`, `python3 tools/build.py build PF1-Map-Geometry-Manager` and `python3 tools/build.py verify PF1-Map-Geometry-Manager` from the repository root with Lua 5.1 on PATH.

@@ -140,7 +140,11 @@ end
 local function display(i,r)
     local label=i.." "..MGCombat.names[math.ceil(i/2)]..(i%2==0 and " safe" or " normal")
     if not r.available then return label.." - "..r.reason end
-    local range=r.increment and (" | increment "..r.increment.." ("..r.penalty..") | fire "..names(r.attackExposure)) or ""
+    local range=r.increment and (" | increment "..r.increment.." ("..r.penalty..")") or ""
+    if r.freshness=="estimated" then
+        return label.." (estimate) "..coords(r.destination).." | cost "..r.cost.." | target "..r.targetDistance..range
+    end
+    if r.increment then range=range.." | fire "..names(r.attackExposure) end
     return label.." "..coords(r.destination).." | cost "..r.cost.." | target "..r.targetDistance
         .." | leave "..names(r.exposure)..range
 end
@@ -148,11 +152,13 @@ local function status()
     say(count(MGRegistry.maps).." maps, "..count(MGRegistry.actors).." actors. "
         ..(MGNative.hasTimer() and "Reach updates after 5 seconds." or "No timer. Reach updates immediately."))
     for id,m in pairs(MGRegistry.maps) do
+        local saved=MGNative.savedMap(m)
         say(id.." | "..m.units.." "..(m.suffix or "").." | "..count(m.actors).." actors | "
-            ..(m.problem and "wall count unknown" or count(m.walls).." segments").." | "
+            ..(saved and count(saved.walls).." saved segments" or m.problem and "wall count unknown" or count(m.walls).." segments").." | "
             ..(m.problem or m.source).." | "..MGRegistry.freshness(m))
         if m.trace and (debugOn or m.problem) then say("Image export | "..m.trace) end
-        if m.problem then say("Raw reach only. Normal movement previews are estimates. Try /mgrefresh.") end
+        if saved then say("Saved walls only. Reach and combat are estimates. Safe routes and reactions unavailable.")
+        elseif m.problem then say("Raw reach only. Normal movement previews are grid estimates. Try /mgrefresh.") end
     end
     for id,err in pairs(MGNative.problems()) do say(id.." "..err) end
 end
@@ -190,8 +196,12 @@ function run(cmd,args)
             for _,m in pairs(MGRegistry.maps) do
                 if m.problem and arg~="raw" then
                     local normal=arg=="selected" or arg=="all"
-                    say(m.id..(normal and " | Gold shows raw reach only. Walls unavailable."
-                        or " | Live walls required. Try /mgoverlay raw."))
+                    if MGNative.savedMap(m) and arg~="active" then
+                        say(m.id.." | Cyan estimates geometric reach using saved walls. Doors may have changed.")
+                    else
+                        say(m.id..(normal and " | Gold shows raw reach only. Walls unavailable."
+                            or " | Live walls required. Try /mgoverlay raw."))
+                    end
                 end
             end
             if arg=="selected" then
@@ -205,22 +215,29 @@ function run(cmd,args)
         local r=id and last.targets[id][tonumber(words[2])]
         if not r or not r.available then return say("Choose an available /mgcombat target and option number.") end
         local m=MGRegistry.maps[last.map]
-        if not m or m.problem or last.revision~=m.revision or last.mapRef~=m then
+        local view=m and (MGNative.savedMap(m) or m)
+        if not view or view.problem or last.revision~=view.revision or last.mapRef~=view then
             return say("Map changed or walls unavailable. Rerun /mgcombat after /mgrefresh.")
         end
-        MGOverlay.show(nil,last.map,r.path,true)
+        MGOverlay.show(nil,last.map,r.path,true,view.estimated)
         return say(display(tonumber(words[2]),r))
     end
     local a,second=selection(pairCommands[cmd])
     if not a then return say(second) end
     if debugOn then say(a.id.." "..a.map.." "..coords(a).." | "..a.status) end
+    local m=MGRegistry.maps[a.map]
+    local saved=MGNative.savedMap(m)
     if cmd=="reach" then
         local p=a.config[a.config.active]
         local mode=p.mode=="add" and "base + value" or p.mode=="static" and "static" or "default (value unused)"
         local note=a.minimum>a.effective and " | No cells. Minimum exceeds maximum." or ""
+        local geometric=a.geometric and #a.geometric or "unknown"
+        if saved and a.status=="unavailable" then
+            geometric=#MGRegistry.filterReach(saved,a).." estimated from saved walls"
+        end
         return say(a.name.." "..coords(a).." "..a.size.."x"..a.size.." | profile "..a.config.active
             .." | "..mode.." | base "..a.base.." | min "..a.minimum.." | effective "..a.effective
-            .." | raw "..#a.raw.." | geometric "..(a.geometric and #a.geometric or "unknown").." | "..a.status
+            .." | raw "..#a.raw.." | geometric "..geometric.." | live "..a.status
             .." | registrations "..count(a.registrations)..note)
     elseif cmd=="active" then
         if arg=="on" then api.registerReaction(a.id,"mg.test") else api.unregisterReaction(a.id,"mg.test") end
@@ -232,17 +249,34 @@ function run(cmd,args)
         last=nil
         MGOverlay.show(nil)
         if #words~=5 then return say("/mgcombat speed min max increment count") end
-        for _,w in ipairs(words) do if not tonumber(w) then return say("Use five numbers.") end end
-        local report,why=api.evaluate(a.id,{speed=tonumber(arg),meleeMin=tonumber(words[2]),
-            meleeMax=tonumber(words[3]),increment=tonumber(words[4]),increments=tonumber(words[5])})
+        for i,w in ipairs(words) do
+            local n=tonumber(w)
+            if not n or not (n>=0 and n<math.huge) then return say("Use five nonnegative numbers.") end
+            words[i]=n
+        end
+        if words[5]%1~=0 or words[5]>=1000000 then return say("Invalid increment count.") end
+        local opt={speed=words[1],meleeMin=words[2],meleeMax=words[3],increment=words[4],increments=words[5]}
+        local report,why
+        if saved then
+            local targets={}
+            for id,t in pairs(m.actors) do
+                if id~=a.id and t.faction=="friend" then targets[#targets+1]=t end
+            end
+            table.sort(targets,function(x,y) return x.id<y.id end)
+            say("Combat estimate using saved walls. Doors may have changed. Safe options and reactions unavailable.")
+            report,why=MGCombat.evaluate(saved,a,opt,targets)
+        else
+            report,why=api.evaluate(a.id,opt)
+        end
         if not report then return say(why) end
         last=report
         last.map=a.map
-        last.mapRef=MGRegistry.maps[a.map]
+        last.mapRef=saved or m
+        if #last.order==0 then return say("No allied targets. Select a hostile CT token as the mover.") end
         say(#last.order.." allied targets | "..report.freshness.." | /mgshow TARGET OPTION")
         for i,id in ipairs(last.order) do
             say("Target "..i.." - "..MGRegistry.actors[id].name)
-            for j,r in ipairs(last.targets[id]) do say(display(j,r)) end
+            for j=1,12,(saved and 2 or 1) do say(display(j,last.targets[id][j])) end
         end
         return
     end
@@ -250,7 +284,14 @@ function run(cmd,args)
     if not b then b,why=target(a) end
     if not b then return say(why) end
     local kind=({los="sight",loe="effect"})[cmd] or cmd
-    local value,why=api.measure(a.map,a.id,b.id,kind)
+    local value,why
+    if saved and kind~="distance" then
+        if kind=="spread" then value,why=MGPath.spread(saved,a,b,100*m.units)
+        else value,why=MGGrid.clear(saved,a,b,kind) end
+        kind=kind.." (saved wall estimate)"
+    else
+        value,why=api.measure(a.map,a.id,b.id,kind)
+    end
     local native=""
     if cmd=="distance" and Token.getDistanceBetween then
         local ok,d=pcall(Token.getDistanceBetween,a.instance,b.instance)

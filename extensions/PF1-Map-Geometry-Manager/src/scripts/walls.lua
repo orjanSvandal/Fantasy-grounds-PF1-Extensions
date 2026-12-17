@@ -205,7 +205,7 @@ local function findImage(xml, path)
     end
 end
 
--- Only for GM movement previews when no live export is available. Never
+-- Only for GM previews when no live export is available. Never
 -- install a saved door state in the live map, ray cache or reaction index.
 function saved(node)
     if not (Session.IsHost and File and File.getCampaignFolder and File.openTextFile) then return end
@@ -257,6 +257,28 @@ local function attempt(path,source,field,tag)
     return map,reason
 end
 
+-- DB.export rejects module paths on FGU. Follow CoreRPG's temporary
+-- record pattern outside the shared image list. Only delete our own node.
+local function moduleCopy(path,record,field)
+    local key="pf1mg_private_export"
+    if DB.findNode(key) then return nil,"temporary node already in use" end
+    local temp=DB.createNode(key)
+    if not temp then return nil,"could not create temporary node" end
+    local ok,data,reason=pcall(function()
+        if DB.setPublic then DB.setPublic(temp,false) end
+        if DB.copyNode(record,temp)==false then return nil,"DB.copyNode declined record" end
+        local map,err=attempt(path,key,field,true)
+        if map and not map.disabled and #map.segments==0 then
+            return nil,"copy has no wall segments"
+        end
+        return map,err
+    end)
+    local deleted=pcall(DB.deleteNode,temp)
+    if not deleted or DB.findNode(key) then return nil,"temporary node cleanup failed" end
+    if not ok then return nil,tostring(data):sub(1,160) end
+    return data,reason
+end
+
 -- CoreRPG exports by database path. Older adapters also accept a node.
 -- Always keep the module suffix, even when two modules reuse a record ID.
 function capture(node)
@@ -273,17 +295,25 @@ function capture(node)
     if not clear(path) then return nil,"could not prepare temporary file" end
     local id=DB.getPath(node)
     local field=(id:match("^[^@]+") or ""):match("([^.]+)$") or "image"
+    local module=id:find("@",1,true)
+    if module and DB.findNode and DB.createNode and DB.copyNode and DB.deleteNode then
+        local ok,data,reason=pcall(moduleCopy,path,record,field)
+        if not ok then reason,data=tostring(data):sub(1,160),nil end
+        if data then return data,nil,"module copy ok" end
+        return nil,"Live walls unavailable","module copy: "..tostring(reason)
+    end
     local parent=DB.getPath(record)
     local trace={}
     for _,variant in ipairs({{"path",parent,true},{"node",record,true},{"plain",parent,false},{"plain node",record,false}}) do
         if variant[2] then
             local data,reason,stop=attempt(path,variant[2],field,variant[3])
-            if data and data.empty and id:find("@",1,true) then
+            if data and data.empty and module then
                 data,reason=nil,"module export omitted occluders"
             end
             trace[#trace+1]=variant[1].." "..(reason or "ok")
             if data then return data,nil,table.concat(trace," | ") end
             if stop then return nil,reason,table.concat(trace," | ") end
+            if module and reason and reason:find("Only non-module",1,true) then break end
         end
     end
     return nil,"Live walls unavailable",table.concat(trace," | ")
