@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <root version="3.0">
     <properties>
-        <name>PF1 Spell Targeting</name>
-        <version>1.28.1</version>
+        <name>Feature: PF1 Spell Targeting</name>
+        <version>1.28.0</version>
         <description>Preview areas from compatible Cast actions or from the map toolbar.</description>
         <loadorder>1210</loadorder>
     </properties>

@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <root version="3.0">
     <properties>
-        <name>PF1 Combat Rewind</name>
-        <version>1.4.2</version>
+        <name>Feature: PF1 Combat Rewind</name>
+        <version>1.4.1</version>
         <description>Open the rewind menu from the GM Combat Tracker, a spell, or the tabletop.</description>
         <loadorder>1200</loadorder>
         <ruleset><name>PFRPG</name></ruleset>

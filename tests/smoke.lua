@@ -36,6 +36,6 @@ assert(wall.trace(profile, line, 5) == nil)
 
 print("Passed pure-Lua checks for Power Words, Spell Targeting, and Wall Draw")
 dofile("tests/skill_checks_cast.lua")
+dofile("tests/map_geometry_startup.lua")
 dofile("tests/map_geometry.lua")
 dofile("tests/map_geometry_native.lua")
-dofile("tests/extension_startup.lua")

@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <root version="3.0">
     <properties>
-        <name>PF1 Power Words</name>
-        <version>2.0.6</version>
+        <name>Feature: PF1 and 3.5E Power Words</name>
+        <version>2.0.5</version>
         <description>Use hit points, Hit Dice, and ability scores in effect conditions, formulas, and spell triggers.</description>
         <loadorder>1160</loadorder>
         <ruleset><name>PFRPG</name></ruleset>

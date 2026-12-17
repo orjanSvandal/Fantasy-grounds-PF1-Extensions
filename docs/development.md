@@ -14,7 +14,7 @@ python3 tools/build.py build PF1-Wall-Art
 python3 tools/build.py verify all
 ```
 
-Use `build all` to build every target, or `--out` to select another output directory. `verify` expects packages built for the selected targets in that directory. Only package `src/` members enter each ZIP, with `extension.xml` or `definition.xml` at the root. The build checks XML well-formedness, local includes and script paths, external and embedded Lua syntax, manifest and documentation versions, startup announcements, ZIP integrity, and exact member names and contents. The smoke suite also loads named extension scripts before exposing runtime globals and checks that PF1 launcher titles match startup announcements. The historical Power Words README exception applies only to the 2.0.5 import.
+Use `build all` to build every target, or `--out` to select another output directory. `verify` expects packages built for the selected targets in that directory. Only package `src/` members enter each ZIP, with `extension.xml` or `definition.xml` at the root. The build checks XML well-formedness, local includes and script paths, external and embedded Lua syntax, manifest and documentation versions, startup announcements, ZIP integrity, and exact member names and contents. The Power Words 2.0.5 import preserves its known 2.0.4 packaged README title. The check emits a warning for that specific imported title.
 
 To reproduce verification of the initial migration, run this from the import revision with commit `788df570417bee808b190589bf8fcd05480ea896` in the checkout's Git history:
 

@@ -1,10 +1,10 @@
 # Auto Damage
 
-Current version: 1.4.2
+Current version: 1.4.1
 
 Copy the .ext to the Fantasy Grounds data folder under `extensions/`. Replace any earlier copy before enabling it. See [installation](../../README.md#installation).
 
-Enable **PF1 Auto Damage** in a PFRPG or 3.5E campaign. No other extension is required.
+Enable **Feature: PF1 and 3.5E Auto Damage** in a PFRPG or 3.5E campaign. No other extension is required.
 
 In Options choose **Auto Damage on Hit**. Ask prompts for follow-ups, Always runs them immediately, and Off disables automation. From a weapon, spell Cast, or Damage editor, open **Action Links** and choose a linked action or a **Roll & Link** dice table. Links can follow hits, resolved casts, or applied damage. Full Attack can sequence linked single-target attacks and prompt to keep attacking or retarget when a target drops.
 
