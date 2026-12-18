@@ -57,7 +57,7 @@ local function transition(m,a,p,q,opt,parity,index,last)
             if state~="known" then knowledge=state end
         end
     end
-    if mode~="teleport" and MGGrid.blocked(m,p.x,p.y,q.x,q.y,"move",a.size) then return nil,"wall" end
+    if mode~="teleport" and MGGrid.blocked(m,p.x,p.y,q.x,q.y,"move",a.size,nil,index==(opt.start or 1)) then return nil,"wall" end
     if (mode=="step" or mode=="charge") and cost>1 and not opt.allowDifficult then return nil,"difficult terrain" end
     local distance,nextParity=delta(m,p,q,parity,mode)
     if mode=="step" and distance>5 then return nil,"step exceeds five feet" end
@@ -103,7 +103,7 @@ function validate(a,path,opt)
         end
     end
     if not same(a,path[start]) then return fail(start,"actor moved") end
-    local pass,stop,terrain,status=MGGrid.placement(m,a,a.x,a.y)
+    local pass,stop,terrain,status=MGGrid.placement(m,a,a.x,a.y,false,true)
     if not pass or (start==#path and not stop) then return fail(start,"invalid origin") end
     r.terrainStatus=status
     if opt.requireTerrain and status~="known" then return fail(start,"terrain unknown") end
@@ -119,7 +119,7 @@ function validate(a,path,opt)
                 if not straight[i] or not same(path[i],straight[i]) then return fail(math.max(i-1,1),"charge turns") end
             end
             if #straight~=#path then return fail(start,"charge turns") end
-            if MGGrid.blocked(m,a.x,a.y,path[#path].x,path[#path].y,"move",a.size) then
+            if MGGrid.blocked(m,a.x,a.y,path[#path].x,path[#path].y,"move",a.size,nil,true) then
                 return fail(start,"charge crosses wall")
             end
         end
@@ -195,8 +195,9 @@ end
 local function finish(j,stage,why)
     if not active[j.id] then return end
     local s=j.state
+    if j.stopClock then j.stopClock(); j.stopClock=nil end
     s.status,s.reason=stage,why
-    s.transition=nil
+    s.transition,s.waitingFor=nil,nil
     update(j)
     byActor[j.actor],active[j.id],history[j.id]=nil,nil,s
     queue[#queue+1]=j.id
@@ -232,9 +233,39 @@ local function check(j)
     return e,a
 end
 local drive
+
+-- A paced job owns at most one pending step. Arm only after a confirmed
+-- commit, and re-enter above validation and all hooks for the next step.
+local function waitForStep(j)
+    local s=j.state
+    update(j)
+    local function manual()
+        s.status,s.waitingFor,s.timing="suspended","manual","manual"
+        publish("suspended",j,s)
+    end
+    local function tick(ok)
+        if active[j.id]~=j or not j.stopClock then return end
+        j.stopClock=nil
+        if ok then drive(j) else manual() end
+    end
+    if MGMoveClock then j.stopClock,s.timing=MGMoveClock.after(s.delayMs,tick) end
+    if j.stopClock then s.waitingFor="timer" else manual() end
+end
+
+-- Recover a host without an asynchronous clock. Never bypass a reaction.
+function advance(id)
+    local j=active[id]
+    if not j or not (j.state.waitingFor=="manual" or j.state.waitingFor=="timer") then
+        return nil,"no pending clock step"
+    end
+    if j.stopClock then j.stopClock(); j.stopClock=nil end
+    drive(j)
+    return true
+end
+
 local function run(j)
     local s=j.state
-    s.status="running"
+    s.status,s.waitingFor="running",nil
     while active[j.id] and j.index<#j.path do
         local e,a=check(j)
         if not e then return finish(j,"interrupted",a) end
@@ -264,7 +295,7 @@ local function run(j)
             if not active[j.id] then return end
             if not ok then return finish(j,"failed",tostring(decision)) end
             if not used and decision=="suspend" then
-                s.status="suspended"
+                s.status,s.waitingFor="suspended","reaction"
                 update(j)
                 publish("suspended",j,e)
                 return
@@ -288,6 +319,7 @@ local function run(j)
         publish("committed",j,j.committed)
         j.event,j.committed=nil,nil
         if j.cancelled then return finish(j,"cancelled",j.cancelled) end
+        if active[j.id] and j.index<#j.path and s.delayMs>0 then return waitForStep(j) end
     end
     finish(j,"completed")
 end
@@ -303,6 +335,9 @@ function execute(a,path,opt,callback)
         return nil,"invalid movement options"
     end
     if opt._internal or opt._parity or opt._distance then return nil,"invalid movement options" end
+    local delay=opt.delayMs
+    if delay==nil then delay=100 end
+    if not number(delay) or delay%1~=0 or delay>60000 then return nil,"invalid delayMs" end
     local r,why=validate(a,path,opt)
     if not r then return nil,why end
     if not r.valid then return nil,r.reason,r end
@@ -310,7 +345,7 @@ function execute(a,path,opt,callback)
     serial=serial+1
     local id="mg/"..serial
     local j={id=id,actor=a.id,map=MGRegistry.maps[a.map],token=a.token,size=a.size,path={},index=1,
-        opt={},callback=callback,hooks={},state={movementID=id,actor=a.id,map=a.map,type=opt.type or "normal",
+        opt={},callback=callback,hooks={},state={movementID=id,actor=a.id,map=a.map,type=opt.type or "normal",delayMs=delay,
         context=opt.context,status="planned",completedPath={point(a)},distance=0,cost=0,freshness=r.freshness}}
     for k,v in pairs(opt) do j.opt[k]=v end
     for i,p in ipairs(path) do j.path[i]=MGGrid.point(p.x,p.y,a.size) end
@@ -324,4 +359,11 @@ function execute(a,path,opt,callback)
     publish("planned",j)
     if active[id] then drive(j) end
     return id,j.state
+end
+
+function onClose()
+    for _,j in pairs(active) do
+        if j.stopClock then j.stopClock() end
+    end
+    active,byActor={},{}
 end

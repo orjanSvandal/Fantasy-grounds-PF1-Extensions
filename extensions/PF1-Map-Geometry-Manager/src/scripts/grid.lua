@@ -75,6 +75,9 @@ function replace(m,segments,problem)
     for _,s in ipairs(segments) do
         local id = signature(s)
         if not m.walls[id] and not nextWalls[id] then changed[#changed+1] = s end
+        -- Keep diagnostic metadata current even when a flag change does
+        -- not alter the collision signature or invalidate a planned path.
+        if m.walls[id] then m.walls[id].kind,m.walls[id].flags=s.kind,s.flags end
         nextWalls[id] = s
     end
     for id,s in pairs(m.walls) do
@@ -121,7 +124,7 @@ local function clip(lo,hi,p,d,a,b)
     local t,u = (a-p)/d,(b-p)/d
     return math.max(lo,math.min(t,u)), math.min(hi,math.max(t,u))
 end
-local function swept(s,x,y,u,v,n)
+local function swept(s,x,y,u,v,n,departing)
     local dx,dy = s.bx-s.ax,s.by-s.ay
     local lo,hi = clip(0,1,s.ax,dx,math.min(x,u)+epsilon,math.max(x,u)+n-epsilon)
     if lo>hi then return false end
@@ -134,10 +137,27 @@ local function swept(s,x,y,u,v,n)
             start-math.max(n*slope,0)+epsilon,
             start+n-math.min(n*slope,0)-epsilon)
     end
-    return lo<=hi
+    if lo>hi then return false end
+    if departing then
+        -- A preplaced token may graze a hand-drawn wall. Ignore only the
+        -- part already inside the original outer half-cell on a receding
+        -- edge. Any new contact, interior crossing or approach still blocks.
+        local ax,bx=s.ax+lo*dx,s.ax+hi*dx
+        local ay,by=s.ay+lo*dy,s.ay+hi*dy
+        local l,r=math.min(ax,bx),math.max(ax,bx)
+        local t,b=math.min(ay,by),math.max(ay,by)
+        if l>=x-epsilon and r<=x+n+epsilon and t>=y-epsilon and b<=y+n+epsilon then
+            local here=x==u and y==v
+            if ((here or u>x) and r<x+.5-epsilon) or ((here or u<x) and l>x+n-.5+epsilon)
+                or ((here or v>y) and b<y+.5-epsilon) or ((here or v<y) and t>y+n-.5+epsilon) then
+                return false
+            end
+        end
+    end
+    return true
 end
 
-function blocked(m,x,y,u,v,kind,n,hits)
+function blocked(m,x,y,u,v,kind,n,hits,departing)
     count("indexQueries")
     if not next(m.index) then return false end
     local l,r = bins(math.min(x,u), math.max(x,u)+(n or 0))
@@ -146,7 +166,7 @@ function blocked(m,x,y,u,v,kind,n,hits)
         local list = m.index[key(l,t)]
         if not list then return false end
         for _,s in ipairs(list) do
-            if s[kind]~=false and ((n and swept(s,x,y,u,v,n)) or
+            if s[kind]~=false and ((n and swept(s,x,y,u,v,n,departing)) or
                 (not n and touches(s,x,y,u,v))) then return true end
         end
         return false
@@ -158,7 +178,7 @@ function blocked(m,x,y,u,v,kind,n,hits)
             if list then
                 for _,s in ipairs(list) do
                     if s[kind] ~= false and (not seen or not seen[s])
-                        and ((n and swept(s,x,y,u,v,n)) or (not n and touches(s,x,y,u,v))) then
+                        and ((n and swept(s,x,y,u,v,n,departing)) or (not n and touches(s,x,y,u,v))) then
                         if not hits then return true end
                         seen[s], hits[#hits+1] = true, s
                     end
@@ -268,10 +288,12 @@ function terrainAt(m,x,y)
     return value,"known"
 end
 
-function placement(m,a,x,y,spread)
+function placement(m,a,x,y,spread,origin)
     local n = a.size
-    if not inside(m,x,y,n) then return false,false end
-    if blocked(m,x,y,x,y,spread and "effect" or "move",n) then return false,false end
+    if not inside(m,x,y,n) then return false,false,nil,nil,"outside map bounds" end
+    if blocked(m,x,y,x,y,spread and "effect" or "move",n,nil,origin) then
+        return false,false,nil,nil,"wall intersects footprint"
+    end
     if spread then return true,true,1 end
     local canEnd, terrain, knowledge = true,1,"known"
     for j=y,y+n-1 do
@@ -283,7 +305,7 @@ function placement(m,a,x,y,spread)
             if m.occupied[k] then
                 for id,other in pairs(m.occupied[k]) do
                     if id~=a.id then
-                        if other.faction~=a.faction or other.faction=="neutral" then return false,false end
+                        if other.faction~=a.faction or other.faction=="neutral" then return false,false,nil,nil,"occupied footprint" end
                         canEnd = false
                     end
                 end

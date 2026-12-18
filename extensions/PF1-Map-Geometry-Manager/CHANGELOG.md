@@ -1,5 +1,13 @@
 # Map & Geometry Manager changelog
 
+## 0.2.2
+
+- Pace the shared movement executor at 100 ms between steps by default. Set delayMs per API call or use /mgmove speed for GM test routes. Zero keeps instant execution.
+- Suspend before reactions, recheck each step and discard cancelled or duplicate callbacks. Add manual clock recovery on hosts without asynchronous timers.
+- Interpret exported barrier types and toggle states. Show nearby cached flags with /mgbarriers. Reject attack corners beyond walls and closed doors.
+- Allow a token grazing a wall to start a route away from the obstruction. Keep destination, occupancy and sweep checks.
+- Test build only. Verify module state flags, host timing and client rendering in Fantasy Grounds.
+
 ## 0.2.1
 
 - Apply an inclusive elevation limit to movement AoO candidates using the reactor's effective reach. Preserve other departure triggers, attack exposure, planar reach and overlays. Invalidate old routes on height changes.

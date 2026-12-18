@@ -10,6 +10,29 @@ local function outward(a,x,y,u,v)
         or (y==a.y and v<=y) or (y==a.y+a.size and v>=y)
 end
 
+-- A ragged wall or the near face of a closed door can pass between a
+-- cell center and its corner. A strike cannot start beyond that barrier.
+local function origins(m,s)
+    if not next(m.index) then return end
+    local key="corners/"..MGGrid.key(s.x,s.y)
+    local denied=m.lines[key]
+    if denied~=nil then return denied end
+    denied=false
+    if MGGrid.blocked(m,s.x,s.y,s.x,s.y,"effect",1) then
+        local cx,cy=s.x+.5,s.y+.5
+        for i,c in ipairs(corners) do
+            local x,y=s.x+c[1],s.y+c[2]
+            if MGGrid.blocked(m,cx,cy,x+(cx-x)*inset,y+(cy-y)*inset,"effect") then
+                denied=denied or {}
+                denied[i]=true
+            end
+        end
+    end
+    if m.lineCount>=4096 then m.lines,m.lineCount={},0 end
+    m.lines[key],m.lineCount=denied,m.lineCount+1
+    return denied
+end
+
 local function clear(m,s,t,x,y,u,v)
     -- Sample just inside each endpoint cell. This catches a barrier on
     -- their shared edge without counting a parallel wall behind the cells.
@@ -111,7 +134,8 @@ end
 local function pair(m,a,b,s,t,opt,ignore,lanes)
     local adjacent=not opt.ranged and math.max(math.abs(t.x-s.x),math.abs(t.y-s.y))==1
     local best,seen,total=nil,0,0
-    for _,c in ipairs(corners) do
+    local denied=origins(m,s)
+    for i,c in ipairs(corners) do
         local x,y=s.x+c[1],s.y+c[2]
         local n,count=0,0
         -- A threat needs all four corners from one origin. Eliminate
@@ -121,7 +145,7 @@ local function pair(m,a,b,s,t,opt,ignore,lanes)
                 local u,v=t.x+d[1],t.y+d[2]
                 if outward(a,x,y,u,v) then
                     count=count+1
-                    if clear(m,s,t,x,y,u,v) then
+                    if not (denied and denied[i]) and clear(m,s,t,x,y,u,v) then
                         if opt.any then return true end
                         n=n+1
                     elseif lanes then
@@ -151,9 +175,9 @@ local function pair(m,a,b,s,t,opt,ignore,lanes)
     if best and best.kind~="total" then return best end
     -- A gap can expose the middle without exposing a corner. It allows
     -- an ordinary attack with cover but never an attack of opportunity.
-    for _,c in ipairs(corners) do
+    for i,c in ipairs(corners) do
         local x,y=s.x+c[1],s.y+c[2]
-        if gap(a,m,s,t,x,y) then
+        if not (denied and denied[i]) and gap(a,m,s,t,x,y) then
             if opt.any then return true end
             local ally,other=false,false
             if not adjacent then ally,other=soft(m,a,{x=t.x,y=t.y,id=b.id},x,y) end

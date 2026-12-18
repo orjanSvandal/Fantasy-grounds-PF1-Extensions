@@ -385,6 +385,10 @@ function executeMovement(actor,path,opt,callback)
     if not a then return nil,err end
     return MGTravel.execute(a,path,opt or {},callback)
 end
+function advanceMovement(id)
+    if not host() then return nil,"host only" end
+    return MGTravel.advance(id)
+end
 function cancelMovement(id,reason)
     if not host() then return nil,"host only" end
     return MGTravel.cancel(id,reason)

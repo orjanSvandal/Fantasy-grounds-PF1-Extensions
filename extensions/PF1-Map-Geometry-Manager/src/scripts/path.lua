@@ -34,17 +34,17 @@ local directions = {{1,0},{0,1},{-1,0},{0,-1},{1,1},{-1,1},{-1,-1},{1,-1}}
 function context(m,a,opts)
     return {map=m, actor=a, options=opts or {}, positions={}, edges={}}
 end
-local function placement(ctx,x,y)
+local function placement(ctx,x,y,origin)
     local k = MGGrid.key(x,y)
     local pos = ctx.positions[k]
-    if not pos then
-        local pass,stop,terrain,knowledge = MGGrid.placement(ctx.map,ctx.actor,x,y,ctx.options.spread)
+    if not pos or origin then
+        local pass,stop,terrain,knowledge,why = MGGrid.placement(ctx.map,ctx.actor,x,y,ctx.options.spread,origin)
         if pass and not ctx.options.spread and knowledge~="known" then
             ctx.unknown=true
             if ctx.options.requireTerrain then pass,stop=false,false end
         end
-        pos = {x=x,y=y,key=k,pass=pass,stop=stop,terrain=terrain,knowledge=knowledge,size=ctx.actor.size}
-        ctx.positions[k] = pos
+        pos = {x=x,y=y,key=k,pass=pass,stop=stop,terrain=terrain,knowledge=knowledge,size=ctx.actor.size,origin=origin,why=why}
+        if not origin then ctx.positions[k] = pos end
     end
     return pos
 end
@@ -70,7 +70,7 @@ local function neighbors(ctx,pos)
     for i,dir in ipairs(directions) do
         local x,y = pos.x+dir[1],pos.y+dir[2]
         local dest = placement(ctx,x,y)
-        if dest.pass and not MGGrid.blocked(m,pos.x,pos.y,x,y,kind,a.size) then
+        if dest.pass and not MGGrid.blocked(m,pos.x,pos.y,x,y,kind,a.size,nil,pos.origin) then
             local edge = {to=dest,diagonal=i>4}
             if threatened then
                 local exposure,risk = MGRegistry.departure(m,MGGrid.difference(pos,dest),a,
@@ -100,7 +100,8 @@ function search(ctx,budget,safe,minimum,goal)
     local out = {positions=best,order=order,explored=0,budget=budget,safe=safe,
         freshness=MGRegistry.freshness(m),revision=m.revision,map=m.id,mapRef=m,epoch=m.epoch,actor=a.id,relevant=opt.relevant,requireTerrain=opt.requireTerrain}
     for _,p in ipairs(opt.spread and opt.origins or {a}) do
-        local pos = placement(ctx,p.x,p.y)
+        local pos = placement(ctx,p.x,p.y,not opt.spread)
+        if not pos.pass and pos.why and not opt.spread then return nil,"invalid start ("..pos.why..")" end
         if pos.pass then
             local root = label(pos,0,0,0)
             push(heap,root)

@@ -240,7 +240,7 @@ local resume
 local function pause(e,go)
     if e.index==2 then resume=go; return "suspend" end
 end
-local mid,status=A.executeMovement("npc",path,{budget=20,before=pause,context={test=1}},finish)
+local mid,status=A.executeMovement("npc",path,{budget=20,delayMs=0,before=pause,context={test=1}},finish)
 assert(status.status=="suspended" and #ev==1 and a.x==3 and #ev[1].departed==2)
 assert(ev[1].exact and ev[1].type=="normal" and ev[1].movementID==mid and ev[1].context.test==1)
 assert(A.validatePath("npc",path,{start=2}).cost==10)

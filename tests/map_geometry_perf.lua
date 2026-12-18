@@ -110,7 +110,7 @@ local stamp=G.clock()
 for i=1,100 do
     local a=A.getActor("npc")
     local endX=a.x==40 and 42 or 40
-    local _,s=A.executeMovement("npc",{G.point(a.x,40),G.point(41,40),G.point(endX,40)},{budget=10})
+    local _,s=A.executeMovement("npc",{G.point(a.x,40),G.point(41,40),G.point(endX,40)},{budget=10,delayMs=0})
     assert(s.status=="completed")
 end
 print(string.format("200 validated transitions incl registry and callbacks %.3f ms, %.3f ms each",(G.clock()-stamp),(G.clock()-stamp)/200))

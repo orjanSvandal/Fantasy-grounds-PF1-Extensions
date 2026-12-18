@@ -174,7 +174,7 @@ local function location(c,p)
     if c.locations[k] then MGGrid.count("locationHits"); return c.locations[k] end
     local q=actorAt(c.a,p)
     local cells=MGGrid.cells(q)
-    local _,stop,cost,status=MGGrid.placement(c.m,q,q.x,q.y)
+    local _,stop,cost,status=MGGrid.placement(c.m,q,q.x,q.y,false,same(q,c.a))
     local loc={actor=q,occupiable=stop,terrain=cost,terrainStatus=status,
         geometric=MGRegistry.lookup(c.m,cells,false,q,function() return true end),
         active=MGRegistry.lookup(c.m,cells,true,q,function() return true end),
