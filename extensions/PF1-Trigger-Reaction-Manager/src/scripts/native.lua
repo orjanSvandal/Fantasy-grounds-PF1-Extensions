@@ -1,0 +1,269 @@
+-- PFRPG inherits the 3.5E action managers. Capture the ruleset's own
+-- comparison once and re-enter the normal result chain only on continuation.
+local prepared,canSplit={},{}
+local kinds={attack="attack",grapple="cmb",critconfirm="confirmation",misschance="concealment",
+    skill="skill",ability="ability",init="initiative",cast="spell",clc="resistance",
+    damage="damage",heal="healing",save="save",spellfailure="spell failure"}
+local api
+function catalog(a)
+    local outcomes={hit=true,miss=true}
+    for _,kind in pairs(kinds) do
+        local phases={before=true,final=true}
+        if kind=="attack" or kind=="cmb" then phases.preliminary=outcomes
+        elseif kind=="save" then phases.preliminary={success=true,failure=true}
+        elseif kind=="damage" or kind=="healing" then phases.apply={}
+        elseif kind~="confirmation" and kind~="concealment" then phases.rolled={} end
+        if kind=="spell" then phases.before=nil; phases.rolled=nil; phases.casting={} end
+        if kind=="cmb" and Session and Session.RulesetName=="3.5E" then phases.preliminary=nil end
+        a.registerEvent(kind,phases)
+    end
+    a.registerEvent("movement",{move=true,enter=true,leave=true,through=true})
+    a.registerEvent("combat",{turnStart=true,turnEnd=true,roundStart=true,roundEnd=true})
+    a.registerEvent("effect",{added=true,removed=true})
+    a.registerEvent("health",{changed=true,status=true})
+    a.registerEvent("manual",{test={hit=true,miss=true,success=true,failure=true,cancel=true}})
+end
+
+-- Installed before tabletop observers wrap the native result handler.
+-- The replay branch is keyed by roll table, never by actor or last result.
+function onInit()
+    if not Session.IsHost or not ActionAttack or not ActionsManager or not ActionsManager.getResultHandler then return end
+    for _,kind in ipairs({"attack","grapple"}) do
+        local previous=ActionsManager.getResultHandler(kind)
+        if previous and (previous==ActionAttack.onAttack or previous==ActionAttack.onGrapple) then
+            ActionsManager.registerResultHandler(kind,function(s,t,r,...)
+                local message=prepared[r]
+                if not message then return previous(s,t,r,...) end
+                prepared[r]=nil
+                ActionAttack.onAttackResolve(s,t,r,message)
+                ActionAttack.onPostAttackResolve(s,t,r)
+                GameManager.callEventFunctions("onAttackPostResolve",s,t,r)
+            end)
+            canSplit[kind]=true
+        end
+    end
+end
+
+-- Redirect just this native call's three delivery points. Restore every
+-- wrapper before publishing an event, even when a third-party callback fails.
+local function compare(s,t,r)
+    local resolve,post,events=ActionAttack.onAttackResolve,ActionAttack.onPostAttackResolve,GameManager.callEventFunctions
+    local message
+    ActionAttack.onAttackResolve=function(source,target,roll,msg,...)
+        if roll==r then message=msg; return end
+        return resolve(source,target,roll,msg,...)
+    end
+    ActionAttack.onPostAttackResolve=function(source,target,roll,...)
+        if roll~=r then return post(source,target,roll,...) end
+    end
+    GameManager.callEventFunctions=function(name,...)
+        if name=="onAttackPostResolve" and select(3,...)==r then return end
+        return events(name,...)
+    end
+    local ok,why=pcall(ActionAttack.onAttack,s,t,r)
+    ActionAttack.onAttackResolve,ActionAttack.onPostAttackResolve,GameManager.callEventFunctions=resolve,post,events
+    if not ok then error(why) end
+    return message
+end
+
+local function actor(v)
+    if not v then return end
+    local path=ActorManager.getCTNodeName(v)
+    if not path or path=="" then path=ActorManager.getCreatureNodeName(v) end
+    if path and path~="" then return path end
+end
+local function result(r)
+    local aliases={half_success="success",none="success",half_failure="failure",crit="hit",fumble="miss",critsuccess="success",critfailure="failure"}
+    return aliases[r.sResult] or r.sResult
+end
+local function context(kind,phase,s,t,r)
+    local source,target=actor(s),actor(t)
+    local targets={}
+    if r.sTRTargets then
+        for id in r.sTRTargets:gmatch("[^|]+") do targets[#targets+1]=id end
+    elseif target then targets[1]=target end
+    local e={event=kind,phase=phase,source=source,target=target,targets=targets,
+        dice=r.aDice,total=r.nTotal,modifier=r.nMod,defense=r.nDefenseVal or r.nTarget,
+        result=result(r),secret=r.bSecret or r.bTower,metadata=r,action=r.sTRAction,
+        parent=TRManager.parentFor(r),ancestors=TRManager.ancestry(r)}
+    if kind=="attack" or kind=="cmb" or kind=="confirmation" then
+        e.attack=kind=="cmb" and "cmb" or (r.sRange=="R" and "ranged" or "melee")
+        e.critical=r.bCritThreat and "threat" or (r.sResult=="crit" and "critical" or "normal")
+    elseif kind=="skill" then e.skill=ActionCore.decodeLabelText(r.sDesc,"action_skill_tag")
+    elseif kind=="save" then e.save=ActionSaveCore.decodeLabelText(r.sDesc)
+    elseif kind=="spell" then e.level=tonumber((r.sActionPath or ""):match("%.levels%.level(%d+)%."))
+    elseif kind=="damage" then
+        e.types={}
+        for _,clause in ipairs(r.clauses or {}) do
+            for name in (clause.dmgtype or ""):lower():gmatch("[^,%s]+") do e.types[name]=true end
+        end
+    end
+    return e
+end
+local function notify(kind,phase,s,t,r)
+    if not api.has(kind,phase) then return end
+    local ok,err=pcall(function() api.publish(context(kind,phase,s,t,r)) end)
+    if not ok then TRManager.report(err) end
+end
+local function allow(e,op)
+    if not e.result or not e.target and e.event~="save" then return false end
+    if e.event=="save" then return op=="success" or op=="failure" end
+    -- A negated threat must not roll confirmation. A fumble cannot be
+    -- promoted and a miss cannot bypass an outstanding concealment roll.
+    return op=="miss" or (op=="hit" and e.metadata.sResult~="fumble" and (e.metadata.nMissChance or 0)==0)
+end
+local function override(e,r)
+    if e.result==e.originalResult then return end
+    r.sResult=e.result
+    if e.event=="save" then
+        TRManager.report("Reaction changed save to "..e.result)
+        return
+    end
+    r.bCritThreat=false
+    local messages={}
+    for _,v in ipairs(r.aMessages or {}) do
+        if not v:match("HIT%]") and not v:match("MISS%]") and not v:match("CRITICAL") and not v:match("MISS CHANCE") then
+            messages[#messages+1]=v
+        end
+    end
+    messages[#messages+1]="["..e.result:upper().."] [REACTION]"
+    r.aMessages=messages
+end
+
+local waiting=setmetatable({},{__mode="k"})
+local function gate(previous,kind,phase,s,t,r,...)
+    if waiting[r] then return end
+    waiting[r]=true
+    local args={n=select("#",...),...}
+    local started,lease,message
+    local data=PF1AutoDamageData
+    local function resume(e)
+        if started then return end
+        started=true
+        if message then prepared[r]=message end
+        local good,why=pcall(function()
+            if e and e.modified then override(e,r) end
+            if (s and not DB.findNode(actor(s) or "")) or (t and not DB.findNode(actor(t) or "")) then
+                TRManager.report("Actor removed, discarded pending "..kind)
+                return
+            end
+            previous(s,t,r,unpack(args,1,args.n))
+            if kind~="attack" and kind~="cmb" then notify(kind,"final",s,t,r) end
+        end)
+        prepared[r],waiting[r]=nil,nil
+        if lease then data.release(lease) end
+        if not good then TRManager.report(why) end
+    end
+    local ok,err=pcall(function()
+        if canSplit[r.sType] and phase=="preliminary" then
+            message=compare(s,t,r)
+            if not message then error("Native comparison did not yield a message") end
+        end
+        local e=context(kind,phase,s,t,r)
+        e.validate=allow
+        if data and data.retain and data.rollKey and data.contextOf then lease=data.retain(data.contextOf(data.rollKey(r))) end
+        r.sTRAction=e.action or api.id()
+        e.action=r.sTRAction
+        api.publish(e,resume)
+    end)
+    if not ok then TRManager.report(err); resume() end
+end
+
+local function wrap(module,key,handler)
+    local old=module and module[key]
+    if type(old)=="function" then module[key]=function(...) return handler(old,...) end end
+end
+local function attackKind(r)
+    if r.sType=="grapple" or (r.sType=="attack" and ActionCore.isActionText(r.sDesc,"action_cm_tag")) then return "cmb" end
+    return kinds[r.sType]
+end
+function install(a)
+    api=a
+    -- Preserve all actual targets before CoreRPG splits an each-target roll.
+    if GameManager.addEventFunction then
+        GameManager.addEventFunction("onActionPostTargeting",function(_,groups,rolls)
+            if not groups or not rolls or #groups<2 then return end
+            local ids
+            for _,roll in ipairs(rolls) do
+                if api.available[kinds[roll.sType]] then
+                    if not ids then
+                        ids={}
+                        for _,group in ipairs(groups) do
+                            for _,target in ipairs(group) do ids[#ids+1]=actor(target) end
+                        end
+                    end
+                    roll.sTRTargets=table.concat(ids,"|")
+                end
+            end
+        end)
+    end
+    wrap(ActionsManager,"handleResolution",function(old,r,s,targets,...)
+        local kind=kinds[r.sType]
+        if kind and api.available[kind] and targets and #targets>1 then
+            local ids={}
+            for _,target in ipairs(targets) do ids[#ids+1]=actor(target) end
+            r.sTRTargets=table.concat(ids,"|")
+        end
+        return old(r,s,targets,...)
+    end)
+    wrap(ActionsManager,"roll",function(old,s,targets,r,...)
+        local kind=kinds[r.sType]
+        if r.sPF1ADContext then TRManager.tagRoll(r) end
+        if kind and api.has(kind,"before") then
+            r.sTRAction=api.id()
+            local t=targets and (targets[1] or targets.sType and targets)
+            notify(kind,"before",s,t,r)
+        end
+        return old(s,targets,r,...)
+    end)
+    wrap(ActionsManager,"resolveAction",function(old,s,t,r,...)
+        local kind=kinds[r.sType]
+        if not kind or kind=="damage" or kind=="healing" or (kind=="save" and r.nTarget) then
+            return old(s,t,r,...)
+        end
+        if kind=="attack" or kind=="cmb" then
+            if (api.has("attack","preliminary") or api.has("cmb","preliminary")) and canSplit[r.sType]
+                and t and not r.sPF1ACPath and not (r.sDesc or ""):find("[PF1AC ",1,true) then
+                kind=attackKind(r)
+                if api.has(kind,"preliminary") and (kind~="cmb" or DataCommon.isPFRPG()) then
+                    return gate(old,kind,"preliminary",s,t,r,...)
+                end
+            end
+            if kind=="cmb" and not DataCommon.isPFRPG() and api.has(kind,"final") then
+                old(s,t,r,...)
+                notify(kind,"final",s,t,r)
+                return
+            end
+            return old(s,t,r,...)
+        end
+        local phase=kind=="spell" and "casting" or "rolled"
+        if api.has(kind,phase) then return gate(old,kind,phase,s,t,r,...) end
+        if kind=="confirmation" or not api.has(kind,"final") then return old(s,t,r,...) end
+        old(s,t,r,...)
+        notify(kind,"final",s,t,r)
+    end)
+    -- ApplyAttack is reached through the native host OOB handler, including
+    -- client rolls. It is too late to alter targeting or a client's links.
+    wrap(ActionAttack,"applyAttack",function(old,s,t,r,...)
+        old(s,t,r,...)
+        notify(kinds[r.sType] or "attack","final",s,t,r)
+    end)
+    local function apply(old,s,t,r,...)
+        local kind=kinds[r.sType] or "damage"
+        local phase=kind=="save" and "preliminary" or "apply"
+        if api.has(kind,phase) then return gate(old,kind,phase,s,t,r,...) end
+        if not api.has(kind,"final") then return old(s,t,r,...) end
+        old(s,t,r,...)
+        notify(kind,"final",s,t,r)
+    end
+    wrap(ActionSave,"applySave",apply)
+    wrap(ActionHealthD20,"apply",apply)
+    wrap(ActorCommonManager,"restDefault",function(old,v,rest,...)
+        local ok=old(v,rest,...)
+        if ok and rest=="long" then
+            local owner=TRRecords.owner(v)
+            if owner then api.reset("day",owner) end
+        end
+        return ok
+    end)
+end
