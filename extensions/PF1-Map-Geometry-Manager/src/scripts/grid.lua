@@ -169,6 +169,55 @@ function blocked(m,x,y,u,v,kind,n,hits)
     return hits and #hits>0 or false
 end
 
+-- When all corners are hidden a narrow gap may still expose the target
+-- edge. Project blocking segments onto that edge, clipping their depth
+-- between the origin and the edge. Any remaining interval has effect.
+-- For horizontal edges swap axes so that depth is always X.
+function exposedEdge(m,x,y,edge,lo,hi,swap)
+    local u,v=edge,hi
+    if swap then u,v=hi,edge end
+    local l,r=bins(math.min(x,swap and lo or u),math.max(x,u))
+    local top,bottom=bins(math.min(y,swap and v or lo),math.max(y,v))
+    if swap then x,y=y,x end
+    local depth=edge-x
+    if math.abs(depth)<epsilon then return false end
+    local gaps={{lo,hi}}
+    for i=l,r do
+        for j=top,bottom do
+            for _,s in ipairs(m.index[key(i,j)] or {}) do
+                if s.effect~=false then
+                    local ax,ay,bx,by=s.ax,s.ay,s.bx,s.by
+                    if swap then ax,ay,bx,by=ay,ax,by,bx end
+                    ax,bx=(ax-x)/depth,(bx-x)/depth
+                    if ax>bx then ax,bx,ay,by=bx,ax,by,ay end
+                    if bx>0 and ax<=1 then
+                        if ax<=0 then
+                            ay=ay+(by-ay)*(-ax)/(bx-ax)
+                            ax=1e-12
+                        end
+                        if bx>1 then
+                            by=ay+(by-ay)*(1-ax)/(bx-ax)
+                            bx=1
+                        end
+                        local p,q=y+(ay-y)/ax,y+(by-y)/bx
+                        if p>q then p,q=q,p end
+                        for k=#gaps,1,-1 do
+                            local a,b=gaps[k][1],gaps[k][2]
+                            if q>a and p<b then
+                                table.remove(gaps,k)
+                                if p-a>epsilon then gaps[#gaps+1]={a,p} end
+                                if b-q>epsilon then gaps[#gaps+1]={q,b} end
+                            end
+                        end
+                        if #gaps==0 then return false end
+                    end
+                end
+            end
+        end
+    end
+    return true
+end
+
 -- A clear ray must come from an eligible source cell, including when a
 -- farther square of a large token can see past a corner but cannot strike.
 function clear(m,a,b,kind,limit,isMelee)

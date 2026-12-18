@@ -33,20 +33,52 @@ local function template(m,a)
 end
 
 local function invalidate(m,a)
-    if a.geometric then MGGrid.index(m.reverse,a.geometric,a.id,nil) end
-    a.geometric = nil
+    if a.candidates then MGGrid.index(m.reverse,a.candidates,a.id,nil) end
+    a.geometric,a.candidates,a.lanes,a.uncovered = nil,nil,nil,nil
 end
 
--- The same line-of-effect check is used on live and preview maps.
--- Only finish() may populate the live reverse index.
-function filterReach(m,a)
-    local cells = {}
+local function origins(m,a)
+    local candidates,lanes={},{}
     for _,p in ipairs(a.raw) do
-        if MGGrid.clear(m,a,p,"effect",a.effective,true) then
-            cells[#cells+1] = p
+        local rays=MGCover.lanesFor(m,a,p)
+        if rays then
+            candidates[#candidates+1]=p
+            lanes[MGGrid.key(p.x,p.y)]=rays
         end
     end
-    return cells
+    return candidates,lanes
+end
+
+local function filter(m,a,candidates,lanes)
+    local cells,uncovered={},{}
+    for _,p in ipairs(candidates) do
+        local key=MGGrid.key(p.x,p.y)
+        if MGCover.uncovered(m,a,p,lanes[key]) then
+            cells[#cells+1]=p
+            uncovered[key]=true
+        end
+    end
+    return cells,uncovered
+end
+
+function filterReach(m,a)
+    return filter(m,a,origins(m,a))
+end
+
+-- Recheck nearby soft cover after placement changes. Keep the expensive
+-- wall-only origins intact, including lanes temporarily screened by a token.
+local function screens(m,before,after)
+    for _,a in pairs(m.allies or {}) do
+        if a.candidates and a~=after and a.effective>m.units then
+            local function near(p)
+                return p and MGGrid.distance(m,a,p)<=a.effective+m.units
+            end
+            if near(before) or near(after) then
+                a.geometric,a.uncovered=filter(m,a,a.candidates,a.lanes)
+                MGGrid.count("screenUpdates")
+            end
+        end
+    end
 end
 
 local function finish(m,a)
@@ -54,8 +86,9 @@ local function finish(m,a)
     a.due = nil
     if m.problem then a.status = "unavailable"; return end
     local start = MGGrid.clock()
-    a.geometric = filterReach(m,a)
-    MGGrid.index(m.reverse,a.geometric,a.id,a)
+    a.candidates,a.lanes=origins(m,a)
+    a.geometric,a.uncovered=filter(m,a,a.candidates,a.lanes)
+    MGGrid.index(m.reverse,a.candidates,a.id,a)
     a.status = "valid"
     MGGrid.count("reachBuilds")
     MGGrid.timed("reach",start)
@@ -112,7 +145,7 @@ function geometry(m,segments,problem)
     return true
 end
 
-function remove(id)
+function remove(id,replacing)
     local a = actors[id]
     if not a then return end
     local m = maps[a.map]
@@ -120,12 +153,13 @@ function remove(id)
     MGGrid.index(m.occupied,a.cells,id,nil)
     m.actors[id], actors[id] = nil,nil
     if m.allies then m.allies[id] = nil end
+    if not replacing then screens(m,a) end
 end
 
 function drop(map)
     local m = maps[map]
     if m then
-        for id in pairs(m.actors) do remove(id) end
+        for id in pairs(m.actors) do remove(id,true) end
         maps[map] = nil
     end
 end
@@ -134,10 +168,13 @@ end
 function lookup(m,points,active,mover,predicate)
     local out = {}
     for _,p in ipairs(points) do
-        local row = m.reverse[MGGrid.key(p.x,p.y)]
+        local key=MGGrid.key(p.x,p.y)
+        local row = m.reverse[key]
         if row then
             for id,other in pairs(row) do
-                if not mover or (id~=mover.id and (predicate or other.faction~=mover.faction)) then
+                local relevant=not mover or (id~=mover.id and (predicate or other.faction~=mover.faction))
+                if relevant and (other.uncovered[key] or
+                    (mover and MGCover.uncovered(m,other,p,other.lanes[key],mover))) then
                     if not active then out[id] = true
                     else
                         for name,data in pairs(other.registrations) do
@@ -197,16 +234,17 @@ function put(a,now,steps,immediate)
     a.previous = moved and MGGrid.point(old.x,old.y,old.size) or (same and old.previous or nil)
     local unchanged = same and not moved and old.size==a.size and old.faction==a.faction
         and old.effective==a.effective and old.minimum==a.minimum and old.config.enabled==a.config.enabled
-        and old.config.active==a.config.active
+        and old.config.active==a.config.active and old.config.ignoreAllies==a.config.ignoreAllies
     if unchanged then
         for k,v in pairs(a) do old[k] = v end
         return old
     end
-    if old then remove(a.id) end
+    if old then remove(a.id,old.map==a.map) end
     a.cells = MGGrid.cells(a)
     actors[a.id],m.actors[a.id] = a,a
     MGGrid.index(m.occupied,a.cells,a.id,a)
     rebuild(m,a,moved and not immediate and not m.problem,now or os.time())
+    screens(m,old and old.map==a.map and old or nil,a)
     if moved then
         local event = movement(m,a,old,steps)
         for _,fn in pairs(listeners) do

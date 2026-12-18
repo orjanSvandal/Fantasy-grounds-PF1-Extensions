@@ -7,6 +7,7 @@ local function module(name,file)
 end
 Session={IsHost=true}
 local G,R=module("MGGrid","grid"),module("MGRegistry","registry")
+module("MGCover","cover")
 module("MGPath","path")
 module("MGCombat","combat")
 local A=module("PF1MapGeometry","api")

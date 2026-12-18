@@ -25,7 +25,7 @@ Check `PF1MapGeometry and PF1MapGeometry.version == 1` at tabletop initializatio
 | `placement(actor,position)` | traverse, finish and optional terrain multiplier, using the actor's size. Checks this location independently of the route. |
 | `intersections(map,fromCell,toCell,kind)` | Unique blocking segments crossed between the two specified cell centers for move, sight or effect. Endpoints ax, ay, bx, by are continuous grid coordinates. Other fields include open, door, move, sight and effect. |
 
-Measurement kinds are **distance** (default, closest footprint squares with grid rules), **direct** (Euclidean between closest occupied centers), **native** (Token.getDistanceBetween for two real tokens), **sight** or **effect** (any clear pair of occupied centers), **blocked** (a movement wall intersects the straight sweep of the source footprint, ignoring tokens and bounds) and **spread** (minimum grid cost around effect barriers, no terrain or creature cost, default limit 100 grid units of movement multiplied by map scale). Use placement and a path query to decide legality. Sight is a geometric test independent of fog, lighting, senses and ownership.
+Measurement kinds are **distance** (default, closest footprint squares with grid rules), **direct** (Euclidean between closest occupied centers), **native** (Token.getDistanceBetween for two real tokens), **sight** (any clear pair of occupied centers), **effect** (a direct line from an eligible corner, including a narrow opening), **blocked** (a movement wall intersects the straight sweep of the source footprint, ignoring tokens and bounds) and **spread** (minimum grid cost around effect barriers, no terrain or creature cost, default limit 100 grid units of movement multiplied by map scale). Use placement and a path query to decide legality. Sight is a geometric test independent of fog, lighting, senses and ownership.
 
 ```lua
 local g = PF1MapGeometry
@@ -40,11 +40,19 @@ if rows and rows[1].effect then
 end
 ```
 
+## Cover and cached geometry
+
+`cover(map,from,to,opts)` accepts the same endpoints as measure. Prefer actor IDs for correct factions and body exclusions. Options are optional. Use `ranged=true` to apply the ranged rule even when adjacent. Pass `ignoreAllies=true` or `false` to override the attacker's sheet setting. An optional nonnegative `limit` restricts eligible square pairs by range. Check distance separately before using a limit. If there is no eligible pair the call returns nil and `out of range`.
+
+The best square pair has `kind` (none, partial, cover or total), `hard` (wall classification alone), `softAlly`, `softOther`, `ignoreAllies`, `adjacent`, `visible` and `rays` (wall-clear and tested lines), and suggested `ac` and `reflex` bonuses when attackable. The optional `origin` is a grid corner. `source` and `target` identify the chosen cells. Partial cover is a GM judgment. Soft cover grants no Reflex bonus by itself. Only none permits an opportunity attack on cover grounds. Other eligibility is external.
+
+Freshness refers to the last capture. The default cache survives movement, focus changes and elapsed time. Use /mgrefresh after any door, wall or LoS edit. /mgwatch on opts into generic image notifications for the current session.
+
 ## Reach and reactions
 
-`reach(actor,level)` defaults to geometric. Other levels are raw and active. The result contains cells, status, config, base, effective, minimum and registrations. Config holds enabled, active (1 or 2) and two indexed profiles with mode (empty for default, add or static), value and minimum. `switchProfile(actor,index)` writes the selected profile to the underlying record and returns true. Native sheet changes flow through the same watchers.
+`reach(actor,level)` defaults to geometric. Other levels are raw and active. The result contains cells, status, config, base, effective, minimum and registrations. Config holds enabled, ignoreAllies, active (1 or 2) and two indexed profiles with mode (empty for default, add or static), value and minimum. `switchProfile(actor,index)` writes the selected profile to the underlying record and returns true. Native sheet changes flow through the same watchers.
 
-Status is **valid**, **pending**, **disabled**, **untracked** (non-friendly), **unsupported** (safety limit), or **unavailable** (map read failure). Pending raw cells are current. Pending geometric and active cells are nil. Valid empty cells are an empty array. Active cells reuse geometric cells whenever at least one registration exists.
+Status is **valid**, **pending**, **disabled**, **untracked** (non-friendly), **unsupported** (safety limit), or **unavailable** (map read failure). Pending raw cells are current. Pending geometric and active cells are nil. Valid empty cells are an empty array. Geometric cells exclude all cover after any ally exception. Active cells reuse geometric cells whenever at least one registration exists.
 
 `registerReaction(actor,key,payload)` sets one nonempty namespaced string key, with truthy payload or true. `unregisterReaction(actor,key)` clears only that key. Both return true on success. Registrations persist across movement and profile changes while the actor remains tracked. Re-register after removal, relinking, grid reset, map reopen or reload. Non-friendly registrations do not opt enemies into automatic indexing.
 
@@ -100,4 +108,4 @@ Speed is required. Attack numbers default to zero. A zero maximum, increment or 
 | 9 / 10 | Last legal stop on a shortest route to adjacent contact within two moves. |
 | 11 / 12 | Furthest reachable stop within two moves. |
 
-Each entry includes available, target and freshness. Available entries add path, destination, cost, distance, remaining, targetDistance, exposure (departure registrations), geometric and active (unfiltered unions on the destination). Ranged entries also include increment, penalty and attackExposure for firing at the destination. An unavailable entry has reason disabled, needs more movement (a valid attack beyond speed was found), unreachable (exhausted search) or search limit (unknown beyond the bounded horizon). A missing image or untrusted export fails the entire call with nil and a reason. This service makes no attack rolls or tactical decisions.
+Each entry includes available, target and freshness. Available entries add path, destination, cost, distance, remaining, targetDistance, exposure (departure registrations), geometric and active (unfiltered unions on the destination). Melee and ranged results include `cover` for the attack from the chosen stop. The input option `ignoreAllies` overrides the attacker setting for this attack. Ranged entries also include increment, penalty and attackExposure for firing at the destination. An unavailable entry has reason disabled, needs more movement (a valid attack beyond speed was found), unreachable (exhausted search) or search limit (unknown beyond the bounded horizon). A missing image or untrusted export fails the entire call with nil and a reason. This service makes no attack rolls or tactical decisions.

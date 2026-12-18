@@ -104,8 +104,15 @@ assert(api.reach(t).status=="pending")
 timers[5][2]()
 assert(#api.reach(t,"active").cells>0)
 wall="<occluder><door/><points>310,0,310,-1500</points></occluder>"
+local exports=MGGrid.measurements().exports
 handlers[img.path](img)
 timers[.4][1]()
+assert(MGGrid.measurements().exports==exports and api.measure(img.path,t,other,"effect"))
+commands.mgwatch("","on")
+handlers[img.path](img)
+timers[.4][2]()
+commands.mgwatch("","off")
+assert(MGGrid.measurements().exports==exports+1)
 assert(api.measure(img.path,t,other,"effect")==false)
 wall=wall:gsub("<door/>","<door/><open/>")
 commands.mgrefresh("","")
@@ -238,7 +245,7 @@ File.openTextFile=function(path)
     return open(path)
 end
 commands.mgrefresh("","")
-assert(reads==1 and chat[#chat]:find("Saved walls only"))
+assert(reads==1 and chat[#chat-1]:find("Saved walls only"))
 commands.mgpath("","shortest")
 assert(chat[#chat-1]:find("saved walls") and chat[#chat]:find("No adjacent"))
 assert(api.freshness(img.path)=="unavailable")
@@ -318,6 +325,26 @@ end
 wall="<occluder><door/><points>310,0,310,-1550</points></occluder>"
 commands.mgrefresh("","")
 assert(not temp and copies==1 and deletes==1 and contents=="")
+-- Expired snapshots, generic DB updates, focus, commands and movement must
+-- leave the module copy alone unless watch mode is explicitly enabled.
+module.checked=os.time()-61
+for i=1,3 do
+    events.onImageInit(image)
+    handlers[img.path](img)
+    events.onHover(other)
+    other.move(385,245)
+    events.onMove(other)
+    commands.mgstatus("","")
+    other.move(385,195)
+    events.onMove(other)
+end
+assert(copies==1 and deletes==1)
+other.getTargets=function() return {1} end
+commands.mgcover("","ranged")
+assert(chat[#chat]:find("total cover"))
+pc.mg_ignore_allies=1
+handlers["charsheet.*.mg_ignore_allies"]({parent=pc})
+assert(api.getActor(t).config.ignoreAllies and copies==1)
 assert(module.trace=="module copy ok" and api.freshness(img.path)=="valid" and not MGNative.savedMap(module))
 assert(api.measure(img.path,t,other,"effect")==false)
 commands.mgoverlay("","geometric")

@@ -6,6 +6,7 @@ local function load(name,file)
     return env
 end
 local G,R = load("MGGrid","grid"),load("MGRegistry","registry")
+local Cover = load("MGCover","cover")
 local p,k = G.point,G.key
 local function map(id,w,h)
     return R.register({id=id,bounds={left=0,top=0,right=w or 50,bottom=h or 50}})
@@ -204,3 +205,109 @@ local dest=put(m2,"transfer",2,1,2,"friend")
 assert(not m.actors.transfer and m2.actors.transfer==dest and not m.occupied[k(1,2)])
 R.remove("transfer")
 assert(not R.actors.transfer)
+
+-- PF1 cover, directed from the attacker. Do not combine sight lines from
+-- different origins. A covered target remains attackable but cannot provoke.
+m=map("corner",12,12)
+local attacker=put(m,"reach",1,1,1,"friend",20)
+local victim=put(m,"victim",4,1)
+assert(API.registerReaction("reach","guard"))
+local function cover(opt) return assert(API.cover(m.id,"reach","victim",opt)) end
+local function threatened()
+    local found=API.threats(m.id,victim.cells,true)
+    local marked=false
+    for _,cell in ipairs(API.reach("reach","active").cells) do
+        if cell.x==4 and cell.y==1 then marked=true end
+    end
+    assert(marked==(found.reach~=nil))
+    return marked
+end
+local function departure()
+    return API.traceMovement("victim",{p(4,1),p(5,1)}).exposure.reach
+end
+assert(cover().kind=="none" and threatened() and departure())
+R.geometry(m,{wall(3,0,3,1.4)})
+local shot=cover()
+assert(shot.kind=="none" and shot.visible==4 and shot.origin.x==2 and shot.origin.y==2 and threatened())
+R.geometry(m,{wall(3,0,3,1.55)})
+shot=cover()
+assert(shot.kind=="partial" and shot.visible==3 and shot.ac==2 and shot.reflex==1)
+assert(not threatened() and not departure())
+assert(not G.clear(m,attacker,victim,"effect") and API.measure(m.id,"reach","victim","effect"))
+local hit=C.evaluate(m,attacker,options(0,0,20,20,1),{victim}).targets.victim
+assert(hit[1].available and hit[1].cover.kind=="partial" and hit[3].cover.kind=="partial")
+R.geometry(m,{wall(3,0,3,1.8)})
+shot=cover()
+assert(shot.visible==2 and shot.kind=="cover" and shot.ac==4 and shot.reflex==2 and not threatened())
+-- Two incomplete origins whose union could see all corners.
+R.geometry(m,{wall(3,1.46,3,1.54)})
+assert(cover().kind=="partial" and not threatened())
+R.geometry(m,{wall(3,0,3,3)})
+assert(cover().kind=="total" and not API.measure(m.id,"reach","victim","effect"))
+assert(not threatened() and not departure())
+assert(not C.evaluate(m,attacker,options(0,0,20,20,1),{victim}).targets.victim[3].available)
+-- An off-center slit between two segments exposes no corner, yet still
+-- permits a normal attack. Closing it must invalidate the ray cache.
+for _,horizontal in ipairs({false,true}) do
+    local function slit(x,y,u,v)
+        if horizontal then return wall(y,x,v,u) end
+        return wall(x,y,u,v)
+    end
+    local destination=horizontal and p(1,4) or p(4,1)
+    R.geometry(m,{slit(3,0,3,1.135),slit(3,1.14,3,3)})
+    local slitShot=API.cover(m.id,"reach",destination)
+    assert(slitShot.kind=="cover" and slitShot.visible==0 and API.measure(m.id,"reach",destination,"effect"))
+    assert(not API.threats(m.id,{destination},true).reach)
+    R.geometry(m,{slit(3,0,3,1.14),slit(3,1.14,3,3)})
+    assert(not API.measure(m.id,"reach",destination,"effect"))
+end
+-- Shared edge, parallel edge, then a short wall clipping adjacent lines.
+R.geometry(m,{wall(2,0,2,3)})
+assert(Cover.test(m,attacker,p(2,1)).kind=="total")
+R.geometry(m,{wall(1,2,3,2)})
+assert(Cover.test(m,attacker,p(2,1)).kind=="none")
+R.geometry(m,{wall(2,1.5,2,2)})
+local adjacent=Cover.test(m,attacker,p(2,1))
+assert(adjacent.adjacent and adjacent.rays>4 and adjacent.kind=="cover")
+assert(Cover.test(m,attacker,p(2,1),{ranged=true}).kind=="partial")
+assert(not API.threats(m.id,{p(2,1)},true).reach)
+
+-- Allies, enemies, neutral bodies, and a target's own occupied squares.
+R.geometry(m,{})
+local screen=put(m,"screen",2,1,1,"friend")
+shot=cover()
+assert(shot.kind=="cover" and shot.softAlly and not shot.softOther and shot.hard=="none")
+assert(shot.ac==4 and shot.reflex==0 and not threatened() and not departure())
+assert(cover({ignoreAllies=true}).kind=="none")
+attacker=put(m,"reach",1,1,1,"friend",20,{enabled=true,active=1,ignoreAllies=true})
+assert(cover().softAlly and cover().kind=="none" and threatened() and departure())
+put(m,"foeScreen",3,1)
+assert(cover().softAlly and cover().softOther and cover().kind=="cover" and not threatened())
+local buildsBefore=G.measurements().reachBuilds
+put(m,"foeScreen",6,6)
+assert(threatened() and G.measurements().reachBuilds==buildsBefore)
+put(m,"foeScreen",3,1,1,"neutral")
+assert(cover().softOther and not threatened())
+R.remove("foeScreen")
+assert(threatened())
+R.geometry(m,{wall(3,0,3,1.55)})
+assert(cover().hard=="partial" and not threatened())
+R.remove("screen")
+R.geometry(m,{})
+-- A large creature may choose a clear occupied square. A rear corner
+-- shooting through its own body must never be the winning origin.
+local big=put(m,"big",5,5,2,"friend",20)
+local largeTarget=put(m,"largeTarget",9,5,2,"foe")
+R.geometry(m,{wall(8,0,8,6.4)})
+shot=API.cover(m.id,"big","largeTarget",{limit=20})
+assert(shot.kind=="none" and shot.target.y==6 and shot.origin.x==7)
+assert(API.threats(m.id,largeTarget.cells,false).big)
+assert(not API.cover(m.id,"big","largeTarget",{limit=-1}))
+assert(select(2,API.cover(m.id,"big","largeTarget",{limit=5}))=="out of range")
+R.geometry(m,{wall(7,0,7,12)})
+assert(API.cover(m.id,"big","largeTarget").kind=="total")
+assert(not API.threats(m.id,largeTarget.cells,false).big)
+Session.IsHost=false
+assert(not API.cover(m.id,"big","largeTarget"))
+Session.IsHost=true
+print("Passed corner choice, partial, total, adjacent, large, ally and enemy cover checks")

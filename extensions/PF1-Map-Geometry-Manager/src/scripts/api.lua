@@ -61,6 +61,18 @@ function squares(map,ref)
     return MGGrid.cells(p)
 end
 
+function cover(map,from,to,opt)
+    local m,err=getMap(map)
+    if not m then return nil,err end
+    local a,e=position(m,from)
+    if not a then return nil,e end
+    local b,f=position(m,to)
+    if not b then return nil,f end
+    opt=opt or {}
+    if type(opt)~="table" or (opt.limit~=nil and not number(opt.limit)) then return nil,"invalid cover options" end
+    return MGCover.test(m,a,b,{ranged=opt.ranged,ignoreAllies=opt.ignoreAllies,limit=opt.limit})
+end
+
 local function query(m,a,b,kind,limit)
     MGGrid.count("queries")
     if kind=="native" then
@@ -72,7 +84,8 @@ local function query(m,a,b,kind,limit)
     end
     if kind=="distance" or kind=="direct" then return MGGrid.distance(m,a,b,kind) end
     if m.problem then return nil,m.problem end
-    if kind=="sight" or kind=="effect" then return MGGrid.clear(m,a,b,kind) end
+    if kind=="sight" then return MGGrid.clear(m,a,b,kind) end
+    if kind=="effect" then return MGCover.test(m,a,b,{any=true}) end
     if kind=="spread" then
         if limit~=nil and not number(limit) then return nil,"invalid budget" end
         return MGPath.spread(m,a,b,limit or 100*m.units)

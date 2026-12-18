@@ -41,8 +41,8 @@
     </template>
     <windowclass name="pf1mg_reach">
         <frame>pf1mg_panel</frame>
-        <placement><size width="476" height="288" /></placement>
-        <sizelimits><minimum width="476" height="288" /></sizelimits>
+        <placement><size width="476" height="323" /></placement>
+        <sizelimits><minimum width="476" height="323" /></sizelimits>
         <script file="campaign/reach.lua" />
         <sheetdata>
             <stringcontrol name="title">
@@ -79,6 +79,12 @@
             <pf1mg_caption name="unused2"><bounds>240,161,74,24</bounds><center /><static>Unused</static></pf1mg_caption>
             <pf1mg_amount name="mg_min2"><bounds>330,160,50,26</bounds><min>0</min></pf1mg_amount>
             <pf1mg_caption name="max2"><bounds>400,161,56,24</bounds><center /></pf1mg_caption>
+            <buttonfield name="mg_ignore_allies">
+                <bounds>20,284,20,20</bounds>
+                <state icon="pf1mg_off" /><state icon="pf1mg_on" />
+                <tooltip text="Use only when a feat lets you ignore soft cover from allies. Walls and other creatures still count." />
+            </buttonfield>
+            <pf1mg_caption name="ignore_label"><bounds>48,282,395,23</bounds><static>Ignore soft cover from allies</static></pf1mg_caption>
             <stringcontrol name="help">
                 <bounds>20,199,438,23</bounds><font>pf1mg_hint</font><readonly />
                 <static>Click a mode to cycle. Static uses Value as the maximum.</static>

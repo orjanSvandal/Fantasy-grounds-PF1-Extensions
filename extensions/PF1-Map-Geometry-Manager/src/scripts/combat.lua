@@ -9,9 +9,14 @@ local function result(m,a,t,i,n,d,budget,opt,reason,freshness)
     local cells = MGGrid.cells(n)
     r.geometric = MGRegistry.lookup(m,cells,false)
     r.active = MGRegistry.lookup(m,cells,true)
+    if i<=4 then
+        local origin={x=n.x,y=n.y,size=a.size,id=a.id,faction=a.faction,config=a.config}
+        r.cover=MGCover.test(m,origin,t,{ranged=i~=1,limit=i==1 and opt.meleeMax or opt.range,
+            ignoreAllies=opt.ignoreAllies})
+    end
     if i>=2 and i<=4 then
         r.increment = math.max(1,math.ceil(d/opt.increment))
-        r.penalty = -2*(r.increment-1)
+        r.penalty = r.increment==1 and 0 or -2*(r.increment-1)
         r.attackExposure = MGRegistry.lookup(m,cells,true,a,opt.attackRelevant or opt.relevant)
     end
     return r
@@ -30,14 +35,14 @@ end
 local function valid(m,t,n,c,limit,melee)
     local field = melee and "strike" or "shot"
     if c[field]==nil then
-        c[field] = MGGrid.clear(m,n,t,"effect",limit,melee)
+        c[field] = MGCover.test(m,n,t,{any=true,limit=limit,ranged=not melee})
         MGGrid.count("validations")
     end
     return c[field]
 end
 local function contact(m,t,n,c)
     if c.d>m.units*1.5 then return false end
-    if c.contact==nil then c.contact=MGGrid.clear(m,n,t,"effect",m.units*1.5) end
+    if c.contact==nil then c.contact=MGCover.test(m,n,t,{any=true,limit=m.units*1.5}) end
     return c.contact
 end
 

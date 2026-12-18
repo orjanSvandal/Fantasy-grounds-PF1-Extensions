@@ -1,5 +1,11 @@
 # Map & Geometry Manager changelog
 
+## 0.1.4
+
+- Cache wall exports across focus, token moves, generic image updates and elapsed time. Use /mgrefresh after edits. Optional /mgwatch on follows generic image updates during editing.
+- Evaluate PF1 melee and ranged cover from eligible corners. Show only uncovered threats, preserve ordinary attacks with cover, and report cover in /mgcombat, /mgcover and the host API.
+- Separate hard cover from allied and other soft cover. Add an opt-in character setting for feats that ignore allies and update nearby screens when creatures move.
+
 ## 0.1.3
 
 - Export a private temporary copy of module image records on the host. Guard the temporary name and check cleanup after success or failure.

@@ -1,10 +1,10 @@
 -- Only the host populates spatial state. The sheet uses native ownership
 -- and ordinary character fields instead of an OOB write channel.
-fields={"mg_disabled","mg_profile","mg_mode1","mg_mode2","mg_value1","mg_value2","mg_min1","mg_min2"}
+fields={"mg_ignore_allies","mg_disabled","mg_profile","mg_mode1","mg_mode2","mg_value1","mg_value2","mg_min1","mg_min2"}
 local images,byToken,dirty,errors = {},{},{},{}
 local busy,timerFailed=false,false
 function config(node)
-    local cfg={enabled=DB.getValue(node,"mg_disabled",0)==0,
+    local cfg={ignoreAllies=DB.getValue(node,"mg_ignore_allies",0)==1,enabled=DB.getValue(node,"mg_disabled",0)==0,
         active=DB.getValue(node,"mg_profile","")=="2" and 2 or 1}
     for i=1,2 do
         cfg[i]={mode=DB.getValue(node,"mg_mode"..i,""),value=DB.getValue(node,"mg_value"..i,0),
@@ -65,7 +65,7 @@ local function commit(a)
         current.scheduled=later(5,expire)
         if not current.scheduled then MGRegistry.complete(current) end
     end
-    if moved or not prior then invalidate(current.map)
+    if moved or not prior or prior.faction~=current.faction or prior.config.ignoreAllies~=current.config.ignoreAllies then invalidate(current.map)
     elseif current.faction=="friend" or (prior and prior.faction=="friend") then MGOverlay.changed(current.map) end
 end
 local function sync(ct)
@@ -196,7 +196,7 @@ local function discard(id)
     MGDebug.invalidate(id)
     MGOverlay.clear(id)
 end
-local function readMap(id,full)
+local function readMap(id,full,force)
     local image=images[id]
     if not image then return end
     local node=image.getDatabaseNode()
@@ -222,10 +222,10 @@ local function readMap(id,full)
             suffix=Image.getDistanceSuffix(node),ox=ox,oy=oy,diagonal=diag,spec=spec,
             bounds={left=math.ceil(-ox/grid),top=math.ceil(-oy/grid),
                 right=math.floor((w-ox)/grid),bottom=math.floor((h-oy)/grid)}})
-        full=true
+        full,force=true,true
     end
     errors[id]=nil
-    snapshot(m)
+    if force then snapshot(m) end
     if full then
         local found={}
         for _,ct in pairs(CombatManager.getCombatantNodes()) do
@@ -235,9 +235,9 @@ local function readMap(id,full)
     end
 end
 
-local function refreshMap(id,full)
+local function refreshMap(id,full,force)
     dirty[id]=nil
-    local ok,err=pcall(readMap,id,full)
+    local ok,err=pcall(readMap,id,full,force)
     if not ok then
         estimates[id]=nil
         errors[id]=tostring(err)
@@ -247,23 +247,24 @@ local function refreshMap(id,full)
 end
 function refresh()
     if not Session.IsHost then return end
-    for id in pairs(images) do refreshMap(id,true) end
+    for id in pairs(images) do refreshMap(id,true,true) end
     MGOverlay.draw()
 end
 local function dirtyImage(node)
     local id=DB.getPath(node)
     if dirty[id] then return end
     dirty[id]=true
-    later(.4,function() if dirty[id] then refreshMap(id,false) end end)
+    later(.4,function() if dirty[id] then refreshMap(id,false,watch) end end)
 end
 local function opened(image)
     local node=image.getDatabaseNode()
     if not node then return end
     local id=DB.getPath(node)
+    if images[id]==image and MGRegistry.maps[id] then return end
     if not images[id] then DB.addHandler(id,"onUpdate",dirtyImage)
     elseif images[id]~=image then MGOverlay.clear(id) end
     images[id]=image
-    refreshMap(id,true)
+    refreshMap(id,true,false)
 end
 local function closed(image)
     local node=image.getDatabaseNode()
@@ -278,27 +279,17 @@ local function closed(image)
     images[id],dirty[id],errors[id]=nil,nil,nil
 end
 
--- No reliable per-door callback was found. Coalesce image notifications,
--- then audit active combat maps periodically in case an edit was silent.
+-- Generic image updates include token and view changes. Always check the
+-- cheap grid signature, but only export on open, a changed grid, explicit
+-- refresh or an opt-in editing session. No time-based exports.
+watch=false
 function pump()
     if busy or not ready then return end
     busy=true
-    local now=os.time()
-    for id,m in pairs(MGRegistry.maps) do
-        local age=now-(m.checked or 0)
-        -- Avoid exporting a failed module on every step of a drag.
-        if (dirty[id] and (not m.problem or age>=2)) or (next(m.actors) and age>=10) then
-            refreshMap(id,false)
-        end
-    end
-    MGRegistry.flush(now)
+    for id in pairs(dirty) do refreshMap(id,false,watch) end
+    MGRegistry.flush(os.time())
     if not hasTimer() then MGOverlay.draw() end
     busy=false
-end
-local function audit()
-    if not ready then return end
-    pump()
-    later(10,audit)
 end
 
 function onTabletopInit()
@@ -326,6 +317,5 @@ function onTabletopInit()
     OptionsManager.registerCallback("HRDD",refresh)
     for _,image in ipairs(ImageManager.getActiveImages()) do opened(image) end
     MGDebug.install()
-    later(10,audit)
 end
 function onClose() ready=false end

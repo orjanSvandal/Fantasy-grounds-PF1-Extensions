@@ -1,5 +1,5 @@
 local debugOn,movement,last=false,false,nil
-local commands={"help","debug","status","refresh","reach","overlay","active","distance","los","loe","spread",
+local commands={"help","watch","cover","debug","status","refresh","reach","overlay","active","distance","los","loe","spread",
     "movementdebug","path","reachable","combat","show","stats"}
 local function say(text) Comm.addChatMessage({font="chatfont",text="[MG] "..tostring(text)}) end
 local function count(t) local n=0; for _ in pairs(t or {}) do n=n+1 end; return n end
@@ -23,7 +23,7 @@ local function reportMove(e)
         ..(e.exact and "" or " (endpoints only)").." | Left "..points(e.departed)
         .." | Entered "..points(e.entered).." | Potential reactions "..(e.freshness=="valid" and names(e.exposure) or e.freshness))
 end
-local pairCommands={distance=true,los=true,loe=true,spread=true}
+local pairCommands={cover=true,distance=true,los=true,loe=true,spread=true}
 local function selection(pair)
     local selected,seen={},{}
     for _,image in pairs(MGNative.controls()) do
@@ -122,7 +122,7 @@ local function movementPreview(a,words,path)
         local search
         search,err=MGPath.search(MGPath.context(map,a,opt),budget,safe,0,function(n)
             local d=MGGrid.distance(map,n,other)
-            return d>0 and d<=1.5*map.units and MGGrid.clear(map,n,other,"effect",1.5*map.units)
+            return d>0 and d<=1.5*map.units and MGCover.test(map,n,other,{any=true,limit=1.5*map.units})
         end)
         if not search then return say(err) end
         if not search.found then
@@ -137,10 +137,19 @@ local function movementPreview(a,words,path)
     local risk=warning and "unverified" or ("exposure "..names(result.exposure).." | "..result.freshness)
     say(label..coords(result.destination).." | cost "..result.cost.." | distance "..result.distance.." | "..risk)
 end
+local function coverText(r)
+    if r.kind=="total" then return "total cover | no line of effect" end
+    local soft=""
+    if r.softAlly then soft=r.ignoreAllies and " | ally ignored" or " | ally soft cover" end
+    if r.softOther then soft=soft.." | other creature soft cover" end
+    local hard=r.hard=="none" and "no wall cover" or r.hard=="partial" and "partial cover (GM call)" or "cover"
+    return hard..soft.." | AC +"..r.ac.." Reflex +"..r.reflex
+end
 local function display(i,r)
     local label=i.." "..MGCombat.names[math.ceil(i/2)]..(i%2==0 and " safe" or " normal")
     if not r.available then return label.." - "..r.reason end
     local range=r.increment and (" | increment "..r.increment.." ("..r.penalty..")") or ""
+    if r.cover and r.cover.kind~="none" then range=range.." | "..coverText(r.cover) end
     if r.freshness=="estimated" then
         return label.." (estimate) "..coords(r.destination).." | cost "..r.cost.." | target "..r.targetDistance..range
     end
@@ -160,22 +169,29 @@ local function status()
         if saved then say("Saved walls only. Reach and combat are estimates. Safe routes and reactions unavailable.")
         elseif m.problem then say("Raw reach only. Normal movement previews are grid estimates. Try /mgrefresh.") end
     end
+    say(MGNative.watch and "Image watch on." or "Walls cached. Run /mgrefresh after wall or door changes.")
     for id,err in pairs(MGNative.problems()) do say(id.." "..err) end
 end
 
 function run(cmd,args)
     if not Session.IsHost then return end
-    MGNative.pump()
+    if cmd~="refresh" and cmd~="watch" then MGNative.pump() end
     local api=PF1MapGeometry
     local words={}
     for word in (args or ""):lower():gmatch("%S+") do words[#words+1]=word end
     local arg=words[1]
     if cmd=="help" then
-        say("/mgstatus, /mgrefresh, /mgdebug on|off, /mgstats [reset], /mgmovementdebug on|off")
+        say("/mgstatus, /mgrefresh, /mgwatch on|off, /mgdebug on|off, /mgstats [reset], /mgmovementdebug on|off")
         say("Select one token. /mgreach, /mgactive on|off, /mgoverlay selected|all|raw|geometric|active|off")
+        say("/mgcover [melee|ranged] [ignoreallies] | Select attacker and target one token.")
         say("Select two linked CT tokens or use one target arrow. /mgdistance, /mglos, /mgloe, /mgspread")
         say("/mgpath shortest|safe [X Y [budget]], /mgreachable 30 [safe], /mgcombat 30 0 5 80 10, /mgshow 1 2")
         return
+    elseif cmd=="watch" then
+        if arg~="on" and arg~="off" then return say("/mgwatch on|off") end
+        MGNative.watch=arg=="on"
+        return say(MGNative.watch and "Image watch enabled. Image updates may export the map."
+            or "Image watch off. Use /mgrefresh after wall or door changes.")
     elseif cmd=="status" then return status()
     elseif cmd=="refresh" then MGNative.refresh(); return status()
     elseif cmd=="stats" then
@@ -283,10 +299,24 @@ function run(cmd,args)
     local b,why=second,nil
     if not b then b,why=target(a) end
     if not b then return say(why) end
+    if cmd=="cover" then
+        if #words>2 or (arg and arg~="melee" and arg~="ranged") or (words[2] and words[2]~="ignoreallies") then
+            return say("/mgcover [melee|ranged] [ignoreallies]")
+        end
+        local opt={ranged=arg=="ranged",ignoreAllies=words[2]=="ignoreallies" or nil}
+        local r,err=MGCover.test(saved or m,a,b,opt)
+        if not r then return say(err) end
+        local point=r.origin and (" | from "..coords(r.origin)) or ""
+        local rule=r.adjacent and "adjacent melee" or opt.ranged and "ranged" or "reach"
+        return say(a.name.." to "..b.name.." | "..rule..(saved and " (saved wall estimate)" or "")
+            ..point.." | "..r.visible.."/"..r.rays.." wall-clear rays | "..coverText(r)
+            ..(r.kind~="none" and " | No AoO through cover" or ""))
+    end
     local kind=({los="sight",loe="effect"})[cmd] or cmd
     local value,why
     if saved and kind~="distance" then
         if kind=="spread" then value,why=MGPath.spread(saved,a,b,100*m.units)
+        elseif kind=="effect" then value,why=MGCover.test(saved,a,b,{any=true})
         else value,why=MGGrid.clear(saved,a,b,kind) end
         kind=kind.." (saved wall estimate)"
     else

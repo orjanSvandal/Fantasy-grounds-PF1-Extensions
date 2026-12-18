@@ -1,6 +1,6 @@
 # Map & Geometry Manager
 
-Current version: 0.1.3
+Current version: 0.1.4
 
 A standalone **PFRPG and 3.5E** extension for Fantasy Grounds Unity. Test candidate for square-grid play. It provides a host geometry service, PC reach settings, local map highlights and movement previews. It never moves a token, spends an action or decides whether a reaction is legal.
 
@@ -8,9 +8,9 @@ A standalone **PFRPG and 3.5E** extension for Fantasy Grounds Unity. Test candid
 
 ## First session
 
-1. Download the Map & Geometry Manager artifact from the pull request's **Validate and build** run. Extract the outer ZIP. Put **PF1-Map-Geometry-Manager-v0.1.3.ext** in the Fantasy Grounds data folder under **extensions**. Leave the extension itself compressed. Remove duplicate versions.
+1. Download the Map & Geometry Manager artifact from the pull request's **Validate and build** run. Extract the outer ZIP. Put **PF1-Map-Geometry-Manager-v0.1.4.ext** in the Fantasy Grounds data folder under **extensions**. Leave the extension itself compressed. Remove duplicate versions.
 2. In a disposable PFRPG or 3.5E campaign, enable **PF1 Map & Geometry Manager**. No other extension is required. Check the startup version in chat.
-3. Open a square-grid map as GM. Place a friendly PC and an enemy from the Combat Tracker (CT). Run `/mgstatus`. Verify scale, counts and wall source. Use `/mgrefresh` after edits, especially before relying on door state.
+3. Open a square-grid map as GM. Place a friendly PC and an enemy from the Combat Tracker (CT). Run `/mgstatus`. Verify scale, counts and wall source. Walls are read on map open, a grid change or explicit refresh. **Use `/mgrefresh` after changing a door, wall or LoS setting.** Ordinary movement and elapsed time reuse the snapshot.
 4. Select the PC and run `/mgoverlay selected`, then `/mgreach`. Move one square. Gold shows raw reach while moving. Mint shows direct geometric reach after five seconds with timers or immediately without them. Cyan estimates geometric reach from saved walls if a current export fails. Gold also indicates raw reach when no walls can be read. Light blue marks overlapping reach. Use `/mgoverlay off` to clear all previews.
 5. Run `/mgactive on`, then `/mgoverlay active` for purple test threats. Select the enemy, enable `/mgmovementdebug on` and walk through the area one square at a time. Compare `/mgreachable 30` and `/mgreachable 30 safe`.
 
@@ -20,6 +20,15 @@ The **Combat** tab has a **Reach** button beside base attack and a quick profile
 
 Click a mode to cycle through **Default**, **Base + value** and **Static**. Default uses current CT reach, with native size-based reach for an unplaced character's sheet summary. Enter a signed modifier or a fixed maximum in map distance units. Minimum is inclusive. A minimum above the maximum yields empty reach. A 5-foot default plus 5 with minimum 10 threatens the 10-foot band and excludes adjacent cells. The Value field is hidden in Default mode. Its stored value reappears when switching modes. For a 10–20 foot band, choose **Static**, Value **20**, Minimum **10**. Default with a 5-foot base and Minimum 10 yields no cells. The Max column and active summary show the actual result. A profile change takes effect immediately. The CT's native reach field is untouched.
 
+## Threats and cover
+
+Select the attacker, target one CT token and run `/mgcover`. The geometric overlay marks squares within the active reach band where cover would allow an attack of opportunity. Ordinary attacks can still reach a covered target. Use `/mgloe` for line of effect or `/mgcover ranged` to inspect a shot. The cover command checks geometry independently of weapon range.
+
+- For reach and ranged attacks, a single eligible source corner must see all four target corners for no hard cover. Three clear corners suggest partial cover (+2 AC, +1 Reflex) at the GM's discretion. One or two suggest cover (+4 AC, +2 Reflex). An opening exposing only part of an edge allows a covered attack. Total cover prevents the attack.
+- Adjacent melee checks every eligible corner line for walls. With large creatures, the attacker can use a better occupied square on either end. Lines through the attacker's own footprint are excluded.
+- Intervening CT creatures can grant soft cover (+4 AC, no Reflex bonus). **Ignore soft cover from allies** in the Reach window applies to both profiles and defaults off. Enable it for a relevant feat. It leaves enemies, neutral creatures and walls in place. Feats are not detected automatically.
+- Bonuses are informational. The extension does not change rolls or determine other reaction requirements.
+
 ## GM commands
 
 Select exactly one CT token across open maps. For a measurement, select two CT tokens on the same map or select one endpoint of a target arrow. Outgoing links take priority. A single incoming link is accepted when there are no outgoing links. Coordinates are grid indices from the grid offset, increasing right and down. For larger tokens use the top-left occupied square. Use `/mgreach` on any token to see its current coordinates.
@@ -27,6 +36,8 @@ Select exactly one CT token across open maps. For a measurement, select two CT t
 | Command | Result |
 | --- | --- |
 | `/mghelp`, `/mgstatus`, `/mgrefresh` | Examples, registry health and forced reread of open maps and CT links. |
+| `/mgwatch on` or `off` | Optional session-wide image editing mode. Off by default. When enabled, generic image changes can trigger repeated exports. |
+| `/mgcover [melee or ranged] [ignoreallies]` | Reports cover, wall-clear lines and suggested bonuses. Use `/mgcover melee ignoreallies` to preview the feat for one check. |
 | `/mgdebug on` or `off` | Extra actor, position and map details. Default off. |
 | `/mgreach` | Size, coordinates, active profile, limits, cell counts, status and reaction count. |
 | `/mgoverlay off`, `selected`, `all` | Clear, follow selected allies or follow every enabled ally. |
