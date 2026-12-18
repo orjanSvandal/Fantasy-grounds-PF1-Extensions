@@ -1,5 +1,12 @@
 # Map & Geometry Manager changelog
 
+## 0.2.6
+
+- Cap friendly Actions previews at 110 feet for both GM and player hovers, including manual overrides. Preserve actual weapon ranges and combat queries.
+- Keep wall and cover calculations on the GM computer. Skip door reads and ray tests for player requests with no visible targets in range. Clip large targets per square.
+- Check the affected map when the GM pointer leaves a known door even within the same second. Cave02 reported pointer context with zero click callbacks. Passing over a switch can also cause an export.
+- Test build only. Live client and host checks are still required.
+
 ## 0.2.5
 
 - Test automatic door checks on a host click near an exported switch, pointer departure after a pause, relevant hover and GM geometry queries. Include mouse observations in /mgwatch probe. Recheck before a GM test move.

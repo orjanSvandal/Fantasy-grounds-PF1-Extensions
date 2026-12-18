@@ -121,7 +121,9 @@ local function answer(q)
         if b and b~=a and not seen[b.id] then
             seen[b.id]=true
             MGGrid.index(view.occupied,b.cells,b.id,b)
-            targets[i]=b
+            -- Check the closest occupied square before exporting doors or
+            -- tracing rays. A large target can straddle the preview limit.
+            if MGGrid.distance(m,a,b)<=limit then targets[i]=b end
         end
     end
     if not next(targets) then return end
@@ -137,7 +139,7 @@ local function answer(q)
         for _,cell in ipairs(b.cells) do
             local p=MGGrid.point(cell.x,cell.y)
             p.id=b.id
-            local result=MGCover.test(view,a,p,opt)
+            local result=MGGrid.distance(view,a,p)<=limit and MGCover.test(view,a,p,opt)
             codes[#codes+1]=result and code[result.kind] or "-"
         end
         grades[#grades+1]={i=i,size=b.size,codes=table.concat(codes)}

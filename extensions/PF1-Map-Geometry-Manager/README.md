@@ -1,6 +1,6 @@
 # Map & Geometry Manager
 
-Current version: 0.2.5
+Current version: 0.2.6
 
 A standalone **PFRPG and 3.5E** extension for Fantasy Grounds Unity. Test candidate for square-grid play. It provides a host geometry service, PC reach settings, local map highlights and movement previews. The GM can explicitly execute a previewed route. Host extensions can also supply a route. The controller handles actions, attack rolls and reaction eligibility.
 
@@ -8,7 +8,7 @@ A standalone **PFRPG and 3.5E** extension for Fantasy Grounds Unity. Test candid
 
 ## First session
 
-1. Download the Map & Geometry Manager artifact from the pull request's **Validate and build** run. Extract the outer ZIP. Put **PF1-Map-Geometry-Manager-v0.2.5.ext** in the Fantasy Grounds data folder under **extensions**. Leave the extension itself compressed. Remove duplicate versions.
+1. Download the Map & Geometry Manager artifact from the pull request's **Validate and build** run. Extract the outer ZIP. Put **PF1-Map-Geometry-Manager-v0.2.6.ext** in the Fantasy Grounds data folder under **extensions**. Leave the extension itself compressed. Remove duplicate versions.
 2. In a disposable PFRPG or 3.5E campaign, enable **PF1 Map & Geometry Manager**. No other extension is required. Check the startup version in chat.
 3. Open a square-grid map as GM. Place a friendly PC and an enemy from the Combat Tracker (CT). Run `/mgstatus`. Verify scale, counts and wall source. Door checks start automatically. Use `/mgrefresh` after editing walls or LoS, or if a door still looks wrong.
 4. On the host, hover over an enabled CT token. **Mint** marks uncovered reach. **Blue-violet** marks squares you can attack through cover. Total cover stays blank. Cyan replaces mint for estimates from saved walls. Gold is raw distance only. In group views light blue indicates overlap. Use `/mgoverlay hover` to return to the default view and `/mgoverlay off` to restore native hover.
@@ -28,7 +28,9 @@ Hover over a friendly PC's ranged weapon row with a positive range increment and
 
 The GM sees the attackable squares in the current viewport. Re-enter the row after changing the view. Players using their own sheets see highlights only on locally visible CT tokens on the open map. Empty squares are omitted because the inspected rulesets provide no reliable way to verify visibility there. Hidden creatures do not contribute soft cover to a player's preview. The GM checks the final result. Both views require live geometry.
 
-The maximum is ten increments for projectiles or five for thrown weapons. Automatic thrown detection uses the Thrown property or a linked item's melee or thrown subtype. For exceptions, edit **Map range increments** in the weapon editor. Enter the maximum number of increments, or zero for automatic detection.
+**Actions previews stop at 110 feet** on both GM and player machines. A composite longbow therefore shows one full range increment. The GM computer calculates cover automatically for both views. No manual sharing is needed. Weapon ranges used by combat queries and attack rolls are unchanged.
+
+The preview uses the shorter of 110 feet and the weapon maximum. Automatic range uses ten increments for projectiles or five for thrown weapons. Automatic thrown detection uses the Thrown property or a linked item's melee or thrown subtype. For exceptions, edit **Map range increments** in the weapon editor. Enter the maximum number of increments, or zero for automatic detection.
 
 ## Reach on a character
 
@@ -61,9 +63,9 @@ Walls block reach. Doors, toggleable walls and windows block it while closed. A 
 
 ### Automatic door checks
 
-`/mgwatch doors` is the session default. Geo tries to observe a host click near a known door, window or toggleable wall. If FGU handles the click internally, Geo can check again when the pointer leaves after a pause, when you next hover a token or ranged weapon within reach of the switch, or on a geometry command. Fallback checks are limited to once per map per two clock seconds. `/mgmove` checks again before a staged move. A changed map requires a new route.
+`/mgwatch doors` is the session default. Geo tries to observe a host click near a known door, window or toggleable wall. If FGU handles the click internally, Geo checks when the host pointer leaves the switch, even after a quick pass. Simply passing over a door can produce an export. Other checks on relevant token or weapon hovers and geometry commands are limited to once per map per two clock seconds. `/mgmove` checks again before a staged move. A changed map requires a new route.
 
-Each check can produce an export notice on that map. There is no periodic export or guaranteed door event. A quick toggle or a player opening a door may need a new hover after two seconds. Use `/mgrefresh` for an immediate check. `/mgbarriers` only inspects the cache.
+Each check can produce an export notice on that map. There is no periodic export or guaranteed door event. If the host misses the pointer event or a player opens the door, try a new hover after two seconds. Use `/mgrefresh` for an immediate check. `/mgbarriers` only inspects the cache.
 
 ### Test door events
 

@@ -1,6 +1,7 @@
 -- A transient GM preview. Never publish wall/occupancy data to clients or
 -- replace an actor's melee profile, threats, or a staged movement route.
 local active
+local previewCap=110 -- feet, applied after weapon and editor limits
 function color(kind)
     return kind=="none" and "A309766D" or kind=="partial" and "AB48C9BE" or kind=="cover" and "AFB6F6EB" or nil
 end
@@ -21,7 +22,7 @@ function limit(node)
             or subtype:find("thrown",1,true)
         steps=thrown and 5 or 10
     end
-    return increment*steps
+    return math.min(previewCap,increment*steps)
 end
 
 function hide(owner)
@@ -64,6 +65,7 @@ end
 -- Evaluate only cells intersecting the map viewport. Cache the last
 -- rectangle per map across hover events until movement or geometry changes.
 function rows(m,a,limit,cx,cy,z,w,h)
+    limit=math.min(previewCap,limit)
     local b=m.bounds
     local n=math.floor(limit/m.units)
     local l=math.max(b.left,a.x-n,math.floor((cx-w/(2*z)-m.ox)/m.grid))

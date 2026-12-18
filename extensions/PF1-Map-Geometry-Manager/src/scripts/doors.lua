@@ -23,7 +23,7 @@ end
 
 local function check(v)
     if v.reading or v.probe or not enabled or not Session.IsHost then return end
-    v.pending=nil
+    v.pending,v.entered=nil,nil
     v.reading=true
     MGNative.readDoors(v.id)
     v.reading=false
@@ -35,7 +35,11 @@ function review(a,range,force)
     if not enabled or not a or not Session.IsHost then return end
     local v,m=views[a.map],MGRegistry.maps[a.map]
     if not v or v.probe or not m or not m.doors or #m.doors==0 then return end
-    if v.pending then return check(v) end
+    if v.pending or v.entered then
+        -- A token or sheet may take the pointer before the image gets
+        -- another update outside the door.
+        return check(v)
+    end
     if not force and os.time()-m.checked<2 then return end
     if range and not near(m,a.x+a.size/2,a.y+a.size/2,(a.size+2*range/m.units)*.71+1) then return end
     check(v)
@@ -61,12 +65,11 @@ local function pointer(v,event,button,x,y)
         if not enabled and not v.probe then return end
         if hit(v,button,x) then
             if v.probe then v.probe.pointer=true
-            else v.entered=v.entered or os.time() end
+            else v.entered=true end
         elseif v.pending or v.entered then
-            local entered=v.entered
-            v.entered=nil
-            local m=MGRegistry.maps[v.id]
-            if v.pending or (m and os.time()>entered and os.time()-m.checked>=2) then check(v) end
+            -- Cave02 forwards pointer updates but consumes both click
+            -- callbacks. Even a fast toggle can start and end in one second.
+            check(v)
         end
         return
     end

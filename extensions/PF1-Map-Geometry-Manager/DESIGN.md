@@ -1,6 +1,6 @@
 # Implementation and verification report
 
-PF1 Map & Geometry Manager 0.2.5 is a standalone host service with an owner-editable PC configuration. It leaves native callback chains, movement approval, targeting and CT action resolution intact. No native source or reference archives ship with the extension. The single-color widget texture was generated for this package. Dialog frames, controls and Open Sans fonts are local copies from Spell Targeting with the included font license.
+PF1 Map & Geometry Manager 0.2.6 is a standalone host service with an owner-editable PC configuration. It leaves native callback chains, movement approval, targeting and CT action resolution intact. No native source or reference archives ship with the extension. The single-color widget texture was generated for this package. Dialog frames, controls and Open Sans fonts are local copies from Spell Targeting with the included font license.
 
 ## Integration evidence
 
@@ -57,13 +57,13 @@ The reported FGU 5.1.18 host had no working asynchronous timer. Inspection follo
 
 Trigger & Reaction Manager 0.1.3 uses the [pre-transition contract](API.md#reaction-consumer) for departure reactions. Tests exercise its space.lua adapter with simulated FG actor lookups and prompts. NPC tactics remain the responsibility of a separate controller.
 
-## Ranged previews and automatic door checks in 0.2.5
+## Ranged previews and automatic door checks in 0.2.6
 
-The supplied 3.5E record_char_weapon.xml and char_weapon.lua define the weapon rows inherited by PFRPG. A row hover chains the previous script and leaves the attack controls intact. Type 1 and a positive rangeincrement enable the preview. The optional weaponlist entry field mg_range_steps overrides the maximum number of increments. The host caches one viewport by shooter, limits, geometry revision and map epoch. Horizontal runs share widgets. This is synchronous and large zoomed-out views may be slow.
+The supplied 3.5E record_char_weapon.xml and char_weapon.lua define the weapon rows inherited by PFRPG. A row hover chains the previous script and leaves the attack controls intact. Type 1 and a positive rangeincrement enable the preview. The optional weaponlist entry field mg_range_steps overrides the maximum number of increments. The host caps the resulting Actions range at 110 feet and skips distant targets before any player-requested door check. Large targets are clipped per cell. The host caches one viewport by shooter, limits, geometry revision and map epoch. Horizontal runs share widgets. This is synchronous and large zoomed-out views may be slow.
 
 The OOB request names the CT source, weapon row and locally visible CT tokens with their positions. The host resolves the weapon and recipient from the registered PC and DB owner. It rejects mismatched positions and checks CT and token visibility settings. Only the submitted visible creatures participate in soft cover. Replies contain request identifiers and indexed grades by target footprint. The client rechecks ownership, positions and visibility before drawing. No wall list or extra actors are transmitted. The host cannot independently reconstruct per-client fog or authenticate a visibility claim using these callbacks. The display relies on the native client visibility check and deliberately omits empty cells. Check visibility changes and large tokens with two clients in FGU.
 
-The reported Cave02 toggle changed the export while all three legacy counters stayed at zero. Optional image click and hover wrappers use proximity to known switches in image or view coordinates. Native forwarding and coordinate conventions are unverified. The probe suppresses automatic checks on its map. Normal operation compares fresh snapshots without guessing which way the door moved. Relevant fallback hovers and commands use a two-second clock interval. A host click release near a switch or a GM test move can bypass that interval. No background polling is required.
+The reported Cave02 toggle changed the export while all three legacy counters stayed at zero. Optional image click and hover wrappers use proximity to known switches in image or view coordinates. The reported follow-up probe saw the pointer over the door and zero click callbacks. Check once as the host pointer leaves a known switch, including a quick pass. Verify coordinates at different zoom levels. The probe suppresses automatic checks on its map. Normal operation compares fresh snapshots without guessing which way the door moved. Relevant fallback hovers and commands use a two-second clock interval. Pointer departure, a host click release near a switch or a GM test move can bypass that interval. No background polling is required.
 
 ## Elevation and door diagnostics in 0.2.1
 

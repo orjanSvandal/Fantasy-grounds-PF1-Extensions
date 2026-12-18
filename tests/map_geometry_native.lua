@@ -194,14 +194,19 @@ commands.mgwatch("","check")
 assert(chat[#chat]:find("Pointer over door yes"))
 assert(chat[#chat]:find("Click callbacks 2 | Near door 2",1,true))
 assert(MGGrid.measurements().exports==doorChecks+4)
-local now=os.time()
-MGDoors.os={time=function() return now end}
+-- The real probe sees pointer updates and no clicks. A quick pass must
+-- check once even inside the hover cooldown. Recheck a quick reversal.
+doorMap.checked=os.time()
 image.onHoverUpdate(310,120)
-now=now+3
+image.onHoverUpdate(312,123)
+wall=wall:gsub("<open/>","")
 image.onHoverUpdate(820,120)
 image.onHoverUpdate(825,120)
-assert(MGGrid.measurements().exports==doorChecks+5)
-MGDoors.os=nil
+assert(MGGrid.measurements().exports==doorChecks+5 and not api.measure(img.path,t,other,"effect"))
+image.onHoverUpdate(310,120)
+wall=wall:gsub("<door/>","<door/><open/>")
+events.onHover(t,true)
+assert(MGGrid.measurements().exports==doorChecks+6 and api.measure(img.path,t,other,"effect"))
 commands.mgwatch("","off")
 print("Passed isolated door probe, click checks, silent hover recovery and export counts")
 

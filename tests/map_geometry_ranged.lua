@@ -27,6 +27,11 @@ DB={
     isOwner=function(n) return owner and n==char end
 }
 assert(Q.limit(weapon)==50)
+weapon.rangeincrement=110
+assert(Q.limit(weapon)==110)
+weapon.mg_range_steps=20
+assert(Q.limit(weapon)==110)
+weapon.rangeincrement,weapon.mg_range_steps=5,0
 weapon.item="axe"
 assert(Q.limit(weapon)==25)
 weapon.item=nil
@@ -169,3 +174,53 @@ filtered.actor="anotherArcher"
 receive(replies[6])
 assert(#widgets==3)
 print("Passed owned sheet, private replies, hidden blockers, stale replies and visible token highlights")
+
+-- A composite longbow can shoot farther, but the overlay stops at 110 ft.
+-- The player may request an override. The GM derives the capped range.
+m.bounds.right=32
+weapon.rangeincrement,weapon.mg_range_steps=110,20
+screen.seen=false
+R.remove("screen")
+local at=put("at",23,1,4)
+local beyond=put("beyond",24,1,5)
+at.instance,beyond.instance=token(4,23,1,true),token(5,24,1,true)
+local function rowAt(x)
+    for _,run in ipairs(Q.rows(m,a,1100,800,250,1,1600,500)) do
+        if run.y==1 and x>=run.x and x<run.x+run.width then return run.color end
+    end
+end
+assert(rowAt(23) and not rowAt(24))
+-- This limit applies only to the preview, including for GM-initiated shots.
+assert(MGCover.test(m,a,beyond,{ranged=true,limit=1100}))
+local checks,traces=0,0
+local review,test=MGDoors.review,MGCover.test
+MGDoors.review=function(_,limit) assert(limit==110); checks=checks+1 end
+MGCover.test=function(view,src,dest,opt)
+    traces=traces+1
+    assert(opt.limit==110 and G.distance(view,src,dest)<=110)
+    return test(view,src,dest,opt)
+end
+image.getTokens=function() return {source,beyond.instance} end
+client.show(weapon,6)
+host(requests[6])
+assert(checks==0 and traces==0 and #replies==6)
+image.getTokens=function() return {source,at.instance,beyond.instance} end
+client.show(weapon,7)
+decode(requests[7].data).limit=1100
+host(requests[7])
+local grades=decode(replies[7].data).grades
+assert(#grades==1 and grades[1].i==1 and grades[1].codes~="-")
+assert(checks==1 and traces==1)
+receive(replies[7])
+assert(#widgets==4)
+client.hide(7)
+-- A 2x2 target at the boundary gets two shaded and two blank cells.
+R.remove("beyond")
+at.size,at.cells=2,G.cells(G.point(23,1,2))
+image.getTokens=function() return {source,at.instance} end
+client.show(weapon,8)
+host(requests[8])
+assert(decode(replies[8].data).grades[1].codes:match("^[npc]%-[npc]%-$"))
+assert(checks==2 and traces==3)
+MGDoors.review,MGCover.test=review,test
+print("Passed 110 ft Actions cap on host and player, overrides, skipped door reads and partial footprints")
