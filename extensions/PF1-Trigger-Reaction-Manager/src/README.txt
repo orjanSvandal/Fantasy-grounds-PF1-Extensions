@@ -1,4 +1,4 @@
-Trigger & Reaction Manager 0.1.0
+Trigger & Reaction Manager 0.1.1
 
 Preview for PFRPG and 3.5E. Place this .ext in the Fantasy Grounds extensions
 folder, enable it and add the reaction owner to the Combat Tracker. Open Combat

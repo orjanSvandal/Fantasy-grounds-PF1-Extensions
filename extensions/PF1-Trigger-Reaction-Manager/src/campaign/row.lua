@@ -11,6 +11,7 @@ function refresh()
         if unavailable then info=info.."  /  "..unavailable end
     end
     trigger.setValue(r.event.." / "..r.phase.." "..r.outcome.."    "..(r.auto and "Auto" or "Ask"))
+    trigger.setTooltipText(trigger.getValue())
     summary.setValue(info)
     summary.setTooltipText(info)
 end
