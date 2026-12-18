@@ -112,34 +112,109 @@ assert(not A.executeMovement(a.id,route,{delayMs=1.2}))
 mid,s=A.executeMovement(a.id,route,{delayMs=0},finish)
 assert(s.status=="completed" and #events==8 and s.cost==20 and #queue==4)
 reset()
+-- Live FGU can have OOB dispatch but no general purpose timer. The
+-- executor must finish in the same loop without any artificial stops.
+local sent=0
+MGMoveClock.Comm={deliverOOBMessage=function() sent=sent+1 end}
+MGMoveClock.OOBManager={registerOOBMsgHandler=function() sent=sent+1 end}
 MGNative.Timer=false
-MGMoveClock.OOBManager=false
-mid,s=A.executeMovement(a.id,route,{before=wait},finish)
-assert(s.waitingFor=="manual" and A.advanceMovement(mid) and s.waitingFor=="reaction")
-assert(not A.advanceMovement(mid) and reply(false) and a.x==3 and s.status=="interrupted")
--- Simulate asynchronous and synchronous host-local dispatch without a native timer.
-local now,inbox,handler=0,{},nil
-G.os={clock=function() return now end}
-MGMoveClock.OOBManager={registerOOBMsgHandler=function(_,fn) handler=fn end}
-MGMoveClock.Comm={deliverOOBMessage=function(msg,who) assert(who==""); inbox[#inbox+1]=msg end}
+phases={}
+mid,s=A.executeMovement(a.id,route,{budget=20},finish)
+assert(s.status=="completed" and not s.waitingFor and sent==0)
+assert(s.delayMs==100 and s.timing=="instant" and s.timingReason:find("unavailable"))
+assert(s.cost==20 and s.remaining==0 and #s.completedPath==4 and #events==11)
+assert(table.concat(phases,",")=="planned,before,committed,before,committed,before,committed,completed")
+for i=1,3 do
+    local e=events[8+i]
+    assert(e.transitionID==mid.."/"..i and e.position.x==route[i+1].x and e.position.y==route[i+1].y)
+end
+assert(not A.advanceMovement(mid))
+-- A real pre-departure hook can still pause the immediate fallback.
 reset()
-mid,s=A.executeMovement(a.id,route,{})
-assert(s.timing=="host pulse" and #inbox==1 and a.x==3)
-now=.05
-handler(inbox[1])
-handler(inbox[1])
-assert(#inbox==2 and a.x==3)
-now=.101
-handler(inbox[2])
-assert(#inbox==3 and a.x==4)
-assert(A.cancelMovement(mid))
-now=.25
-handler(inbox[3])
+A.beforeMovement("react",wait)
+mid,s=A.executeMovement(a.id,route,{},finish)
+assert(s.waitingFor=="reaction" and a.x==3 and #events==12 and not A.advanceMovement(mid))
+assert(reply(true) and not reply(true) and s.status=="completed" and #events==14)
+reset()
+mid,s=A.executeMovement(a.id,route,{delayMs=0},finish)
+assert(s.waitingFor=="reaction" and reply(false) and a.x==3 and s.status=="interrupted")
+A.beforeMovement("react",nil)
+-- A wall introduced during commit blocks the very next transition.
+reset()
+A.subscribeMovement("door",function(stage,_,e)
+    if stage=="committed" and e.index==1 then barrier("<door/>",4) end
+end)
+mid,s=A.executeMovement(a.id,route,{},finish)
+assert(s.status=="interrupted" and s.cost==5 and a.x==3 and #events==16)
+A.subscribeMovement("door",nil)
+R.geometry(m,{})
+-- A pending timer can still be advanced via the existing API, once only.
+reset()
+local stale
+MGNative.Timer={start=function(_,fn) stale=fn end}
+mid,s=A.executeMovement(a.id,route,{},finish)
+local firstTick=stale
+assert(A.advanceMovement(mid) and a.x==4 and s.waitingFor=="timer")
+firstTick()
 assert(a.x==4)
-reset()
-MGMoveClock.Comm.deliverOOBMessage=handler
-mid,s=A.executeMovement(a.id,route,{})
-assert(s.waitingFor=="manual" and a.x==3)
-assert(A.advanceMovement(mid) and A.advanceMovement(mid) and s.status=="completed")
-MGMoveClock.onClose()
-print("Passed animated exact paths, reactions, stale timers, cancellation and host clock fallback")
+MGNative.Timer=false
+stale()
+assert(s.status=="completed" and a.x==5)
+-- Rejected, inline and throwing schedulers must not recurse or commit twice.
+for _,mode in ipairs({"inline","declined","error"}) do
+    reset()
+    local calls,previous=0,#events
+    local native=setmetatable({}, {__index=_G})
+    setfenv(assert(loadfile(dir.."scripts/native.lua")),native)()
+    native.commitStep=MGNative.commitStep
+    MGNative=native
+    MGNative.Timer={start=function(_,fn)
+        calls=calls+1
+        stale=fn
+        if mode=="inline" then fn(); return true end
+        if mode=="error" then error("unsupported") end
+        return false
+    end}
+    mid,s=A.executeMovement(a.id,route,{},finish)
+    assert(s.status=="completed" and s.timing=="instant" and calls==1)
+    stale()
+    assert(#events==previous+3 and s.cost==20 and sent==0)
+end
+print("Passed timed steps, automatic timerless fallback, reaction waits and rejected schedulers")
+
+-- Use the actual Trigger & Reaction Manager 0.1.2 space adapter. Only
+-- stub the prompt and FG actor lookup. A guard covers the second origin.
+R.remove("actor")
+R.put({map=id,id="guard",token="guard",x=4,y=3,size=1,base=5,faction="friend"},0,nil,true)
+local prompts,moves,answer=0,0,nil
+local reactions={
+    available={movement=true},
+    has=function(_,phase) return phase=="leave" or phase=="move" end,
+    publish=function(e,finishReaction)
+        if e.phase=="move" then moves=moves+1; return end
+        prompts=prompts+1
+        assert(e.phase=="leave" and e.candidates.guard and e.transition.index==2)
+        assert(A.getActor(e.source).x==3 and A.getActor(e.source).y==4)
+        answer=function() e.finished=true; finishReaction() end
+    end
+}
+local function identity(v) return v end
+local space=setmetatable({
+    TRRecords={ct=identity},PF1TR={api=reactions},
+    ActorManager={resolveActor=identity},DB={findNode=identity}
+},{__index=_G})
+setfenv(assert(loadfile("extensions/PF1-Trigger-Reaction-Manager/src/scripts/space.lua")),space)()
+space.sync()
+space.reach({owner="guard",id="guard",event="movement",phase="leave",costs={aoo=1}},true)
+MGNative.Timer=false
+for i,delay in ipairs({100,0}) do
+    put("runner",2,4)
+    local priorMoves=moves
+    mid,s=A.executeMovement("runner",route,{delayMs=delay,budget=20})
+    assert(s.waitingFor=="reaction" and s.cost==5 and prompts==i and not A.advanceMovement(mid))
+    answer()
+    answer()
+    assert(s.status=="completed" and s.cost==20 and prompts==i and moves==priorMoves+3)
+end
+space.disconnect()
+print("Passed timerless departure pause and single delivery with the real reaction adapter")

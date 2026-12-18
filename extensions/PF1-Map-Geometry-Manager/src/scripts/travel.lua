@@ -238,24 +238,29 @@ local drive
 -- commit, and re-enter above validation and all hooks for the next step.
 local function waitForStep(j)
     local s=j.state
-    update(j)
-    local function manual()
-        s.status,s.waitingFor,s.timing="suspended","manual","manual"
-        publish("suspended",j,s)
-    end
-    local function tick(ok)
+    if s.timing=="instant" then return false end
+    local function tick()
         if active[j.id]~=j or not j.stopClock then return end
         j.stopClock=nil
-        if ok then drive(j) else manual() end
+        drive(j)
     end
-    if MGMoveClock then j.stopClock,s.timing=MGMoveClock.after(s.delayMs,tick) end
-    if j.stopClock then s.waitingFor="timer" else manual() end
+    local stop,why=MGMoveClock.after(s.delayMs,tick)
+    if not stop then
+        -- No timer. Continue this job iteratively, including all hooks,
+        -- validation and events. Never synthesize a reaction suspension.
+        s.timing,s.timingReason="instant",why
+        return false
+    end
+    j.stopClock=stop
+    s.waitingFor,s.timing="timer","timer"
+    update(j)
+    return true
 end
 
--- Recover a host without an asynchronous clock. Never bypass a reaction.
+-- Explicitly consume a pending timer early. Never bypass a reaction.
 function advance(id)
     local j=active[id]
-    if not j or not (j.state.waitingFor=="manual" or j.state.waitingFor=="timer") then
+    if not j or j.state.waitingFor~="timer" then
         return nil,"no pending clock step"
     end
     if j.stopClock then j.stopClock(); j.stopClock=nil end
@@ -319,7 +324,7 @@ local function run(j)
         publish("committed",j,j.committed)
         j.event,j.committed=nil,nil
         if j.cancelled then return finish(j,"cancelled",j.cancelled) end
-        if active[j.id] and j.index<#j.path and s.delayMs>0 then return waitForStep(j) end
+        if active[j.id] and j.index<#j.path and s.delayMs>0 and waitForStep(j) then return end
     end
     finish(j,"completed")
 end
@@ -346,7 +351,7 @@ function execute(a,path,opt,callback)
     local id="mg/"..serial
     local j={id=id,actor=a.id,map=MGRegistry.maps[a.map],token=a.token,size=a.size,path={},index=1,
         opt={},callback=callback,hooks={},state={movementID=id,actor=a.id,map=a.map,type=opt.type or "normal",delayMs=delay,
-        context=opt.context,status="planned",completedPath={point(a)},distance=0,cost=0,freshness=r.freshness}}
+        timing=delay==0 and "instant" or nil,context=opt.context,status="planned",completedPath={point(a)},distance=0,cost=0,freshness=r.freshness}}
     for k,v in pairs(opt) do j.opt[k]=v end
     for i,p in ipairs(path) do j.path[i]=MGGrid.point(p.x,p.y,a.size) end
     local keys={}

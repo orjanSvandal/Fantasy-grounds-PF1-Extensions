@@ -391,8 +391,17 @@ DB.export=function(filename,record,tag)
     assert(temp and temp.private and temp.wall==wall)
     if fail=="export" then error("temporary export error") end
     liveExport(filename,record,tag)
+    -- A module image with a visual effect on a parent layer. Only the
+    -- layer itself supplies the child door's map-space transformation.
+    contents=contents:gsub("<occluders>","<layers><layer><id>11</id><effect><scale>1.5</scale></effect></layer>"
+        .."<layer><id>12</id><parentid>11</parentid>"
+        .."<matrix>1,0,0,0,0,1,0,0,0,0,1,0,600,-600,0,1</matrix><occluders>")
+        :gsub("</occluders>","</occluders></layer></layers>")
+    if fail=="transform" then
+        contents=contents:gsub("<matrix>.-</matrix>","<matrix>1,2,3</matrix>")
+    end
 end
-wall="<occluder><door/><points>310,0,310,-1550</points></occluder>"
+wall="<occluder><door/><points>-290,600,-290,-950</points></occluder>"
 commands.mgrefresh("","")
 assert(not temp and copies==1 and deletes==1 and contents=="")
 -- Expired snapshots, generic DB updates, focus, commands and movement must
@@ -433,6 +442,21 @@ report=combat()
 assert(report:find("3 Shortest ranged normal .-cost 0") and not report:find("estimate"))
 commands.mgshow("","1 3")
 assert(chat[#chat]:find("Shortest ranged"))
+-- A genuinely bad layer must invalidate live reach. Display the offending
+-- layer in /mgbarriers even without a usable saved module record.
+local savedReader=File.openTextFile
+File.openTextFile=open
+fail="transform"
+commands.mgrefresh("","")
+assert(module.problem and not next(module.reverse) and not MGNative.savedMap(module))
+local beforeInspection=copies
+commands.mgbarriers("","")
+assert(chat[#chat]:find("layer 12, matrix=1,2,3") and copies==beforeInspection)
+fail=nil
+commands.mgrefresh("","")
+assert(not module.problem and api.freshness(img.path)=="valid")
+File.openTextFile=savedReader
+print("Passed translated module door, nested effect, failure diagnostics and recovery")
 for _,step in ipairs({"copy","export","empty"}) do
     fail=step
     if fail=="empty" then wall="" end
@@ -512,13 +536,15 @@ commands.mgmove("","")
 assert(commits==0 and chat[#chat]:find("fresh route"))
 commands.mgoverlay("","hover")
 commands.mgroute("","9 3")
-commands.mgmove("","speed 0")
+commands.mgmove("","speed 100")
 commands.mgvalidate("","")
 assert(commits==0 and chat[#chat]:find("Valid"))
 commands.mgmove("","pause")
 assert(commits==0 and chat[#chat]:find("suspended"))
 commands.mgresume("","")
 assert(commits==2 and nativeEvents==2 and api.getActor(other).x==9)
+commands.mgmovestatus("","")
+assert(chat[#chat]:find("completed") and chat[#chat]:find("Timer.start unavailable"))
 events.onMove(other)
 assert(nativeEvents==2)
 commands.mgstep("","1")
@@ -536,7 +562,18 @@ assert(tick and commits==3 and nativeEvents==3 and api.getActor(other).x==8)
 tick()
 tick()
 assert(commits==4 and nativeEvents==4 and api.getActor(other).x==7)
+commands.mgmovestatus("","")
+assert(chat[#chat]:find("Timer.start") and chat[#chat]:find("175 ms"))
+commands.mgmove("","speed 0")
+commands.mgroute("","9 3")
+commands.mgmove("","")
+assert(commits==6 and nativeEvents==6 and chat[#chat]:find("completed"))
 Timer=nil
+commands.mgmove("","speed 500")
+commands.mgroute("","7 3")
+commands.mgmove("","")
+assert(commits==8 and nativeEvents==8 and chat[#chat]:find("completed"))
+assert(chat[#chat]:find("instant") and not chat[#chat]:find("/mgresume"))
 print("Passed token-relative hover geometry, preview isolation and duplicate native callback checks")
 events.onDelete(other)
 assert(not api.getActor(other))

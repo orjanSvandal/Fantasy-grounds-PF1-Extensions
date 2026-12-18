@@ -159,8 +159,10 @@ local function display(i,r)
         .." | leave "..names(r.movementExposure)..range
 end
 local function status()
+    local timer,why=MGNative.hasTimer()
     say(count(MGRegistry.maps).." maps, "..count(MGRegistry.actors).." actors. "
-        ..(MGNative.hasTimer() and "Long reach updates after 1 second." or "No timer. Reach updates immediately."))
+        ..(timer and "Timer.start detected. Long reach updates after 1 second."
+            or why..". Instant steps and immediate reach updates."))
     for id,m in pairs(MGRegistry.maps) do
         local saved=MGNative.savedMap(m)
         say(id.." | "..m.units.." "..(m.suffix or "").." | "..count(m.actors).." actors | "
@@ -177,7 +179,10 @@ end
 -- Group nearby segments by exported flags. Include open barriers, which
 -- are deliberately absent from the collision index. Never export on inspection.
 local function barriers(m,a,saved)
-    if m.problem and not saved then return say(m.problem) end
+    if m.problem and not saved then
+        return say(m.problem..(m.trace and " | "..m.trace or ""))
+    end
+    if saved and m.trace then say("Image export | "..m.trace) end
     local x,y=a.x+a.size/2,a.y+a.size/2
     local nearest,rows={},{}
     for _,s in pairs((saved or m).walls) do
@@ -207,7 +212,7 @@ function run(cmd,args)
     for word in (args or ""):lower():gmatch("%S+") do words[#words+1]=word end
     local arg=words[1]
     if cmd=="help" then
-        say("/mgstep, /mgcharge, /mgprofiles, /mgpositions, /mgflank, /mgvalidate, /mgmove speed 100, /mgmove, /mgcancelmove")
+        say("/mgstep, /mgcharge, /mgprofiles, /mgpositions, /mgflank, /mgvalidate, /mgmove speed 100|0, /mgmove, /mgcancelmove")
         say("/mgstatus, /mgrefresh, /mgwatch on|off|probe|check, /mgdebug on|off, /mgstats [reset], /mgmovementdebug on|off")
         say("Select one token. /mgbarriers, /mgreach, /mgactive on|off, /mgoverlay hover|selected|all|raw|geometric|active|off")
         say("/mgcover [melee|ranged] [ignoreallies] | Select attacker and target one token.")
