@@ -114,3 +114,16 @@ for i=1,100 do
     assert(s.status=="completed")
 end
 print(string.format("200 validated transitions incl registry and callbacks %.3f ms, %.3f ms each",(G.clock()-stamp),(G.clock()-stamp)/200))
+
+-- On-demand ranged view. Re-entering the same unchanged view reuses its strips.
+module("MGRanged","ranged")
+bench.grid,bench.ox,bench.oy=50,0,0
+local archer=place(40,1,5)
+for _,side in ipairs({20,40}) do
+    local start=G.clock()
+    local rows=MGRanged.rows(bench,archer,800,2000,2000,1,side*50,side*50)
+    local first=G.clock()-start
+    start=G.clock()
+    assert(MGRanged.rows(bench,archer,800,2000,2000,1,side*50,side*50)==rows)
+    print(string.format("714 segments | ranged %dx%d | %.2f ms | cached %.3f ms | %d strips",side,side,first,G.clock()-start,#rows))
+end

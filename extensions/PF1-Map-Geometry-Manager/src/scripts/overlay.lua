@@ -10,6 +10,7 @@ function enabled() return mode~="off" end
 local colors={covered="8297ACFF",raw="86FFBB39",geometric="7549F1BC",active="8BD39BFF",
     overlap="808CC6FF",path="9073BCFF",goal="BEFFDE63",range="775AA7FF",estimate="85FFA642",saved="9324D8FF"}
 function clear(id)
+    MGRanged.clear(id)
     local v=views[id]
     if v then
         for _,w in ipairs(v.pool) do pcall(w.destroy) end
@@ -43,7 +44,10 @@ local function paint(id,m,image)
         end
         layer[k]={x=p.x,y=p.y,color=color,actor=actor}
     end
-    if mode~="off" then
+    local shooter,limit=MGRanged.current(m)
+    if shooter then
+        layer=MGRanged.rows(m,shooter,limit,cx,cy,z,width,height)
+    elseif mode~="off" then
         local saved=MGNative.savedMap(m)
         local list=mode=="hover" and m.actors or m.allies
         for _,a in pairs(list or {}) do
@@ -74,7 +78,7 @@ local function paint(id,m,image)
             end
         end
     end
-    if preview and preview.map==id then
+    if not shooter and preview and preview.map==id then
         local color=preview.estimate and "estimate" or (preview.path and "path" or "range")
         for _,p in ipairs(preview.points) do add(p,color,true) end
         if preview.path and #preview.points>0 then
@@ -83,14 +87,15 @@ local function paint(id,m,image)
     end
     local index,span=0,math.max(1,math.floor(m.grid*z*.88))
     for _,p in pairs(layer) do
-        local x=(m.ox+(p.x+.5)*m.grid-cx)*z+width/2
+        local columns=p.width or 1
+        local x=(m.ox+(p.x+columns/2)*m.grid-cx)*z+width/2
         local y=(m.oy+(p.y+.5)*m.grid-cy)*z+height/2
         -- CoreRPG's 2D token widget space uses 100 units per square.
         -- Let the map transform the widget during zoom and pan even on
         -- hosts with no Lua timer or viewpoint callback.
-        local a=p.actor
+        local a=shooter or p.actor
         local token=a and a.instance and a.instance.addBitmapWidget and a.instance
-        if token or (x>=0 and x<=width and y>=0 and y<=height) then
+        if token or shooter or (x>=0 and x<=width and y>=0 and y<=height) then
             index=index+1
             local entry=v.pool[index]
             local parent=token or image
@@ -109,13 +114,13 @@ local function paint(id,m,image)
             local w=entry.widget
             if token then
                 local px,py=token.getPosition()
-                w.setPosition("center",100*((m.ox-px)/m.grid+p.x+.5),100*((m.oy-py)/m.grid+p.y+.5))
-                w.setSize(88,88)
+                w.setPosition("center",100*((m.ox-px)/m.grid+p.x+columns/2),100*((m.oy-py)/m.grid+p.y+.5))
+                w.setSize(100*columns-12,88)
             else
                 w.setPosition("topleft",x,y)
-                w.setSize(span,span)
+                w.setSize(span+(columns-1)*m.grid*z,span)
             end
-            w.setColor(colors[p.color])
+            w.setColor(colors[p.color] or MGRanged.color(p.color))
             w.setVisible(true)
         end
     end
@@ -152,6 +157,7 @@ function invalidate(id)
 end
 function show(value,map,points,path,estimate)
     MGTrial.clearPreview()
+    if value=="off" then MGRanged.clear() end
     if value then mode=value end
     preview=points and {map=map,points=points,path=path,estimate=estimate}
     for id,v in pairs(views) do

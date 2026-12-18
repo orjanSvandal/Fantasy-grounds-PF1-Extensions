@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+    <!-- Leave attack buttons, modifier controls and drag handlers native. -->
+    <windowclass name="char_weapon" merge="join">
+        <script file="campaign/ranged.lua" />
+    </windowclass>
+    <windowclass name="char_weapon_editor_main" merge="join">
+        <sheetdata>
+            <label_column name="mg_steps_label" insertbefore="header_attack">
+                <static text="Map range increments (0 = auto)" />
+            </label_column>
+            <number_column name="mg_range_steps" insertbefore="header_attack">
+                <min>0</min>
+                <tooltip text="Preview only. 0 uses 10 increments for projectiles or 5 for thrown weapons. Enter a different maximum if needed." />
+            </number_column>
+        </sheetdata>
+    </windowclass>
+</root>

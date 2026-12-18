@@ -1,5 +1,12 @@
 # Map & Geometry Manager changelog
 
+## 0.2.5
+
+- Test automatic door checks on a host click near an exported switch, pointer departure after a pause, relevant hover and GM geometry queries. Include mouse observations in /mgwatch probe. Recheck before a GM test move.
+- Preview friendly ranged weapons from Actions using three cover shades and the weapon's maximum range. Keep melee threats, native attacks and movement independent.
+- Show players private grades on visible CT token squares from owned sheets. Exclude hidden creatures from soft cover and discard stale replies.
+- Test build only. FGU input routing, player visibility and rendering need live verification.
+
 ## 0.2.4
 
 - Continue exact movement immediately when the host has no asynchronous timer. Remove host message polling and timer-induced suspensions. Preserve costs, validation, reactions and one committed event per transition.

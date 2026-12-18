@@ -15,6 +15,7 @@ function config(node)
 end
 function problems() return errors end
 function controls() return images end
+function actorForToken(key) return MGRegistry.actors[byToken[key]] end
 function resolve(ref)
     if type(ref)=="table" and ref.id then return ref.id end
     local ok,node=pcall(ActorManager.getCTNode,ref)
@@ -226,7 +227,9 @@ local function snapshot(m)
     m.source=data and (data.disabled and "LoS off" or (data.empty and "no occluders" or "live")) or "failed"
     m.checked=os.time()
     local changed=updateEstimate(m,problem)
-    if MGRegistry.geometry(m,segments,problem) or changed then invalidate(m.id) end
+    local rebuilt=MGRegistry.geometry(m,segments,problem)
+    MGDoors.captured(m)
+    if rebuilt or changed then invalidate(m.id) end
     MGGrid.count("exports")
     MGGrid.timed("export",stamp)
 end
@@ -235,6 +238,7 @@ end
 function stopProbe()
     local p=probe
     probe=nil
+    if p then MGDoors.probe(p.id,nil) end
     if p and p.wrapper then
         pcall(function()
             if p.image.onStateChanged==p.wrapper then p.image.onStateChanged=p.original end
@@ -303,6 +307,14 @@ local function refreshMap(id,full,force)
         if m then MGRegistry.geometry(m,{},"image read failed"); invalidate(id) end
     end
 end
+function readDoors(id)
+    if not Session.IsHost or not ready or busy or not images[id] or (probe and probe.id==id) then return end
+    busy=true
+    refreshMap(id,false,true)
+    busy=false
+    MGGrid.count("doorChecks")
+end
+
 function refresh()
     if not Session.IsHost then return end
     for id in pairs(images) do refreshMap(id,true,true) end
@@ -335,6 +347,7 @@ function beginProbe(id)
     end)
     p.available=ok and attached
     probe=p
+    MGDoors.probe(id,p)
     return "Probe "..id.." | "..p.doors.." | State "..(p.available and "attached" or "unavailable")
         .." | Toggle one door, then /mgwatch check."
 end
@@ -351,6 +364,7 @@ function checkProbe()
     end
     return p.id.." | onUpdate "..p.updates.." | onStateChanged "..(p.available and p.states or "unavailable")
         .." | onMove "..p.moves.." | "..p.doors.." -> "..toggleSummary(m).." | Geometry "..result
+        .." | Click callbacks "..(p.input and tostring(p.clicks) or "unavailable").." | Near door "..(p.hits or 0).." | Pointer over door "..(p.pointer and "yes" or "no")
 end
 
 local function dirtyImage(node)
@@ -369,6 +383,7 @@ local function opened(image)
     if not images[id] then DB.addHandler(id,"onUpdate",dirtyImage)
     elseif images[id]~=image then MGOverlay.clear(id) end
     images[id]=image
+    MGDoors.attach(id,image)
     refreshMap(id,true,false)
 end
 local function closed(image)
@@ -379,6 +394,7 @@ local function closed(image)
     for _,other in ipairs(ImageManager.getActiveImages()) do
         if other~=image and other.getDatabaseNode()==node then opened(other); return end
     end
+    MGDoors.detach(id)
     DB.removeHandler(id,"onUpdate",dirtyImage)
     discard(id)
     images[id],dirty[id],errors[id]=nil,nil,nil
@@ -412,6 +428,7 @@ function refreshUnderlays()
     end
 end
 function onTabletopInit()
+    MGPlayerRange.install()
     if not Session.IsHost or ready then return end
     ready=true
     originalReach=TokenManager.getReachUnderlayGridUnits
@@ -422,6 +439,8 @@ function onTabletopInit()
     Token.addEventHandler("onTargetUpdate",function() MGOverlay.draw() end)
     Token.addEventHandler("onHover",function(t,over)
         local key,id=tokenKey(t)
+        local a=MGRegistry.actors[byToken[key]]
+        if over and a and a.config.enabled and MGOverlay.enabled() then MGDoors.review(a,a.effective) end
         MGOverlay.hover(id,key,over)
     end)
     Token.addEventHandler("onDelete",deleted)
@@ -443,6 +462,7 @@ function onTabletopInit()
 end
 function onClose()
     stopProbe()
+    MGDoors.onClose()
     ready=false
     if originalReach and TokenManager.getReachUnderlayGridUnits==hoverRadius then
         TokenManager.getReachUnderlayGridUnits=originalReach

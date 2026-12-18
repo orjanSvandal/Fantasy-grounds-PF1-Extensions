@@ -1,6 +1,6 @@
 # PF1MapGeometry API v1
 
-Check `PF1MapGeometry and PF1MapGeometry.version == 1` at tabletop initialization or later. Call functions with a dot. The namespace and version can be checked on either side. **All functions below are host-only** and return `nil, "host only"` on clients. No automatic network requests. Never relay these records or debug output to players. Only the sheet controls read and write native PC fields on clients.
+Check `PF1MapGeometry and PF1MapGeometry.version == 1` at tabletop initialization or later. Call functions with a dot. The namespace and version can be checked on either side. **All functions below are host-only** and return `nil, "host only"` on clients. API calls do not send network requests. The separate owned-sheet ranged preview uses private OOB messages. Never relay these records or debug output to players. Only the sheet controls read and write native PC fields on clients.
 
 ## Values and lifetime
 
@@ -48,7 +48,7 @@ The best square pair has `kind` (none, partial, cover or total), `hard` (wall cl
 
 A closed door, toggleable wall or window blocks effect and movement. Windows permit sight. Illusions permit effect and movement, and pits block them only with an explicit triggered, trapped or sprung flag. Point placement is strict. A path may start with a pre-existing wall graze on the receding outer edge of the mover. It must clear the wall on its first step.
 
-Freshness refers to the last capture. The default cache survives movement, focus changes and elapsed time. Use /mgrefresh after any door, wall or LoS edit. /mgwatch on opts into generic image notifications for the current session.
+Freshness refers to the last capture. The cache survives ordinary movement, focus changes and elapsed time. The default /mgwatch doors mode can update that cache on pointer input, relevant hover or GM commands. API consumers cannot assume a door toggle has already been observed. Use /mgrefresh after wall or LoS edits or to force a door check. /mgwatch on opts into generic image notifications and /mgwatch off disables both modes.
 
 ## Reach and reactions
 
@@ -181,7 +181,7 @@ State fields include `movementID, actor, map, type, context, status, position, c
 - `subscribeMovement(key,fn)` observes `fn(stage,movementID,data)`. Planned and terminal stages carry state. Before and suspended carry a proposed transition. Only a hook can request suspension. Committed carries the original movement event enriched with transition identity, movement type and full path. The established `subscribe` API still receives one committed event per observed anchor. Native manual drags have no pre-transition hook.
 - `beforeMovement(key,fn)` installs `fn(event,resume)` for executor moves. Hooks are captured at job start, in key order, followed by optional `opt.before`. Pass nil to unregister either listener. The event includes `actor, id, map, movementID, transitionID, index, type, context, from, to, path, entered, departed, exposure, movementExposure, cost, distance, terrain, terrainStatus, freshness`. IDs are unique within a session. Never mutate event tables.
 - Return normally to proceed, return `false,reason` to interrupt or return `"suspend"` to wait without blocking Lua. Call the supplied continuation once with `resume(true)` or `resume(false,reason)`. An inline continuation is supported. A late or repeated continuation returns false. Hook errors fail the move. Observational listener errors are counted. The next transition is validated again before committing.
-- Trigger & Reaction Manager 0.1.2 registers a pre-departure hook for eligible reactions and filters movement AoOs with `movementExposure`. It uses `transitionID` to skip a duplicate leave event after commit while retaining other committed triggers. Its continuation checks that the mover is still available. Manual token drags remain post-movement observations.
+- Trigger & Reaction Manager 0.1.3 registers a pre-departure hook for eligible reactions and filters movement AoOs with `movementExposure`. It uses `transitionID` to skip a duplicate leave event after commit while retaining other committed triggers. Its continuation checks that the mover is still available. Manual token drags remain post-movement observations.
 
 ### Example NPC controller
 

@@ -159,7 +159,51 @@ assert(chat[#chat]:find("State unavailable") and image.onStateChanged==originalS
 commands.mgwatch("","off")
 setmetatable(image,nil)
 image.onStateChanged=originalState
-print("Passed isolated door probe, native chaining and export counts")
+-- Optional mouse callbacks may be suppressed by native door controls.
+-- With no timer or DB notification the next relevant hover must recover.
+commands.mgwatch("","doors")
+local passive={onClickDown=function(b,x,y) return b,x,y end}
+local originalDown=passive.onClickDown
+MGDoors.attach("passive",passive)
+local button,mx,my=passive.onClickDown(1,3,4)
+assert(button==1 and mx==3 and my==4)
+local another=function() end
+passive.onClickRelease=another
+MGDoors.detach("passive")
+assert(passive.onClickDown==originalDown and passive.onClickRelease==another and not passive.onHoverUpdate)
+local doorMap=MGRegistry.maps[img.path]
+local doorChecks=MGGrid.measurements().exports
+image.onClickRelease(1,900,500)
+assert(MGGrid.measurements().exports==doorChecks)
+wall=wall:gsub("<open/>","")
+image.onClickDown(1,310,130)
+image.onClickRelease(1,310,130)
+assert(MGGrid.measurements().exports==doorChecks+1 and not api.measure(img.path,t,other,"effect"))
+wall=wall:gsub("<door/>","<door/><open/>")
+doorMap.checked=os.time()-3
+events.onHover(t,true)
+assert(MGGrid.measurements().exports==doorChecks+2 and api.measure(img.path,t,other,"effect"))
+events.onHover(t,false)
+events.onHover(t,true)
+assert(MGGrid.measurements().exports==doorChecks+2)
+commands.mgwatch("","probe")
+image.onHoverUpdate(310,120)
+image.onClickDown(1,310,120)
+image.onClickRelease(1,310,120)
+commands.mgwatch("","check")
+assert(chat[#chat]:find("Pointer over door yes"))
+assert(chat[#chat]:find("Click callbacks 2 | Near door 2",1,true))
+assert(MGGrid.measurements().exports==doorChecks+4)
+local now=os.time()
+MGDoors.os={time=function() return now end}
+image.onHoverUpdate(310,120)
+now=now+3
+image.onHoverUpdate(820,120)
+image.onHoverUpdate(825,120)
+assert(MGGrid.measurements().exports==doorChecks+5)
+MGDoors.os=nil
+commands.mgwatch("","off")
+print("Passed isolated door probe, click checks, silent hover recovery and export counts")
 
 -- Token z is measured in image pixels. Changing height in place invalidates
 -- old safe routes but never emits a departure or rebuilds planar reach.
@@ -442,6 +486,30 @@ report=combat()
 assert(report:find("3 Shortest ranged normal .-cost 0") and not report:find("estimate"))
 commands.mgshow("","1 3")
 assert(chat[#chat]:find("Shortest ranged"))
+-- Timerless module map, no image callback or move after the door closes.
+commands.mgwatch("","doors")
+wall=wall:gsub("<open/>","")
+module.checked=os.time()-3
+local lastCopies=copies
+events.onHover(t,true)
+assert(copies==lastCopies+1 and not api.measure(img.path,t,other,"effect"))
+wall=wall:gsub("<door/>","<door/><open/>")
+image.onClickRelease(1,310,120)
+assert(copies==lastCopies+2 and api.measure(img.path,t,other,"effect"))
+-- No input event at all between the preview and /mgmove, including
+-- a silent toggle within the two-second hover cooldown.
+local mover=api.getActor(other)
+commands.mgroute("",(mover.x+1).." "..mover.y)
+local x0,y0=other.getPosition()
+wall=wall:gsub("<open/>","")
+module.checked=os.time()
+commands.mgmove("","")
+local x1,y1=other.getPosition()
+assert(chat[#chat]:find("Map changed") and x0==x1 and y0==y1,chat[#chat])
+assert(not api.measure(img.path,t,other,"effect"))
+wall=wall:gsub("<door/>","<door/><open/>")
+image.onClickRelease(1,310,120)
+commands.mgwatch("","off")
 -- A genuinely bad layer must invalidate live reach. Display the offending
 -- layer in /mgbarriers even without a usable saved module record.
 local savedReader=File.openTextFile
@@ -564,8 +632,23 @@ tick()
 assert(commits==4 and nativeEvents==4 and api.getActor(other).x==7)
 commands.mgmovestatus("","")
 assert(chat[#chat]:find("Timer.start") and chat[#chat]:find("175 ms"))
+-- Weapon hover temporarily replaces a staged movement preview, then
+-- restores it without destroying the route. Use the actual row script.
+local bow={type=1,rangeincrement=30}
+DB.getChild=function(n,k) if n==bow and k=="..." then return pc end end
+local baseHover,baseClose=0,0
+local row=setmetatable({getDatabaseNode=function() return bow end,self={},super={
+    onHover=function() baseHover=baseHover+1 end,onClose=function() baseClose=baseClose+1 end}}, {__index=_G})
+setfenv(assert(loadfile(dir.."campaign/ranged.lua")),row)()
 commands.mgmove("","speed 0")
 commands.mgroute("","9 3")
+row.onHover(true)
+assert(baseHover==1 and hasColor(MGRanged.color("none")) and not hasColor("BEFFDE63"))
+row.onHover(false)
+assert(baseHover==2 and hasColor("BEFFDE63"))
+row.onHover(true)
+row.onClose()
+assert(baseClose==1 and hasColor("BEFFDE63"))
 commands.mgmove("","")
 assert(commits==6 and nativeEvents==6 and chat[#chat]:find("completed"))
 Timer=nil
