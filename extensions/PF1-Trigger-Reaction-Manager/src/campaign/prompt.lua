@@ -30,5 +30,7 @@ function submit(action)
     end
 end
 function onClose()
-    if current then TRPrompt.choose(current,{},false) end
+    local data=current
+    current=nil
+    if data then TRPrompt.choose(data,{},false) end
 end

@@ -107,7 +107,7 @@ local function hp(actor)
 end
 function conditions(a)
     local attack={attack=true,cmb=true,confirmation=true}
-    for key,events in pairs({attack=attack,critical=attack,skill={skill=true},save={save=true},level={spell=true},
+    for key,events in pairs({attack=attack,critical={attack=true,confirmation=true},skill={skill=true},save={save=true},level={spell=true},
         damage={damage=true},status={health=true}}) do
         local field=key
         a.registerCondition(key,{events=events,test=function(c,r,e)

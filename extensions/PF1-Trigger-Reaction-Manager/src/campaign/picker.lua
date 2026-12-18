@@ -1,5 +1,8 @@
 local accept
 function loadOptions(title,items,callback,filter)
+    accept=nil
+    matches.closeAll()
+    search.setValue("")
     caption.setValue(title)
     side.setVisible(filter~=nil)
     if filter then side.setValue(filter) end

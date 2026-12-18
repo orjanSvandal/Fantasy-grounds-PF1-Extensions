@@ -130,7 +130,7 @@ local function override(e,r)
     r.aMessages=messages
 end
 
-local waiting=setmetatable({},{__mode="k"})
+local waiting={}
 local function gate(previous,kind,phase,s,t,r,...)
     if waiting[r] then return end
     waiting[r]=true

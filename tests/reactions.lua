@@ -318,4 +318,6 @@ bench("nested reaction",1000,function() a.publish(event(),finish) end)
 assert(not next(a.pending()) and a.stats.executed==2000)
 PF1MapGeometry=nil
 dofile("tests/reaction_prompts.lua")
+dofile("tests/reaction_records.lua")
+load("TRRecords","records")
 dofile("tests/reaction_links.lua")
