@@ -1,6 +1,6 @@
 # Map & Geometry Manager
 
-Current version: 0.2.0
+Current version: 0.2.1
 
 A standalone **PFRPG and 3.5E** extension for Fantasy Grounds Unity. Test candidate for square-grid play. It provides a host geometry service, PC reach settings, local map highlights and movement previews. The GM can explicitly execute a previewed route. Host extensions can also supply a route. The controller handles actions, attack rolls and reaction eligibility.
 
@@ -8,7 +8,7 @@ A standalone **PFRPG and 3.5E** extension for Fantasy Grounds Unity. Test candid
 
 ## First session
 
-1. Download the Map & Geometry Manager artifact from the pull request's **Validate and build** run. Extract the outer ZIP. Put **PF1-Map-Geometry-Manager-v0.2.0.ext** in the Fantasy Grounds data folder under **extensions**. Leave the extension itself compressed. Remove duplicate versions.
+1. Download the Map & Geometry Manager artifact from the pull request's **Validate and build** run. Extract the outer ZIP. Put **PF1-Map-Geometry-Manager-v0.2.1.ext** in the Fantasy Grounds data folder under **extensions**. Leave the extension itself compressed. Remove duplicate versions.
 2. In a disposable PFRPG or 3.5E campaign, enable **PF1 Map & Geometry Manager**. No other extension is required. Check the startup version in chat.
 3. Open a square-grid map as GM. Place a friendly PC and an enemy from the Combat Tracker (CT). Run `/mgstatus`. Verify scale, counts and wall source. Walls are read on map open, a grid change or explicit refresh. **Use `/mgrefresh` after changing a door, wall or LoS setting.** Ordinary movement and elapsed time reuse the snapshot.
 4. On the host, hover over an enabled CT token. **Mint** marks uncovered reach. **Blue-violet** marks squares you can attack through cover. Total cover stays blank. Cyan replaces mint for estimates from saved walls. Gold is raw distance only. In group views light blue indicates overlap. Use `/mgoverlay hover` to return to the default view and `/mgoverlay off` to restore native hover.
@@ -30,6 +30,21 @@ Select the attacker, target one CT token and run `/mgcover`. Only uncovered squa
 - Intervening CT creatures can grant soft cover (+4 AC, no Reflex bonus). **Ignore soft cover from allies** in the Reach window applies to both profiles and defaults off. Enable it for a relevant feat. It leaves enemies, neutral creatures and walls in place. Feats are not detected automatically.
 - Bonuses are informational. The extension does not change rolls or determine other reaction requirements.
 
+### Movement and elevation
+
+For an ordinary movement AoO, first check whether the departing square is threatened on the map. Then compare the two token elevations. A guard with 10 feet of effective reach can threaten that same square up to 10 feet above or below itself. At 15 feet of separation the guard drops out of the movement AoO list. Minimum reach still applies horizontally. There is no diagonal height cost. A height change alone invalidates old routes without generating a departure. Routes assume level movement.
+
+Use `/mgmovementdebug on` to compare general departure reactions and the separate **Movement AoO** candidates. A 5-foot step or teleport has no ordinary movement AoO. The map highlights, sight, cover and attack exposure stay planar. Eligibility belongs to the reaction consumer.
+
+Geo can move a token one grid transition at a time. The pre-step callback lets a reaction consumer pause a move before departure. Declining an attack allows movement to continue. If the attack incapacitates the mover the consumer should stop it. Trigger & Reaction Manager 0.1.1 subscribes after movement and still needs an adapter to use this callback and the height-filtered list. A manual drag only supplies observed changes.
+
+### Test door events
+
+1. With image watch off, open a map with a known door. If multiple maps are open, select one CT token on the test map.
+2. Run `/mgwatch probe`, toggle one door once, then run `/mgwatch check`. Each command explicitly reads that map once. Two export notices are expected. The listeners only count events.
+3. Repeat with just a token move, then with a click outside and back into the map. Compare `onUpdate`, `onStateChanged`, `onMove`, open toggle counts and geometry changes. Toggle counts include windows. A state counter marked unavailable means the handler could not be observed.
+4. `/mgwatch off` cancels a probe. Keep using `/mgrefresh` after edits in ordinary play. A native sight change alone does not establish that a Lua event identifies the door.
+
 ## GM commands
 
 Select exactly one CT token across open maps. For a measurement, select two CT tokens on the same map or select one endpoint of a target arrow. Outgoing links take priority. A single incoming link is accepted when there are no outgoing links. Coordinates are grid indices from the grid offset, increasing right and down. For larger tokens use the top-left occupied square. Use `/mgreach` on any token to see its current coordinates.
@@ -37,6 +52,7 @@ Select exactly one CT token across open maps. For a measurement, select two CT t
 | Command | Result |
 | --- | --- |
 | `/mghelp`, `/mgstatus`, `/mgrefresh` | Examples, registry health and forced reread of open maps and CT links. |
+| `/mgwatch probe`, `/mgwatch check` | Start and finish a one-map event test. |
 | `/mgwatch on` or `off` | Optional session-wide image editing mode. Off by default. When enabled, generic image changes can trigger repeated exports. |
 | `/mgcover [melee or ranged] [ignoreallies]` | Reports cover, wall-clear lines and suggested bonuses. Use `/mgcover melee ignoreallies` to preview the feat for one check. |
 | `/mgdebug on` or `off` | Extra actor, position and map details. Default off. |

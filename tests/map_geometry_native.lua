@@ -121,9 +121,67 @@ timers[.4][2]()
 commands.mgwatch("","off")
 assert(MGGrid.measurements().exports==exports+1)
 assert(api.measure(img.path,t,other,"effect")==false)
+-- The optional event probe samples once at each end, with no listener
+-- exports. Count even coalesced DB events and preserve the CoreRPG handler.
+local originalState=function(x) return x,42 end
+image.onStateChanged=originalState
+local baseline=MGGrid.measurements().exports
+commands.mgwatch("","probe")
+assert(chat[#chat]:find("State attached") and chat[#chat]:find("0/1 open"))
 wall=wall:gsub("<door/>","<door/><open/>")
-commands.mgrefresh("","")
+local mark,n=image.onStateChanged(37)
+assert(mark==37 and n==42)
+handlers[img.path](img)
+handlers[img.path](img)
+timers[.4][3]()
+assert(MGGrid.measurements().exports==baseline+1)
+commands.mgwatch("","check")
+assert(image.onStateChanged==originalState and MGGrid.measurements().exports==baseline+2)
+assert(chat[#chat]:find("onUpdate 2 | onStateChanged 1 | onMove 0",1,true))
+assert(chat[#chat]:find("0/1 open -> 1/1 open | Geometry changed",1,true))
 assert(api.measure(img.path,t,other,"effect"))
+commands.mgwatch("","probe")
+events.onMove(other)
+commands.mgwatch("","check")
+assert(chat[#chat]:find("onMove 1") and chat[#chat]:find("Geometry unchanged"))
+commands.mgwatch("","probe")
+local replacement=function() end
+image.onStateChanged=replacement
+commands.mgwatch("","off")
+assert(image.onStateChanged==replacement)
+image.onStateChanged=nil
+commands.mgwatch("","probe")
+commands.mgwatch("","check")
+assert(chat[#chat]:find("onStateChanged unavailable"))
+setmetatable(image,{__index={onStateChanged=originalState},__newindex=function() error("read only") end})
+commands.mgwatch("","probe")
+assert(chat[#chat]:find("State unavailable") and image.onStateChanged==originalState)
+commands.mgwatch("","off")
+setmetatable(image,nil)
+image.onStateChanged=originalState
+print("Passed isolated door probe, native chaining and export counts")
+
+-- Token z is measured in image pixels. Changing height in place invalidates
+-- old safe routes but never emits a departure or rebuilds planar reach.
+local heightEvents=0
+api.subscribe("test.height",function() heightEvents=heightEvents+1 end)
+local oldSearch=assert(api.reachable(other,5,{safe=true}))
+local oldBuilds=MGGrid.measurements().reachBuilds
+local oldGetter=other.getHeight
+other.getHeight=function() return 212 end
+events.onMove(other)
+assert(not api.isCurrent(oldSearch) and MGGrid.measurements().reachBuilds==oldBuilds and heightEvents==0)
+local route={{x=7,y=3},{x=8,y=3}}
+local check=api.validatePath(other,route,{safe=true})
+assert(check.valid and check.exposure[unit.path] and not next(check.movementExposure))
+assert(check.transitions[1].fromHeight==21.2)
+other.getHeight=function() return 162 end
+events.onMove(other)
+assert(not api.validatePath(other,route,{safe=true}).valid)
+other.getHeight=oldGetter
+events.onMove(other)
+assert(heightEvents==0 and MGGrid.measurements().reachBuilds==oldBuilds)
+api.subscribe("test.height",nil)
 pc.mg_disabled=1
 handlers["charsheet.*.mg_disabled"]({parent=pc})
 assert(api.reach(t).status=="disabled" and api.getActor(t))
@@ -150,7 +208,12 @@ MGNative.refresh()
 -- observed inbound arrow (monster targets ally) with no outgoing CT rows.
 Timer=nil
 commands.mgoverlay("","off")
+commands.mgwatch("","probe")
+assert(image.onStateChanged~=originalState)
 events.onImageClose(image)
+assert(image.onStateChanged==originalState)
+commands.mgwatch("","check")
+assert(chat[#chat]:find("No active probe"))
 img.path="image.id-00014.image@FG Battle Maps"
 img.parent.path="image.id-00014@FG Battle Maps"
 unit.tokenrefnode,npc.tokenrefnode=img.path,img.path

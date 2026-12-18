@@ -21,7 +21,8 @@ local function reportMove(e)
     if not movement then return end
     say(MGRegistry.actors[e.id].name.." "..coords(e.previous).." to "..coords(e.position)
         ..(e.exact and "" or " (endpoints only)").." | Left "..points(e.departed)
-        .." | Entered "..points(e.entered).." | Potential reactions "..(e.freshness=="valid" and names(e.exposure) or e.freshness))
+        .." | Entered "..points(e.entered).." | Potential reactions "..(e.freshness=="valid" and names(e.exposure) or e.freshness)
+        .." | Departure height "..e.fromHeight.." | Movement AoO "..(e.freshness=="valid" and names(e.movementExposure) or e.freshness))
 end
 local pairCommands={cover=true,distance=true,los=true,loe=true,spread=true}
 function selection(pair)
@@ -134,7 +135,7 @@ local function movementPreview(a,words,path)
     if not result then return say(err) end
     MGOverlay.show(nil,a.map,result.path,true,warning)
     local label=other and (a.name.." toward "..other.name.." | ") or ""
-    local risk=warning and "unverified" or ("exposure "..names(result.exposure).." | "..result.freshness)
+    local risk=warning and "unverified" or ("movement AoO "..names(result.movementExposure).." | "..result.freshness)
     say(label..coords(result.destination).." | cost "..result.cost.." | distance "..result.distance.." | "..risk)
 end
 local function coverText(r)
@@ -155,7 +156,7 @@ local function display(i,r)
     end
     if r.increment then range=range.." | fire "..names(r.attackExposure) end
     return label.." "..coords(r.destination).." | cost "..r.cost.." | target "..r.targetDistance
-        .." | leave "..names(r.exposure)..range
+        .." | leave "..names(r.movementExposure)..range
 end
 local function status()
     say(count(MGRegistry.maps).." maps, "..count(MGRegistry.actors).." actors. "
@@ -182,14 +183,26 @@ function run(cmd,args)
     local arg=words[1]
     if cmd=="help" then
         say("/mgstep, /mgcharge, /mgprofiles, /mgpositions, /mgflank, /mgvalidate, /mgmove, /mgcancelmove")
-        say("/mgstatus, /mgrefresh, /mgwatch on|off, /mgdebug on|off, /mgstats [reset], /mgmovementdebug on|off")
+        say("/mgstatus, /mgrefresh, /mgwatch on|off|probe|check, /mgdebug on|off, /mgstats [reset], /mgmovementdebug on|off")
         say("Select one token. /mgreach, /mgactive on|off, /mgoverlay hover|selected|all|raw|geometric|active|off")
         say("/mgcover [melee|ranged] [ignoreallies] | Select attacker and target one token.")
         say("Select two linked CT tokens or use one target arrow. /mgdistance, /mglos, /mgloe, /mgspread")
         say("/mgpath shortest|safe [X Y [budget]], /mgreachable 30 [safe], /mgcombat 30 0 5 80 10, /mgshow 1 2")
         return
     elseif cmd=="watch" then
-        if arg~="on" and arg~="off" then return say("/mgwatch on|off") end
+        if arg=="probe" then
+            local id=next(MGRegistry.maps)
+            if not id then return say("Open a square-grid map first.") end
+            if next(MGRegistry.maps,id) then
+                local a,why=selection(false)
+                if not a then return say(why) end
+                id=a.map
+            end
+            return say(MGNative.beginProbe(id))
+        end
+        if arg=="check" then return say(MGNative.checkProbe()) end
+        if arg~="on" and arg~="off" then return say("/mgwatch on|off|probe|check") end
+        MGNative.stopProbe()
         MGNative.watch=arg=="on"
         return say(MGNative.watch and "Image watch enabled. Image updates may export the map."
             or "Image watch off. Use /mgrefresh after wall or door changes.")
@@ -257,7 +270,7 @@ function run(cmd,args)
         return say(a.name.." "..coords(a).." "..a.size.."x"..a.size.." | profile "..a.config.active
             .." | "..mode.." | base "..a.base.." | min "..a.minimum.." | effective "..a.effective
             .." | raw "..#a.raw.." | geometric "..geometric.." | live "..a.status
-            .." | registrations "..count(a.registrations)..note)
+            .." | registrations "..count(a.registrations).." | height "..MGRegistry.elevation(m,a)..note)
     elseif cmd=="active" then
         if arg=="on" then api.registerReaction(a.id,"mg.test") else api.unregisterReaction(a.id,"mg.test") end
         MGOverlay.changed(a.map)

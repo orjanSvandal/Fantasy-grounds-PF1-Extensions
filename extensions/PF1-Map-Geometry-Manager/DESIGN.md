@@ -1,6 +1,6 @@
 # Implementation and verification report
 
-PF1 Map & Geometry Manager 0.2.0 is a standalone host service with an owner-editable PC configuration. It leaves native callback chains, movement approval, targeting and CT action resolution intact. No native source or reference archives ship with the extension. The single-color widget texture was generated for this package. Dialog frames, controls and Open Sans fonts are local copies from Spell Targeting with the included font license.
+PF1 Map & Geometry Manager 0.2.1 is a standalone host service with an owner-editable PC configuration. It leaves native callback chains, movement approval, targeting and CT action resolution intact. No native source or reference archives ship with the extension. The single-color widget texture was generated for this package. Dialog frames, controls and Open Sans fonts are local copies from Spell Targeting with the included font license.
 
 ## Integration evidence
 
@@ -44,6 +44,12 @@ A charge samples a direct line toward the target center, rounds to grid anchors 
 **travel.lua** checks a complete ordered path before starting and rechecks the proposed step after continuations, before each write. It preserves diagonal parity. Native manager_token_move exposes planned movement changes and distance, with no verified resumable animation contract. The host uses the same token.setPosition primitive seen in the existing map extensions, once per anchor, and checks readback. A synchronous onMove and a synthesized readback for the same position collapse to one registry change. Teleport uses only its endpoints. Movement can look instantaneous and does not use player approval or guarantee smooth animation. Test delayed readback, snapping, locks and client replication. The service stops on an unconfirmed write and never selects a replacement destination. Committed positions are retained on cancellation.
 
 The independent Trigger & Reaction Manager branch inspected at `78f4858` uses a committed `pf1tr.move` subscription in space.lua. That branch must adopt the [pre-transition contract](API.md#reaction-consumer) before it can suspend a route for departure reactions. No such integration or NPC tactics are shipped here.
+
+## Elevation and door diagnostics in 0.2.1
+
+CoreRPG manager_token adjusts token height by the image grid size per wheel increment and refreshes the height label from onMove. The host retrieves the raw height with the position and converts it using map units divided by grid size. The movement check only visits registered reactors already identified by the planar departure lookup. An elevation change invalidates the movement snapshot without rebuilding any sight lines or reach templates. No automatic terrain extraction, animation or weapon detection is involved.
+
+CoreRPG campaign/scripts/image.lua forwards onStateChanged to toolbar display logic. The reference gives no guarantee that a native door toggle invokes that callback. The opt-in probe counts database onUpdate calls before coalescing, token onMove calls and the image control's onStateChanged when it can safely wrap the function. It forwards arguments and return values and only restores its own wrapper. Close, control replacement, grid reset, cancellation and unload release the observer. Use a door click and an unrelated action in separate trials. A change in the exported segment revision with zero observed signals is possible. A generic event shared with focus or movement cannot reliably select door changes by itself.
 
 ## Measured performance
 

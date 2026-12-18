@@ -383,13 +383,14 @@ local function alternatives(c,r)
                 if #row.validTargets>0 then
                     row.node,row.mode=n,mode
                     row.options={type=row.kind,budget=budget,safe=safe,requireTerrain=o.requireTerrain,relevant=o.relevant,allowed=o.allowed}
-                    local e={}
+                    local e,risk={},{}
                     local v=n
                     while v do
                         if v.exposure then MGRegistry.merge(e,v.exposure) end
+                        if v.movementExposure then MGRegistry.merge(risk,v.movementExposure) end
                         v=v.previous
                     end
-                    row.movementExposure,row.exposure=e,e
+                    row.movementExposure,row.exposure=risk,e
                     r.positions[#r.positions+1]=row
                     count=count+1
                 end

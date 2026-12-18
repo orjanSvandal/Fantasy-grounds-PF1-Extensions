@@ -62,15 +62,18 @@ local function transition(m,a,p,q,opt,parity,index,last)
     local distance,nextParity=delta(m,p,q,parity,mode)
     if mode=="step" and distance>5 then return nil,"step exceeds five feet" end
     local left=MGGrid.difference(p,q)
-    local exposure=MGRegistry.lookup(m,left,true,a,opt.relevant)
-    if opt.safe and (MGRegistry.freshness(m)~="valid" or next(exposure) and mode~="step" and mode~="teleport") then
+    local height=MGRegistry.elevation(m,a)
+    local exposure,risk=MGRegistry.departure(m,left,a,opt.relevant,height)
+    if mode=="step" or mode=="teleport" then risk={} end
+    if opt.safe and (MGRegistry.freshness(m)~="valid" or next(risk)) then
         return nil,"threatened or pending"
     end
     local event={id=a.id,actor=a.id,map=m.id,from=point(p),to=point(q),departed=left,
         entered=MGGrid.difference(q,p),index=index,type=mode,context=opt.context,
         distance=distance,cost=mode=="teleport" and 0 or distance*cost,parity=nextParity,
         terrain=cost,terrainStatus=knowledge,exposure=exposure,freshness=MGRegistry.freshness(m)}
-    event.movementExposure=(mode=="step" or mode=="teleport") and {} or exposure
+    event.movementExposure=risk
+    event.fromHeight,event.toHeight=height,height
     if opt.allowed then
         local ok,allow,why=pcall(opt.allowed,a,event)
         if not ok or not allow then return nil,why or "movement restricted" end

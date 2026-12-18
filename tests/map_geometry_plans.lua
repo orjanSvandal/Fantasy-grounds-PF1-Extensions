@@ -75,6 +75,71 @@ o.searches,o.maxCandidates=nil,nil
 o.profiles[5]=o.profiles[1]
 assert(not A.evaluateProfiles("npc",o))
 o.profiles[5]=nil
+-- Elevation is independent of planar distance. Two spaced guards at
+-- different heights can control the same ground cell but only one can react.
+do
+    m.grid=50
+    local function place(id,x,y,faction,feet)
+        return R.put({id=id,map=m.id,token=id,x=x,y=y,size=1,faction=faction,base=10,z=feet*10},0,nil,true)
+    end
+    place("low",2,2,"friend",-5)
+    place("high",2,6,"friend",20)
+    A.registerReaction("low","leave")
+    A.registerReaction("high","leave")
+    local route={p(2,4),p(3,4)}
+    for _,z in ipairs({-20,-15,0,5,10,20,30,35,60}) do
+        a=place("npc",2,4,"foe",z)
+        local v=assert(A.validatePath("npc",route))
+        local low,high=math.abs(z+5)<=10,math.abs(z-20)<=10
+        assert(v.valid and v.exposure.low and v.exposure.high)
+        assert((v.movementExposure.low~=nil)==low and (v.movementExposure.high~=nil)==high)
+        assert(v.transitions[1].fromHeight==z)
+        local traced=assert(A.traceMovement("npc",route))
+        assert((traced.movementExposure.low~=nil)==low and (traced.transitions[1].movementExposure.high~=nil)==high)
+        assert(A.validatePath("npc",route,{safe=true}).valid==(not low and not high))
+        local path=assert(A.path("npc",route[2],5))
+        assert(path.exposure.low and (path.movementExposure.low~=nil)==low)
+        assert((A.path("npc",route[2],5,{safe=true})~=nil)==(not low and not high))
+        assert(not next(A.validatePath("npc",route,{type="step"}).movementExposure))
+        assert(not next(A.validatePath("npc",route,{type="teleport"}).movementExposure))
+    end
+    local report=evaluate()
+    local row=assert(at(report.positions,3,4,"safe"))
+    assert(row.exposure.high and not next(row.movementExposure) and row.attackExposure.high)
+    assert(A.threats(id,{p(2,4)},true).low)
+    assert(report.charges[1].exposure.low and not next(report.charges[1].movementExposure))
+    local seen
+    A.subscribe("height",function(e) seen=e end)
+    place("npc",3,4,"foe",0)
+    assert(seen.fromHeight==60 and seen.toHeight==0 and not next(seen.movementExposure))
+    local continuation
+    local function suspend(e,resume)
+        assert(e.fromHeight==60 and not next(e.movementExposure))
+        continuation=resume
+        return "suspend"
+    end
+    a=place("npc",2,4,"foe",60)
+    local _,job=A.executeMovement("npc",route,{safe=true,before=suspend})
+    assert(job.status=="suspended")
+    place("high",2,6,"friend",55)
+    assert(continuation(true) and job.status=="interrupted" and job.reason=="threatened or pending")
+    local previousCommit=MGNative.commitStep
+    MGNative.commitStep=function(old,q)
+        place("npc",q.x,q.y,"foe",60)
+        return true
+    end
+    local _,done=A.executeMovement("npc",route,{before=function(e)
+        assert(e.movementExposure.high and not e.movementExposure.low)
+    end})
+    assert(done.status=="completed" and seen.movementExposure.high and not seen.movementExposure.low)
+    assert(seen.transitions[1].fromHeight==60 and seen.exposure.low)
+    MGNative.commitStep=previousCommit
+    A.subscribe("height",nil)
+    a=place("npc",2,4,"foe",0)
+    R.remove("low")
+    R.remove("high")
+    print("Passed elevation bands, departure height, safe paths and independent attack exposure")
+end
 -- A pending guard must withhold every safe result until its index is ready.
 put("guard",4,2,1,"friend",5)
 A.registerReaction("guard","leave")

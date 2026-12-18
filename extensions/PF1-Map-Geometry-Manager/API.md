@@ -79,7 +79,7 @@ g.unregisterReaction(guardID, "trm.aoo") -- Patrol remains registered.
 
 - `path(actor,destination,budget,opts)` returns destination, path (including origin), distance before terrain, cost after terrain, exposure and freshness. Failures include invalid start, invalid destination, outside search budget, unreachable and search limit.
 - `reachable(actor,budget,opts)` returns order (cost-ordered legal stops with x, y, size, distance and cost), positions (keyed by "x,y"), explored, budget, safe, revision, freshness and optional truncated flag. Truncated results are partial. `reconstruct(search,position)` returns destination, path, distance, cost and exposure for one included stop without a second search.
-- Optional settings include minimum (filter by shortest cost), maxStates (default 12000), safe (exclude departure exposure) and relevant(mover,reactor,key,payload), a boolean predicate replacing the default different-faction rule. Self is always excluded. Path avoidance considers only registered threats at query time.
+- Optional settings include minimum (filter by shortest cost), maxStates (default 12000), safe (exclude movement AoO exposure) and relevant(mover,reactor,key,payload), a boolean predicate replacing the default different-faction rule. Self is always excluded. Path avoidance considers only registered threats at query time.
 
 ## Combat positioning
 
@@ -109,6 +109,14 @@ Speed is required. Attack numbers default to zero. A zero maximum, increment or 
 | 11 / 12 | Furthest reachable stop within two moves. |
 
 Each entry includes available, target and freshness. Available entries add path, destination, cost, distance, remaining, targetDistance, exposure (departure registrations), geometric and active (unfiltered unions on the destination). Melee and ranged results include `cover` for the attack from the chosen stop. The input option `ignoreAllies` overrides the attacker setting for this attack. Ranged entries also include increment, penalty and attackExposure for firing at the destination. An unavailable entry has reason disabled, needs more movement (a valid attack beyond speed was found), unreachable (exhausted search) or search limit (unknown beyond the bounded horizon). A missing image or untrusted export fails the entire call with nil and a reason. This service makes no attack rolls or tactical decisions.
+
+## Movement elevation in 0.2.1
+
+The v1 API keeps `exposure` as the general departure registrations. Use **`movementExposure`** for ordinary movement AoO candidates. The latter is now available on route and reconstructed path results, original combat objectives, manual movement events, trace results and their transitions as well as the planner and executor. It is empty for step and teleport. Withdraw and forced movement policies remain with the consumer. Check freshness and exactness before resolving a reaction.
+
+A reactor must already threaten the departed square. Its effective maximum reach must also cover the absolute elevation difference at departure, including equality. Both positive and negative heights work. Token `z` is in image units. Event and transition `fromHeight` and `toHeight` are in map distance units. Zero is assumed when native elevation is absent. Traced and planned paths use the mover's current elevation for every anchor. Manual moves use the previous elevation for departure. Pure elevation changes invalidate snapshots and do not emit horizontal steps.
+
+Safe searches and safe validation reject height-qualified movement threats. `threats`, attack exposure, general registration data and visual overlays stay planar. Do not merge unfiltered threat results back into movement AoO candidates. A consumer declining an AoO should call `resume(true)`. Use `resume(false,reason)` only when the movement itself must stop. Trigger & Reaction Manager 0.1.1 still observes committed movement and needs a separate update to support this contract.
 
 ## Combat automation additions in 0.2.0
 
