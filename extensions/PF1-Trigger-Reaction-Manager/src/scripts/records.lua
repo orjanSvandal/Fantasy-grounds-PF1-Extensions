@@ -86,6 +86,13 @@ function readReaction(node)
         destination="source",range="unlimited",stat="",rate="1",endpoint="source",base=0,minimum=0,priority=0,order=0}) do
         r[k]=read(node,k,v)
     end
+    -- Previously skill and class shared a single field. Read that field
+    -- only for its matching mode and keep each new selection independently.
+    if r.range=="ranks" or r.range=="caster" or r.range=="ability" then
+        local class=r.stat:match("^spellset%.id%-%d+$")
+        local old=(r.range=="caster" and class) or (r.range=="ranks" and not class and r.stat)
+        r.stat=read(node,"stat_"..r.range,old or "")
+    end
     for _,k in ipairs({"enabled","auto","original","effect","sight"}) do r[k]=read(node,k,0)==1 end
     for _,k in ipairs({"day","round","turn","once","aoo"}) do
         local n=read(node,k,0)

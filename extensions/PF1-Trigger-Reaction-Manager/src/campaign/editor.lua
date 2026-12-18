@@ -35,18 +35,61 @@ local function initialize(control,values,default)
     control.refreshSourceData()
     control.refreshDisplay()
 end
+local ready=false
+local selectors={ranks="Select stat",ability="Select ability",caster="Select class"}
+local function showRange(r)
+    local label=selectors[r.range]
+    local limited=r.range~="unlimited" and r.range~="reach"
+    baselabel.setVisible(limited)
+    base.setVisible(limited)
+    ratelabel.setVisible(limited and r.range~="static")
+    rate.setVisible(limited and r.range~="static")
+    statisticbutton.setVisible(label~=nil)
+    statname.setVisible(label~=nil)
+    if not label then return end
+    statisticbutton.setText(label)
+    local text=r.stat
+    if text=="" then text="Choose a value"
+    elseif r.range=="ability" then text=text:gsub("^%l",string.upper)
+    elseif r.range=="caster" then
+        local cls=DB.findNode(r.owner.."."..text)
+        text=cls and DB.getValue(cls,"label","Class").." (CL "..DB.getValue(cls,"cl",0)..")" or "Missing class"
+    end
+    statname.setValue(text)
+    statname.setTooltipText(text.."  "..r.stat)
+end
+function refreshRange()
+    if ready then showRange(TRRecords.readReaction(getDatabaseNode())) end
+end
+local function showResults(r)
+    local phases=PF1TR.catalog[r.event]
+    local ops=phases and phases[r.phase]
+    local allow=type(ops)=="table" and next(ops)~=nil
+    resultlabels.setVisible(allow)
+    mode.setVisible(allow)
+    local conditional=allow and r.mode=="conditional"
+    for _,control in ipairs({passlabel,faillabel,pass,fail}) do control.setVisible(conditional) end
+    local linked=allow and r.mode~="none" and r.link~=""
+    producer.setVisible(linked)
+    producername.setVisible(linked)
+end
+function refreshResults()
+    if ready then showResults(TRRecords.readReaction(getDatabaseNode())) end
+end
 function refresh()
     local r=TRRecords.readReaction(getDatabaseNode())
-    selected.setValue(r.event.." / "..r.phase)
     local phases=PF1TR.catalog[r.event]
     local ops=phases and phases[r.phase]
     local options={}
     if type(ops)=="table" then for op in pairs(ops) do options[#options+1]=op end end
     table.sort(options)
     local allow=#options>0
-    resultlabels.setVisible(allow)
+    local label,flow=TRNative.triggerLabel(r.event,r.phase,ops)
+    selected.setValue(label)
+    selected.setTooltipText(label.."   /   "..flow)
+    showResults(r)
+    showRange(r)
     origlabel.setVisible(not beforeResult(r.phase) and (r.event=="attack" or r.event=="cmb" or r.event=="manual" or r.event=="save"))
-    for _,control in ipairs({mode,pass,fail,producer,producername}) do control.setVisible(allow) end
     initialize(pass,options,"Unchanged")
     initialize(fail,options,"Unchanged")
     local results={}
@@ -70,18 +113,18 @@ function refresh()
     producername.setTooltipText(value)
     notice.setValue(TRManager.unavailable(r) or (allow and "Override requires one designated verdict" or "No outcome changes for this phase"))
 end
-function onInit() refresh() end
+function onInit() ready=true; refresh() end
 function triggerPicker()
     local rows={}
     for kind,phases in pairs(PF1TR.catalog) do
         for phase,ops in pairs(phases) do
-            local note=type(ops)=="table" and "   (pauses)" or "   (notification)"
-            if phase=="before" and type(ops)=="table" then note="   (pauses after dice, before chat)" end
-            if kind=="movement" and phase=="leave" then note="   (pauses executor moves only)" end
-            rows[#rows+1]={label=kind.."   /   "..phase..note,event=kind,phase=phase}
+            local label,flow,sort=TRNative.triggerLabel(kind,phase,ops)
+            local legacy=type(ops)=="table" and "pauses" or "notification"
+            rows[#rows+1]={label=label,event=kind,phase=phase,flow=flow,sort=sort,
+                search=kind.." / "..phase.." "..kind.." "..phase.." "..legacy.." "..flow}
         end
     end
-    choose("Choose trigger",rows,function(item)
+    choose("Choose when to react",rows,function(item)
         set("event",item.event)
         set("phase",item.phase)
         for _,k in ipairs({"pass","fail","mode","outcome"}) do set(k,"") end
@@ -122,18 +165,33 @@ end
 function statistic()
     local r=TRRecords.readReaction(getDatabaseNode())
     local rows={}
-    if r.range=="caster" then
+    local title
+    if r.range=="ability" then
+        title="Choose an ability modifier"
+        for index,key in ipairs(DataCommon.abilities) do
+            local bonus=TRSpace.abilityModifier(r.owner,key)
+            local value=bonus and string.format("%+d",bonus) or "unavailable"
+            local name=key:gsub("^%l",string.upper)
+            rows[#rows+1]={label=name.."  ("..value..")",value=key,sort=index,
+                search=DataCommon.ability_ltos[key]}
+        end
+    elseif r.range=="caster" then
+        title="Choose a spellcasting class"
         for _,node in ipairs(DB.getChildList(r.owner..".spellset") or {}) do
             local path="spellset."..DB.getName(node)
             rows[#rows+1]={label=DB.getValue(node,"label","Class").."   CL "..DB.getValue(node,"cl",0).." / "..path,value=path}
         end
-    else
+    elseif r.range=="ranks" then
+        title="Choose a skill for its ranks"
         for _,node in ipairs(DB.getChildList(r.owner..".skilllist") or {}) do
             local text=DB.getValue(node,"label","")
             local sub=DB.getValue(node,"sublabel","")
             if sub~="" then text=text.." ("..sub..")" end
             rows[#rows+1]={label=text,value=text}
         end
-    end
-    choose("Caster row or skill",rows,function(item) set("stat",item.value) end)
+    else return end
+    choose(title,rows,function(item)
+        set("stat_"..r.range,item.value)
+        refreshRange()
+    end)
 end

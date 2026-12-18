@@ -205,7 +205,7 @@ assert(pc.registrations["pf1tr.leave"] and PF1MapGeometry.measure(map.id,defende
 put(source,7,2,"foe")
 assert(PF1MapGeometry.measure(map.id,defender.id,source.id,"distance")==10)
 local p=assert(dialogs.pf1tr_prompt).data
-assert(p.summary:find("Notification") and p.rows[1].id=="leave")
+assert(p.summary:find("Action continues") and p.rows[1].id=="leave")
 assert(TRPrompt.choose(p,{leave=true},false))
 assert(defender.aoo==1 and not pc.registrations["pf1tr.leave"])
 dialogs.pf1tr_manual.submit("unchanged")
