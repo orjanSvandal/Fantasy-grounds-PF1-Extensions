@@ -1,6 +1,6 @@
 # Implementation and verification report
 
-PF1 Map & Geometry Manager 0.1.4 is a standalone host service with an owner-editable PC configuration. It leaves native callback chains, movement approval, targeting and CT action resolution intact. No native source or reference archives ship with the extension. The single-color widget texture was generated for this package. Dialog frames, controls and Open Sans fonts are local copies from Spell Targeting with the included font license.
+PF1 Map & Geometry Manager 0.2.0 is a standalone host service with an owner-editable PC configuration. It leaves native callback chains, movement approval, targeting and CT action resolution intact. No native source or reference archives ship with the extension. The single-color widget texture was generated for this package. Dialog frames, controls and Open Sans fonts are local copies from Spell Targeting with the included font license.
 
 ## Integration evidence
 
@@ -25,15 +25,65 @@ Generic image notifications include movement and focus. They trigger a grid sign
 
 **registry.lua** caches all wall-clear origins per candidate cell and indexes those candidates in reverse. Integer traversal tests the interiors of intervening creature cells. Rays along an exact edge do not enter a creature. The source and target bodies are excluded. A change in nearby occupancy refilters soft cover without rebuilding wall rays. Movement queries exclude the moving creature even when its current square would screen a hypothetical path. The ally exception applies to matching friend or foe factions only. The character setting and the two separate soft-cover flags allow the GM to distinguish other blockers.
 
-**registry.lua** maintains occupant sets and reverse geometric reach. Templates cache up to 64 relative patterns by size, grid rule and limits. The d20 10-foot second-diagonal exception applies to melee on five-unit alternating grids. Minimum range compares closest squares. Raw reach moves immediately, and the old reverse entries disappear. A five-second callback checks the actor record identity before restoring reach. A newer move makes older callbacks harmless. Without a working timer, committed movement immediately refreshes reach. Without live walls, selected and all modes show saved reach if possible and raw cells otherwise. Raw and geometric can be empty. Active is a filtered view joining live registration dictionaries. Reaction changes and round advancement do no geometry work. A 4096-entry per-map ray cache is cleared at capacity. No all-pairs matrix is maintained.
+**registry.lua** maintains occupant sets and reverse geometric reach. Templates cache up to 64 relative patterns by size, grid rule and limits. The d20 10-foot second-diagonal exception applies to melee on five-unit alternating grids. Minimum range compares closest squares. Raw reach moves immediately, and the old reverse entries disappear. For larger footprints or reach over one square, a one-second callback checks actor record identity before restoring reach. A one-cell body with up to one square of reach and all executor transitions rebuild immediately. A newer move makes older callbacks harmless. Without a working timer, committed movement immediately refreshes reach. Without live walls, selected and all modes show saved reach if possible and raw cells otherwise. Raw and geometric can be empty. Active is a filtered view joining live registration dictionaries. Reaction changes and round advancement do no geometry work. A 4096-entry per-map ray cache is cleared at capacity. No all-pairs matrix is maintained.
 
 **path.lua** runs bounded binary-heap Dijkstra. Position plus diagonal parity identifies a state. Cardinal steps preserve parity. HRDD can also use equal or Euclidean diagonals. Same-faction non-neutral creatures permit traversal but prevent stopping. Other bodies block entry. This is an ordinary ground-movement model without squeezing, flight, acrobatics, forced movement or exceptional creature rules. Diagonal movement checks the entire wall sweep and new footprint occupancy. The pure engine supports per-cell terrain multipliers using the largest under the arriving body. No reliable native difficult-terrain cost field was found, so native terrain costs default to one. Spread starts from every source cell, ignores occupants and checks effect blockers. The normal and safe searches share placement, edge and exposure calculations. Only departed squares can provoke. Exposure represents potential reactions.
 
 **combat.lua** evaluates all targets through two searches. The shared frontier can continue beyond twice speed by max(8 grid steps, speed), configurable via lookahead. This distinguishes proven over-budget attacks from exhaustion or an unknown longer route. It also supplies a legal prefix of a shortest path to direct adjacent contact for approach. Very distant or sealed targets can lack an approach result. The search stops early once all objectives are resolved beyond double speed. Each mode has a default 12000-state cap. Ties prefer lower cost, then Y, X and parity. Range checks precede ray tests. Only candidates that can improve an objective need expensive validation. Cache entries are local to the target and request. Range penalty is minus two per increment past the first. Firing exposure is independent of departure exposure.
 
-**overlay.lua** pools local bitmap widgets and projects the grid through the image viewpoint. It checks selection and camera changes every 150 ms only during previews, skipping unchanged frames. No paint layers, campaign highlights or client geometry messages are created. On systems without timer support reissue the overlay command after zoom or selection changes. **debug.lua** uses local chat. Keep debug disabled in ordinary play. **api.lua** is the only integration surface.
+**overlay.lua** defaults to hover. The host wraps CoreRPG TokenManager.getReachUnderlayGridUnits only for managed, enabled tokens while the overlay is on. It preserves native space and faction display and delegates other calls to the previous function. Switching off asks CoreRPG to refresh its underlays. Shutdown restores the function if this extension still owns it. Test co-loaded overrides and third-party underlays, since the native size helper removes and rebuilds underlays.
+
+Reach uses pooled, disabled token-local 2D bitmap widgets, following the active token pattern in CoreRPG manager_token. Coordinates use the observed 100 units per grid square and offset from the actual token center. Zoom and pan are handled by the parent transform without a Lua timer or mouse re-entry. Verify scaling and rotation on the tabletop. Path and area previews and fallback hosts without token widgets use image-space projection. Non-hover modes and previews poll every 150 ms when timers exist. Without a timer an image-space preview can require another draw after a camera change. No paint layers or geometry broadcasts are created. **debug.lua** and **trial.lua** use host chat. **api.lua** is the only integration surface.
+
+## Planning and movement
+
+**plans.lua** normalizes caller-supplied attack components. Normal and safe searches share placements and edges. Each attack destination keeps a predecessor reference. Filtering, sorting and range checks precede the expensive ray tests. A request caches location threats, target details and partner ranges. Stationary, neighboring step and direct charge checks need no path search. Large actors use occupied square pairs. The flanking test requires the line between attacker and partner centers to cross opposite defender boundaries, a clear effect line for the attacker and uncovered threat for the partner. Prospective placement removes the mover from its old cells. This also allows hostile partners to be tested on demand without persistent threat indexing.
+
+A charge samples a direct line toward the target center, rounds to grid anchors and tries the first attack position for each melee profile. It validates the straight sweep, each transition, diagonal side cells, cost and obstructions. There is no fallback around a blocker. Rounding and alternative approaches to large targets can require GM judgment. Terrain comes from explicit multipliers or a host provider. Registration changes, placement, reach completion, terrain and wall changes advance the map epoch. Reports also carry the map object and obstacle revision so closing and reopening a map cannot revive an old plan. Door changes still require refresh.
+
+**travel.lua** checks a complete ordered path before starting and rechecks the proposed step after continuations, before each write. It preserves diagonal parity. Native manager_token_move exposes planned movement changes and distance, with no verified resumable animation contract. The host uses the same token.setPosition primitive seen in the existing map extensions, once per anchor, and checks readback. A synchronous onMove and a synthesized readback for the same position collapse to one registry change. Teleport uses only its endpoints. Movement can look instantaneous and does not use player approval or guarantee smooth animation. Test delayed readback, snapping, locks and client replication. The service stops on an unconfirmed write and never selects a replacement destination. Committed positions are retained on cancellation.
+
+The independent Trigger & Reaction Manager branch inspected at `78f4858` uses a committed `pf1tr.move` subscription in space.lua. That branch must adopt the [pre-transition contract](API.md#reaction-consumer) before it can suspend a route for departure reactions. No such integration or NPC tactics are shipped here.
 
 ## Measured performance
+
+### Version 0.2.0
+
+Run `lua5.1 tests/map_geometry_perf.lua`. These are CPU milliseconds on one cloud host. The 80×80 arena has 100 segments, five friendly characters with reactions and 100 hostiles. The benchmark excludes FGU, XML export, networking and rendering. A consecutive run of the same legacy workload on 0.1.4 and 0.2.0 gave the following results. Small differences vary between runs.
+
+| Legacy workload | 0.1.4 | 0.2.0 |
+| --- | ---: | ---: |
+| Register 105 actors | 5.23 | 5.66 |
+| 1,000 moves | 19.54 | 23.62 |
+| 1,000 distance, sight and effect triples | 12.03 | 14.69 |
+| Twelve objectives per target, median of nine | 64.16 | 63.79 |
+
+New planner workload for one NPC against five targets with two melee and two ranged components, a combination, stationary, steps and charges at speed 30. Both modes share work across all four components. Legacy objectives have a longer lookahead. Compare the two new runs to isolate the effect of inspecting additional destinations.
+
+| Metric | Limit 8 per mode | All |
+| --- | ---: | ---: |
+| Attack stops returned | 16 | 220 |
+| Total median of five, ms | 18.51 | 83.23 |
+| Final run total, ms | 18.36 | 82.90 |
+| Searches / states | 2 / 410 | 2 / 410 |
+| Search / alternative inspection, ms | 4.97 / 0.18 | 4.30 / 69.65 |
+| Distances / sight and effect queries | 75 / 150 | 590 / 1180 |
+| Profile cover checks | 149 | 1100 |
+| Flank checks / ms | 8 / 0.23 | 37 / 0.33 |
+| Target / location / ray cache hits | 80 / 16 / 166 | 585 / 117 / 1196 |
+
+Final-run counters include cache reuse between modes. Inspection timing covers the alternatives loop only. Other phases include stationary, step and charge checks. Flank timings overlap those phases. A mock native adapter ran 200 validated transitions with registry updates in 17.18 ms, about 0.086 ms each.
+
+A second map used 714 synthetic segments and 51 samples per case. This reproduces the segment count of the cave screenshot, with a different layout. The table measures immediate reach updates on movement. The one-second delay reduces repeated work on larger manual moves where a timer exists.
+
+| Footprint | Reach | Median ms | 95th percentile ms |
+| --- | ---: | ---: | ---: |
+| 1×1 | 5 | 0.45 | 0.75 |
+| 1×1 | 20 | 3.60 | 5.00 |
+| 2×2 | 20 | 7.29 | 9.96 |
+| 2×2 | 40 | 27.33 | 32.69 |
+
+### Historical measurements
 
 In a 0.1.4 rerun with corner cover, setup took 4.46 ms, 1000 distant hostile moves took 17.80 ms, 1000 query triples took 11.25 ms and median combat evaluation took 50.62 ms. No additional wall-based reach builds ran during the moves. Nearby screens can require extra soft-cover checks. These results exclude the FGU renderer and export.
 

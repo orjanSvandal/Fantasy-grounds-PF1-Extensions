@@ -256,16 +256,30 @@ function index(indexTable,points,id,value)
     end
 end
 
+function terrainAt(m,x,y)
+    local value=m.terrain[key(x,y)]
+    if value==nil and m.terrainProvider then
+        local ok,result=pcall(m.terrainProvider,m.id,x,y)
+        if not ok then return 1,"unavailable" end
+        value=result
+    end
+    if value==nil then return 1,"assumed" end
+    if type(value)~="number" or not (value>=1 and value<math.huge) then return 1,"unavailable" end
+    return value,"known"
+end
+
 function placement(m,a,x,y,spread)
     local n = a.size
     if not inside(m,x,y,n) then return false,false end
     if blocked(m,x,y,x,y,spread and "effect" or "move",n) then return false,false end
     if spread then return true,true,1 end
-    local canEnd, terrain = true,1
+    local canEnd, terrain, knowledge = true,1,"known"
     for j=y,y+n-1 do
         for i=x,x+n-1 do
             local k = key(i,j)
-            terrain = math.max(terrain,m.terrain[k] or 1)
+            local cost,status=terrainAt(m,i,j)
+            terrain=math.max(terrain,cost)
+            if status=="unavailable" or knowledge=="known" then knowledge=status end
             if m.occupied[k] then
                 for id,other in pairs(m.occupied[k]) do
                     if id~=a.id then
@@ -276,5 +290,5 @@ function placement(m,a,x,y,spread)
             end
         end
     end
-    return true,canEnd,terrain
+    return true,canEnd,terrain,knowledge
 end

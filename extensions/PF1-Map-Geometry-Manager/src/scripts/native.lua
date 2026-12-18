@@ -54,7 +54,9 @@ end
 local function commit(a)
     local prior=MGRegistry.actors[a.id]
     local moved=prior and (prior.x~=a.x or prior.y~=a.y or prior.size~=a.size)
-    local current=MGRegistry.put(a,os.time(),nil,not hasTimer())
+    local immediate=not hasTimer() or MGTravel.committing(a.id) or
+        (a.size==1 and MGRegistry.profile(a.config,a.base)<=MGRegistry.maps[a.map].units)
+    local current=MGRegistry.put(a,os.time(),nil,immediate)
     byToken[current.token]=current.id
     if current.due and not current.scheduled then
         local function expire()
@@ -62,7 +64,7 @@ local function commit(a)
             MGRegistry.complete(current)
             if current.faction=="friend" then MGOverlay.changed(current.map) end
         end
-        current.scheduled=later(5,expire)
+        current.scheduled=later(1,expire)
         if not current.scheduled then MGRegistry.complete(current) end
     end
     if moved or not prior or prior.faction~=current.faction or prior.config.ignoreAllies~=current.config.ignoreAllies then invalidate(current.map)
@@ -94,6 +96,9 @@ local function sync(ct)
         faction=DB.getValue(ct,"friendfoe","neutral"),base=DB.getValue(ct,"reach",m.units),
         config=config(record)}
     commit(a)
+    if TokenManager.updateSizeHelper and (not old or old.token~=token or old.config.enabled~=a.config.enabled) then
+        pcall(TokenManager.updateSizeHelper,t,ct)
+    end
 end
 
 -- Avoid CoreRPG's linear CT reverse scan on the common movement path.
@@ -106,6 +111,21 @@ local function moved(t)
     if x==a.x and y==a.y then a.z,a.px,a.py=z,px,py; return end
     commit({id=a.id,token=token,instance=t,map=map,x=x,y=y,z=z,px=px,py=py,space=a.space,size=a.size,
         record=a.record,name=a.name,owner=a.owner,faction=a.faction,base=a.base,config=a.config})
+end
+function commitStep(a,p)
+    local m=MGRegistry.maps[a.map]
+    local t=a.instance
+    if not t or not t.setPosition or tokenKey(t)~=a.token then return nil,"token unavailable" end
+    local x,y=locate(m,t,a.size)
+    if x~=a.x or y~=a.y then return nil,"token moved externally" end
+    local ok,err=pcall(t.setPosition,m.ox+(p.x+a.size/2)*m.grid,m.oy+(p.y+a.size/2)*m.grid)
+    if not ok then return nil,tostring(err) end
+    -- Engines may deliver onMove inline, later or not at all. Same-cell
+    -- updates are idempotent and never publish another transition.
+    moved(t)
+    local current=MGRegistry.actors[a.id]
+    if not current or current.x~=p.x or current.y~=p.y then return nil,"engine did not confirm step" end
+    return true
 end
 local function deleted(t)
     local token=tokenKey(t)
@@ -292,15 +312,32 @@ function pump()
     busy=false
 end
 
+-- Keep the original scale function for unmanaged tokens and other rulesets.
+local originalReach
+local function hoverRadius(ct)
+    local a=MGRegistry.actors[DB.getPath(ct)]
+    if a and a.config.enabled and MGOverlay.enabled() and a.status~="unsupported" then return 0 end
+    return originalReach(ct)
+end
+function refreshUnderlays()
+    if not originalReach or not TokenManager.updateSizeHelper then return end
+    for id,a in pairs(MGRegistry.actors) do
+        local ct=DB.findNode and DB.findNode(id)
+        if ct then pcall(TokenManager.updateSizeHelper,a.instance,ct) end
+    end
+end
 function onTabletopInit()
     if not Session.IsHost or ready then return end
     ready=true
+    originalReach=TokenManager.getReachUnderlayGridUnits
+    if originalReach then TokenManager.getReachUnderlayGridUnits=hoverRadius end
     GameManager.addEventFunction("onImageInit",opened)
     GameManager.addEventFunction("onImageClose",closed)
     Token.addEventHandler("onMove",moved)
     Token.addEventHandler("onTargetUpdate",function() MGOverlay.draw() end)
-    Token.addEventHandler("onHover",function()
-        if not hasTimer() then MGOverlay.draw() end
+    Token.addEventHandler("onHover",function(t,over)
+        local key,id=tokenKey(t)
+        MGOverlay.hover(id,key,over)
     end)
     Token.addEventHandler("onDelete",deleted)
     Token.addEventHandler("onContainerChanged",transferred)
@@ -317,5 +354,11 @@ function onTabletopInit()
     OptionsManager.registerCallback("HRDD",refresh)
     for _,image in ipairs(ImageManager.getActiveImages()) do opened(image) end
     MGDebug.install()
+    MGTrial.install()
 end
-function onClose() ready=false end
+function onClose()
+    ready=false
+    if originalReach and TokenManager.getReachUnderlayGridUnits==hoverRadius then
+        TokenManager.getReachUnderlayGridUnits=originalReach
+    end
+end

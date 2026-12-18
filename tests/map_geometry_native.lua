@@ -53,7 +53,9 @@ ActorManager={resolveActor=function(ct) return ct end,getOwner=function(ct) retu
     getCreatureNode=function(ct) return ct.record end,
     getRecordType=function(ct) return ct.record and "charsheet" or "npc" end}
 Token={addEventHandler=function(k,f) events[k]=f end}
-TokenManager={calcTokenSpace=function(space) return space/5 end}
+local function radius(ct) return ct.reach/5 end
+TokenManager={calcTokenSpace=function(space) return space/5 end,getReachUnderlayGridUnits=radius,
+    updateSizeHelper=function(tok,ct) tok.radius=TokenManager.getReachUnderlayGridUnits(ct) end}
 CombatManager={getCTFromToken=function(t2) return t2.ct end,getCombatantNodes=function() return {unit,npc} end,
     getTrackerPath=function() return "combattracker.list" end,getTokenFromCT=function(ct) return ct.token end,
     addAllCombatantFieldChangeHandler=function(field,_,fn) handlers[field]=fn end}
@@ -83,6 +85,11 @@ assert(not next(events) and not next(commands) and not api.getActor(t))
 Session.IsHost=true
 MGNative.onTabletopInit()
 assert(not next(MGNative.problems()))
+assert(t.radius==0 and other.radius==0 and TokenManager.getReachUnderlayGridUnits({path="unused",reach=15})==3)
+events.onHover(t,true)
+assert(widgets[1].visible)
+events.onHover(t,false)
+assert(not widgets[1].visible)
 local a=assert(api.getActor(t))
 assert(a.owner=="Alice" and a.x==1 and a.y==1 and a.z==12 and #a.cells==4 and contents=="")
 assert(api.switchProfile(t,2) and api.reach(t).effective==15)
@@ -98,10 +105,10 @@ t.move(160,120)
 events.onMove(t)
 t.move(210,120)
 events.onMove(t)
-assert(api.reach(t).status=="pending" and #timers[5]==2)
-timers[5][1]()
+assert(api.reach(t).status=="pending" and #timers[1]==2)
+timers[1][1]()
 assert(api.reach(t).status=="pending")
-timers[5][2]()
+timers[1][2]()
 assert(#api.reach(t,"active").cells>0)
 wall="<occluder><door/><points>310,0,310,-1500</points></occluder>"
 local exports=MGGrid.measurements().exports
@@ -392,6 +399,65 @@ File.saveTextFile=save
 commands.mgrefresh("","")
 assert(contents=="")
 print("Passed module export, timerless movement, reach editor, target arrows and preview isolation")
+-- Test the same token-local 100-unit grid projection before/after camera
+-- changes. No delay or subsequent mouse motion required.
+local tokenWidgets={}
+local function localWidget(opt)
+    assert(opt.displaytype=="underlay" and opt.displaymode=="2D")
+    local w=image.addBitmapWidget()
+    tokenWidgets[#tokenWidgets+1]=w
+    return w
+end
+t.addBitmapWidget,other.addBitmapWidget=localWidget,localWidget
+wall="<occluder><points>310,0,310,-146</points></occluder>"
+commands.mgrefresh("","")
+commands.mgoverlay("","hover")
+events.onHover(t,true)
+assert(#tokenWidgets>0 and hasColor("7549F1BC") and hasColor("8297ACFF"))
+local w=tokenWidgets[1]
+local pos=w.x
+assert(w.visible and w.size==88)
+image.getViewpoint=function() return 460,410,1.4 end
+MGOverlay.draw()
+assert(w.visible and w.size==88 and w.x==pos)
+events.onHover(t,false)
+assert(not w.visible)
+events.onHover(other,true)
+assert(hasColor("7549F1BC") and not MGRegistry.maps[img.path].allies[npc.path])
+events.onHover(other,false)
+wall=""
+commands.mgrefresh("","")
+local nativeEvents,commits=0,0
+api.subscribe("native.once",function(e)
+    if e.movementID then nativeEvents=nativeEvents+1 end
+end)
+other.setPosition=function(x,y)
+    commits=commits+1
+    other.move(x,y)
+    events.onMove(other)
+    events.onMove(other)
+end
+DB.findNode=function(k) return k==unit.path and unit or k==npc.path and npc end
+commands.mgroute("","9 3")
+commands.mgoverlay("","off")
+assert(t.radius==radius(unit) and other.radius==radius(npc))
+commands.mgmove("","")
+assert(commits==0 and chat[#chat]:find("fresh route"))
+commands.mgoverlay("","hover")
+commands.mgroute("","9 3")
+commands.mgvalidate("","")
+assert(commits==0 and chat[#chat]:find("Valid"))
+commands.mgmove("","pause")
+assert(commits==0 and chat[#chat]:find("suspended"))
+commands.mgresume("","")
+assert(commits==2 and nativeEvents==2 and api.getActor(other).x==9)
+events.onMove(other)
+assert(nativeEvents==2)
+commands.mgstep("","1")
+commands.mgmove("","pause")
+commands.mgcancelmove("","")
+assert(commits==2 and chat[#chat]:find("cancelled"))
+print("Passed token-relative hover geometry, preview isolation and duplicate native callback checks")
 events.onDelete(other)
 assert(not api.getActor(other))
 grid="hex"
@@ -399,4 +465,6 @@ MGNative.refresh()
 assert(not api.getMap(img.path) and MGNative.problems()[img.path])
 events.onImageClose(image)
 assert(not next(MGNative.controls()))
+MGNative.onClose()
+assert(TokenManager.getReachUnderlayGridUnits==radius)
 print("Passed simulated client, host, timers, image events, widgets and slash commands")

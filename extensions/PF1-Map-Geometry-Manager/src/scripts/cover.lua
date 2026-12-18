@@ -114,13 +114,20 @@ local function pair(m,a,b,s,t,opt,ignore,lanes)
     for _,c in ipairs(corners) do
         local x,y=s.x+c[1],s.y+c[2]
         local n,count=0,0
-        for _,d in ipairs(corners) do
-            local u,v=t.x+d[1],t.y+d[2]
-            if outward(a,x,y,u,v) then
-                count=count+1
-                if clear(m,s,t,x,y,u,v) then
-                    if opt.any then return true end
-                    n=n+1
+        -- A threat needs all four corners from one origin. Eliminate
+        -- inward origins and stop at the first failed ray for this test.
+        if not lanes or adjacent or outward(a,x,y,t.x+.5,t.y+.5) then
+            for _,d in ipairs(corners) do
+                local u,v=t.x+d[1],t.y+d[2]
+                if outward(a,x,y,u,v) then
+                    count=count+1
+                    if clear(m,s,t,x,y,u,v) then
+                        if opt.any then return true end
+                        n=n+1
+                    elseif lanes then
+                        if adjacent then return false end
+                        break
+                    end
                 end
             end
         end
@@ -162,7 +169,8 @@ function lanesFor(m,a,t)
     for y=a.y,a.y+a.size-1 do
         for x=a.x,a.x+a.size-1 do
             local s=MGGrid.point(x,y)
-            if MGGrid.inRange(m,s,t,0,a.effective) and pair(m,a,t,s,t,{},false,lanes) then return true end
+            if (x==a.x or y==a.y or x==a.x+a.size-1 or y==a.y+a.size-1)
+                and MGGrid.inRange(m,s,t,0,a.effective) and pair(m,a,t,s,t,{},false,lanes) then return true end
         end
     end
     if #lanes>0 then return lanes end
@@ -174,8 +182,9 @@ local function evaluate(m,a,b,opt)
     local ignore=opt.ignoreAllies
     if ignore==nil then ignore=a.config and a.config.ignoreAllies or false end
     local best,eligible
-    for y=a.y,a.y+a.size-1 do
-        for x=a.x,a.x+a.size-1 do
+    local source=opt.sourceCell or a
+    for y=source.y,source.y+source.size-1 do
+        for x=source.x,source.x+source.size-1 do
             local s=MGGrid.point(x,y)
             for v=b.y,b.y+b.size-1 do
                 for u=b.x,b.x+b.size-1 do
@@ -201,7 +210,7 @@ end
 -- Share the bounded geometry cache, invalidated by MGGrid.replace.
 function test(m,a,b,opt)
     if m.problem then return nil,m.problem end
-    if not opt or not opt.any then return evaluate(m,a,b,opt) end
+    if not opt or not opt.any or opt.sourceCell then return evaluate(m,a,b,opt) end
     local k=table.concat({"effect/",a.x,a.y,a.size,b.x,b.y,b.size,opt.limit or "*",
         opt.ranged and "r" or "m"},"/")
     local result=m.lines[k]

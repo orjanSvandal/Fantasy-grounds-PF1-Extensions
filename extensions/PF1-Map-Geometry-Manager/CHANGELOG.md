@@ -1,5 +1,13 @@
 # Map & Geometry Manager changelog
 
+## 0.2.0
+
+- Show geometric reach on hover by default. Attach reach cells to the token for 2D zoom and pan. Distinguish ordinary attacks through cover from uncovered threats and hide total cover.
+- Shorten the delay for long manual moves to one second. Refresh single-cell short reach, executed steps and timerless hosts immediately.
+- Add host API v1 calls for multiple attack components, reusable attack positions, steps, direct charges, hypothetical placement, flanking and terrain providers. Preserve the twelve original objectives. Reject stale searches and withhold safe results while threats are pending.
+- Validate exact paths and execute individual transitions with optional pre-move continuations, cancellation and committed events. Add host testing commands. No reaction manager or NPC controller is required.
+- Add regression cases, a combat integration example and performance measurements. Live FGU acceptance remains open.
+
 ## 0.1.4
 
 - Cache wall exports across focus, token moves, generic image updates and elapsed time. Use /mgrefresh after edits. Optional /mgwatch on follows generic image updates during editing.

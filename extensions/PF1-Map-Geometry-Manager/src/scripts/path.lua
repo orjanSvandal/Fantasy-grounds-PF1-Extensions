@@ -38,8 +38,12 @@ local function placement(ctx,x,y)
     local k = MGGrid.key(x,y)
     local pos = ctx.positions[k]
     if not pos then
-        local pass,stop,terrain = MGGrid.placement(ctx.map,ctx.actor,x,y,ctx.options.spread)
-        pos = {x=x,y=y,key=k,pass=pass,stop=stop,terrain=terrain,size=ctx.actor.size}
+        local pass,stop,terrain,knowledge = MGGrid.placement(ctx.map,ctx.actor,x,y,ctx.options.spread)
+        if pass and not ctx.options.spread and knowledge~="known" then
+            ctx.unknown=true
+            if ctx.options.requireTerrain then pass,stop=false,false end
+        end
+        pos = {x=x,y=y,key=k,pass=pass,stop=stop,terrain=terrain,knowledge=knowledge,size=ctx.actor.size}
         ctx.positions[k] = pos
     end
     return pos
@@ -89,9 +93,10 @@ function search(ctx,budget,safe,minimum,goal)
     local start = MGGrid.clock()
     local m,a,opt = ctx.map,ctx.actor,ctx.options
     if m.problem then return nil,m.problem end
+    if safe and MGRegistry.freshness(m)~="valid" then return nil,"pending threats" end
     local heap, seen, best, order = {},{[0]={},[1]={}},{},{}
     local out = {positions=best,order=order,explored=0,budget=budget,safe=safe,
-        freshness=MGRegistry.freshness(m),revision=m.revision}
+        freshness=MGRegistry.freshness(m),revision=m.revision,map=m.id,mapRef=m,epoch=m.epoch,actor=a.id,relevant=opt.relevant,requireTerrain=opt.requireTerrain}
     for _,p in ipairs(opt.spread and opt.origins or {a}) do
         local pos = placement(ctx,p.x,p.y)
         if pos.pass then
@@ -100,7 +105,7 @@ function search(ctx,budget,safe,minimum,goal)
             seen[0][pos.key] = root
         end
     end
-    if #heap==0 then return nil,"invalid start" end
+    if #heap==0 then return nil,ctx.unknown and opt.requireTerrain and "terrain unknown" or "invalid start" end
     while #heap>0 do
         local node = pop(heap)
         local parity,pos = node.parity,node.pos
@@ -142,6 +147,7 @@ function search(ctx,budget,safe,minimum,goal)
     if minimum and minimum>0 then
         for k,node in pairs(best) do if node.cost<minimum then best[k]=nil end end
     end
+    out.unknownTerrain=ctx.unknown or false
     MGGrid.count("searches")
     MGGrid.count("states",out.explored)
     MGGrid.timed("path",start)
@@ -153,8 +159,11 @@ function reconstruct(node)
     local result = {path={},distance=node.distance,cost=node.cost,exposure={},
         destination=MGGrid.point(node.x,node.y,node.size)}
     local stack = {}
+    result.terrainStatus="known"
     while node do
         stack[#stack+1] = node
+        local state=node.pos and node.pos.knowledge
+        if state and (state=="unavailable" or result.terrainStatus=="known") then result.terrainStatus=state end
         if node.exposure then MGRegistry.merge(result.exposure,node.exposure) end
         node = node.previous
     end
@@ -167,7 +176,8 @@ end
 
 function find(m,a,b,budget,opt)
     local ctx = context(m,a,opt)
-    if not placement(ctx,b.x,b.y).stop then return nil,"invalid destination" end
+    local dest=placement(ctx,b.x,b.y)
+    if not dest.stop then return nil,ctx.unknown and opt.requireTerrain and "terrain unknown" or "invalid destination" end
     local out,err = search(ctx,budget,opt.safe,opt.minimum,function(n)
         return n.x==b.x and n.y==b.y
     end)
@@ -178,7 +188,8 @@ function find(m,a,b,budget,opt)
         return nil,"unreachable"
     end
     local result = reconstruct(out.found)
-    result.freshness = out.freshness
+    result.map,result.mapRef,result.actor=m.id,m,a.id
+    result.freshness,result.epoch,result.revision = out.freshness,out.epoch,out.revision
     return result
 end
 function spread(m,a,b,budget)

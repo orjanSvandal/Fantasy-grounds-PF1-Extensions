@@ -2,7 +2,7 @@
 <root version="3.0">
     <properties>
         <name>PF1 Map &amp; Geometry Manager</name>
-        <version>0.1.4</version>
+        <version>0.2.0</version>
         <description>Host spatial queries, reach, movement events and combat pathfinding.</description>
         <loadorder>1090</loadorder>
         <ruleset><name>3.5E</name></ruleset>
@@ -16,6 +16,9 @@
         <script name="MGPath" file="scripts/path.lua" />
         <script name="MGCombat" file="scripts/combat.lua" />
         <script name="MGWalls" file="scripts/walls.lua" />
+        <script name="MGTravel" file="scripts/travel.lua" />
+        <script name="MGPlans" file="scripts/plans.lua" />
+        <script name="MGTrial" file="scripts/trial.lua" />
         <script name="PF1MapGeometry" file="scripts/api.lua" />
         <script name="MGOverlay" file="scripts/overlay.lua" />
         <script name="MGDebug" file="scripts/debug.lua" />

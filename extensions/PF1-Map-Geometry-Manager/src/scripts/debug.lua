@@ -24,7 +24,7 @@ local function reportMove(e)
         .." | Entered "..points(e.entered).." | Potential reactions "..(e.freshness=="valid" and names(e.exposure) or e.freshness))
 end
 local pairCommands={cover=true,distance=true,los=true,loe=true,spread=true}
-local function selection(pair)
+function selection(pair)
     local selected,seen={},{}
     for _,image in pairs(MGNative.controls()) do
         for _,t in ipairs(image.getSelectedTokens()) do
@@ -45,7 +45,7 @@ end
 
 -- FG returns map-local token IDs from getTargets. Target arrows can point
 -- either way relative to the selected token. CT rows cover nonvisual links.
-local function target(a)
+function target(a)
     local m=MGRegistry.maps[a.map]
     local indexed={}
     for _,b in pairs(m.actors) do indexed[tostring(b.instance.getId())]=b end
@@ -159,7 +159,7 @@ local function display(i,r)
 end
 local function status()
     say(count(MGRegistry.maps).." maps, "..count(MGRegistry.actors).." actors. "
-        ..(MGNative.hasTimer() and "Reach updates after 5 seconds." or "No timer. Reach updates immediately."))
+        ..(MGNative.hasTimer() and "Long reach updates after 1 second." or "No timer. Reach updates immediately."))
     for id,m in pairs(MGRegistry.maps) do
         local saved=MGNative.savedMap(m)
         say(id.." | "..m.units.." "..(m.suffix or "").." | "..count(m.actors).." actors | "
@@ -181,8 +181,9 @@ function run(cmd,args)
     for word in (args or ""):lower():gmatch("%S+") do words[#words+1]=word end
     local arg=words[1]
     if cmd=="help" then
+        say("/mgstep, /mgcharge, /mgprofiles, /mgpositions, /mgflank, /mgvalidate, /mgmove, /mgcancelmove")
         say("/mgstatus, /mgrefresh, /mgwatch on|off, /mgdebug on|off, /mgstats [reset], /mgmovementdebug on|off")
-        say("Select one token. /mgreach, /mgactive on|off, /mgoverlay selected|all|raw|geometric|active|off")
+        say("Select one token. /mgreach, /mgactive on|off, /mgoverlay hover|selected|all|raw|geometric|active|off")
         say("/mgcover [melee|ranged] [ignoreallies] | Select attacker and target one token.")
         say("Select two linked CT tokens or use one target arrow. /mgdistance, /mglos, /mgloe, /mgspread")
         say("/mgpath shortest|safe [X Y [budget]], /mgreachable 30 [safe], /mgcombat 30 0 5 80 10, /mgshow 1 2")
@@ -204,14 +205,16 @@ function run(cmd,args)
         if cmd=="debug" then debugOn=arg=="on" else movement=arg=="on" end
         return say(cmd..(arg=="on" and " enabled" or " disabled"))
     elseif cmd=="overlay" then
-        if not ({off=true,all=true,selected=true,raw=true,geometric=true,active=true})[arg] then
-            return say("Use selected, all, raw, geometric, active or off.")
+        if not ({off=true,hover=true,all=true,selected=true,raw=true,geometric=true,active=true})[arg] then
+            return say("Use hover, selected, all, raw, geometric, active or off.")
         end
+        local before=MGOverlay.enabled()
         MGOverlay.show(arg)
+        if before~=MGOverlay.enabled() then MGNative.refreshUnderlays() end
         if arg~="off" then
             for _,m in pairs(MGRegistry.maps) do
                 if m.problem and arg~="raw" then
-                    local normal=arg=="selected" or arg=="all"
+                    local normal=arg~="active"
                     if MGNative.savedMap(m) and arg~="active" then
                         say(m.id.." | Cyan estimates geometric reach using saved walls. Doors may have changed.")
                     else
@@ -232,7 +235,7 @@ function run(cmd,args)
         if not r or not r.available then return say("Choose an available /mgcombat target and option number.") end
         local m=MGRegistry.maps[last.map]
         local view=m and (MGNative.savedMap(m) or m)
-        if not view or view.problem or last.revision~=view.revision or last.mapRef~=view then
+        if not view or view.problem or last.revision~=view.revision or last.mapRef~=view or (last.epoch and last.epoch~=m.epoch) then
             return say("Map changed or walls unavailable. Rerun /mgcombat after /mgrefresh.")
         end
         MGOverlay.show(nil,last.map,r.path,true,view.estimated)
@@ -341,3 +344,4 @@ function install()
         Comm.registerSlashHandler("mg"..cmd,function(_,args) run(cmd,args) end)
     end
 end
+function logging() return movement end
