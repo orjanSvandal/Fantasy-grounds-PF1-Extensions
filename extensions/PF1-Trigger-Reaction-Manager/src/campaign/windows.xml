@@ -202,9 +202,10 @@
                 <script>function onButtonPress() window.triggerPicker() end</script>
             </pf1tr_dialog_button>
             <stringcontrol name="selected">
-                <bounds>137,91,230,20</bounds>
+                <bounds>137,84,226,34</bounds>
                 <font>pf1tr_dialog_body</font>
                 <readonly />
+                <multilinespacing>16</multilinespacing>
             </stringcontrol>
             <pf1tr_cycler name="outcome">
                 <bounds>374,91,108,20</bounds>
@@ -280,9 +281,15 @@
                 <target>tests</target>
             </scrollbar_list>
             <stringcontrol name="usage">
-                <bounds>26,287,640,20</bounds>
+                <bounds>26,287,309,20</bounds>
                 <font>pf1tr_dialog_label</font>
-                <static text="USES    /    Zero means unlimited                    Shared pool name (optional)" />
+                <static text="Uses  /  Zero means unlimited" />
+                <readonly />
+            </stringcontrol>
+            <stringcontrol name="poollabel">
+                <bounds>355,287,314,20</bounds>
+                <font>pf1tr_dialog_label</font>
+                <static text="Shared pool name (optional)" />
                 <readonly />
             </stringcontrol>
             <stringcontrol name="daylabel">
@@ -336,13 +343,13 @@
                 <readonly />
             </stringcontrol>
             <stringcontrol name="spatial">
-                <bounds>26,382,115,20</bounds>
+                <bounds>26,382,69,20</bounds>
                 <font>pf1tr_dialog_label</font>
                 <static text="Range to" />
                 <readonly />
             </stringcontrol>
             <pf1tr_cycler name="endpoint">
-                <bounds>135,382,94,20</bounds>
+                <bounds>101,382,86,20</bounds>
                 <parameters>
                     <defaultlabel>Source</defaultlabel>
                     <labels>Target|Location</labels>
@@ -350,29 +357,40 @@
                 </parameters>
             </pf1tr_cycler>
             <pf1tr_cycler name="range">
-                <bounds>248,382,130,20</bounds>
+                <bounds>204,382,140,20</bounds>
                 <parameters>
                     <defaultlabel>Unlimited</defaultlabel>
-                    <labels>Static|BAB|Skill ranks|Caster level|Level|Active reach</labels>
-                    <values>static|bab|ranks|caster|level|reach</values>
+                    <labels>Static|BAB|Skill ranks|Ability modifier|Caster level|Level|Active reach</labels>
+                    <values>static|bab|ranks|ability|caster|level|reach</values>
                 </parameters>
+                <script>function onValueChanged() window.refreshRange() end</script>
             </pf1tr_cycler>
+            <pf1tr_dialog_button name="statisticbutton">
+                <bounds>360,379,109,26</bounds>
+                <text>Select stat</text>
+                <script>function onButtonPress() window.statistic() end</script>
+            </pf1tr_dialog_button>
+            <stringcontrol name="statname">
+                <bounds>482,382,187,20</bounds>
+                <font>pf1tr_dialog_body</font>
+                <readonly />
+            </stringcontrol>
             <pf1tr_checkbox name="sight">
-                <bounds>398,382,20,20</bounds>
+                <bounds>395,416,20,20</bounds>
                 <tooltip text="Require line of sight" />
             </pf1tr_checkbox>
             <stringcontrol name="sightlabel">
-                <bounds>421,382,84,20</bounds>
+                <bounds>420,416,65,20</bounds>
                 <font>pf1tr_dialog_label</font>
                 <static text="Sight" />
                 <readonly />
             </stringcontrol>
             <pf1tr_checkbox name="effect">
-                <bounds>504,382,20,20</bounds>
+                <bounds>502,416,20,20</bounds>
                 <tooltip text="Require line of effect" />
             </pf1tr_checkbox>
             <stringcontrol name="effectlabel">
-                <bounds>530,382,140,20</bounds>
+                <bounds>528,416,146,20</bounds>
                 <font>pf1tr_dialog_label</font>
                 <static text="Line of effect" />
                 <readonly />
@@ -403,14 +421,6 @@
             </stringcontrol>
             <pf1tr_string name="rate">
                 <bounds>306,416,50,20</bounds>
-            </pf1tr_string>
-            <pf1tr_dialog_button name="statisticbutton">
-                <bounds>378,413,83,26</bounds>
-                <text>Select stat</text>
-                <script>function onButtonPress() window.statistic() end</script>
-            </pf1tr_dialog_button>
-            <pf1tr_string name="stat">
-                <bounds>481,416,187,20</bounds>
             </pf1tr_string>
             <pf1tr_dialog_button name="actionbutton">
                 <bounds>26,452,104,26</bounds>
@@ -443,10 +453,25 @@
                 <multilinespacing>17</multilinespacing>
             </stringcontrol>
             <stringcontrol name="resultlabels">
-                <bounds>26,531,630,20</bounds>
+                <bounds>27,531,186,20</bounds>
                 <font>pf1tr_dialog_label</font>
-                <static text="RESULT HANDLING                    On success / hit                 On failure / miss" />
+                <static text="Result handling" />
                 <readonly />
+                <center />
+            </stringcontrol>
+            <stringcontrol name="passlabel">
+                <bounds>236,531,146,20</bounds>
+                <font>pf1tr_dialog_label</font>
+                <static text="On success / hit" />
+                <readonly />
+                <center />
+            </stringcontrol>
+            <stringcontrol name="faillabel">
+                <bounds>415,531,146,20</bounds>
+                <font>pf1tr_dialog_label</font>
+                <static text="On failure / miss" />
+                <readonly />
+                <center />
             </stringcontrol>
             <pf1tr_cycler name="mode">
                 <bounds>27,559,186,20</bounds>
@@ -455,6 +480,7 @@
                     <labels>Replace result|Conditional</labels>
                     <values>replace|conditional</values>
                 </parameters>
+                <script>function onValueChanged() window.refreshResults() end</script>
             </pf1tr_cycler>
             <pf1tr_cycler name="pass">
                 <bounds>236,559,146,20</bounds>
@@ -536,9 +562,16 @@
                 <readonly />
             </stringcontrol>
             <pf1tr_search name="search">
-                <bounds>85,59,348,20</bounds>
+                <bounds>85,59,275,20</bounds>
                 <script>function onValueChanged() window.refresh() end</script>
             </pf1tr_search>
+            <stringcontrol name="flowheader">
+                <bounds>378,59,175,20</bounds>
+                <font>pf1tr_dialog_label</font>
+                <static text="Original action" />
+                <center />
+                <readonly />
+            </stringcontrol>
             <pf1tr_cycler name="side">
                 <bounds>454,59,111,20</bounds>
                 <parameters>
@@ -575,6 +608,16 @@
                 <bounds>4,1,516,26</bounds>
                 <script>function onButtonPress() window.windowlist.window.pick(window.item) end</script>
             </pf1tr_dialog_button>
+            <pf1tr_dialog_button name="timing">
+                <bounds>4,1,338,26</bounds>
+                <script>function onButtonPress() window.windowlist.window.pick(window.item) end</script>
+            </pf1tr_dialog_button>
+            <stringcontrol name="flow">
+                <bounds>354,4,175,21</bounds>
+                <font>pf1tr_dialog_hint</font>
+                <center />
+                <readonly />
+            </stringcontrol>
         </sheetdata>
     </windowclass>
     <windowclass name="pf1tr_prompt">

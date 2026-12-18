@@ -11,7 +11,9 @@ function refresh()
         if unavailable then info=info.."  /  "..unavailable end
     end
     trigger.setValue(r.event.." / "..r.phase.." "..r.outcome.."    "..(r.auto and "Auto" or "Ask"))
-    trigger.setTooltipText(trigger.getValue())
+    local phases=PF1TR.catalog[r.event]
+    local label,flow=TRNative.triggerLabel(r.event,r.phase,phases and phases[r.phase])
+    trigger.setTooltipText(label.."   /   "..flow)
     summary.setValue(info)
     summary.setTooltipText(info)
 end

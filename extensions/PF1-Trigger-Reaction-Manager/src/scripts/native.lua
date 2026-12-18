@@ -27,6 +27,31 @@ function catalog(a)
     a.registerEvent("manual",{test={hit=true,miss=true,success=true,failure=true,cancel=true}})
 end
 
+-- Keep the stored event IDs stable while the picker presents timings in
+-- play order. Unknown provider phases fall back to their registered names.
+local families={ability="Ability check",cmb="CMB",skill="Skill check",save="Saving throw",
+    confirmation="Critical confirmation",concealment="Miss chance",resistance="Spell resistance"}
+local timing={beforeRoll="Before rolling",before="Before rolling",rolled="After rolling, before resolution",
+    preliminary="Provisional result",apply="Before applying to HP",final="After resolution",
+    casting="As casting begins",move="After moving",enter="Enter reach",leave="Leave reach",
+    through="Move through reach",turnStart="Turn starts",turnEnd="Turn ends",
+    roundStart="Round starts",roundEnd="Round ends",added="Effect added",removed="Effect removed",
+    changed="HP changes",status="Condition changes",test="Test event"}
+local phaseOrder={beforeRoll=1,before=2,rolled=3,casting=3,preliminary=4,apply=4,final=5,
+    roundStart=1,turnStart=2,turnEnd=3,roundEnd=4,move=1,enter=2,through=3,leave=4}
+function triggerLabel(kind,phase,ops)
+    local family=families[kind] or kind:gsub("^%l",string.upper)
+    local when=timing[phase] or phase
+    local flow=type(ops)=="table" and "Waits for reactions" or "Continues"
+    if kind=="attack" or kind=="cmb" then
+        if phase=="before" then when="After rolling, before defence"
+        elseif phase=="preliminary" then when="Hit or miss before chat" end
+    elseif kind=="save" and phase=="preliminary" then when="Success or failure before effects"
+    elseif kind=="movement" and phase=="leave" then flow="Only guided moves wait" end
+    if phase=="final" and type(ops)~="table" then flow="Already resolved" end
+    return family.." / "..when,flow,string.format("%s %02d %s",family,phaseOrder[phase] or 9,phase)
+end
+
 -- Installed before tabletop observers wrap the native result handler.
 -- The replay branch is keyed by roll table, never by actor or last result.
 function onInit()

@@ -1,12 +1,12 @@
 # PF1 Trigger & Reaction Manager
 
-Current version: 0.1.2
+Current version: 0.1.3
 
 Preview for Fantasy Grounds Unity with PFRPG and 3.5E. The automated checks use Lua, native source references and simulated tabletop services. Live host/client testing is outstanding. Start with a disposable campaign. [Public API and architecture](API.md) · [Verification and tabletop test plan](TESTING.md)
 
 ## Install and try it
 
-Build with `python3 tools/build.py build PF1-Trigger-Reaction-Manager` or use the matching release asset. Put the single .ext in the Fantasy Grounds data folder under extensions. Remove older copies. Enable **PF1 Trigger & Reaction Manager** when loading the campaign. Check for the 0.1.2 announcement.
+Build with `python3 tools/build.py build PF1-Trigger-Reaction-Manager` or use the matching release asset. Put the single .ext in the Fantasy Grounds data folder under extensions. Remove older copies. Enable **PF1 Trigger & Reaction Manager** when loading the campaign. Check for the 0.1.3 announcement.
 
 1. Put the character in the Combat Tracker (CT). Open the character sheet's **Combat → Reactions** window. The GM can also activate an NPC and use `/trmanage`. NPC entries belong to that CT instance. PC definitions persist on the character.
 2. Add a reaction, name it and leave Automatic unchecked for Ask. Choose **manual / test**, **All** for both relationships and no link. Set a round limit of one. Choose Conditional, success → miss, failure → unchanged. Enable it.
@@ -24,7 +24,16 @@ Build with `python3 tools/build.py build PF1-Trigger-Reaction-Manager` or use th
 
 ## Trigger catalogue
 
-Search Trigger by family or phase. Each row marked **pauses** can delay that local stage. A paused roll holds only its own continuation. Other targets, CT advancement and unrelated dice continue.
+Click **Trigger** and choose when to react. The left column lists distinct timings in play order. The **Original action** column explains what happens at that timing. Ask and Automatic control how you respond and do not change the timing.
+
+| Original action | What it means |
+| --- | --- |
+| Continues | You can react while the action proceeds. |
+| Waits for reactions | This action waits for decisions and execution. Other targets and unrelated rolls can proceed. |
+| Already resolved | The result is final. A reaction can respond to it without changing it. |
+| Only guided moves wait | Movement run by Map & Geometry Manager can pause. A manual drag has already moved the token. |
+
+For a host attack, choose **After rolling, before defence** to hold chat and let the GM adjust AC. Choose **Hit or miss before chat** to test the provisional outcome and allow an explicit override. You can still search by the original family and phase IDs in the table below.
 
 | Family | Phases and limitations |
 | --- | --- |
@@ -59,7 +68,7 @@ Conditions are ANDed. Add condition lists applicable keys. Enter text without qu
 
 ## Range and resources
 
-Choose owner → source, target or supplied location. A location needs a map and a grid position. Static uses Base as maximum. BAB, skill ranks, character level and caster level use floor(Base + statistic × Rate), e.g. Base 5 and Rate 2.5. Select stat chooses the skill or exact spellset row, including class ID and CL. The rate accepts fractional decimal text. Unlimited removes the maximum. Minimum, sight and line of effect are independently optional. Active reach queries occupied cells against the service's reverse index. Geometry uses map units and whole footprints. Service sight excludes lighting and fog. Reopen the image and use provider refresh after map edits, then `/trsync`. Reach tracking in this provider is limited to tracked friendly actors. Unknown jumps cannot produce reliable intermediate threats.
+Choose owner → source, target or supplied location. A location needs a map and a grid position. Static uses Base as maximum. BAB, skill ranks, ability modifier, character level and caster level use floor(Base + statistic × Rate). **Skill ranks** shows **Select stat**. **Ability modifier** shows **Select ability** with the six current modifiers. **Caster level** shows **Select class** for the exact spellset row. The editor remembers each choice independently and reads the current value during eligibility checks. For example, Base 5 plus Dexterity modifier +3 times Rate 2.5 gives a maximum of 12 map units. The rate accepts fractional decimal text. Unlimited removes the maximum. Minimum, sight and line of effect are independently optional. Active reach queries occupied cells against the service's reverse index. Geometry uses map units and whole footprints. Service sight excludes lighting and fog. Reopen the image and use provider refresh after map edits, then `/trsync`. Reach tracking in this provider is limited to tracked friendly actors. Unknown jumps cannot produce reliable intermediate threats.
 
 Positive limits combine. Zero removes that limit. Day resets on successful native long rest of that actor or GM reset, never at combat start. Round resets on native round start. Turn counts from one owner turn start to the next. Once per source remembers each triggering actor separately and clears at each active CT turn start. For multiple entries sharing a restriction, use the same pool name and matching limits on one owner. Pools share counters by period. AoO uses the CT's aoo and aoomax and the native host receipt. Its reset belongs to the ruleset. Do not manually mark an additional opportunity attack for the same reaction.
 
@@ -79,7 +88,7 @@ Action link searches Auto Damage choices by actor and action name. Choose Self, 
 
 Action target is independent of source/target filters. Choose reaction owner, event source, event target, original targets, no target, or the executor's manually selected CT targets at confirmation. Original targets use the supplied group or the current target when only one is available. Multiple targets dispatch one link each. Damage requires a target. Overrides require one target and a single designated verdict.
 
-**Do not modify** is the default. **Replace result** accepts only a compatible verdict. **Conditional** maps success/hit and failure/miss separately. Use Return verdict from to choose a particular weapon attack or Attack Check in a chain. It defaults to the linked record. Unknown, multiple or incompatible verdicts leave the last valid result intact. A miss cancels a pending critical threat. Hit cannot promote a fumble or bypass outstanding concealment. No native cancel, reroll, redirect, total or defence edits are offered. A valid attack change adds a REACTION marker to native result details.
+**Do not modify** is the default. **Replace result** accepts only a compatible verdict. **Conditional** reveals the aligned **On success / hit** and **On failure / miss** columns for separate mappings. Use Return verdict from to choose a particular weapon attack or Attack Check in a chain. It defaults to the linked record. Unknown, multiple or incompatible verdicts leave the last valid result intact. A miss cancels a pending critical threat. Hit cannot promote a fumble or bypass outstanding concealment. No native cancel, reroll, redirect, total or defence edits are offered. A valid attack change adds a REACTION marker to native result details.
 
 Ask rows are grouped per controller. Check each Yes independently. Unticked means No. Confirm submits, Decline All or closing declines. Save Choices updates per-user, per-record defaults without confirming. Reset to No clears them. First use defaults to No. Automatic reactions bypass this prompt. The GM gets NPC and offline-owner decisions. Player summaries suppress private values, hidden actors and defence. Keep the CT still while responding. The host rechecks eligibility after selections and each result. New matches may be offered. Higher-priority automatic actions can remove the need for later prompts.
 

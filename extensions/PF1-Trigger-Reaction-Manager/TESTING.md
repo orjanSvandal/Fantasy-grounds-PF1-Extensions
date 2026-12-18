@@ -10,14 +10,18 @@ lua5.1 tests/reactions.lua
 FG_NATIVE=/tmp/fg-native-rulesets/current lua5.1 tests/reactions.lua
 lua5.1 extensions/PF1-Trigger-Reaction-Manager/tests/pause.lua
 FG_NATIVE=/tmp/fg-native-rulesets/current lua5.1 extensions/PF1-Trigger-Reaction-Manager/tests/pause.lua
+lua5.1 extensions/PF1-Trigger-Reaction-Manager/tests/editor.lua
+FG_NATIVE=/tmp/fg-native-rulesets/current lua5.1 extensions/PF1-Trigger-Reaction-Manager/tests/editor.lua
 python3 tools/build.py validate all
 python3 tools/build.py build all
 python3 tools/build.py verify all
 ```
 
-Both FG_NATIVE commands are optional and require private local references. The third command loads the native shared 3.5E onAttack comparison with simulated actors, dice and delivery. CI uses a mock comparison. Both paths use the actual Attack Check, stored-roll and Auto Damage dispatcher scripts. The regression fixture observes the damage **builder** being invoked on a hit and suppressed on a miss. It does not apply live damage. Simulations cover successful, tied and failed Ride checks, natural threat, fumble, PFRPG CMB, concurrent targets, host save changes, missing providers, delayed completion, actor ownership, prior choices, usage, nested jobs, duplicate responses and recovery. Mock geometry checks service calls and exact transitions without implementing a grid.
+The FG_NATIVE commands are optional and require private local references. The third command loads the native shared 3.5E onAttack comparison with simulated actors, dice and delivery. CI uses a mock comparison. Both paths use the actual Attack Check, stored-roll and Auto Damage dispatcher scripts. The regression fixture observes the damage **builder** being invoked on a hit and suppressed on a miss. It does not apply live damage. Simulations cover successful, tied and failed Ride checks, natural threat, fumble, PFRPG CMB, concurrent targets, host save changes, missing providers, delayed completion, actor ownership, prior choices, usage, nested jobs, duplicate responses and recovery. Mock geometry checks service calls and exact transitions without implementing a grid.
 
 The local pause fixture runs the GM manual window script and the Auto Damage dispatcher with simulated dice landing, chat delivery, CT, windows and a damage dispatch counter. Its private mode uses CoreRPG resolution and the shared 3.5E attack comparison and AoO handler. It also exercises the merged Geometry 0.2.0 registry and executor with a simulated token write. The fixture runs separately from the repository CI suite.
+
+The extension-local editor test simulates control visibility, picker ordering and filtering, saved selections and range calculations. Private mode loads both rulesets’ ability lists and the actual shared ability bonus function. This fixture runs separately from CI.
 
 Reference announcements inspected for CoreRPG, 3.5E and PFRPG are dated 2026-10-06. No Fantasy Grounds executable or live Unity version was tested. No reference files belong in the package.
 
@@ -30,6 +34,8 @@ The last section of tests/reactions.lua uses os.clock, five friendly actor IDs a
 Use copies of two campaigns, one per supported ruleset. Record the FGU build, ruleset dates, extension versions, options, role, console errors and observed chat order. Repeat steps 1–5 with only this package, then add each optional provider separately before the complete set.
 
 With both light and dark themes, compare the list, editor, picker and prompt with Auto Damage. Check pale text on dark panels, dark text in light fields, checked and unchecked icons, hover, typing, cycling and pressed buttons. Check long prompt summaries and descriptions. Verify the character sheet button follows its native theme. Repeat without Auto Damage or Spell Targeting loaded.
+
+Open the trigger picker. Verify the separate Original action column, attack timings in order, legacy phase searches and normal full-width action links. Cycle every range mode. Confirm Select stat appears next to Skill ranks only. Select an ability and a caster class, switch back, reopen and verify all three choices persist. Change the ability score and check a target at the new range boundary. Switch from Do not modify to Conditional and back. Confirm both outcome headings stay centred above their respective controls and disappear with them. Check default and scaled UI.
 
 Check **PF1 Trigger & Reaction Manager** in the selector. Use an existing attack / before Ask entry with Manual resolution and Consume an attack of opportunity. With Auto Damage Always, have the GM roll against a CT target. Wait at both windows. Check for no attack chat, damage or completion before Continue unchanged. Confirm that the CT increments once at Confirm. Repeat with Decline All, a manually applied AC bonus, a second preliminary reaction, a player decision, a missing target and GM recovery. Verify no duplicate result or cost. Check beforeRoll separately as a notification.
 

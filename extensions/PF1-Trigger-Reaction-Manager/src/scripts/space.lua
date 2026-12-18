@@ -24,6 +24,14 @@ function reach(r,ready)
         r.registered=nil
     end
 end
+function abilityModifier(owner,key)
+    if not key or not DataCommon.ability_ltos[key] then return end
+    local actor=ActorManager.resolveActor(owner)
+    local node=actor and ActorManager.getCreatureNode(actor)
+    local field=node and (ActorManager.isPC(actor) and "abilities."..key..".score" or key)
+    if not node or DB.getValue(node,field)==nil then return end
+    return ActorManager35E.getAbilityBonus(actor,key)
+end
 function distance(r)
     local base=tonumber(r.base) or 0
     if r.range=="static" then return base end
@@ -31,6 +39,7 @@ function distance(r)
     local stat
     if r.range=="bab" then stat=DB.getValue(node,"attackbonus.base")
     elseif r.range=="level" then stat=DB.getValue(node,"level")
+    elseif r.range=="ability" then stat=abilityModifier(r.owner,r.stat)
     elseif r.range=="ranks" then stat=TRRecords.ranks(r.owner,r.stat)
     elseif r.range=="caster" then
         -- Exact spell class row, e.g. spellset.id-00002.

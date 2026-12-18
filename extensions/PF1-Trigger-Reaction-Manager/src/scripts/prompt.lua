@@ -37,7 +37,9 @@ function close(key)
     end
 end
 local function summary(e,gm)
-    local fields={e.event.." / "..e.phase,e.continue and "Action paused" or "Notification"}
+    local label=TRNative.triggerLabel(e.event,e.phase)
+    local state=e.continue and "Action paused" or (e.phase=="final" and "Already resolved" or "Action continues")
+    local fields={label,state}
     local visible=gm or (not e.secret and ActionsManager.getShowResultToPlayer(e.source,e.target)
         and (not e.source or ActorManager.isVisible(e.source)) and (not e.target or ActorManager.isVisible(e.target)))
     if visible then

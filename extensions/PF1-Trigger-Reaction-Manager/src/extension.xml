@@ -2,7 +2,7 @@
 <root version="3.0">
     <properties>
         <name>PF1 Trigger &amp; Reaction Manager</name>
-        <version>0.1.2</version>
+        <version>0.1.3</version>
         <description>Configure event reactions, usage, prompts and optional action links.</description>
         <loadorder>1220</loadorder>
         <ruleset><name>3.5E</name></ruleset>

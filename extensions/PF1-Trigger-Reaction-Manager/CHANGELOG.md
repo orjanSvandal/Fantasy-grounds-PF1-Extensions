@@ -1,5 +1,11 @@
 # Trigger & Reaction Manager changelog
 
+## 0.1.3
+
+- Describe trigger timings in play order and show how the original action proceeds in a separate column. Preserve existing phase keys and search terms.
+- Move the skill, class and new ability modifier selectors beside the range mode. Remember the three choices independently. Read current modifiers from the ruleset.
+- Align each result heading with its field. Show conditional choices only in Conditional mode and hide unused range inputs.
+
 ## 0.1.2
 
 - Show PF1 Trigger & Reaction Manager in the extension selector and startup message.
