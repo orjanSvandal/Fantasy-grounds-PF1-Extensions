@@ -9,6 +9,7 @@ Community extensions for Fantasy Grounds Unity, primarily for Pathfinder 1st Edi
 | [Power Words](extensions/PF1-Power-Words/README.md) | Adds stat conditions, formulas and Cast triggers to effects. |
 | [Skill Checks](extensions/PF1-Skill-Checks/README.md) | Adds configurable Attack Checks, opposed rolls and success effects. |
 | [Spell Targeting](extensions/PF1-Spell-Targeting/README.md) | Previews spell areas on maps and lets users confirm targets before casting. |
+| [Trigger & Reaction Manager](extensions/PF1-Trigger-Reaction-Manager/README.md) | Configures actor reactions, prompts, usage and explicit overrides. Supports optional action links and Active Reach. |
 | [Wall Draw](extensions/PF1-Wall-Draw/README.md) | Draws and manages map walls using Spell Targeting's placement API. |
 | [Wall Art](extensions/PF1-Wall-Draw/modules/PF1-Wall-Art/README.md) | Supplies wall images in a companion asset module. |
 

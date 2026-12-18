@@ -1,0 +1,628 @@
+<?xml version='1.0' encoding='utf-8'?>
+<root>
+    <windowclass name="charsheet_combat" merge="join">
+        <sheetdata>
+            <button_text_sm name="pf1tr_manage">
+                <anchored to="saveframe" position="insidetopleft" offset="17,6" width="78" height="18" />
+                <state text="Reactions" />
+                <script>function onButtonPress() if ActorManager.isOwner(window.getDatabaseNode()) then Interface.openWindow("pf1tr_list",window.getDatabaseNode()) end end</script>
+            </button_text_sm>
+        </sheetdata>
+    </windowclass>
+    <windowclass name="pf1tr_list">
+        <frame>utilitybox</frame>
+        <placement>
+            <size width="758" height="440" />
+            <nosave />
+        </placement>
+        <sizelimits>
+            <minimum width="758" height="440" />
+        </sizelimits>
+        <script file="campaign/list.lua" />
+        <sheetdata>
+            <stringcontrol name="heading">
+                <bounds>25,24,430,20</bounds>
+                <font>sheettext</font>
+                <readonly />
+            </stringcontrol>
+            <button_text_sm name="create">
+                <bounds>475,24,85,20</bounds>
+                <state text="Add" />
+                <script>function onButtonPress() window.add() end</script>
+            </button_text_sm>
+            <button_text_sm name="refreshrows">
+                <bounds>572,24,75,20</bounds>
+                <state text="Refresh" />
+                <script>function onButtonPress() window.refresh() end</script>
+            </button_text_sm>
+            <button_text_sm name="done">
+                <bounds>660,24,70,20</bounds>
+                <state text="Close" />
+                <script>function onButtonPress() window.close() end</script>
+            </button_text_sm>
+            <stringcontrol name="header">
+                <bounds>26,58,680,20</bounds>
+                <font>sheetlabel</font>
+                <static text="On     Reaction                            Trigger and mode                        Order and management" />
+                <readonly />
+            </stringcontrol>
+            <windowlist name="entries">
+                <bounds>24,83,692,298</bounds>
+                <class>pf1tr_row</class>
+                <datasource>.pf1tr</datasource>
+                <sortby>
+                    <field>order</field>
+                </sortby>
+            </windowlist>
+            <scrollbar_list name="entries_scroll">
+                <anchored to="entries" />
+                <target>entries</target>
+            </scrollbar_list>
+            <stringcontrol name="status">
+                <bounds>24,392,700,20</bounds>
+                <font>sheettext</font>
+                <readonly />
+            </stringcontrol>
+        </sheetdata>
+    </windowclass>
+    <windowclass name="pf1tr_row">
+        <sizelimits>
+            <minimum height="53" />
+        </sizelimits>
+        <script file="campaign/row.lua" />
+        <sheetdata>
+            <button_checkbox name="enabled">
+                <bounds>2,4,20,20</bounds>
+                <tooltip text="Enable reaction" />
+            </button_checkbox>
+            <simplestring name="name">
+                <bounds>29,4,180,20</bounds>
+            </simplestring>
+            <stringcontrol name="trigger">
+                <bounds>216,4,195,20</bounds>
+                <font>sheettext</font>
+                <readonly />
+            </stringcontrol>
+            <stringcontrol name="summary">
+                <bounds>29,26,638,20</bounds>
+                <font>sheettext</font>
+                <readonly />
+            </stringcontrol>
+            <basicnumber name="order">
+                <bounds>0,0,10,20</bounds>
+                <invisible />
+            </basicnumber>
+            <button_text_sm name="up">
+                <bounds>415,4,32,20</bounds>
+                <state text="Up" />
+                <script>function onButtonPress() window.click("up") end</script>
+            </button_text_sm>
+            <button_text_sm name="down">
+                <bounds>455,4,32,20</bounds>
+                <state text="Dn" />
+                <script>function onButtonPress() window.click("down") end</script>
+            </button_text_sm>
+            <button_text_sm name="edit">
+                <bounds>496,4,35,20</bounds>
+                <state text="Edit" />
+                <script>function onButtonPress() window.click("edit") end</script>
+            </button_text_sm>
+            <button_text_sm name="copy">
+                <bounds>540,4,42,20</bounds>
+                <state text="Copy" />
+                <script>function onButtonPress() window.click("copy") end</script>
+            </button_text_sm>
+            <button_text_sm name="reset">
+                <bounds>592,4,43,20</bounds>
+                <state text="Reset" />
+                <script>function onButtonPress() window.click("reset") end</script>
+            </button_text_sm>
+            <button_text_sm name="remove">
+                <bounds>646,4,34,20</bounds>
+                <state text="Del" />
+                <script>function onButtonPress() window.click("remove") end</script>
+            </button_text_sm>
+        </sheetdata>
+    </windowclass>
+    <windowclass name="pf1tr_edit">
+        <frame>utilitybox</frame>
+        <placement>
+            <size width="704" height="660" />
+            <nosave />
+        </placement>
+        <sizelimits>
+            <minimum width="704" height="660" />
+        </sizelimits>
+        <script file="campaign/editor.lua" />
+        <sheetdata>
+            <stringcontrol name="title">
+                <bounds>25,23,115,20</bounds>
+                <font>sheetlabel</font>
+                <static text="REACTION" />
+                <readonly />
+            </stringcontrol>
+            <basicstring name="name">
+                <bounds>137,22,262,20</bounds>
+            </basicstring>
+            <button_checkbox name="enabled">
+                <bounds>413,22,20,20</bounds>
+                <tooltip text="Enable" />
+            </button_checkbox>
+            <stringcontrol name="onlabel">
+                <bounds>436,23,55,20</bounds>
+                <font>sheetlabel</font>
+                <static text="On" />
+                <readonly />
+            </stringcontrol>
+            <button_checkbox name="auto">
+                <bounds>480,22,20,20</bounds>
+                <tooltip text="Execute automatically instead of asking" />
+            </button_checkbox>
+            <stringcontrol name="autolabel">
+                <bounds>504,23,95,20</bounds>
+                <font>sheetlabel</font>
+                <static text="Automatic" />
+                <readonly />
+            </stringcontrol>
+            <button_text_sm name="done">
+                <bounds>601,22,74,20</bounds>
+                <state text="Close" />
+                <script>function onButtonPress() window.close() end</script>
+            </button_text_sm>
+            <stringcontrol name="desc">
+                <bounds>25,55,110,20</bounds>
+                <font>sheetlabel</font>
+                <static text="Description" />
+                <readonly />
+            </stringcontrol>
+            <basicstring name="description">
+                <bounds>137,55,534,20</bounds>
+            </basicstring>
+            <button_text_sm name="eventbutton">
+                <bounds>26,91,95,20</bounds>
+                <state text="Trigger..." />
+                <script>function onButtonPress() window.triggerPicker() end</script>
+            </button_text_sm>
+            <stringcontrol name="selected">
+                <bounds>137,91,230,20</bounds>
+                <font>sheettext</font>
+                <readonly />
+            </stringcontrol>
+            <button_stringcycler name="outcome">
+                <bounds>374,91,108,20</bounds>
+                <parameters>
+                    <defaultlabel>Any result</defaultlabel>
+                </parameters>
+            </button_stringcycler>
+            <button_checkbox name="original">
+                <bounds>499,91,20,20</bounds>
+                <tooltip text="Match initial result instead of current result" />
+            </button_checkbox>
+            <stringcontrol name="origlabel">
+                <bounds>525,91,150,20</bounds>
+                <font>sheetlabel</font>
+                <static text="Use original result" />
+                <readonly />
+            </stringcontrol>
+            <stringcontrol name="sourcelabel">
+                <bounds>26,127,102,20</bounds>
+                <font>sheetlabel</font>
+                <static text="Event source" />
+                <readonly />
+            </stringcontrol>
+            <button_stringcycler name="source">
+                <bounds>139,127,98,20</bounds>
+                <parameters>
+                    <defaultlabel>All</defaultlabel>
+                    <labels>Self|Ally|Enemy</labels>
+                    <values>self|ally|enemy</values>
+                </parameters>
+            </button_stringcycler>
+            <stringcontrol name="targetlabel">
+                <bounds>257,127,102,20</bounds>
+                <font>sheetlabel</font>
+                <static text="Event target" />
+                <readonly />
+            </stringcontrol>
+            <button_stringcycler name="target">
+                <bounds>370,127,98,20</bounds>
+                <parameters>
+                    <defaultlabel>All</defaultlabel>
+                    <labels>Self|Ally|Enemy</labels>
+                    <values>self|ally|enemy</values>
+                </parameters>
+            </button_stringcycler>
+            <stringcontrol name="prioritylabel">
+                <bounds>497,127,90,20</bounds>
+                <font>sheetlabel</font>
+                <static text="Priority" />
+                <readonly />
+            </stringcontrol>
+            <basicnumber name="priority">
+                <bounds>601,127,66,20</bounds>
+            </basicnumber>
+            <button_text_sm name="addcondition">
+                <bounds>26,162,112,20</bounds>
+                <state text="Add condition" />
+                <script>function onButtonPress() window.addCondition() end</script>
+            </button_text_sm>
+            <stringcontrol name="conditionhint">
+                <bounds>157,162,508,20</bounds>
+                <font>sheetlabel</font>
+                <static text="All rows required   /   Subject, condition and value (e.g. Ride&gt;=5)" />
+                <readonly />
+            </stringcontrol>
+            <windowlist name="tests">
+                <bounds>26,192,635,84</bounds>
+                <class>pf1tr_condition</class>
+                <datasource>.conditions</datasource>
+            </windowlist>
+            <scrollbar_list name="tests_scroll">
+                <anchored to="tests" />
+                <target>tests</target>
+            </scrollbar_list>
+            <stringcontrol name="usage">
+                <bounds>26,287,640,20</bounds>
+                <font>sheetlabel</font>
+                <static text="USES    /    Zero means unlimited                    Shared pool name (optional)" />
+                <readonly />
+            </stringcontrol>
+            <stringcontrol name="daylabel">
+                <bounds>26,318,55,20</bounds>
+                <font>sheetlabel</font>
+                <static text="Day" />
+                <readonly />
+            </stringcontrol>
+            <basicnumber name="day">
+                <bounds>84,318,32,20</bounds>
+            </basicnumber>
+            <stringcontrol name="roundlabel">
+                <bounds>127,318,55,20</bounds>
+                <font>sheetlabel</font>
+                <static text="Round" />
+                <readonly />
+            </stringcontrol>
+            <basicnumber name="round">
+                <bounds>185,318,32,20</bounds>
+            </basicnumber>
+            <stringcontrol name="turnlabel">
+                <bounds>245,318,55,20</bounds>
+                <font>sheetlabel</font>
+                <static text="Turn" />
+                <readonly />
+            </stringcontrol>
+            <basicnumber name="turn">
+                <bounds>303,318,32,20</bounds>
+            </basicnumber>
+            <basicstring name="pool">
+                <bounds>355,318,314,20</bounds>
+            </basicstring>
+            <button_checkbox name="once">
+                <bounds>26,348,20,20</bounds>
+                <tooltip text="One use per triggering actor in each CT turn" />
+            </button_checkbox>
+            <stringcontrol name="oncelabel">
+                <bounds>52,348,285,20</bounds>
+                <font>sheetlabel</font>
+                <static text="Once per source per active turn" />
+                <readonly />
+            </stringcontrol>
+            <button_checkbox name="aoo">
+                <bounds>354,348,20,20</bounds>
+                <tooltip text="Consume native attack of opportunity" />
+            </button_checkbox>
+            <stringcontrol name="aoolabel">
+                <bounds>379,348,266,20</bounds>
+                <font>sheetlabel</font>
+                <static text="Consume an attack of opportunity" />
+                <readonly />
+            </stringcontrol>
+            <stringcontrol name="spatial">
+                <bounds>26,382,115,20</bounds>
+                <font>sheetlabel</font>
+                <static text="Range to" />
+                <readonly />
+            </stringcontrol>
+            <button_stringcycler name="endpoint">
+                <bounds>135,382,94,20</bounds>
+                <parameters>
+                    <defaultlabel>Source</defaultlabel>
+                    <labels>Target|Location</labels>
+                    <values>target|location</values>
+                </parameters>
+            </button_stringcycler>
+            <button_stringcycler name="range">
+                <bounds>248,382,130,20</bounds>
+                <parameters>
+                    <defaultlabel>Unlimited</defaultlabel>
+                    <labels>Static|BAB|Skill ranks|Caster level|Level|Active reach</labels>
+                    <values>static|bab|ranks|caster|level|reach</values>
+                </parameters>
+            </button_stringcycler>
+            <button_checkbox name="sight">
+                <bounds>398,382,20,20</bounds>
+                <tooltip text="Require line of sight" />
+            </button_checkbox>
+            <stringcontrol name="sightlabel">
+                <bounds>421,382,84,20</bounds>
+                <font>sheetlabel</font>
+                <static text="Sight" />
+                <readonly />
+            </stringcontrol>
+            <button_checkbox name="effect">
+                <bounds>504,382,20,20</bounds>
+                <tooltip text="Require line of effect" />
+            </button_checkbox>
+            <stringcontrol name="effectlabel">
+                <bounds>530,382,140,20</bounds>
+                <font>sheetlabel</font>
+                <static text="Line of effect" />
+                <readonly />
+            </stringcontrol>
+            <stringcontrol name="minimumlabel">
+                <bounds>26,416,43,20</bounds>
+                <font>sheetlabel</font>
+                <static text="Min" />
+                <readonly />
+            </stringcontrol>
+            <basicnumber name="minimum">
+                <bounds>73,416,50,20</bounds>
+            </basicnumber>
+            <stringcontrol name="baselabel">
+                <bounds>139,416,43,20</bounds>
+                <font>sheetlabel</font>
+                <static text="Base" />
+                <readonly />
+            </stringcontrol>
+            <basicnumber name="base">
+                <bounds>186,416,50,20</bounds>
+            </basicnumber>
+            <stringcontrol name="ratelabel">
+                <bounds>259,416,43,20</bounds>
+                <font>sheetlabel</font>
+                <static text="Rate" />
+                <readonly />
+            </stringcontrol>
+            <basicstring name="rate">
+                <bounds>306,416,50,20</bounds>
+            </basicstring>
+            <button_text_sm name="statisticbutton">
+                <bounds>378,416,83,20</bounds>
+                <state text="Select stat" />
+                <script>function onButtonPress() window.statistic() end</script>
+            </button_text_sm>
+            <basicstring name="stat">
+                <bounds>481,416,187,20</bounds>
+            </basicstring>
+            <button_text_sm name="actionbutton">
+                <bounds>26,455,104,20</bounds>
+                <state text="Action link..." />
+                <script>function onButtonPress() window.selectAction(false) end</script>
+            </button_text_sm>
+            <stringcontrol name="linkname">
+                <bounds>145,455,525,20</bounds>
+                <font>sheettext</font>
+                <readonly />
+            </stringcontrol>
+            <stringcontrol name="targeting">
+                <bounds>26,487,108,20</bounds>
+                <font>sheetlabel</font>
+                <static text="Action target" />
+                <readonly />
+            </stringcontrol>
+            <button_stringcycler name="destination">
+                <bounds>147,487,183,20</bounds>
+                <parameters>
+                    <defaultlabel>Event source</defaultlabel>
+                    <labels>Reaction owner|Event target|Original targets|No target|Manual CT selection</labels>
+                    <values>owner|target|original|none|manual</values>
+                </parameters>
+            </button_stringcycler>
+            <stringcontrol name="notice">
+                <bounds>351,487,332,38</bounds>
+                <font>sheettext</font>
+                <readonly />
+            </stringcontrol>
+            <stringcontrol name="resultlabels">
+                <bounds>26,531,630,20</bounds>
+                <font>sheetlabel</font>
+                <static text="RESULT HANDLING                    On success / hit                 On failure / miss" />
+                <readonly />
+            </stringcontrol>
+            <button_stringcycler name="mode">
+                <bounds>27,559,186,20</bounds>
+                <parameters>
+                    <defaultlabel>Do not modify</defaultlabel>
+                    <labels>Replace result|Conditional</labels>
+                    <values>replace|conditional</values>
+                </parameters>
+            </button_stringcycler>
+            <button_stringcycler name="pass">
+                <bounds>236,559,146,20</bounds>
+                <parameters>
+                    <defaultlabel>Unchanged</defaultlabel>
+                </parameters>
+            </button_stringcycler>
+            <button_stringcycler name="fail">
+                <bounds>415,559,146,20</bounds>
+                <parameters>
+                    <defaultlabel>Unchanged</defaultlabel>
+                </parameters>
+            </button_stringcycler>
+            <button_text_sm name="producer">
+                <bounds>26,600,159,20</bounds>
+                <state text="Return verdict from..." />
+                <script>function onButtonPress() window.selectAction(true) end</script>
+            </button_text_sm>
+            <stringcontrol name="producername">
+                <bounds>201,600,474,20</bounds>
+                <font>sheettext</font>
+                <readonly />
+            </stringcontrol>
+        </sheetdata>
+    </windowclass>
+    <windowclass name="pf1tr_condition">
+        <sizelimits>
+            <minimum height="32" />
+        </sizelimits>
+        <sheetdata>
+            <button_stringcycler name="who">
+                <bounds>8,5,105,20</bounds>
+                <parameters>
+                    <defaultlabel>Owner</defaultlabel>
+                    <labels>Source|Target</labels>
+                    <values>source|target</values>
+                </parameters>
+            </button_stringcycler>
+            <simplestring name="kind">
+                <bounds>133,5,154,20</bounds>
+                <readonly />
+            </simplestring>
+            <basicstring name="value">
+                <bounds>297,5,270,20</bounds>
+            </basicstring>
+            <button_text_sm name="remove">
+                <bounds>586,5,38,20</bounds>
+                <state text="Del" />
+                <script>function onButtonPress() DB.deleteNode(window.getDatabaseNode()) end</script>
+            </button_text_sm>
+        </sheetdata>
+    </windowclass>
+    <windowclass name="pf1tr_picker">
+        <frame>utilitybox</frame>
+        <placement>
+            <size width="600" height="440" />
+            <nosave />
+        </placement>
+        <sizelimits>
+            <minimum width="600" height="440" />
+        </sizelimits>
+        <script file="campaign/picker.lua" />
+        <sheetdata>
+            <stringcontrol name="caption">
+                <bounds>24,23,472,20</bounds>
+                <font>sheettext</font>
+                <readonly />
+            </stringcontrol>
+            <button_text_sm name="cancel">
+                <bounds>493,23,78,20</bounds>
+                <state text="Cancel" />
+                <script>function onButtonPress() window.close() end</script>
+            </button_text_sm>
+            <stringcontrol name="look">
+                <bounds>24,59,54,20</bounds>
+                <font>sheetlabel</font>
+                <static text="Find" />
+                <readonly />
+            </stringcontrol>
+            <basicstringc name="search">
+                <bounds>85,59,348,20</bounds>
+                <script>function onValueChanged() window.refresh() end</script>
+            </basicstringc>
+            <button_stringcycler name="side">
+                <bounds>454,59,111,20</bounds>
+                <parameters>
+                    <defaultlabel>All actors</defaultlabel>
+                    <labels>Self|Allies|Enemies</labels>
+                    <values>self|ally|enemy</values>
+                </parameters>
+                <sourceless />
+                <script>function onValueChanged() window.refresh() end</script>
+            </button_stringcycler>
+            <windowlist name="matches">
+                <bounds>24,96,529,280</bounds>
+                <class>pf1tr_pickrow</class>
+                <skipempty />
+                <script>function onFilter(row) return window.matchesFilter(row.item) end</script>
+            </windowlist>
+            <scrollbar_list name="matches_scroll">
+                <anchored to="matches" />
+                <target>matches</target>
+            </scrollbar_list>
+            <stringcontrol name="status">
+                <bounds>25,388,515,20</bounds>
+                <font>sheettext</font>
+                <readonly />
+            </stringcontrol>
+        </sheetdata>
+    </windowclass>
+    <windowclass name="pf1tr_pickrow">
+        <sizelimits>
+            <minimum height="29" />
+        </sizelimits>
+        <sheetdata>
+            <button_text_sm name="select">
+                <bounds>4,4,516,20</bounds>
+                <state text="Choose" />
+                <script>function onButtonPress() window.windowlist.window.pick(window.item) end</script>
+            </button_text_sm>
+        </sheetdata>
+    </windowclass>
+    <windowclass name="pf1tr_prompt">
+        <frame>utilitybox</frame>
+        <placement>
+            <size width="585" height="343" />
+            <nosave />
+        </placement>
+        <sizelimits>
+            <minimum width="585" height="343" />
+        </sizelimits>
+        <script file="campaign/prompt.lua" />
+        <sheetdata>
+            <stringcontrol name="summary">
+                <bounds>24,20,534,55</bounds>
+                <font>sheettext</font>
+                <readonly />
+            </stringcontrol>
+            <windowlist name="choices">
+                <bounds>24,80,518,184</bounds>
+                <class>pf1tr_choice</class>
+                <skipempty />
+            </windowlist>
+            <scrollbar_list name="choices_scroll">
+                <anchored to="choices" />
+                <target>choices</target>
+            </scrollbar_list>
+            <button_text_sm name="confirm">
+                <bounds>25,288,112,20</bounds>
+                <state text="Confirm" />
+                <script>function onButtonPress() window.submit("confirm") end</script>
+            </button_text_sm>
+            <button_text_sm name="decline">
+                <bounds>149,288,113,20</bounds>
+                <state text="Decline All" />
+                <script>function onButtonPress() window.submit("decline") end</script>
+            </button_text_sm>
+            <button_text_sm name="save">
+                <bounds>275,288,138,20</bounds>
+                <state text="Save Choices" />
+                <script>function onButtonPress() window.submit("save") end</script>
+            </button_text_sm>
+            <button_text_sm name="reset">
+                <bounds>426,288,124,20</bounds>
+                <state text="Reset to No" />
+                <script>function onButtonPress() window.submit("reset") end</script>
+            </button_text_sm>
+        </sheetdata>
+    </windowclass>
+    <windowclass name="pf1tr_choice">
+        <sizelimits>
+            <minimum height="56" />
+        </sizelimits>
+        <sheetdata>
+            <buttonc_checkbox name="yes">
+                <bounds>5,7,20,20</bounds>
+            </buttonc_checkbox>
+            <stringcontrol name="title">
+                <bounds>34,3,479,20</bounds>
+                <font>sheettext</font>
+                <readonly />
+            </stringcontrol>
+            <stringcontrol name="detail">
+                <bounds>34,24,479,30</bounds>
+                <font>sheettext</font>
+                <readonly />
+            </stringcontrol>
+        </sheetdata>
+    </windowclass>
+</root>

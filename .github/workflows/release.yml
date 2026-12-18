@@ -13,6 +13,7 @@ on:
           - PF1-Power-Words
           - PF1-Skill-Checks
           - PF1-Spell-Targeting
+          - PF1-Trigger-Reaction-Manager
           - PF1-Wall-Draw
           - PF1-Wall-Art
 

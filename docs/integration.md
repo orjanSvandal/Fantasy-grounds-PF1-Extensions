@@ -10,6 +10,7 @@ The reported load orders come from the packaged manifests. Actual execution orde
 | Combat Rewind | 1200 | Intercepts its configured rewind Casts and snapshots initiative changes. Spell Targeting checks `pf1rw_cast` to exclude these Casts. |
 | Wall Draw | 1209 | Declares `PF1-Spell-Targeting` as an extension dependency and checks its wall placement API version at tabletop initialization. |
 | Spell Targeting | 1210 | Coordinates wall placement with Wall Draw and consults existing Cast adapters. Linked Casts with explicit targets pass through its native `actionDirect` wrapper. |
+| Trigger & Reaction Manager | 1220 | Installs a native result adapter at initialization and host gates after tabletop observers. Optionally calls Auto Damage 1.5 and Map & Geometry v1. |
 
 ## Shared hooks and data
 
@@ -24,6 +25,8 @@ The reported load orders come from the packaged manifests. Actual execution orde
 - `PF1AutoDamageData` has the [published-in-package API and reaction example](../extensions/PF1-Auto-Damage/src/PF1-Auto-Damage-Action-Data-API.md). Action data is visible only for the context lifetime and to the session that receives the relevant native data.
 - Wall Draw checks `PF1SpellTargeting.wallPlacementApiVersion` and calls `registerWallPlacementProvider(offerPlacement, PF1WallDrawProfiles.matchesSpell)`. Use [the registration code](../extensions/PF1-Wall-Draw/src/scripts/manager_wall_draw.lua) and [the dispatcher](../extensions/PF1-Spell-Targeting/src/scripts/manager_spell_targeting.lua) together when editing the provider contract. The provider is specific to wall placement. It shares helpers for manual placement and marker creation.
 - The `pf1rw_cast` flag and `PF1StatEffects.hasCastRows` are existing integration points. Other exported script functions primarily serve package internals and native UI bindings. Verify their contracts before using them across extensions.
+
+- [Trigger & Reaction Manager API](../extensions/PF1-Trigger-Reaction-Manager/API.md) describes local publication, continuations, parent identities and lifecycle notifications. See its [test matrix](../extensions/PF1-Trigger-Reaction-Manager/TESTING.md) before changing roll hooks or the Auto Damage link API.
 
 ## Fantasy Grounds Unity smoke checks
 

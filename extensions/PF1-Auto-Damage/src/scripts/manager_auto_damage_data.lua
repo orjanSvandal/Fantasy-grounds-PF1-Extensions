@@ -102,6 +102,10 @@ function release(lease)
     if context.count == 0 then
         tContexts[context.id] = nil
         log("cleanup", context.id)
+        if context.complete then
+            local ok, err = pcall(context.complete, context.verdict, context.id, context.problem)
+            if not ok then log("completion failed", err) end
+        end
         for _, receipt in pairs(context.receipts or {}) do Comm.deliverOOBMessage(receipt.message, receipt.owner) end
     end
     return true
@@ -193,6 +197,33 @@ local function diceResults(dice)
         end
     end
     if #resolved > 0 then return resolved end
+end
+
+-- Seed a private context without emitting a synthetic resolved roll.
+function initializeLink(id, options, callback)
+    local context = tContexts[id]
+    context.complete, context.producer = callback, options.producer
+    if options.seed then
+        local seed = options.seed
+        local source, actor = participant(context, seed.actor)
+        if actor then
+            actor.LAST = { SOURCE = source, TYPE = seed.kind, TOTAL = seed.total, DICE = diceResults(seed.dice) }
+        end
+    end
+end
+
+function isProducer(id, path)
+    return path and tContexts[id] and tContexts[id].producer == path
+end
+
+function designate(id, path, verdict)
+    local context = tContexts[id]
+    if not context or not path or context.producer ~= path then return end
+    if context.verdict or context.problem then
+        context.verdict, context.problem = nil, "Ambiguous result producer"
+    else
+        context.verdict = verdict
+    end
 end
 
 local function natural(dice)
@@ -456,6 +487,7 @@ function cancel(id)
         end
     end
     tContexts[id] = nil
+    if context.complete then pcall(context.complete, nil, id, "Context cancelled") end
     log("cleanup (canceled)", id)
     return true
 end
