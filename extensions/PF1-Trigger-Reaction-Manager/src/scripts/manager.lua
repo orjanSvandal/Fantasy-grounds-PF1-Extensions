@@ -79,7 +79,13 @@ local function execute(r,e,job,begin,done)
         if problem=="Missing action link" or TRSpace.required(r) and not TRSpace.service() then return problem end
         job.manual=true
         job.begin=begin
-        report(e.id.." "..(r.name or r.id).." | "..problem..". GM /trbegin "..e.id.." then /trresult "..e.id.." success|failure|hit|miss|unchanged or /trabort "..e.id)
+        job.reason=problem
+        -- An explicit Yes starts an intentionally manual action. A broken
+        -- integration or automatic entry still needs the GM's consent.
+        if not r.auto and (not r.link or r.link=="") and not begin() then
+            return done(nil,"Manual reaction could not start")
+        end
+        TRPrompt.openManual(e,job)
         return
     end
     local who=executor(r)
@@ -119,6 +125,28 @@ local function execute(r,e,job,begin,done)
             completed(nil,"",why)
         end
     end
+end
+
+-- Both the GM dialog and legacy chat commands use this same job check.
+function manualAction(id,key,action)
+    if not Session.IsHost then return false end
+    local e=api.context(id)
+    local job=e and e.job
+    if not job or not job.manual or job.key~=key or job.returned then return false end
+    if action=="skip" then return api.resume(id,"abort") end
+    if action=="start" then
+        if job.started then return true end
+        if not api.eligible(job.r,e,job.token) or not job.begin() then
+            api.resume(id,"abort")
+            report("Usage or actor unavailable")
+            return false
+        end
+        TRPrompt.refreshManual(key)
+        return true
+    end
+    if not job.started then return false end
+    if action~="success" and action~="failure" and action~="hit" and action~="miss" and action~="unchanged" then return false end
+    return api.submit(id,key,action)
 end
 
 local commands="trhelp trdebug trstatus trreactions trpending trcontext trresume trdecline trabort trcancel trreset trstats trtest trmanage trprompt trbegin trresult trallow trsync"
@@ -178,12 +206,11 @@ local function command(cmd,text)
         local e=api.context(id)
         local job=e and e.job
         if not job or not job.manual then return report("No manual reaction waiting") end
-        if cmd=="trbegin" then
-            if job.started then return end
-            if not api.eligible(job.r,e,job.token) or not job.begin() then api.resume(id,"abort"); return report("Usage or actor unavailable") end
-            report(id.." manual execution started")
-        elseif job.started then api.submit(id,job.key,arg)
-        else report("Use /trbegin before resolving") end
+        local action=cmd=="trbegin" and "start" or arg
+        if cmd=="trresult" and (not job.started or action=="skip" or action=="start") then
+            return report("Start first, then return success, failure, hit, miss or unchanged")
+        end
+        if not manualAction(id,job.key,action) then report("Manual action unavailable or invalid result") end
     else
         local ok,why=api.resume(id,cmd:sub(3))
         if not ok then report(why or "Unknown context") end
@@ -192,7 +219,7 @@ end
 function onTabletopInit()
     env={error=report,present=TRRecords.present,status=TRRecords.status,relation=TRRecords.relation,live=TRRecords.live,enable=TRRecords.enable,
         count=TRRecords.count,spend=TRRecords.spend,reset=TRRecords.reset,aoo=TRRecords.aoo,useAoO=TRRecords.useAoO,
-        user=TRPrompt.user,save=TRPrompt.save,prompt=TRPrompt.offer,close=TRPrompt.close,
+        user=TRPrompt.user,save=TRPrompt.save,prompt=TRPrompt.offer,close=TRPrompt.close,closeManual=TRPrompt.closeManual,
         reach=TRSpace.reach,geometry=TRSpace.geometry,execute=execute}
     api=PF1TR.new(env)
     api.capabilities=capabilities
@@ -225,6 +252,6 @@ end
 function onTabletopClose()
     if not PF1TR.api then return end
     for id in pairs(api.saved) do api.remove(id) end
-    if TRSpace.service() then TRSpace.service().subscribe("pf1tr.move",nil) end
+    TRSpace.disconnect()
     PF1TR.api=nil
 end

@@ -646,4 +646,72 @@
             </stringcontrol>
         </sheetdata>
     </windowclass>
+    <windowclass name="pf1tr_manual">
+        <frame>pf1tr_dialog_panel_frame</frame>
+        <placement>
+            <size width="600" height="256" />
+            <nosave />
+        </placement>
+        <sizelimits><minimum width="600" height="256" /></sizelimits>
+        <script file="campaign/manual.lua" />
+        <sheetdata>
+            <stringcontrol name="heading">
+                <bounds>24,15,552,26</bounds>
+                <font>pf1tr_dialog_title</font>
+                <readonly />
+            </stringcontrol>
+            <stringcontrol name="subject">
+                <bounds>24,46,552,21</bounds>
+                <font>pf1tr_dialog_label</font>
+                <readonly />
+            </stringcontrol>
+            <stringcontrol name="summary">
+                <bounds>24,73,552,58</bounds>
+                <font>pf1tr_dialog_body</font>
+                <multilinespacing>18</multilinespacing>
+                <readonly />
+            </stringcontrol>
+            <stringcontrol name="hint">
+                <bounds>24,139,552,54</bounds>
+                <font>pf1tr_dialog_hint</font>
+                <multilinespacing>18</multilinespacing>
+                <readonly />
+            </stringcontrol>
+            <pf1tr_dialog_primary name="start">
+                <bounds>24,204,144,30</bounds>
+                <text>Start reaction</text>
+                <script>function onButtonPress() window.submit("start") end</script>
+            </pf1tr_dialog_primary>
+            <pf1tr_dialog_button name="skip">
+                <bounds>181,204,100,30</bounds>
+                <text>Skip</text>
+                <script>function onButtonPress() window.submit("skip") end</script>
+            </pf1tr_dialog_button>
+            <pf1tr_dialog_button name="success">
+                <bounds>24,204,90,30</bounds>
+                <text>Success</text>
+                <script>function onButtonPress() window.submit("success") end</script>
+            </pf1tr_dialog_button>
+            <pf1tr_dialog_button name="failure">
+                <bounds>121,204,90,30</bounds>
+                <text>Failure</text>
+                <script>function onButtonPress() window.submit("failure") end</script>
+            </pf1tr_dialog_button>
+            <pf1tr_dialog_button name="hit">
+                <bounds>218,204,78,30</bounds>
+                <text>Hit</text>
+                <script>function onButtonPress() window.submit("hit") end</script>
+            </pf1tr_dialog_button>
+            <pf1tr_dialog_button name="miss">
+                <bounds>303,204,78,30</bounds>
+                <text>Miss</text>
+                <script>function onButtonPress() window.submit("miss") end</script>
+            </pf1tr_dialog_button>
+            <pf1tr_dialog_primary name="proceed">
+                <bounds>399,204,177,30</bounds>
+                <text>Continue unchanged</text>
+                <script>function onButtonPress() window.submit("unchanged") end</script>
+            </pf1tr_dialog_primary>
+        </sheetdata>
+    </windowclass>
 </root>

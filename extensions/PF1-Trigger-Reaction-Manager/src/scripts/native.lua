@@ -9,7 +9,10 @@ function catalog(a)
     local outcomes={hit=true,miss=true}
     for _,kind in pairs(kinds) do
         local phases={before=true,final=true}
-        if kind=="attack" or kind=="cmb" then phases.preliminary=outcomes
+        if kind=="attack" or kind=="cmb" then
+            phases.beforeRoll=true
+            phases.before={}
+            phases.preliminary=outcomes
         elseif kind=="save" then phases.preliminary={success=true,failure=true}
         elseif kind=="damage" or kind=="healing" then phases.apply={}
         elseif kind~="confirmation" and kind~="concealment" then phases.rolled={} end
@@ -130,6 +133,12 @@ local function override(e,r)
     r.aMessages=messages
 end
 
+local function canCompare(kind,t,r)
+    return api.has(kind,"preliminary") and canSplit[r.sType] and t
+        and (kind~="cmb" or DataCommon.isPFRPG())
+        and not r.sPF1ACPath and not (r.sDesc or ""):find("[PF1AC ",1,true)
+end
+
 local waiting={}
 local function gate(previous,kind,phase,s,t,r,...)
     if waiting[r] then return end
@@ -148,23 +157,41 @@ local function gate(previous,kind,phase,s,t,r,...)
                 return
             end
             previous(s,t,r,unpack(args,1,args.n))
-            if kind~="attack" and kind~="cmb" then notify(kind,"final",s,t,r) end
+            if (kind~="attack" and kind~="cmb") or (kind=="cmb" and not DataCommon.isPFRPG()) then
+                notify(kind,"final",s,t,r)
+            end
         end)
         prepared[r],waiting[r]=nil,nil
         if lease then data.release(lease) end
         if not good then TRManager.report(why) end
     end
-    local ok,err=pcall(function()
-        if canSplit[r.sType] and phase=="preliminary" then
+    -- One native roll and one Auto Damage lease span both decisions. The
+    -- first pause is before comparison, so manual changes to AC still work.
+    local function publish(stage,callback)
+        if stage=="preliminary" and (kind=="attack" or kind=="cmb") then
             message=compare(s,t,r)
             if not message then error("Native comparison did not yield a message") end
         end
-        local e=context(kind,phase,s,t,r)
+        local e=context(kind,stage,s,t,r)
         e.validate=allow
-        if data and data.retain and data.rollKey and data.contextOf then lease=data.retain(data.contextOf(data.rollKey(r))) end
         r.sTRAction=e.action or api.id()
         e.action=r.sTRAction
-        api.publish(e,resume)
+        api.publish(e,callback)
+    end
+    local function afterBefore(e)
+        if started then return end
+        if e.abort or not canCompare(kind,t,r) then return resume() end
+        if (s and not DB.findNode(actor(s) or "")) or not DB.findNode(actor(t) or "") then return resume() end
+        publish("preliminary",resume)
+    end
+    local ok,err=pcall(function()
+        if data and data.retain and data.rollKey and data.contextOf then lease=data.retain(data.contextOf(data.rollKey(r))) end
+        if phase=="before" then
+            publish(phase,function(e)
+                local good,why=pcall(afterBefore,e)
+                if not good then TRManager.report(why); resume() end
+            end)
+        else publish(phase,resume) end
     end)
     if not ok then TRManager.report(err); resume() end
 end
@@ -174,7 +201,7 @@ local function wrap(module,key,handler)
     if type(old)=="function" then module[key]=function(...) return handler(old,...) end end
 end
 local function attackKind(r)
-    if r.sType=="grapple" or (r.sType=="attack" and ActionCore.isActionText(r.sDesc,"action_cm_tag")) then return "cmb" end
+    if r.sType=="grapple" or (r.sType=="attack" and ActionCore.isActionText(r.sDesc or "","action_cm_tag")) then return "cmb" end
     return kinds[r.sType]
 end
 function install(a)
@@ -209,10 +236,15 @@ function install(a)
     wrap(ActionsManager,"roll",function(old,s,targets,r,...)
         local kind=kinds[r.sType]
         if r.sPF1ADContext then TRManager.tagRoll(r) end
-        if kind and api.has(kind,"before") then
+        local phase="before"
+        if kind=="attack" or kind=="cmb" then
+            phase="beforeRoll"
+            if api.has("attack",phase) or api.has("cmb",phase) then kind=attackKind(r) end
+        end
+        if kind and api.has(kind,phase) then
             r.sTRAction=api.id()
             local t=targets and (targets[1] or targets.sType and targets)
-            notify(kind,"before",s,t,r)
+            notify(kind,phase,s,t,r)
         end
         return old(s,targets,r,...)
     end)
@@ -222,12 +254,13 @@ function install(a)
             return old(s,t,r,...)
         end
         if kind=="attack" or kind=="cmb" then
-            if (api.has("attack","preliminary") or api.has("cmb","preliminary")) and canSplit[r.sType]
-                and t and not r.sPF1ACPath and not (r.sDesc or ""):find("[PF1AC ",1,true) then
-                kind=attackKind(r)
-                if api.has(kind,"preliminary") and (kind~="cmb" or DataCommon.isPFRPG()) then
-                    return gate(old,kind,"preliminary",s,t,r,...)
-                end
+            if not api.available.attack and not api.available.cmb then return old(s,t,r,...) end
+            kind=attackKind(r)
+            if api.has(kind,"before") then
+                return gate(old,kind,"before",s,t,r,...)
+            end
+            if canCompare(kind,t,r) then
+                return gate(old,kind,"preliminary",s,t,r,...)
             end
             if kind=="cmb" and not DataCommon.isPFRPG() and api.has(kind,"final") then
                 old(s,t,r,...)
