@@ -26,6 +26,9 @@ local function actions(r,producerOnly)
     for _,node in pairs(CombatManager.getCombatantNodes()) do add(TRRecords.owner(node)) end
     return items
 end
+local function beforeResult(phase)
+    return phase=="before" or phase=="beforeRoll"
+end
 local function initialize(control,values,default)
     local s=table.concat(values,"|")
     control.initialize(s,s,default)
@@ -42,14 +45,14 @@ function refresh()
     table.sort(options)
     local allow=#options>0
     resultlabels.setVisible(allow)
-    origlabel.setVisible(r.phase~="before" and (r.event=="attack" or r.event=="cmb" or r.event=="manual" or r.event=="save"))
+    origlabel.setVisible(not beforeResult(r.phase) and (r.event=="attack" or r.event=="cmb" or r.event=="manual" or r.event=="save"))
     for _,control in ipairs({mode,pass,fail,producer,producername}) do control.setVisible(allow) end
     initialize(pass,options,"Unchanged")
     initialize(fail,options,"Unchanged")
     local results={}
     if r.event=="attack" or r.event=="cmb" or r.event=="manual" then results={"hit","miss"} end
     if r.event=="save" or r.event=="manual" then results[#results+1]="success"; results[#results+1]="failure" end
-    if r.phase=="before" then results={} end
+    if beforeResult(r.phase) then results={} end
     outcome.setVisible(#results>0)
     original.setVisible(#results>0)
     initialize(outcome,results,"Any result")
@@ -72,7 +75,10 @@ function triggerPicker()
     local rows={}
     for kind,phases in pairs(PF1TR.catalog) do
         for phase,ops in pairs(phases) do
-            rows[#rows+1]={label=kind.."   /   "..phase..(type(ops)=="table" and "   (pauses)" or ""),event=kind,phase=phase}
+            local note=type(ops)=="table" and "   (pauses)" or "   (notification)"
+            if phase=="before" and type(ops)=="table" then note="   (pauses after dice, before chat)" end
+            if kind=="movement" and phase=="leave" then note="   (pauses executor moves only)" end
+            rows[#rows+1]={label=kind.."   /   "..phase..note,event=kind,phase=phase}
         end
     end
     choose("Choose trigger",rows,function(item)
@@ -104,7 +110,7 @@ function addCondition()
     for k,def in pairs(PF1TR.conditions) do
         local outcomeField=k=="result" or k=="originalResult"
         if (not def.events or def.events[r.event]) and (not outcomeField or outcome.isVisible())
-            and not (k=="critical" and r.phase=="before") then
+            and not (k=="critical" and beforeResult(r.phase)) then
             rows[#rows+1]={label=def.label or k,value=k}
         end
     end

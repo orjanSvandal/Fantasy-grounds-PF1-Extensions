@@ -30,6 +30,11 @@ function new(env)
             if env.close then pcall(env.close,key) end
         end
     end
+    local function clearJob(e)
+        local job=e.job
+        e.job=nil
+        if job.manual and env.closeManual then pcall(env.closeManual,job.key) end
+    end
     local function finish(e)
         if e.finished or next(e.children) then return end
         e.finished=true
@@ -149,7 +154,7 @@ function new(env)
         if e.job then
             local job=e.job
             if not job.returned then return end
-            e.job=nil
+            clearJob(e)
             if job.error then env.error((job.started and "After start: " or "Before start: ")..job.error)
             elseif job.started then apply(e,job.r,job.result) end
             emit("completed",e,job.r,job.error)
@@ -188,7 +193,7 @@ function new(env)
         end)
         e.busy=nil
         if not ok then
-            if e.job then a.release(e.job.token); e.job=nil end
+            if e.job then a.release(e.job.token); clearJob(e) end
             env.error(err)
             e.abort=true
             finish(e)
@@ -207,7 +212,7 @@ function new(env)
             e.abort=action~="abort"
             if e.job then
                 a.release(e.job.token)
-                e.job=nil
+                clearJob(e)
             end
         end
         clear(e)

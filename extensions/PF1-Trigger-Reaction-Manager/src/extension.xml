@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <root version="3.0">
     <properties>
-        <name>Trigger &amp; Reaction Manager</name>
-        <version>0.1.1</version>
+        <name>PF1 Trigger &amp; Reaction Manager</name>
+        <version>0.1.2</version>
         <description>Configure event reactions, usage, prompts and optional action links.</description>
         <loadorder>1220</loadorder>
         <ruleset><name>3.5E</name></ruleset>

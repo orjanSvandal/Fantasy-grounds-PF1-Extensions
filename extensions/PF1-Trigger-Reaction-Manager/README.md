@@ -1,16 +1,16 @@
-# Trigger & Reaction Manager
+# PF1 Trigger & Reaction Manager
 
-Current version: 0.1.1
+Current version: 0.1.2
 
 Preview for Fantasy Grounds Unity with PFRPG and 3.5E. The automated checks use Lua, native source references and simulated tabletop services. Live host/client testing is outstanding. Start with a disposable campaign. [Public API and architecture](API.md) · [Verification and tabletop test plan](TESTING.md)
 
 ## Install and try it
 
-Build with `python3 tools/build.py build PF1-Trigger-Reaction-Manager` or use the matching release asset. Put the single .ext in the Fantasy Grounds data folder under extensions. Remove older copies. Enable **Trigger & Reaction Manager** when loading the campaign. Check for the 0.1.1 announcement.
+Build with `python3 tools/build.py build PF1-Trigger-Reaction-Manager` or use the matching release asset. Put the single .ext in the Fantasy Grounds data folder under extensions. Remove older copies. Enable **PF1 Trigger & Reaction Manager** when loading the campaign. Check for the 0.1.2 announcement.
 
 1. Put the character in the Combat Tracker (CT). Open the character sheet's **Combat → Reactions** window. The GM can also activate an NPC and use `/trmanage`. NPC entries belong to that CT instance. PC definitions persist on the character.
 2. Add a reaction, name it and leave Automatic unchecked for Ask. Choose **manual / test**, **All** for both relationships and no link. Set a round limit of one. Choose Conditional, success → miss, failure → unchanged. Enable it.
-3. As GM, run `/trtest hit 24`. Tick the reaction and choose Save Choices. The prompt stays open. Decline All and repeat. Confirm the saved Yes. Look up the ID with `/trpending`, run `/trbegin ID`, resolve the action manually and submit `/trresult ID success`. Expect one final test MISS. Use Reset before repeating.
+3. As GM, run `/trtest hit 24`. Tick the reaction and choose Save Choices. The prompt stays open. Decline All and repeat. Confirm the saved Yes. In the GM manual reaction window, resolve the action and click **Success**. Expect one final test MISS. Use Reset before repeating.
 4. Edit or copy the record to make real reactions. Copies start disabled. Up and Dn change tie order. Higher priority goes first. Del removes that entry. Refresh reloads remaining uses. GM Reset affects the shared pool if configured.
 
 ## Optional services
@@ -19,7 +19,7 @@ Build with `python3 tools/build.py build PF1-Trigger-Reaction-Manager` or use th
 | --- | --- |
 | Auto Damage 1.5.0 | Required for automated links. Enable its Ask or Always setting. Off or absent leaves manual resolution. Its own prompts govern subsequent links. |
 | Skill Checks 1.4.11 | Supplies Attack Check and opposed comparisons. Configured checks require this provider. Ordinary links and manual decisions work separately. |
-| Map & Geometry Manager v1 | Development branch inspected at 7b777a9, package 0.1.4. Needed for movement, distance, sight, effect and reach. Missing, pending and invalid geometry never pass a required test. |
+| Map & Geometry Manager v1 | Tested with the merged 0.2.0 scripts on a simulated map. Needed for movement, distance, sight, effect and reach. Missing, pending and invalid geometry never pass a required test. |
 | Spell Targeting, Power Words | No dependency. Normal Cast processing stays with their existing hooks. |
 
 ## Trigger catalogue
@@ -28,19 +28,19 @@ Search Trigger by family or phase. Each row marked **pauses** can delay that loc
 
 | Family | Phases and limitations |
 | --- | --- |
-| attack | before is a notification just before host dice dispatch. preliminary holds a targeted host comparison before final delivery. Match hit or miss. A threat counts as hit. final observes native ApplyAttack after publication, including client-originated attacks. |
+| attack | **before** pauses host resolution after dice land, before AC comparison, attack chat, completion and Auto Damage. **beforeRoll** is the earlier notification at dice dispatch. **preliminary** holds a targeted host comparison before final delivery. Match hit or miss. A threat counts as hit. final observes native ApplyAttack after publication, including client-originated attacks. |
 | cmb | As attack for PFRPG grapple/CMB. Ordinary 3.5E grapple has no comparable preliminary verdict. |
 | confirmation, concealment | Host before notification and final stage observation. A failed confirmation can still leave a hit. A threat's attack publication is separate from confirmation and miss chance. No override of those follow-ups. |
 | save | before on the rolling host. With a DC, preliminary holds the host's ApplySave before success/failure output, evasion and damage state. Roll chat may already exist. final follows application. A host save without DC only has roll notifications. The saving actor is source and spell origin is target. |
 | skill, ability, initiative, resistance, spell failure | Host before, rolled (holds result handler), final after handler. No roll rewriting. Initiative final indicates dispatch of the CT update. |
 | spell | casting holds the host's Cast result handler. final means that handler returned. Other rolls in the same Cast may run separately. |
 | damage, healing | Host before roll. apply holds host health application, including incoming notices. final follows the native application handler. Roll chat and prior defences may already have run. No undo. |
-| movement | move for committed movement. enter and leave use footprint square deltas. through requires entry and later departure on the same exact path. One offer per reaction per phase per movement sample. All are notifications. |
+| movement | move for committed movement. enter and leave use footprint square deltas. through requires entry and later departure on the same exact path. One offer per reaction per phase per movement sample. With Geometry 0.2.0 executor movement, leave can pause before departure. Native drags and other phases are notifications. |
 | combat | turnStart, turnEnd, roundEnd and roundStart. Round end is inferred at the following native round start above round one. Bulk advances have native callback granularity. Reset, rest and clearing the CT are ambiguous combat boundaries, so there is no combat start/end trigger. |
 | effect, health | added, removed on the CT actor. changed on observed current HP changes, status on health state observations including dying/dead. The initial observed update establishes a baseline. |
 | manual | test supports hit, miss, success, failure and cancel with synthetic defence 20. |
 
-The host has no general pre-resolution callback for dice resolved on a client. Roll an attack on the host for preliminary interception. Untargeted attacks, custom Attack Check comparisons and already completed actions cannot be intercepted as ordinary preliminary attacks. Client-local skill checks, spells and initiative may never reach the host as roll events. Never depend on a notification to prevent consequences.
+The host has no general pre-resolution callback for dice resolved on a client. Roll on the host for either attack pause. Player-owned reactions to that host roll can still be confirmed remotely. Untargeted attacks, custom Attack Check comparisons and already completed actions cannot be intercepted as ordinary preliminary attacks. Client-local skill checks, spells and initiative may never reach the host as roll events. Never depend on a notification to prevent consequences.
 
 ## Filters and conditions
 
@@ -63,7 +63,15 @@ Choose owner → source, target or supplied location. A location needs a map and
 
 Positive limits combine. Zero removes that limit. Day resets on successful native long rest of that actor or GM reset, never at combat start. Round resets on native round start. Turn counts from one owner turn start to the next. Once per source remembers each triggering actor separately and clears at each active CT turn start. For multiple entries sharing a restriction, use the same pool name and matching limits on one owner. Pools share counters by period. AoO uses the CT's aoo and aoomax and the native host receipt. Its reset belongs to the ruleset. Do not manually mark an additional opportunity attack for the same reaction.
 
-No prompt spends a use. Launch reserves resources, validates the link and commits once at dispatch. A declined, invalidated or failed preflight releases the reservation. A miss still costs a use. A manual reservation waits for GM begin. Counters and saved choices persist on the host. Live continuations cannot survive a reload.
+No prompt spends a use. Launch reserves resources, validates the link and commits once at dispatch. A declined, invalidated or failed preflight releases the reservation. A miss still costs a use. An explicitly manual Ask entry starts when the confirmed choice reaches the front of the queue. Automatic entries without a link and fallbacks for missing providers wait for the GM to choose Start reaction. Counters and saved choices persist on the host. Live continuations cannot survive a reload.
+
+## Pausing an attack for a manual reaction
+
+Choose **attack / before**, leave Automatic off and select **Manual resolution**. Existing before entries use this pause automatically. Have the GM roll against a CT target. The dice land, then the prompt shows **Action paused**. The player prompt withholds the attack total at this stage. Decline to continue without spending. Tick the reaction and click **Confirm** to begin when eligible. The host applies any configured cost, including one native CT AoO.
+
+The GM gets a **Manual reaction** window. Make any manual adjustments, such as applying an AC effect, then click **Continue unchanged**. The ruleset compares the attack once using the current defence. Only the final result reaches attack chat and ordinary hit links. For a direct hit or miss change, use **attack / preliminary** and configure Replace result or Conditional. If both phases match, the preliminary decision follows the before decision for that same roll.
+
+Closing the manual window skips an unstarted job or continues without an override after start. Spent costs remain. The GM can also use the recovery commands below. A manually rolled follow-up is a separate native action. Avoid marking it as an additional opportunity attack when the reaction has already paid that cost.
 
 ## Actions, results and prompts
 
@@ -97,7 +105,7 @@ If an action appears stuck, check chat and Auto Damage prompts, then inspect pen
 All examples use the same editor. None creates an exception in the engine.
 
 * **Mounted Combat** — On the rider create a weapon action for an Attack Check using Skill Checks. Choose Skill, Ride, a normal rolled check, and Stored Roll target TARGET.TOTAL with target modifier **+1**. Disable the check's ordinary damage link. The target of this check must be the attacker. Auto Damage seeds its original total. A fixed DC is met on equality, so the +1 enforces strictly greater for integer rolls. Set the reaction to attack / preliminary, hit, Enemy → Ally, target actor restricted to the mount's CT path. Choose Ask, one per round, that weapon attack, Event source, Conditional, success → miss, failure → unchanged. An attack of 24 against AC 20 is negated by Ride 28, but Ride 24 and 19 leave it intact. Native AC and automatic-hit rules have already selected hits. The check compares against the actual attack total even for a natural 20. A fumble never qualifies. A negated threat never proceeds to confirmation. No second AC calculation is necessary.
-* **Attack of Opportunity** — movement / leave, Enemy → All, Ask, native AoO and Once per source. Link a weapon attack against Event source. Share a pool across alternative movement attacks. Departure already tests the threatened footprint. A second reach restriction against the destination could incorrectly reject an enemy that moved away.
+* **Attack of Opportunity** — movement / leave, Enemy → All, Ask, native AoO and Once per source. Link a weapon attack against Event source. Share a pool across alternative movement attacks. For leave and through, Active reach against the source uses the departing footprint. Geometry executor moves use the registered exposure for that transition. Step and teleport do not spend ordinary movement AoOs. The provider rechecks the path after a pause. A missing or dying/dead mover interrupts continuation. Native drags have no pre-move hook or special movement type.
 * **Automatic Spellcraft** — spell / casting, Enemy → All, Automatic. Link a Spellcraft Attack Check with a suitable configured DC against Event source. Limit by spell level if desired. Leave result handling off.
 * **Counterattack** — attack / preliminary, miss, Enemy → Self, melee, Ask. Link a weapon attack back at the source. Leave the original verdict unchanged.
 * **Defensive reaction** — attack / preliminary, hit, Enemy → Self. Require an effect such as Guarding. Link a configured defensive check against the attacker. Only success changes the result to miss.

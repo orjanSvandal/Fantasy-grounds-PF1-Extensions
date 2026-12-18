@@ -44,7 +44,7 @@ local function summary(e,gm)
         for _,key in ipairs({"source","target"}) do
             if e[key] then fields[#fields+1]=key.." "..ActorManager.getDisplayName(e[key]) end
         end
-        if gm or not OptionsManager.isOption("REVL","off") then
+        if gm or (e.phase~="before" and not OptionsManager.isOption("REVL","off")) then
             if e.total then fields[#fields+1]="total "..e.total end
             if e.result then fields[#fields+1]=e.result:upper() end
         end
@@ -78,6 +78,7 @@ end
 function inspect(id)
     local e=PF1TR.api.context(id)
     if not e then return end
+    if e.job and e.job.manual and not e.job.returned then openManual(e,e.job) end
     for _,p in pairs(e.prompts) do display(model(e,p,true)) end
 end
 function choose(data,choices,persist)
@@ -112,4 +113,48 @@ function install()
             if ok and type(data)=="table" and data.key and type(data.rows)=="table" then display(data) end
         end)
     end
+end
+
+-- Manual results stay on the host. Queue IDs only, so a stale dialog
+-- cannot submit for a later job on the same suspended action.
+local manualQueue={}
+function openManual(e,job)
+    if not Session.IsHost or manualQueue[job.key] then return end
+    if DialogManager and DialogManager.openDialog then
+        manualQueue[job.key]=true
+        local ok,err=pcall(DialogManager.openDialog,"pf1tr_manual",{id=e.id,key=job.key})
+        if ok then return end
+        manualQueue[job.key]=nil
+        TRManager.report(err)
+    end
+    TRManager.report(e.id.." "..(job.r.name or job.r.id).." | "..job.reason..". "..
+        (job.started and "" or "GM /trbegin "..e.id.." then ").."/trresult "..e.id.." unchanged|success|failure|hit|miss")
+end
+function manualInfo(id,key)
+    local api=Session.IsHost and PF1TR.api
+    local e=api and api.context(id)
+    local j=e and e.job
+    if not j or not j.manual or j.key~=key or j.returned then return end
+    local r=j.r
+    local ops=api.events[e.event][e.phase]
+    local options={}
+    if e.continue and type(ops)=="table" and next(ops) then
+        if r.mode=="conditional" then options={success=true,failure=true}
+        elseif r.mode=="replace" then options=ops end
+    end
+    local cost=(r.costs.aoo or 0)>0 and (j.started and "1 AoO spent. " or "Costs 1 AoO. ") or ""
+    local hint="Resolve the reaction manually, then continue."
+    if next(options) then hint="Resolve the reaction manually and select the outcome, or continue unchanged." end
+    return {title=(r.name or r.id).."   /   "..ActorManager.getDisplayName(r.owner),
+        summary=summary(e,true),started=j.started,options=options,
+        hint=cost..(j.started and hint
+            or j.reason..". Start to spend the use, or skip without spending.")}
+end
+function refreshManual(key)
+    local w=Interface and Interface.findWindow("pf1tr_manual","")
+    if w and w.refresh then w.refresh(key) end
+end
+function closeManual(key)
+    manualQueue[key]=nil
+    refreshManual(key)
 end
