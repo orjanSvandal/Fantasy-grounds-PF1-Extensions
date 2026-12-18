@@ -4,7 +4,7 @@ local sOther = "Other skill…"
 -- The shared Roll and Defense dialog keeps Size in the first visible choices.
 -- The Term combobox uses this order as defined in the window.
 local aKinds = { "Ability modifier", "Size", "AC", "BAB", "Caster Level",
-    "Character Level", "CMB", "CMD", "Number", "Skill bonus", "Trained skill bonus" }
+    "Character Level", "CMB", "CMD", "Number", "Dice", "Skill bonus", "Trained skill bonus" }
 local field
 local bReady
 
@@ -17,6 +17,7 @@ function onInit()
     ability.addItems(PF1SkillRolls.getAbilityNames())
     termkind.setValue(aKinds[1])
     ability.setValue("Wisdom")
+    dice.setValue("1d20")
     sizemultiplier.setValue("1")
 end
 
@@ -43,6 +44,7 @@ function refreshFields()
     ability.setVisible(sKind == "Ability modifier")
     skill.setVisible(bSkill)
     customskill.setVisible(bSkill and skill.getValue() == sOther)
+    dice.setVisible(sKind == "Dice")
     number.setVisible(sKind == "Number")
     sizemultiplier.setVisible(bSize)
     valuelabel.setValue(bSize and "Multiplier" or "Value")
@@ -55,6 +57,10 @@ local function getTerm()
     if sKind == "Ability modifier" then return ability.getValue() end
     if sKind == "Caster Level" then return "CL" end
     if sKind == "Character Level" then return "LVL" end
+    if sKind == "Dice" then
+        local term = dice.getValue():match("^%s*(%d*[dD]%d+)%s*$")
+        return term, "Enter dice such as 1d20 or 2d6."
+    end
     if sKind == "Number" then return tostring(number.getValue()) end
     if sKind == "Size" then
         local sMultiplier = (sizemultiplier.getValue() or ""):match("^%s*(.-)%s*$")
