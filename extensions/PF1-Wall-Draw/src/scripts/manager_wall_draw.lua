@@ -54,28 +54,33 @@ end
 
 local function updateSight(wall, map, name, rows, size, grid, mode)
     local render = PF1WallDrawRender
-    local ids, points, status = {}, -1, "Off"
+    local ids, points, status, detail = {}, -1, "Off", ""
     if mode ~= "Off" then
         local runs = render.sightRuns(rows, size)
         if #runs == 0 then
             status = "Clear"
         else
-            local native, failed = render.nativeSight(map, "LoS - " .. name, runs, grid, mode)
+            local native, failed, reason = render.nativeSight(map, "LoS - " .. name, runs, grid, mode)
             if native then
                 ids, status = native, "Native"
             else
                 ids = failed or {}
+                detail = reason or ""
                 local layer = render.wallPointsLayer(map, name .. " - Wall points", runs)
                 points, status = layer or -1, layer and "Manual" or "Unavailable"
+                if Debug and Debug.console then
+                    Debug.console("Wall Draw LoS", detail, status, mode, #runs .. " segments")
+                end
             end
         end
     end
     local remaining = render.eraseSight(map, sightLayers(wall))
     for _, id in ipairs(remaining) do ids[#ids + 1] = id end
-    if #remaining > 0 then status = "Retry" end
+    if #remaining > 0 or (status ~= "Native" and #ids > 0) then status = "Retry" end
     DB.setValue(wall, "sight_layers", "string", table.concat(ids, " "))
     DB.setValue(wall, "sight_guide", "number", points)
     DB.setValue(wall, "sight_status", "string", status)
+    DB.setValue(wall, "sight_detail", "string", detail)
 end
 
 local function redraw(wall)
@@ -371,7 +376,8 @@ function panelState(path)
         usesSharedHP = pool ~= nil, breached = pool == 0 or number(panel, "hp") == 0,
         breakDC = number(wall, "break_dc"), thickness = PF1WallDrawProfiles.displayThickness(number(wall, "thickness")),
         manualDamage = number(wall, "manual_damage") == 1, manual = manualWall(wall),
-        thicknessUnit = DB.getValue(wall, "map_unit", "in"), sight = DB.getValue(wall, "sight_status", "") }
+        thicknessUnit = DB.getValue(wall, "map_unit", "in"), sight = DB.getValue(wall, "sight_status", ""),
+        sightDetail = DB.getValue(wall, "sight_detail", "") }
 end
 
 function changePanel(path, restore, image)
