@@ -1,0 +1,402 @@
+-- Public facade. Treat returned records and search trees as read-only.
+version = 1
+local function host()
+    if not Session or not Session.IsHost then return false end
+    if MGNative and MGNative.ready then MGNative.pump() end
+    return true
+end
+local function number(n)
+    return type(n)=="number" and n>=0 and n<math.huge
+end
+local function integer(x)
+    return type(x)=="number" and math.abs(x)<1000000 and x==math.floor(x)
+end
+local function valid(p)
+    return type(p)=="table" and integer(p.x) and integer(p.y) and
+        (not p.size or (integer(p.size) and p.size>=1 and p.size<=32))
+end
+
+function listMaps()
+    if not host() then return nil,"host only" end
+    local ids = {}
+    for id in pairs(MGRegistry.maps) do ids[#ids+1]=id end
+    table.sort(ids)
+    return ids
+end
+function getMap(id)
+    if not host() then return nil,"host only" end
+    local m = MGRegistry.maps[id]
+    if not m then return nil,"unknown map" end
+    return m
+end
+function getActor(ref)
+    if not host() then return nil,"host only" end
+    local id = ref
+    if type(ref)=="table" and ref.id then id=ref.id
+    elseif type(ref)~="string" and ref and MGNative then id=MGNative.resolve(ref) end
+    local a = MGRegistry.actors[id]
+    if not a then return nil,"unknown actor" end
+    return a
+end
+function freshness(map)
+    local m,err=getMap(map)
+    if not m then return nil,err end
+    return MGRegistry.freshness(m),m.problem,m.revision
+end
+local function position(m,ref)
+    if type(ref)=="table" and ref.hypothetical then
+        if ref.map~=m.id or ref.mapRef~=m or ref.epoch~=m.epoch or not m.actors[ref.id] then return nil,"stale position" end
+        return ref
+    end
+    if type(ref)=="table" and ref.id then ref=ref.id end
+    if valid(ref) then
+        if ref.map and ref.map~=m.id then return nil,"different map" end
+        return MGGrid.point(ref.x,ref.y,ref.size)
+    end
+    local a,err = getActor(ref)
+    if not a then return nil,err end
+    if a.map~=m.id then return nil,"different map" end
+    return a
+end
+function squares(map,ref)
+    local m,err=getMap(map)
+    if not m then return nil,err end
+    local p,why=position(m,ref)
+    if not p then return nil,why end
+    return MGGrid.cells(p)
+end
+
+function cover(map,from,to,opt)
+    local m,err=getMap(map)
+    if not m then return nil,err end
+    local a,e=position(m,from)
+    if not a then return nil,e end
+    local b,f=position(m,to)
+    if not b then return nil,f end
+    opt=opt or {}
+    if type(opt)~="table" or (opt.limit~=nil and not number(opt.limit)) then return nil,"invalid cover options" end
+    return MGCover.test(m,a,b,{ranged=opt.ranged,ignoreAllies=opt.ignoreAllies,limit=opt.limit})
+end
+
+local function query(m,a,b,kind,limit)
+    MGGrid.count("queries")
+    if kind=="native" then
+        if a.instance and b.instance and Token and Token.getDistanceBetween then
+            local ok,d=pcall(Token.getDistanceBetween,a.instance,b.instance)
+            if ok and number(d) then return d end
+        end
+        return nil,"native distance unavailable"
+    end
+    if kind=="distance" or kind=="direct" then return MGGrid.distance(m,a,b,kind) end
+    if m.problem then return nil,m.problem end
+    if kind=="sight" then return MGGrid.clear(m,a,b,kind) end
+    if kind=="effect" then return MGCover.test(m,a,b,{any=true}) end
+    if kind=="spread" then
+        if limit~=nil and not number(limit) then return nil,"invalid budget" end
+        return MGPath.spread(m,a,b,limit or 100*m.units)
+    end
+    if kind=="blocked" then return MGGrid.blocked(m,a.x,a.y,b.x,b.y,"move",a.size) end
+    return nil,"unknown query"
+end
+function measure(map,from,to,kind,limit)
+    local m,err=getMap(map)
+    if not m then return nil,err end
+    local a,e=position(m,from)
+    if not a then return nil,e end
+    local b,f=position(m,to)
+    if not b then return nil,f end
+    return query(m,a,b,kind or "distance",limit)
+end
+function batch(map,from,targets,kinds,limit)
+    local m,err=getMap(map)
+    if not m then return nil,err end
+    local a,e=position(m,from)
+    if not a then return nil,e end
+    if type(targets)~="table" or (kinds and type(kinds)~="table") then return nil,"invalid list" end
+    local rows={}
+    for i,target in ipairs(targets) do
+        local b,why=position(m,target)
+        local row={target=target,error=why}
+        if b then
+            for _,kind in ipairs(kinds or {"distance","sight","effect"}) do
+                local value,problem=query(m,a,b,kind,limit)
+                row[kind]=value
+                row.error=row.error or problem
+            end
+        end
+        rows[i]=row
+    end
+    return rows
+end
+function intersections(map,from,to,kind)
+    local m,err=getMap(map)
+    if not m then return nil,err end
+    if m.problem then return nil,m.problem end
+    if not valid(from) or not valid(to) then return nil,"expected two cells" end
+    if kind~="effect" and kind~="sight" and kind~="move" then return nil,"unknown blocker" end
+    local hits={}
+    MGGrid.blocked(m,from.x+.5,from.y+.5,to.x+.5,to.y+.5,kind,nil,hits)
+    return hits
+end
+function nearby(map,ref,radius)
+    local m,err=getMap(map)
+    if not m then return nil,err end
+    local a,e=position(m,ref)
+    if not a then return nil,e end
+    if not number(radius) then return nil,"invalid radius" end
+    local n,out=math.ceil(radius/m.units),{}
+    local function check(b)
+        if b.id~=a.id and not out[b.id] then
+            local d=MGGrid.distance(m,a,b)
+            if d<=radius then out[b.id]=d end
+        end
+    end
+    if n>8 then
+        for _,b in pairs(m.actors) do check(b) end
+    else
+        for y=a.y-n,a.y+a.size-1+n do
+            for x=a.x-n,a.x+a.size-1+n do
+                local row=m.occupied[MGGrid.key(x,y)]
+                if row then for _,b in pairs(row) do check(b) end end
+            end
+        end
+    end
+    return out
+end
+function occupants(map,p)
+    local m,err=getMap(map)
+    if not m then return nil,err end
+    if not valid(p) or (p.map and p.map~=m.id) then return nil,"invalid position" end
+    local out={}
+    for _,cell in ipairs(MGGrid.cells(p)) do
+        for id,b in pairs(m.occupied[MGGrid.key(cell.x,cell.y)] or {}) do out[id]=b end
+    end
+    return out
+end
+function placement(actor,p)
+    local a,err=getActor(actor)
+    if not a then return nil,err end
+    if not valid(p) or (p.map and p.map~=a.map) then return nil,"invalid position" end
+    local m=MGRegistry.maps[a.map]
+    if m.problem then return nil,m.problem end
+    local pass,stop,terrain,knowledge=MGGrid.placement(m,a,p.x,p.y)
+    return {traverse=pass,finish=stop,terrain=terrain,terrainStatus=knowledge}
+end
+function reach(actor,level)
+    local a,err=getActor(actor)
+    if not a then return nil,err end
+    level=level or "geometric"
+    if level~="active" and level~="geometric" and level~="raw" then return nil,"unknown level" end
+    local cells=a.geometric
+    if level=="raw" then cells=a.raw
+    elseif level=="active" and cells and not next(a.registrations) then cells={} end
+    return {cells=cells,covered=a.covered,status=a.status,config=a.config,base=a.base,effective=a.effective,
+        minimum=a.minimum,registrations=a.registrations}
+end
+function threats(map,points,active)
+    local m,err=getMap(map)
+    if not m then return nil,err end
+    if m.problem then return nil,m.problem end
+    if type(points)~="table" then return nil,"expected cell list" end
+    for _,p in ipairs(points) do if not valid(p) then return nil,"invalid cell" end end
+    return MGRegistry.lookup(m,points,active),MGRegistry.freshness(m)
+end
+function switchProfile(actor,index)
+    local a,err=getActor(actor)
+    if not a then return nil,err end
+    if index~=1 and index~=2 then return nil,"invalid profile" end
+    if not a.record then return nil,"no character record" end
+    DB.setValue(a.record,"mg_profile","string",index==2 and "2" or "")
+    return true
+end
+function registerReaction(actor,name,data)
+    local a,err=getActor(actor)
+    if not a then return nil,err end
+    if type(name)~="string" or name=="" then return nil,"invalid registration" end
+    a.registrations[name]=data or true
+    MGRegistry.touch(MGRegistry.maps[a.map])
+    if MGOverlay then MGOverlay.reactions(a.map) end
+    return true
+end
+function unregisterReaction(actor,name)
+    local a,err=getActor(actor)
+    if not a then return nil,err end
+    if type(name)~="string" then return nil,"invalid registration" end
+    a.registrations[name]=nil
+    MGRegistry.touch(MGRegistry.maps[a.map])
+    if MGOverlay then MGOverlay.reactions(a.map) end
+    return true
+end
+function subscribe(name,fn)
+    if not host() then return nil,"host only" end
+    if type(name)~="string" or (fn~=nil and type(fn)~="function") then return nil,"invalid subscription" end
+    MGRegistry.listeners[name]=fn
+    return true
+end
+
+local function options(opt)
+    return type(opt)=="table" and number(opt.minimum or 0) and
+        number(opt.maxStates or 12000) and not opt.spread and
+        (not opt.relevant or type(opt.relevant)=="function") and
+        (not opt.attackRelevant or type(opt.attackRelevant)=="function")
+end
+function reachable(actor,budget,opt)
+    local a,err=getActor(actor)
+    if not a then return nil,err end
+    opt=opt or {}
+    if not number(budget) or not options(opt) then return nil,"invalid search" end
+    return MGPath.search(MGPath.context(MGRegistry.maps[a.map],a,opt),budget,opt.safe,opt.minimum)
+end
+function path(actor,p,budget,opt)
+    local a,err=getActor(actor)
+    if not a then return nil,err end
+    opt=opt or {}
+    if not valid(p) or (p.map and p.map~=a.map) or not number(budget) or not options(opt) then return nil,"invalid search" end
+    local m=MGRegistry.maps[a.map]
+    if m.problem then return nil,m.problem end
+    return MGPath.find(m,a,p,budget,opt)
+end
+function reconstruct(search,p)
+    if not host() then return nil,"host only" end
+    if type(search)~="table" or not search.positions or not valid(p) then return nil,"invalid search" end
+    if search.map and not isCurrent(search) then return nil,"stale search" end
+    return MGPath.reconstruct(search.positions[MGGrid.key(p.x,p.y)])
+end
+function evaluate(actor,input)
+    local a,err=getActor(actor)
+    if not a then return nil,err end
+    if not options(input) or not number(input.speed) then return nil,"invalid combat options" end
+    local opt={}
+    for name,v in pairs(input) do opt[name]=v end
+    for _,name in ipairs({"meleeMin","meleeMax","increment","increments"}) do
+        opt[name]=opt[name] or 0
+        if not number(opt[name]) then return nil,"invalid "..name end
+    end
+    if not integer(opt.increments) or not number(opt.maxRange or 0) or not number(opt.lookahead or 0)
+        or (opt.targets and type(opt.targets)~="table") or (opt.filter and type(opt.filter)~="function") then
+        return nil,"invalid ranges or targets"
+    end
+    local m,targets,seen=MGRegistry.maps[a.map],{},{}
+    if m.problem then return nil,m.problem end
+    local function add(t)
+        if t.id~=a.id and not seen[t.id] and (not opt.filter or opt.filter(t)) then
+            targets[#targets+1]=t
+            seen[t.id]=true
+        end
+    end
+    if opt.targets then
+        for _,ref in ipairs(opt.targets) do
+            local t,why=getActor(ref)
+            if not t then return nil,why end
+            if t.map~=m.id then return nil,"different map" end
+            add(t)
+        end
+    else
+        for _,t in pairs(m.actors) do if t.faction=="friend" then add(t) end end
+    end
+    table.sort(targets,function(x,y) return x.id<y.id end)
+    local report,err=MGCombat.evaluate(m,a,opt,targets)
+    if report then report.map,report.mapRef,report.epoch=m.id,m,m.epoch end
+    return report,err
+end
+
+-- Replay exact anchors supplied by a movement provider, without moving
+-- the token or emitting another native event. Reject gaps in the samples.
+function traceMovement(actor,anchors)
+    local a,err=getActor(actor)
+    if not a then return nil,err end
+    if type(anchors)~="table" or #anchors<2 then return nil,"expected movement anchors" end
+    local previous
+    for _,p in ipairs(anchors) do
+        if not valid(p) or (p.map and p.map~=a.map) or
+            (previous and math.max(math.abs(p.x-previous.x),math.abs(p.y-previous.y))>1) then
+            return nil,"invalid movement samples"
+        end
+        previous=p
+    end
+    local first=MGGrid.point(anchors[1].x,anchors[1].y,a.size)
+    local last=MGGrid.point(previous.x,previous.y,a.size)
+    last.map,last.id,last.token,last.faction=a.map,a.id,a.token,a.faction
+    last.previous,last.cells=first,MGGrid.cells(last)
+    first.cells=MGGrid.cells(first)
+    return MGRegistry.movement(MGRegistry.maps[a.map],last,first,anchors)
+end
+
+-- Additive v1 extensions. Positions, searches and reports are read-only.
+function isCurrent(snapshot)
+    if not host() then return nil,"host only" end
+    if type(snapshot)~="table" then return false end
+    local m=MGRegistry.maps[snapshot.map]
+    return m~=nil and not m.problem and m==snapshot.mapRef and m.epoch==snapshot.epoch
+        and m.revision==snapshot.revision
+end
+function setTerrainProvider(map,provider)
+    local m,err=getMap(map)
+    if not m then return nil,err end
+    if provider~=nil and type(provider)~="function" then return nil,"invalid terrain provider" end
+    m.terrainProvider=provider
+    MGRegistry.touch(m)
+    if MGNative and MGNative.ready then MGDebug.invalidate(map); MGOverlay.invalidate(map) end
+    return true
+end
+local function plan(actor,opt,kind)
+    local a,err=getActor(actor)
+    if not a then return nil,err end
+    return MGPlans.evaluate(a,opt or {},kind)
+end
+function evaluateProfiles(actor,opt) return plan(actor,opt,"profiles") end
+function attackPositions(actor,opt) return plan(actor,opt,"positions") end
+function fiveFootSteps(actor,opt) return plan(actor,opt,"step") end
+function chargeOptions(actor,opt) return plan(actor,opt,"charge") end
+function hypothetical(actor,p,opt)
+    local a,err=getActor(actor)
+    if not a then return nil,err end
+    if not valid(p) or (p.map and p.map~=a.map) then return nil,"invalid position" end
+    return MGPlans.hypothetical(a,p,opt or {})
+end
+function flanking(actor,target,opt)
+    local a,err=getActor(actor)
+    if not a then return nil,err end
+    local b,why=getActor(target)
+    if not b then return nil,why end
+    if a.id==b.id or a.map~=b.map then return nil,"invalid target" end
+    opt=opt or {}
+    if type(opt)~="table" or (opt.position and (not valid(opt.position) or
+        (opt.position.map and opt.position.map~=a.map))) then return nil,"invalid position" end
+    return MGPlans.flanking(a,b,opt)
+end
+function candidatePath(report,row)
+    if not host() then return nil,"host only" end
+    if not isCurrent(report) or type(row)~="table" or row.mapRef~=report.mapRef or row.epoch~=report.epoch or row.map~=report.map
+        or not row.actor or row.actor.id~=report.actor then return nil,"stale or invalid candidate" end
+    if row.path then return row.path end
+    if not row.node then return nil,"no path" end
+    return MGPath.reconstruct(row.node).path
+end
+function validatePath(actor,path,opt)
+    local a,err=getActor(actor)
+    if not a then return nil,err end
+    if type(opt)=="table" and (opt._internal or opt._parity or opt._distance) then return nil,"invalid options" end
+    return MGTravel.validate(a,path,opt)
+end
+function executeMovement(actor,path,opt,callback)
+    local a,err=getActor(actor)
+    if not a then return nil,err end
+    return MGTravel.execute(a,path,opt or {},callback)
+end
+function cancelMovement(id,reason)
+    if not host() then return nil,"host only" end
+    return MGTravel.cancel(id,reason)
+end
+function getMovementStatus(id)
+    if not host() then return nil,"host only" end
+    return MGTravel.status(id)
+end
+function beforeMovement(key,fn)
+    if not host() then return nil,"host only" end
+    return MGTravel.subscribe(key,fn,true)
+end
+function subscribeMovement(key,fn)
+    if not host() then return nil,"host only" end
+    return MGTravel.subscribe(key,fn)
+end

@@ -6,6 +6,7 @@ Community extensions for Fantasy Grounds Unity, primarily for Pathfinder 1st Edi
 | --- | --- |
 | [Auto Damage](extensions/PF1-Auto-Damage/README.md) | Links attacks, casts, damage and dice-table outcomes to follow-up actions. |
 | [Combat Rewind](extensions/PF1-Combat-Rewind/README.md) | Captures recent initiative snapshots and lets the group rewind selected combat state. |
+| [Map & Geometry Manager](extensions/PF1-Map-Geometry-Manager/README.md) | Provides square-grid queries, reach profiles, host overlays and combat movement previews. |
 | [Power Words](extensions/PF1-Power-Words/README.md) | Adds stat conditions, formulas and Cast triggers to effects. |
 | [Skill Checks](extensions/PF1-Skill-Checks/README.md) | Adds configurable Attack Checks, opposed rolls and success effects. |
 | [Spell Targeting](extensions/PF1-Spell-Targeting/README.md) | Previews spell areas on maps and lets users confirm targets before casting. |

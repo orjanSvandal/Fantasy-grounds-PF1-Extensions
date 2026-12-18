@@ -1,0 +1,201 @@
+-- Dijkstra over (anchor, diagonal parity). The heap accepts improved
+-- duplicates. Stale labels are discarded when popped.
+local function less(a,b)
+    if a.cost~=b.cost then return a.cost<b.cost end
+    if a.y~=b.y then return a.y<b.y end
+    if a.x~=b.x then return a.x<b.x end
+    return a.parity<b.parity
+end
+local function push(heap,node)
+    local i = #heap+1
+    while i>1 do
+        local parent = math.floor(i/2)
+        if not less(node,heap[parent]) then break end
+        heap[i],i = heap[parent],parent
+    end
+    heap[i] = node
+end
+local function pop(heap)
+    local first,last = heap[1],table.remove(heap)
+    if #heap>0 then
+        local i = 1
+        while i*2<=#heap do
+            local child = i*2
+            if heap[child+1] and less(heap[child+1],heap[child]) then child = child+1 end
+            if not less(heap[child],last) then break end
+            heap[i],i = heap[child],child
+        end
+        heap[i] = last
+    end
+    return first
+end
+
+local directions = {{1,0},{0,1},{-1,0},{0,-1},{1,1},{-1,1},{-1,-1},{1,-1}}
+function context(m,a,opts)
+    return {map=m, actor=a, options=opts or {}, positions={}, edges={}}
+end
+local function placement(ctx,x,y)
+    local k = MGGrid.key(x,y)
+    local pos = ctx.positions[k]
+    if not pos then
+        local pass,stop,terrain,knowledge = MGGrid.placement(ctx.map,ctx.actor,x,y,ctx.options.spread)
+        if pass and not ctx.options.spread and knowledge~="known" then
+            ctx.unknown=true
+            if ctx.options.requireTerrain then pass,stop=false,false end
+        end
+        pos = {x=x,y=y,key=k,pass=pass,stop=stop,terrain=terrain,knowledge=knowledge,size=ctx.actor.size}
+        ctx.positions[k] = pos
+    end
+    return pos
+end
+
+local function neighbors(ctx,pos)
+    local list = ctx.edges[pos.key]
+    if list then return list end
+    list = {}
+    local m,a = ctx.map,ctx.actor
+    local kind = ctx.options.spread and "effect" or "move"
+    local threatened = false
+    if not ctx.options.spread and next(m.reverse) then
+        if a.size==1 then threatened=m.reverse[pos.key]
+        else
+            for y=pos.y,pos.y+a.size-1 do
+                for x=pos.x,pos.x+a.size-1 do
+                    if m.reverse[MGGrid.key(x,y)] then threatened=true; break end
+                end
+                if threatened then break end
+            end
+        end
+    end
+    for i,dir in ipairs(directions) do
+        local x,y = pos.x+dir[1],pos.y+dir[2]
+        local dest = placement(ctx,x,y)
+        if dest.pass and not MGGrid.blocked(m,pos.x,pos.y,x,y,kind,a.size) then
+            local edge = {to=dest,diagonal=i>4}
+            if threatened then
+                local exposure = MGRegistry.lookup(m,MGGrid.difference(pos,dest),true,a,ctx.options.relevant)
+                if next(exposure) then edge.exposure = exposure end
+            end
+            list[#list+1] = edge
+        end
+    end
+    ctx.edges[pos.key] = list
+    return list
+end
+
+local function label(pos,parity,cost,dist,prev,edge)
+    return {pos=pos,x=pos.x,y=pos.y,size=pos.size,parity=parity,cost=cost,distance=dist,
+        previous=prev,exposure=edge and edge.exposure}
+end
+
+-- Spread begins at every occupied square and ignores occupants and terrain.
+function search(ctx,budget,safe,minimum,goal)
+    local start = MGGrid.clock()
+    local m,a,opt = ctx.map,ctx.actor,ctx.options
+    if m.problem then return nil,m.problem end
+    if safe and MGRegistry.freshness(m)~="valid" then return nil,"pending threats" end
+    local heap, seen, best, order = {},{[0]={},[1]={}},{},{}
+    local out = {positions=best,order=order,explored=0,budget=budget,safe=safe,
+        freshness=MGRegistry.freshness(m),revision=m.revision,map=m.id,mapRef=m,epoch=m.epoch,actor=a.id,relevant=opt.relevant,requireTerrain=opt.requireTerrain}
+    for _,p in ipairs(opt.spread and opt.origins or {a}) do
+        local pos = placement(ctx,p.x,p.y)
+        if pos.pass then
+            local root = label(pos,0,0,0)
+            push(heap,root)
+            seen[0][pos.key] = root
+        end
+    end
+    if #heap==0 then return nil,ctx.unknown and opt.requireTerrain and "terrain unknown" or "invalid start" end
+    while #heap>0 do
+        local node = pop(heap)
+        local parity,pos = node.parity,node.pos
+        if seen[parity][pos.key]==node then
+            if out.explored >= (opt.maxStates or 12000) then out.truncated=true; break end
+            out.explored = out.explored+1
+            if pos.stop and not best[pos.key] then
+                best[pos.key] = node
+                if node.cost>=(minimum or 0) then
+                    order[#order+1] = node
+                    if goal and goal(node) then out.found=node; break end
+                end
+            end
+            if node.cost+m.units>budget then
+                out.frontier = true
+            else
+                for _,edge in ipairs(neighbors(ctx,pos)) do
+                    if not safe or not edge.exposure then
+                        local dest,nextParity,d = edge.to,parity,m.units
+                        if edge.diagonal then
+                            if m.diagonal==1.5 then
+                                d,nextParity = d*(1+parity),1-parity
+                            elseif m.diagonal=="*" then d=d*math.sqrt(2) end
+                        end
+                        local cost = node.cost+d*dest.terrain
+                        local old = seen[nextParity][dest.key]
+                        if not old or old.cost>cost then
+                            if cost<=budget then
+                                local n = label(dest,nextParity,cost,node.distance+d,node,edge)
+                                seen[nextParity][dest.key] = n
+                                push(heap,n)
+                            else out.frontier = true end
+                        end
+                    end
+                end
+            end
+        end
+    end
+    if minimum and minimum>0 then
+        for k,node in pairs(best) do if node.cost<minimum then best[k]=nil end end
+    end
+    out.unknownTerrain=ctx.unknown or false
+    MGGrid.count("searches")
+    MGGrid.count("states",out.explored)
+    MGGrid.timed("path",start)
+    return out
+end
+
+function reconstruct(node)
+    if not node then return nil,"no destination" end
+    local result = {path={},distance=node.distance,cost=node.cost,exposure={},
+        destination=MGGrid.point(node.x,node.y,node.size)}
+    local stack = {}
+    result.terrainStatus="known"
+    while node do
+        stack[#stack+1] = node
+        local state=node.pos and node.pos.knowledge
+        if state and (state=="unavailable" or result.terrainStatus=="known") then result.terrainStatus=state end
+        if node.exposure then MGRegistry.merge(result.exposure,node.exposure) end
+        node = node.previous
+    end
+    for i=#stack,1,-1 do
+        local p = stack[i]
+        result.path[#result.path+1] = MGGrid.point(p.x,p.y,p.size)
+    end
+    return result
+end
+
+function find(m,a,b,budget,opt)
+    local ctx = context(m,a,opt)
+    local dest=placement(ctx,b.x,b.y)
+    if not dest.stop then return nil,ctx.unknown and opt.requireTerrain and "terrain unknown" or "invalid destination" end
+    local out,err = search(ctx,budget,opt.safe,opt.minimum,function(n)
+        return n.x==b.x and n.y==b.y
+    end)
+    if not out then return nil,err end
+    if not out.found then
+        if out.truncated then return nil,"search limit" end
+        if out.frontier then return nil,"outside search budget" end
+        return nil,"unreachable"
+    end
+    local result = reconstruct(out.found)
+    result.map,result.mapRef,result.actor=m.id,m,a.id
+    result.freshness,result.epoch,result.revision = out.freshness,out.epoch,out.revision
+    return result
+end
+function spread(m,a,b,budget)
+    local ctx = context(m,MGGrid.point(a.x,a.y),{spread=true,origins=MGGrid.cells(a)})
+    local out,err = search(ctx,budget,false,0,function(n) return MGGrid.covers(b,n.x,n.y) end)
+    if not out then return nil,err end
+    if out.found then return out.found.cost end
+    return nil,(out.frontier or out.truncated) and "search limit" or "unreachable"
+end

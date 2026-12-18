@@ -19,6 +19,8 @@ jobs:
           sudo apt-get install -y lua5.1
       - name: Run pure-Lua smoke checks
         run: lua5.1 tests/smoke.lua
+      - name: Exercise geometry performance scenario
+        run: lua5.1 tests/map_geometry_perf.lua
       - name: Test trigger and reaction processing
         run: lua5.1 tests/reactions.lua
       - name: Build and validate
@@ -31,4 +33,10 @@ jobs:
           path: |
             dist/*.ext
             dist/*.mod
+          if-no-files-found: error
+      - name: Upload standalone geometry test build
+        uses: actions/upload-artifact@v4
+        with:
+          name: Map-Geometry-Manager
+          path: dist/PF1-Map-Geometry-Manager-*.ext
           if-no-files-found: error

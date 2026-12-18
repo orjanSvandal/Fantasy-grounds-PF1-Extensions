@@ -1,0 +1,216 @@
+# PF1MapGeometry API v1
+
+Check `PF1MapGeometry and PF1MapGeometry.version == 1` at tabletop initialization or later. Call functions with a dot. The namespace and version can be checked on either side. **All functions below are host-only** and return `nil, "host only"` on clients. No automatic network requests. Never relay these records or debug output to players. Only the sheet controls read and write native PC fields on clients.
+
+## Values and lifetime
+
+- An actor reference is a CT path, CT node, native actor table or linked token instance. Prefer the CT path. A map ID is the full image field path including module suffix. Only images open on the host participate. A token key combines map and native token ID. Reacquire records on move, transfer, grid edits, removal or closure.
+- A position is `{x=12,y=8,size=2}` with integer top-left grid coordinates and optional side length in cells (default 1, maximum 32). X increases right, Y down. A cell's pixel center is `ox + (x+.5)*grid, oy + (y+.5)*grid`. A cell list is a dense array. Budgets and ranges use the map's distance units. Queries are planar unless explicitly native.
+- Records, search trees, arrays and registration payloads are borrowed read-only. Never store them in DB. Search and combat results are snapshots. Requery after movement, edits or registration changes. A map revision covers obstacles and export health only. The GM commands can show labeled estimates from saved walls. These are isolated from the public API, movement events and reaction index.
+- A failed call returns **nil and a reason string** such as `unknown actor`, `unknown map`, `different map`, `invalid search`, `search limit` or a live export error. False is a successful negative test. A pending actor does not contribute geometric or active threats. Safe queries withhold results until pending threats resolve. Callbacks must be fast, synchronous and free of state changes during searches.
+
+## Registry and queries
+
+| Call | Successful result |
+| --- | --- |
+| `listMaps()` | Sorted map IDs. |
+| `getMap(id)` | id, gridType, grid in pixels, ox, oy, units, suffix, diagonal, bounds (left/top inclusive, right/bottom exclusive), actors by CT path, walls by signature, checked time, source, problem and revision. |
+| `getActor(ref)` | id, token key, map, name, owner, faction, x, y, size, space, z in image units, px/py, previous anchor if known, cells, base, effective, minimum, config and status. |
+| `freshness(map)` | Three returns. valid, pending or unavailable, then optional export problem and map revision. This describes the last snapshot and outstanding reach work. |
+| `squares(map,ref)` | Occupied cells. Here and for measurement endpoints, ref may also be a position. |
+| `measure(map,from,to,kind,limit)` | Number or boolean as below. |
+| `batch(map,from,targets,kinds,limit)` | Array in input order. Each row has target, one value per requested kind and optional error. Default kinds are distance, sight and effect. |
+| `nearby(map,ref,radius)` | Actor ID to distance, excluding a supplied actor source. |
+| `occupants(map,position)` | IDs to actor records for overlapping bodies. |
+| `placement(actor,position)` | traverse, finish, optional terrain multiplier and terrainStatus, using the actor's size. Checks this location independently of the route. |
+| `intersections(map,fromCell,toCell,kind)` | Unique blocking segments crossed between the two specified cell centers for move, sight or effect. Endpoints ax, ay, bx, by are continuous grid coordinates. Other fields include open, door, move, sight and effect. |
+
+Measurement kinds are **distance** (default, closest footprint squares with grid rules), **direct** (Euclidean between closest occupied centers), **native** (Token.getDistanceBetween for two real tokens), **sight** (any clear pair of occupied centers), **effect** (a direct line from an eligible corner, including a narrow opening), **blocked** (a movement wall intersects the straight sweep of the source footprint, ignoring tokens and bounds) and **spread** (minimum grid cost around effect barriers, no terrain or creature cost, default limit 100 grid units of movement multiplied by map scale). Use placement and a path query to decide legality. Sight is a geometric test independent of fog, lighting, senses and ownership.
+
+```lua
+local g = PF1MapGeometry
+local source = g.getActor(ctPath)
+if not source then return end
+local where = {x=6, y=4, size=source.size}
+local rows, err = g.batch(source.map, source.id, {targetPath, where},
+    {"distance", "direct", "sight", "effect"})
+if rows and rows[1].effect then
+    local fromThere = g.measure(source.map, where, targetPath, "distance")
+    local spread = g.measure(source.map, source.id, targetPath, "spread", 60)
+end
+```
+
+## Cover and cached geometry
+
+`cover(map,from,to,opts)` accepts the same endpoints as measure. Prefer actor IDs for correct factions and body exclusions. Options are optional. Use `ranged=true` to apply the ranged rule even when adjacent. Pass `ignoreAllies=true` or `false` to override the attacker's sheet setting. An optional nonnegative `limit` restricts eligible square pairs by range. Check distance separately before using a limit. If there is no eligible pair the call returns nil and `out of range`.
+
+The best square pair has `kind` (none, partial, cover or total), `hard` (wall classification alone), `softAlly`, `softOther`, `ignoreAllies`, `adjacent`, `visible` and `rays` (wall-clear and tested lines), and suggested `ac` and `reflex` bonuses when attackable. The optional `origin` is a grid corner. `source` and `target` identify the chosen cells. Partial cover is a GM judgment. Soft cover grants no Reflex bonus by itself. Only none permits an opportunity attack on cover grounds. Other eligibility is external.
+
+Freshness refers to the last capture. The default cache survives movement, focus changes and elapsed time. Use /mgrefresh after any door, wall or LoS edit. /mgwatch on opts into generic image notifications for the current session.
+
+## Reach and reactions
+
+`reach(actor,level)` defaults to geometric. Other levels are raw and active. The result contains cells, covered (additional attackable squares with cover, excluded from threats), status, config, base, effective, minimum and registrations. Config holds enabled, ignoreAllies, active (1 or 2) and two indexed profiles with mode (empty for default, add or static), value and minimum. `switchProfile(actor,index)` writes the selected profile to the underlying record and returns true. Native sheet changes flow through the same watchers.
+
+Status is **valid**, **pending**, **disabled**, **untracked** (non-friendly), **unsupported** (safety limit), or **unavailable** (map read failure). Pending raw cells are current. Pending geometric and active cells are nil. Valid empty cells are an empty array. Geometric cells exclude all cover after any ally exception. Active cells reuse geometric cells whenever at least one registration exists.
+
+`registerReaction(actor,key,payload)` sets one nonempty namespaced string key, with truthy payload or true. `unregisterReaction(actor,key)` clears only that key. Both return true on success. Registrations persist across movement and profile changes while the actor remains tracked. Re-register after removal, relinking, grid reset, map reopen or reload. Non-friendly registrations do not opt enemies into automatic indexing.
+
+`threats(map,cells,active)` returns a union and map freshness. For false or omitted active, the union maps IDs to true. For true it maps IDs to registration dictionaries. It includes all factions tracked for reach. Apply the consumer's own eligibility checks.
+
+`subscribe(key,fn)` replaces one listener. Pass nil to remove it. Listener failures increment listenerErrors without aborting other callbacks. One event describes a committed grid anchor change. Fields are id, token, map, size, previous, position, before, after, path, exact, entered, departed, transitions, exposure and freshness. Each transition has from, to, entered, departed and exposure. Departed cells use footprint set subtraction. Exposure maps opposing reactor IDs to their registration dictionaries. A jump with unknown intermediate cells has exact=false and only observed endpoint deltas. Never infer a full path from that event. `traceMovement(actor,anchors)` derives the same event from a known dense array of adjacent anchors including both endpoints, without moving or notifying anyone.
+
+```lua
+local g = PF1MapGeometry
+g.registerReaction(guardID, "trm.aoo", {kind="departure"})
+g.registerReaction(guardID, "trm.patrol")
+g.subscribe("trm.movement", function(event)
+    if not event.exact or event.freshness ~= "valid" then return end
+    for _,step in ipairs(event.transitions) do
+        local candidates = g.threats(event.map, step.departed, true)
+        -- Check faction, eligibility and remaining uses in the consumer.
+    end
+end)
+g.unregisterReaction(guardID, "trm.aoo") -- Patrol remains registered.
+-- On consumer shutdown call g.subscribe("trm.movement", nil).
+```
+
+## Movement
+
+- `path(actor,destination,budget,opts)` returns destination, path (including origin), distance before terrain, cost after terrain, exposure and freshness. Failures include invalid start, invalid destination, outside search budget, unreachable and search limit.
+- `reachable(actor,budget,opts)` returns order (cost-ordered legal stops with x, y, size, distance and cost), positions (keyed by "x,y"), explored, budget, safe, revision, freshness and optional truncated flag. Truncated results are partial. `reconstruct(search,position)` returns destination, path, distance, cost and exposure for one included stop without a second search.
+- Optional settings include minimum (filter by shortest cost), maxStates (default 12000), safe (exclude departure exposure) and relevant(mover,reactor,key,payload), a boolean predicate replacing the default different-faction rule. Self is always excluded. Path avoidance considers only registered threats at query time.
+
+## Combat positioning
+
+```lua
+local g = PF1MapGeometry
+local report, err = g.evaluate(npcID, {
+    speed=30, meleeMin=0, meleeMax=5, increment=80, increments=10,
+    targets={pcOne, pcTwo}
+})
+if report and report.freshness == "valid" then
+    local shot = report.targets[report.order[1]][4]
+    if shot.available and not next(shot.attackExposure) then
+        -- The NPC controller can now compare shot.path and shot.penalty.
+    end
+end
+```
+
+Speed is required. Attack numbers default to zero. A zero maximum, increment or increment count disables its attack family. Optional maxRange caps the increment product. Supply targets or default to all friendly actors on this map. An optional filter(actor) narrows candidates. Optional relevant, attackRelevant (defaults to relevant), maxStates and lookahead customize exposure and bounded search. The result has order (sorted target CT IDs), targets, freshness and revision.
+
+| Index normal / safe | Objective |
+| --- | --- |
+| 1 / 2 | Least-cost melee attack within one move. |
+| 3 / 4 | Least-cost ranged attack within one move. |
+| 5 / 6 | Closest legal ranged attack within one move. |
+| 7 / 8 | Furthest legal ranged attack within one move. |
+| 9 / 10 | Last legal stop on a shortest route to adjacent contact within two moves. |
+| 11 / 12 | Furthest reachable stop within two moves. |
+
+Each entry includes available, target and freshness. Available entries add path, destination, cost, distance, remaining, targetDistance, exposure (departure registrations), geometric and active (unfiltered unions on the destination). Melee and ranged results include `cover` for the attack from the chosen stop. The input option `ignoreAllies` overrides the attacker setting for this attack. Ranged entries also include increment, penalty and attackExposure for firing at the destination. An unavailable entry has reason disabled, needs more movement (a valid attack beyond speed was found), unreachable (exhausted search) or search limit (unknown beyond the bounded horizon). A missing image or untrusted export fails the entire call with nil and a reason. This service makes no attack rolls or tactical decisions.
+
+## Combat automation additions in 0.2.0
+
+These are additive v1 calls. Check for the function you need, since earlier v1 releases lack them. The original `evaluate` keeps twelve entries per target. While indexed threats are pending, safe entries are unavailable with reason `pending threats`, and safe `path` and `reachable` return nil with that reason. Normal results may carry incomplete exposure. Check freshness before acting.
+
+### Profiles and candidate reports
+
+| Host call | Scope |
+| --- | --- |
+| `evaluateProfiles(actor,opt)`, `attackPositions(actor,opt)` | Stationary plus all bounded attack stops. Include steps and charges with `steps=true, charges=true`. |
+| `fiveFootSteps(actor,opt)` | Stationary and all legal one-step destinations, even without a valid attack. Failures appear in `rejectedSteps["x,y"]`. |
+| `chargeOptions(actor,opt)` | Stationary and one charge result per target and melee profile. |
+| `candidatePath(report,row)` | Dense array of anchors including origin, reconstructed on demand. Fails on stale or unavailable candidates. |
+| `isCurrent(snapshot)` | Boolean for a tagged report, candidate, path result or search. Check freshness separately. |
+| `hypothetical(actor,position,opt)` | A legal placement and its candidate details, prospective occupancy and reach. No route check. |
+| `flanking(actor,target,opt)` | Geometric flanking now or from `opt.position`. |
+
+Supply an options table. Distances are in map units. Use CT paths for actor lists.
+
+- `targets` defaults to all friendly actors other than the mover. Each `profiles` entry needs a unique string `id`, a `type` of melee or ranged, and an optional inclusive `min` (default zero). Melee needs positive `max`. Ranged needs positive `increment` and a positive integer `increments`. Optional `maxRange` caps the result. `requireEffect` defaults true. `requireSight` and `requireClear` default false. `ignoreAllies` overrides the sheet's soft cover option. `provokes` defaults true for ranged and false for melee. A combination has a unique string `id` and an ordered `components` array of profile IDs.
+- `speed` defaults to zero. Set `double=true` for two moves or supply an explicit `budget`. Both normal and safe searches run unless disabled with `normal=false` or `safe=false`. `maxStates` defaults to 12000 per search. Omit `maxCandidates` for all attack destinations or supply a nonnegative integer limit per mode. `filter(node,mode)` and `less(nodeA,nodeB)` run before expensive checks. Nodes have x, y, size, distance and cost. Default order is cheapest first. The controller supplies its own comparisons.
+- `relevant` filters movement registrations as in pathfinding. `attackRelevant` defaults to that predicate for attack exposure. `allowed(actor,event)` is a transition veto used in step and charge checks and route validation or execution. It does not change the Dijkstra search. Validate any chosen path before use.
+- Supply a previous `report.searches` as `searches` to inspect other profiles or targets. Reuse requires the same live map, actor, epoch, terrain policy, relevance function and mode, with sufficient budget. Refresh after any change in a predicate's backing data. `isCurrent` checks map identity, revision, export health and epoch. Occupancy, reach, registrations and terrain revisions invalidate plans. The host cannot detect edits outside its last capture. Use `/mgrefresh` after wall or door changes. Search trees and all returned tables are read-only, session-local values.
+- Step evaluation checks adjacent anchors, swept footprint, terrain and a five-unit budget. Charge uses a straight center approach and the first in-range attack anchor, with `minimum` default 10 and `maximum` default twice speed. It tests obstructions including diagonal side cells. Each unavailable result has `available=false,target,profile,reason`. Available rows add `available=true,target,profile`. Set `allowDifficult` to relax the difficult-terrain veto. Budget checks still apply. These calls leave action economy, Pounce and other abilities to the consumer.
+
+Reports include `actor` (CT path), `map, epoch, revision, freshness, profiles, targets` (actor array), `stationary`, optional `steps, charges`, `positions` and `searches.normal` and/or `searches.safe`. Check `safeUnavailable`, `truncated` (state cap) and `limited` (candidate cap) before drawing conclusions from missing results.
+
+Each successful candidate supplies the following data.
+
+- `kind, destination, actor, occupiable, terrain, terrainStatus, cost, distance, remaining, freshness`. Alternatives include `mode` and `node`. Steps and charges include `path`. Use `candidatePath` for either form. Pass the candidate's `options` to validation and execution so charge target, geometry, restrictions and budget are preserved.
+- `geometric` maps threatening IDs to true. `active` maps IDs to registrations. Both reflect indexed actors, excluding self. `exposure` reports potential departure triggers. `movementExposure` excludes ordinary departure AoOs for steps and teleports. `attackExposure` is the relevant destination union. Check the specific profile for whether it provokes.
+- `validTargets` lists CT IDs. `targets[id]` contains `distance, sight, effect, valid` (profile IDs), `profiles` and `combinations`. Moving alternatives omit targets with no usable attack. `profiles[id]` contains `valid, reason, provokes`, plus applicable `cover` (including suggested modifiers), `increment, penalty, flanking, attackExposure`. Range and line failures can short-circuit later fields. `combinations[id]` supplies `all`, `valid` IDs and ordered `components` with individual results. Check each target separately.
+- `hypothetical` also returns `occupied["x,y"]` (actor dictionary) and `reach` (raw, geometric and covered). Pass its `actor` as a measurement or cover endpoint to retain identity and faction. Use the returned occupancy for prospective queries. The registry and actual targeting remain unchanged.
+- `flanking` returns `flanking, freshness, partners[ctID]={source,partner}` with the occupied squares that satisfy opposite sides or corners. Set `min,max` for the attacker's melee band or hypothetical reach. Optional `partners` narrows same-faction non-neutral candidates. Override a partner's band with `partnerRanges[ctID]={min=10,max=15}`. Defaults use effective reach. Hostile partners are evaluated on demand. Check capability and actual threat eligibility in the caller.
+
+### Terrain
+
+`setTerrainProvider(mapID, fn)` installs one synchronous callback for the open map. Return a finite number at least 1 from `fn(mapID,x,y)` for **known** cost. Missing data or nil uses **assumed** cost 1. Invalid output or an error gives **unavailable** and fallback 1. Pass nil instead of a callback to remove it. Re-register after provider data changes and on map reopen. The largest multiplier under the arriving footprint applies. Native terrain art and occluders provide no reliable multiplier. Use `requireTerrain=true` to reject unknown cells in planning, validation and movement. Search results flag `unknownTerrain` if encountered. Placement and candidate terrain describe the destination. A path or validation result's `terrainStatus` includes the route.
+
+### Validation and execution
+
+`validatePath(actor,path,opt)` takes ordered adjacent grid anchors including the current origin. Include size and map for additional checks. Use `start=i` to check the remainder starting at the actor's current anchor in the full path, preserving diagonal parity. `nextOnly=true` checks the next transition. Budget applies to the portion being checked. Check both returns. Malformed requests or unavailable geometry give nil and an error. A validation record contains `valid, firstInvalid` (1-based index of the departure anchor), `reason, transitions, cost, distance, exposure, movementExposure, terrainStatus, freshness, revision, epoch`. On failure, cost covers the valid prefix.
+
+`executeMovement(actor,path,opt,callback)` requires a complete path. Use `type` of normal (default), double, step, charge, withdraw, forced or teleport. Supply optional `map, budget, context, safe, relevant, requireTerrain, allowed, before`. Step and teleport take exactly two anchors. Teleport checks the destination and consumes zero movement cost without sweeping intervening cells. Withdraw and forced tag the event for consumer rules. For a charge use the returned candidate options to bind the target and profile. An unbound charge checks lane geometry only. A caller authorizing a special route can set `allowTurns=true` on a manually supplied charge. A pure `allowed(actor,event)` must return true or false and an optional reason. Use it to recheck conditions and death, including after a pause.
+
+Initial rejection returns `nil,reason[,validation]` and never starts a job. Otherwise the result is `movementID,state`. Only one job per actor runs at a time. The callback receives the terminal state once, possibly **before the call returns**. `getMovementStatus(id)` returns the live state, one of the last 64 terminal states or nil for an unknown ID. `cancelMovement(id,reason)` cancels active work and leaves committed steps in place. Cancellation during a native write takes effect after that transition. There is no automatic rerouting.
+
+State fields include `movementID, actor, map, type, context, status, position, completedPath, remainingPath, distance, cost, remaining, reason, freshness` and the proposed `transition` while suspended. The remaining path starts at the current planned anchor. Remaining budget exists only with a budget. Position may be absent after removal. States progress through planned, running, optionally suspended, then completed, interrupted, cancelled or failed. An unconfirmed native move fails the job. Reacquire the actor before further actions.
+
+### Reaction consumer
+
+- `subscribeMovement(key,fn)` observes `fn(stage,movementID,data)`. Planned and terminal stages carry state. Before and suspended carry a proposed transition. Committed carries the original movement event enriched with transition identity, movement type and full path. The established `subscribe` API still receives one committed event per observed anchor. Native manual drags have no pre-transition hook.
+- `beforeMovement(key,fn)` installs `fn(event,resume)` for executor moves. Hooks are captured at job start, in key order, followed by optional `opt.before`. Pass nil to unregister either listener. The event includes `actor, id, map, movementID, transitionID, index, type, context, from, to, path, entered, departed, exposure, movementExposure, cost, distance, terrain, terrainStatus, freshness`. IDs are unique within a session. Never mutate event tables.
+- Return normally to proceed, return `false,reason` to interrupt or return `"suspend"` to wait without blocking Lua. Call the supplied continuation once with `resume(true)` or `resume(false,reason)`. An inline continuation is supported. A late or repeated continuation returns false. Hook errors fail the move. Observational listener errors are counted. The next transition is validated again before committing.
+- Trigger & Reaction Manager currently observes committed movement. Its adapter must register a pre-departure event, check the movement type, registration and eligibility, and publish through its continuation mechanism while the mover is still at `from`. Use `transitionID` to skip only the duplicate departure after commit. Preserve enter and other committed triggers and ordinary manual movement. Check whether the actor can continue before resuming. Cancel outstanding waits when shutting down. Without an adapter there are no automatic reaction prompts.
+
+### Example NPC controller
+
+The host controller supplies `choose`, `mayMove` and `nativeAttack`. Its chooser compares rows using cover, penalty, flanking, movement and attack exposure. It returns a row, target CT path and ordered component IDs, possibly a subset of a full attack. The controller owns rule eligibility and the native action call.
+
+```lua
+local function act(npcID, targetIDs, choose, mayMove, nativeAttack)
+    local g = PF1MapGeometry
+    if not g or not g.evaluateProfiles then return nil, "geometry unavailable" end
+    local a, err = g.getActor(npcID)
+    if not a then return nil, err end
+    local o = {
+        speed=30, targets=targetIDs, steps=true, charges=true, allowed=mayMove,
+        profiles={
+            {id="bite",type="melee",max=5},
+            {id="pole",type="melee",min=10,max=10},
+            {id="throw",type="ranged",increment=30,increments=5},
+            {id="bow",type="ranged",increment=100,increments=10,requireSight=true}
+        },
+        combinations={{id="full",components={"bite","pole"}}}
+    }
+    local r, why = g.evaluateProfiles(a.id,o)
+    if not r or r.freshness ~= "valid" then return nil, why or "pending" end
+    -- Stationary and step rows expose full-attack components. Positions
+    -- contain single-move alternatives. Charges carry their own options.
+    local row, target, ids = choose(r.stationary,r.steps,r.positions,r.charges)
+    if not row or not ids or #ids == 0 or not g.isCurrent(r) then return end
+    local function after(s)
+        if s.status ~= "completed" then return end
+        local fresh = g.fiveFootSteps(a.id,{targets={target},profiles=o.profiles})
+        if not fresh or fresh.freshness ~= "valid" or fresh.map ~= a.map then return end
+        local here = fresh.stationary
+        if here.destination.x ~= row.destination.x or here.destination.y ~= row.destination.y then return end
+        local details = here.targets[target]
+        if not details then return end
+        for _, id in ipairs(ids) do
+            if not details.profiles[id] or not details.profiles[id].valid then return end
+        end
+        nativeAttack(a.id,target,ids,details)
+    end
+    if row == r.stationary then return after({status="completed"}) end
+    local path, problem = g.candidatePath(r,row)
+    if not path then return nil, problem end
+    local check, failure = g.validatePath(a.id,path,row.options)
+    if not check or not check.valid then return nil, failure or check.reason end
+    return g.executeMovement(a.id,path,row.options,after)
+end
+```
+
+To inspect alternatives again with a different filter or limit, pass `searches=r.searches` to `attackPositions` with the same mover and compatible options. Requery after any movement. A suspended move completes only when resumed, interrupted or cancelled.
