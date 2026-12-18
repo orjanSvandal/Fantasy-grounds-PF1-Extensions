@@ -158,6 +158,16 @@ local function actionChoices(owner, path, stage, recordType)
     return choices, sameSpellCount
 end
 
+-- Same relative values as the link editor, without excluding a source row.
+function listActions(actor)
+    local node = ActorManager.getCreatureNode(actor)
+    if not node then return {} end
+    local owner = DB.getPath(node)
+    local rows = actionChoices(owner, owner .. ".external", "hit", "external")
+    if rows then table.remove(rows, 1) end -- editor-only None row
+    return rows or {}
+end
+
 function linkOnSaveSuccess(node)
     return DB.getValue(node, sSaveSuccessField, 0) == 1
 end
