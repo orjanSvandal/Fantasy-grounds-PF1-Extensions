@@ -1,6 +1,6 @@
 # Map & Geometry Manager
 
-Current version: 0.2.2
+Current version: 0.2.3
 
 A standalone **PFRPG and 3.5E** extension for Fantasy Grounds Unity. Test candidate for square-grid play. It provides a host geometry service, PC reach settings, local map highlights and movement previews. The GM can explicitly execute a previewed route. Host extensions can also supply a route. The controller handles actions, attack rolls and reaction eligibility.
 
@@ -8,7 +8,7 @@ A standalone **PFRPG and 3.5E** extension for Fantasy Grounds Unity. Test candid
 
 ## First session
 
-1. Download the Map & Geometry Manager artifact from the pull request's **Validate and build** run. Extract the outer ZIP. Put **PF1-Map-Geometry-Manager-v0.2.2.ext** in the Fantasy Grounds data folder under **extensions**. Leave the extension itself compressed. Remove duplicate versions.
+1. Download the Map & Geometry Manager artifact from the pull request's **Validate and build** run. Extract the outer ZIP. Put **PF1-Map-Geometry-Manager-v0.2.3.ext** in the Fantasy Grounds data folder under **extensions**. Leave the extension itself compressed. Remove duplicate versions.
 2. In a disposable PFRPG or 3.5E campaign, enable **PF1 Map & Geometry Manager**. No other extension is required. Check the startup version in chat.
 3. Open a square-grid map as GM. Place a friendly PC and an enemy from the Combat Tracker (CT). Run `/mgstatus`. Verify scale, counts and wall source. Walls are read on map open, a grid change or explicit refresh. **Use `/mgrefresh` after changing a door, wall or LoS setting.** Ordinary movement and elapsed time reuse the snapshot.
 4. On the host, hover over an enabled CT token. **Mint** marks uncovered reach. **Blue-violet** marks squares you can attack through cover. Total cover stays blank. Cyan replaces mint for estimates from saved walls. Gold is raw distance only. In group views light blue indicates overlap. Use `/mgoverlay hover` to return to the default view and `/mgoverlay off` to restore native hover.
@@ -40,7 +40,7 @@ Geo can move a token one grid transition at a time. The pre-step callback lets a
 
 ### Check a barrier
 
-Select a nearby token, run `/mgrefresh` and then `/mgbarriers`. Compare the nearest coordinates, flags, reach and sight after opening the door and repeating both commands. Geo keeps its last snapshot until refreshed. A copied module or saved map may omit live changes.
+Select a nearby token, run `/mgrefresh` and then `/mgbarriers`. If the export fails, save the layer ID and field reported by `/mgbarriers`. Gold indicates raw reach. Wait for a valid snapshot before testing door behavior. Compare the nearest coordinates, flags, reach and sight after opening the door and repeating both commands. Geo keeps its last snapshot until refreshed. A copied module or saved map may omit live changes.
 
 Walls block reach. Doors, toggleable walls and windows block it while closed. A closed window allows sight. Illusions allow reach. A pit only blocks reach if exported as triggered, trapped or sprung. A corner beyond a wall cannot start an attack. If the outer edge of a preplaced token grazes a wall, try moving away. A wall through the interior still prevents a valid start.
 
@@ -58,7 +58,7 @@ Select exactly one CT token across open maps. For a measurement, select two CT t
 | Command | Result |
 | --- | --- |
 | `/mghelp`, `/mgstatus`, `/mgrefresh` | Examples, registry health and forced reread of open maps and CT links. |
-| `/mgbarriers` | Show up to six nearby groups of cached barrier flags, including open doors. |
+| `/mgbarriers` | Show the export failure detail or up to six nearby groups of cached barrier flags, including open doors. |
 | `/mgwatch probe`, `/mgwatch check` | Start and finish a one-map event test. |
 | `/mgwatch on` or `off` | Optional session-wide image editing mode. Off by default. When enabled, generic image changes can trigger repeated exports. |
 | `/mgcover [melee or ranged] [ignoreallies]` | Reports cover, wall-clear lines and suggested bonuses. Use `/mgcover melee ignoreallies` to preview the feat for one check. |

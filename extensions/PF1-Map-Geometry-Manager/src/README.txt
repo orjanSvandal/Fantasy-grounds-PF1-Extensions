@@ -1,4 +1,4 @@
-PF1 Map & Geometry Manager 0.2.2
+PF1 Map & Geometry Manager 0.2.3
 PFRPG and 3.5E tabletop test build
 
 Load on a disposable campaign. Open a square-grid combat map with linked CT tokens.
@@ -25,6 +25,7 @@ Try /mgroute 12 8 and /mgvalidate. Only /mgmove or a host API call starts a move
 Set /mgmove speed 100 for 100 ms between steps, or speed 0 for instant moves.
 Use /mgresume to advance one clock step if automatic timing is unavailable.
 Select a nearby token. Run /mgrefresh then /mgbarriers after changing a door.
+If walls are unavailable, record the layer ID and field shown by /mgbarriers.
 Use /mgmove pause then /mgmovestatus and /mgresume or /mgcancelmove.
 Movement changes real token positions. Test on a disposable map.
 See extensions/PF1-Map-Geometry-Manager in the repository for the API and test plan.

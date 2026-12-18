@@ -1,5 +1,11 @@
 # Map & Geometry Manager changelog
 
+## 0.2.3
+
+- Read layer IDs, parent links, wall switches and transforms from their own fields. Ignore unrelated object and effect transforms. Honor disabled ancestors before rejecting a child transform.
+- Include the layer ID and failing numeric field in GM diagnostics, including /mgbarriers without live or saved geometry.
+- Test a translated module door, layered effects, invalid transforms, recovery and a synthetic 714-segment image. The original Cave02 export still needs an FGU check.
+
 ## 0.2.2
 
 - Pace the shared movement executor at 100 ms between steps by default. Set delayMs per API call or use /mgmove speed for GM test routes. Zero keeps instant execution.

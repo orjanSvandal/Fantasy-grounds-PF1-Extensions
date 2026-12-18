@@ -171,6 +171,38 @@ assert(not parse("<occluders><unknown/></occluders>"))
 assert(#parse("<uselos>off</uselos>").segments==0)
 assert(#parse("<layers/>").segments==0)
 assert(not parse(xml:gsub("1,0,0,0","invalid")))
+do
+    -- A nested object's ID, scale or empty matrix must not stand in for
+    -- the layer's own transform, even if it precedes the layer fields.
+    local function layers(parent,child)
+        return parse("<layers><layer><id>1</id>"..parent.."</layer>"
+            .."<layer><id>2</id><parentid>1</parentid>"..child
+            .."<occluders><occluder><points>5,-2,6,-3</points></occluder></occluders></layer></layers>")
+    end
+    local nested="<stamps><stamp><id>99</id><position>70,-13</position><scale>2</scale></stamp></stamps>"
+    local first=assert(layers(nested,"")).segments[1]
+    assert(first.ax==5 and first.ay==2)
+    local affine="<matrix>1,0,0,0,0,1,0,0,0,0,1,0,50,-100,0,1</matrix>"
+    local noise="<effect><matrix/><disablewalls/></effect>"
+    local transformed=assert(layers(noise..affine,"<transform><matrix>2,0,0,0,0,2,0,0,0,0,1,0,0,0,0,1</matrix></transform>"))
+    first=transformed.segments[1]
+    assert(first.ax==60 and first.ay==104 and first.bx==62 and first.by==106)
+    assert(#assert(layers("<disablewalls/>","<matrix>invalid</matrix>")).segments==0)
+    local rejected,err=layers("<matrix>1,2,3</matrix>","")
+    assert(not rejected and err:find("layer 1") and err:find("matrix") and err:find("1,2,3"))
+    assert(not layers("","<matrix>1,0,0,1,0,1,0,0,0,0,1,0,0,0,0,1</matrix>"))
+    assert(not layers("","<matrix>broken</matrix>"))
+    local cave='<root version="5.1"><image type="image"><layers><layer><id>7</id>'
+        ..'<matrix>1,0,0,0,0,1,0,0,0,0,1,0,600,-600,0,1</matrix>'
+        ..'<occluders>'..string.rep('<occluder><points>-100,40,-10,-60</points></occluder>',714)
+        ..'</occluders></layer></layers></image></root>'
+    local parsed=assert(W.parse(cave))
+    assert(#parsed.segments==714 and parsed.transformed==1)
+    local last=parsed.segments[714]
+    assert(last.ax==500 and last.ay==560 and last.bx==590 and last.by==660)
+    local pre=assert(W.parse('<root version="4.5"><image type="image">'..xml..'</image></root>'))
+    assert(pre.segments[1].ax==0 and pre.segments[1].ay==0)
+end
 assert(not API.getActor("absent") and not API.measure(m.id,a.id,disabled.id))
 assert(API.nearby(m.id,a.id,30).target==25 and API.occupants(m.id,p(8,3)).target)
 assert(#API.intersections(m.id,a,target,"effect")==1)

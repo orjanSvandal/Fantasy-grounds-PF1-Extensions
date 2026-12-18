@@ -4,12 +4,16 @@ Run the entire checklist separately in disposable **PFRPG** and **3.5E** campaig
 
 ## Setup and first ten minutes
 
-1. Enable only **PF1 Map & Geometry Manager**. Check that `PF1 Map & Geometry Manager v0.2.2 loaded.` appears once and there is no MGGrid initialization error. Repeat with all eight PF1 extensions selected. Open a 30 by 30 square grid, five feet per square. Make a second map with a different offset. Put two friendly PCs and one hostile NPC on the first from the CT. Check /mgstatus and /mghelp.
+1. Enable only **PF1 Map & Geometry Manager**. Check that `PF1 Map & Geometry Manager v0.2.3 loaded.` appears once and there is no MGGrid initialization error. Repeat with all eight PF1 extensions selected. Open a 30 by 30 square grid, five feet per square. Make a second map with a different offset. Put two friendly PCs and one hostile NPC on the first from the CT. Check /mgstatus and /mghelp.
 2. Give a player ownership of one PC. Connect a second observer without ownership. Compare the Combat tab with an unmodified sheet, looking for clipping, overlap or broken attack fields. Try narrow and expanded windows, alternate themes and UI scaling. Check the Reach editor opens and closes, Enable Reach starts checked, and profile 1 defaults to CT reach.
 3. Hover a Medium PC on open ground before selecting an overlay. Expect eight mint squares at 5 feet and no second native reach ring. Drag one square and check immediate geometry. With 20 feet of reach or a Large PC, a timer host should show gold until one second after the last move. Repeat moves less than a second apart. Expect immediate geometry on timerless hosts. Without live walls expect cyan for saved walls or gold if neither source works. Check independent updates with /mgoverlay all.
 4. Set profile 2 to Base + value, value 5, minimum 10. Toggle on the sheet and check a 10-foot band without adjacent cells. Try Static 15, then minimum 20 for a valid empty result. Change native CT reach and space. Check default and modified profiles follow CT reach while static stays fixed. Disable reach and verify /mgdistance still works. Save, restart and reconnect to verify persistence and synchronization.
 
-### Test build 0.2.2
+### Test build 0.2.3
+
+- Recheck BattleMap_Cave02 from FG Battle Maps on FGU 5.1.18. Select the token near the door, run /mgrefresh and /mgbarriers. Expect live, valid geometry and the same wall placement as in the native editor. The earlier map had 714 segments. Counts may change with edits. Gold indicates a raw or pending preview.
+- Compare with a visual effect enabled and disabled on a parent layer. A change to an effect's scale should leave wall coordinates unchanged. Check the coordinates of both sides of the door. If a transform still fails, record the layer ID and numeric field reported by /mgbarriers.
+- The automated checks use the reported matrix with synthetic segments. The full module export and rendering have not been tested here.
 
 - Select a Large token next to the closed door on the module map. Run /mgrefresh and /mgbarriers. Save the flags and coordinates. Compare reach, /mgcover and /mgloe with a target fully behind the door. Open, repeat both commands and compare. Close and repeat. Check that /mgbarriers itself never exports.
 - Repeat with a wall, toggleable wall, window, illusion and pit. A closed window must allow sight and block attacks. An illusion permits attacks. Test a pit before and after trapping a token, recording whether the export identifies the trigger.

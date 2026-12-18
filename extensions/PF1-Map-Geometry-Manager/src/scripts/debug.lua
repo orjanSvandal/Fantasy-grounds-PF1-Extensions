@@ -177,7 +177,10 @@ end
 -- Group nearby segments by exported flags. Include open barriers, which
 -- are deliberately absent from the collision index. Never export on inspection.
 local function barriers(m,a,saved)
-    if m.problem and not saved then return say(m.problem) end
+    if m.problem and not saved then
+        return say(m.problem..(m.trace and " | "..m.trace or ""))
+    end
+    if saved and m.trace then say("Image export | "..m.trace) end
     local x,y=a.x+a.size/2,a.y+a.size/2
     local nearest,rows={},{}
     for _,s in pairs((saved or m).walls) do

@@ -10,12 +10,15 @@ local function element(xml, name)
     return xml:match(start .. "[^>]*>(.-)</" .. name .. "%s*>")
 end
 
-local function flag(xml, name)
-    local value = element(xml, name)
+local function boolean(value)
     if value == nil then return nil end
     value = value:lower():match("^%s*(.-)%s*$")
     if value == "" or value == "on" or value == "true" or value == "1" then return true end
     if value == "off" or value == "false" or value == "0" then return false end
+end
+
+local function flag(xml, name)
+    return boolean(element(xml, name))
 end
 
 local function numbers(text)
@@ -31,31 +34,63 @@ end
 local defaults = { position = 0, offset = 0, scale = 1, rotation = 0, angle = 0,
     x = 0, y = 0, offsetx = 0, offsety = 0, scalex = 1, scaley = 1 }
 
-local function layerMatrix(xml)
-    local value = element(xml, "matrix")
+-- A layer may contain effects, stamps and other objects with their own
+-- IDs, positions, scales and matrices. Only read immediate fields here.
+-- FG exports flat layer records linked by parentid.
+local function directFields(xml)
+    local fields,depth,start={},0
+    for first,close,key,attrs,last in xml:gmatch("()<(/?)([%a_][%w_.-]*)([^>]*)>()") do
+        if close=="/" then
+            depth=depth-1
+            if depth==0 then fields[key]=xml:sub(start,first-1) end
+        elseif attrs:match("/%s*$") then
+            if depth==0 then fields[key]="" end
+        else
+            if depth==0 then start=last end
+            depth=depth+1
+        end
+    end
+    return fields
+end
+
+-- Keep GM diagnostics bounded and numeric. Never echo names, asset paths
+-- or arbitrary XML from a module into chat.
+local function invalidField(key,value)
+    local text=value:gsub("%s+"," ")
+    if not text:match("^[%d%s,%.%+%-eE]+$") then text="non-numeric" end
+    return false,key.."="..text:sub(1,140)
+end
+
+local function layerMatrix(fields)
+    local transform=fields.transform and directFields(fields.transform) or {}
+    local value=fields.matrix or transform.matrix
     if value then
         local m = numbers(value)
-        if not m or #m ~= 16 or m[4] ~= 0 or m[8] ~= 0 or m[12] ~= 0 or m[16] ~= 1 then return false end
+        if not m or #m ~= 16 or m[4] ~= 0 or m[8] ~= 0 or m[12] ~= 0 or m[16] ~= 1 then
+            return invalidField("matrix",value)
+        end
         -- The affine matrix stores the X and Y basis vectors followed by
         -- the translation. Only its XY projection is needed for map walls.
         return { a = m[1], b = m[5], c = m[2], d = m[6], x = m[13], y = m[14] }
     end
     for key, default in pairs(defaults) do
-        local field = element(xml, key)
+        local field = fields[key] or transform[key]
         if field then
             local values = numbers(field)
-            if not values or #values == 0 then return false end
-            for _, item in ipairs(values) do if item ~= default then return false end end
+            if not values or #values == 0 then return invalidField(key,field) end
+            for _, item in ipairs(values) do
+                if item ~= default then return invalidField(key,field) end
+            end
         end
     end
 end
 
 local function layerInfo(xml)
-    local attributes = xml:gsub("<occluders[^>]*>.-</occluders%s*>", "")
-        :gsub("<lights[^>]*>.-</lights%s*>", ""):gsub("<tokens[^>]*>.-</tokens%s*>", "")
-    return { id = tonumber(element(attributes, "id")), parent = tonumber(element(attributes, "parentid")),
-        wallsOff = flag(attributes, "disablewalls") or flag(attributes, "disable_walls") or flag(attributes, "usewalls") == false,
-        matrix = layerMatrix(attributes), geometry = element(xml, "occluders") }
+    local fields=directFields(xml)
+    local matrix,problem=layerMatrix(fields)
+    return { id = tonumber(fields.id), parent = tonumber(fields.parentid),
+        wallsOff = boolean(fields.disablewalls) or boolean(fields.disable_walls) or boolean(fields.usewalls) == false,
+        matrix = matrix, problem = problem, geometry = fields.occluders or element(xml,"occluders") }
 end
 
 local function appendSegment(map, ax, ay, bx, by, flags)
@@ -175,17 +210,22 @@ local function readGeometry(map, geometry, matrices)
 end
 
 local function matricesFor(layer, byId, localCoordinates)
-    local matrices, seen = {}, {}
+    local matrices, seen, problem = {}, {}, nil
     while layer do
         if layer.wallsOff then return false end
         if seen[layer] then return nil, "Unrecognized LoS layer hierarchy." end
         seen[layer] = true
         if localCoordinates then
-            if layer.matrix == false then return nil, "Unrecognized LoS layer transform." end
-            if layer.matrix then matrices[#matrices + 1] = layer.matrix end
+            -- An ancestor with walls turned off suppresses the entire chain.
+            if layer.problem then
+                problem = "Unrecognized LoS layer transform (layer "..tostring(layer.id or "?")..", "..layer.problem..")."
+            elseif layer.matrix then
+                matrices[#matrices + 1] = layer.matrix
+            end
         end
         layer = byId[layer.parent]
     end
+    if problem then return nil, problem end
     return matrices
 end
 
