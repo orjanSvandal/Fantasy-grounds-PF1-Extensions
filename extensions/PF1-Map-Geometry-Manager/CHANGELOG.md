@@ -1,5 +1,12 @@
 # Map & Geometry Manager changelog
 
+## 0.2.4
+
+- Continue exact movement immediately when the host has no asynchronous timer. Remove host message polling and timer-induced suspensions. Preserve costs, validation, reactions and one committed event per transition.
+- Keep /mgmove speed 100 as the requested default and support /mgmove speed 0 for immediate execution. Report the active timing mode or fallback in /mgmovestatus.
+- Exercise timerless movement with the Trigger & Reaction Manager 0.1.2 departure adapter. Verify cancellation, duplicate callbacks and unavailable, synchronous, declined and failing timers.
+- Test build only. No supported millisecond scheduler was found in the inspected FGU rulesets. Live rendering remains unverified.
+
 ## 0.2.3
 
 - Read layer IDs, parent links, wall switches and transforms from their own fields. Ignore unrelated object and effect transforms. Honor disabled ancestors before rejecting a child transform.

@@ -21,15 +21,26 @@ function resolve(ref)
     if ok and node then return DB.getPath(node) end
 end
 function hasTimer()
-    return not timerFailed and Timer and type(Timer.start)=="function"
+    if timerFailed then return false,timerFailed end
+    if not Timer or type(Timer.start)~="function" then return false,"Timer.start unavailable" end
+    return true
 end
+-- Optional host capability. A synchronous callback cannot pace steps and
+-- would also recurse into scheduled overlay redraws. Ignore stale callbacks.
 function later(seconds,fn)
-    if hasTimer() then
-        local ok,value=pcall(Timer.start,seconds,fn)
-        if ok and value~=false then return true end
-        timerFailed=true
-    end
-    return false
+    local available,why=hasTimer()
+    if not available then return false,why end
+    local arming,inline,live=true,false,true
+    local ok,value=pcall(Timer.start,seconds,function()
+        if not live then return end
+        live=false
+        if arming then inline=true else fn() end
+    end)
+    arming=false
+    if ok and value~=false and not inline then return true end
+    live=false
+    timerFailed=inline and "Timer.start called inline" or (ok and "Timer.start declined" or "Timer.start failed")
+    return false,timerFailed
 end
 local function invalidate(map)
     MGDebug.invalidate(map)

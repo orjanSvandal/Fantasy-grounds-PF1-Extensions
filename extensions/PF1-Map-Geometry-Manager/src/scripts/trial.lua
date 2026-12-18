@@ -13,9 +13,10 @@ end
 local function inspect(s)
     if s then
         local detail=s.reason or (s.transition and ("before "..xy(s.transition.to)))
-        if s.waitingFor=="timer" then detail=s.delayMs.." ms via "..s.timing.." | /mgresume to step now"
-        elseif s.waitingFor=="manual" then detail="No async timer. /mgresume for one step or /mgcancelmove" end
-        say(s.movementID.." "..s.status.." | cost "..s.cost.." | "..(detail or "done"))
+        local timing=""
+        if s.timing=="timer" then timing=" | "..s.delayMs.." ms via Timer.start"
+        elseif s.timing=="instant" then timing=" | instant ("..(s.timingReason or "0 ms")..")" end
+        say(s.movementID.." "..s.status.." | cost "..s.cost..(detail and " | "..detail or "")..timing)
     else say("No movement to inspect.") end
 end
 local function setup(a)
@@ -42,7 +43,9 @@ local function run(cmd,args)
         local ms=tonumber(second)
         if not ms or ms<0 or ms>60000 or ms%1~=0 then return say("/mgmove speed 0-60000 (milliseconds)") end
         delayMs=ms
-        return say("Test movement interval "..ms.." ms. Preview a route, then /mgmove.")
+        local available,why=MGNative.hasTimer()
+        local mode=ms==0 and "instant" or (available and "try Timer.start" or "instant, "..why)
+        return say("Test movement interval "..ms.." ms ("..mode.."). Preview a route, then /mgmove.")
     end
     if cmd=="movestatus" then return inspect(api.getMovementStatus(lastID)) end
     if cmd=="cancelmove" then
@@ -136,7 +139,6 @@ function install()
         Comm.registerSlashHandler("mg"..cmd,function(_,args) run(cmd,args) end)
     end
     PF1MapGeometry.subscribeMovement("mg.diagnostics",function(stage,id,e)
-        if stage=="suspended" and id==lastID and e.waitingFor=="manual" then inspect(e) end
         if MGDebug.logging() then say(id.." "..stage.." "..(e.transitionID or "")) end
     end)
 end

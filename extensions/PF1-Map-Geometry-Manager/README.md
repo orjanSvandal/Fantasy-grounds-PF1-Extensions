@@ -1,6 +1,6 @@
 # Map & Geometry Manager
 
-Current version: 0.2.3
+Current version: 0.2.4
 
 A standalone **PFRPG and 3.5E** extension for Fantasy Grounds Unity. Test candidate for square-grid play. It provides a host geometry service, PC reach settings, local map highlights and movement previews. The GM can explicitly execute a previewed route. Host extensions can also supply a route. The controller handles actions, attack rolls and reaction eligibility.
 
@@ -8,7 +8,7 @@ A standalone **PFRPG and 3.5E** extension for Fantasy Grounds Unity. Test candid
 
 ## First session
 
-1. Download the Map & Geometry Manager artifact from the pull request's **Validate and build** run. Extract the outer ZIP. Put **PF1-Map-Geometry-Manager-v0.2.3.ext** in the Fantasy Grounds data folder under **extensions**. Leave the extension itself compressed. Remove duplicate versions.
+1. Download the Map & Geometry Manager artifact from the pull request's **Validate and build** run. Extract the outer ZIP. Put **PF1-Map-Geometry-Manager-v0.2.4.ext** in the Fantasy Grounds data folder under **extensions**. Leave the extension itself compressed. Remove duplicate versions.
 2. In a disposable PFRPG or 3.5E campaign, enable **PF1 Map & Geometry Manager**. No other extension is required. Check the startup version in chat.
 3. Open a square-grid map as GM. Place a friendly PC and an enemy from the Combat Tracker (CT). Run `/mgstatus`. Verify scale, counts and wall source. Walls are read on map open, a grid change or explicit refresh. **Use `/mgrefresh` after changing a door, wall or LoS setting.** Ordinary movement and elapsed time reuse the snapshot.
 4. On the host, hover over an enabled CT token. **Mint** marks uncovered reach. **Blue-violet** marks squares you can attack through cover. Total cover stays blank. Cyan replaces mint for estimates from saved walls. Gold is raw distance only. In group views light blue indicates overlap. Use `/mgoverlay hover` to return to the default view and `/mgoverlay off` to restore native hover.
@@ -36,7 +36,7 @@ For an ordinary movement AoO, first check whether the departing square is threat
 
 Use `/mgmovementdebug on` to compare general departure reactions and the separate **Movement AoO** candidates. A 5-foot step or teleport has no ordinary movement AoO. The map highlights, sight, cover and attack exposure stay planar. Eligibility belongs to the reaction consumer.
 
-Geo can move a token one grid transition at a time. The pre-step callback lets a reaction consumer pause a move before departure. Declining an attack allows movement to continue. If the attack incapacitates the mover the consumer should stop it. Trigger & Reaction Manager 0.1.1 subscribes after movement and still needs an adapter to use this callback and the height-filtered list. A manual drag only supplies observed changes.
+Geo can move a token one grid transition at a time. The pre-step callback lets a reaction consumer pause a move before departure. Declining an attack allows movement to continue. If the attack incapacitates the mover the consumer should stop it. Trigger & Reaction Manager 0.1.2 uses this callback and the height-filtered list for eligible movement AoOs. A manual drag only supplies observed changes.
 
 ### Check a barrier
 
@@ -88,12 +88,13 @@ Select one mover. Use one target arrow for a specific target or leave the mover 
 | `/mgstep 1`, `/mgcharge 2`, `/mgpositions 3` | Recalculate and preview one numbered route. Check the destination before moving. |
 | `/mgroute 12 8` | Preview a normal route up to 60 units. |
 | `/mgvalidate` | Recheck the preview, including cost and terrain confidence. |
-| `/mgmove speed 100` | Set milliseconds between steps for subsequent GM test moves this session. Default 100. Use 0 for instant movement. |
+| `/mgmove speed 100` | Request 100 ms between steps for subsequent GM test moves this session. Accepts whole milliseconds from 0 to 60000. Default 100. |
+| `/mgmove speed 0` | Run every transition immediately, including its checks and reaction hooks. |
 | `/mgmove pause`, `/mgmovestatus` | Begin a real test move, pause before the first step and inspect its state. |
 | `/mgresume`, `/mgcancelmove` | Continue a GM pause, advance one pending clock step or cancel the active test. Reactions require their own reply. Completed steps remain in place. |
-| `/mgmove` | **Move the selected token** along the staged route. The first transition can occur immediately. Later ones wait for the configured delay. |
+| `/mgmove` | **Move the selected token** along the staged route. The first transition can occur immediately. Later steps continue automatically unless a reaction or test pause intervenes. |
 
-Use `/mgmovestatus` to inspect timing. Without a native timer, Geo tries queued host messages. If the clock cannot progress, use `/mgresume` once per step or cancel. A new route with speed 0 always bypasses timing. Reactions can pause at any speed.
+Run `/mgmove speed 100`, preview a route with `/mgroute X Y`, then run `/mgmove` and `/mgmovestatus`. The interval is a request. The inspected FGU rulesets provide no verified millisecond scheduler. Expect `instant (Timer.start unavailable)` on a standard host without this optional function. The token may appear to jump to the end, while each grid transition is still checked and committed separately. No manual resume is required for timing. Reactions can pause at any speed.
 
 Only a numbered route preview or `/mgroute` prepares a test move. Replacing or clearing it, changing the map state or selecting a different mover prevents execution of the old preview. `/mgshow` is inspection only. Use `/mgmovementdebug on` for transition messages and `/mgstats reset` before comparing timings. Turn logging off afterwards. A paused move can be interrupted if its next square becomes occupied. Refresh after editing a door before resuming.
 
