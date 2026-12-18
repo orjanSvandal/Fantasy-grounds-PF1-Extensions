@@ -324,13 +324,13 @@ local function playLinkedAction(ticket)
     if ticket.completed then return end
     local targetKey = PF1AutoDamageRecords.actorKey(ticket.target)
     local nodeTarget = targetKey ~= "" and DB.findNode(targetKey)
-    if not nodeTarget then
+    if not nodeTarget and not ticket.untargeted then
         tell("The target has left the Combat Tracker.")
         complete(ticket)
         return
     end
-    local route, target = ticket.route, ActorManager.resolveActor(nodeTarget)
-    if not target then complete(ticket); return end
+    local route, target = ticket.route, nodeTarget and ActorManager.resolveActor(nodeTarget)
+    if not target and not ticket.untargeted then complete(ticket); return end
     local kind = route.kind or "damage"
     local trail, reason = PF1AutoDamageRecords.addToChain(ticket.chain, PF1AutoDamageRecords.chainKind(route) or kind, route.path)
     if not trail or PF1AutoDamageRecords.loopAction(route) then
@@ -354,12 +354,14 @@ local function playLinkedAction(ticket)
         local node = route.path and DB.findNode(route.path)
         local previous = rLinkedCast
         local context = { source = ticket.source, target = target, chain = trail, secret = ticket.bSecret, tower = ticket.bTower }
+        context.begin = ticket.begin
         rLinkedCast = context
         local ok, err
         if node and SpellManager and SpellManager.onSpellAction then ok, err = pcall(SpellManager.onSpellAction, nil, node) end
         rLinkedCast = previous
         if not ok or not context.launched then
-            tell("The linked Cast action could not be started.")
+            ticket.problem = "The linked Cast action could not be started."
+            tell(ticket.problem)
             if err and Debug and Debug.console then Debug.console("Auto Damage", err) end
         end
         complete(ticket)
@@ -374,7 +376,7 @@ local function playLinkedAction(ticket)
         local manager = PF1AutoDamageRecords.attackManager()
         if attack and manager then
             local roll = manager.getRoll(ticket.source, attack)
-            if roll then
+            if roll and (not ticket.begin or (roll.sType ~= "pf1attackcheckerror" and ticket.begin())) then
                 roll.bSecret, roll.bTower = ticket.bSecret, ticket.bTower
                 roll.sDesc = PF1AutoDamageAfter.withChain(roll.sDesc, trail)
                 ActionsManager.actionDirect(ticket.source, roll.sType, { roll }, { { target } })
@@ -392,6 +394,7 @@ local function playLinkedAction(ticket)
         complete(ticket)
         return
     end
+    if ticket.begin and not ticket.begin() then complete(ticket); return end
     -- Use a fresh target actor for a separate, single-target damage action.
     -- Native multi-target attack results may give the original target an nOrder.
     roll.bSecret, roll.bTower = ticket.bSecret, ticket.bTower
@@ -415,7 +418,8 @@ local function playLinkedAction(ticket)
     end
     local launched, err = pcall(ActionsManager.actionDirect, ticket.source, roll.sType, { roll }, { { target } })
     if not launched then
-        tell("The native damage action failed. Check chat before rerolling.")
+        ticket.problem = "The native damage action failed. Check chat before rerolling."
+        tell(ticket.problem)
         if Debug and Debug.console then Debug.console("PF1 Auto Damage", err) end
         complete(ticket)
     else
@@ -433,6 +437,41 @@ function launchLinked(source, target, route, chain, secret, tower, critical, con
     local ticket = newAttempt(source, target, route, route.label, nil, context)
     ticket.chain, ticket.bSecret, ticket.bTower, ticket.critical = chain, secret, tower, critical == true
     playLink(ticket)
+end
+
+-- Optional host integration. A separate root lease prevents a synchronous
+-- native result from closing the context before dispatch has returned.
+function executeLink(source, target, value, options, completeLink)
+    if not Session.IsHost or not enabled() then return nil, "Auto Damage unavailable" end
+    options = options or {}
+    local sheet = ActorManager.getCreatureNode(source)
+    if not sheet or type(value) ~= "string" or value == "" then return nil, "Missing action" end
+    local route = PF1AutoDamageRecords.rollResult({path=DB.getPath(sheet)..".external"}, value)
+    if not route or PF1AutoDamageRecords.loopAction(route) then return nil, "Missing or circular action" end
+    if not target and route.kind == "damage" then return nil, "Damage needs a target" end
+    local id, lease = Data.acquire(nil, "external dispatch")
+    local ticket = newAttempt(source, target, route, route.label, nil, id)
+    ticket.bSecret, ticket.untargeted = options.secret, not target
+    local started
+    ticket.begin = function()
+        if started then return true end
+        if options.begin and not options.begin(id) then return false end
+        started = true
+        return true
+    end
+    local ok, err = pcall(function()
+        Data.initializeLink(id, options, function(result, key, problem)
+            if started and completeLink then completeLink(result, key, problem or ticket.problem) end
+        end)
+        playLink(ticket)
+    end)
+    if not ok then
+        ticket.problem = tostring(err)
+        complete(ticket, "failed")
+    end
+    Data.release(lease)
+    if not started then return nil, ticket.problem or "Action did not start" end
+    return id
 end
 
 function showPrompt()
@@ -500,6 +539,7 @@ local function skillCheckResolved(source, target, check)
     local gate = PF1AutoDamageCasts.read(check.sDesc)
     local context, lease = Data.acquire(Data.contextOf(key) or (gate and gate.context)
         or Data.getActiveContext(), "opposed result")
+    Data.designate(context, check.sRecordPath, check.sResult)
     Data.publish(source, target, roll, check.sResult, nil, context, key)
     if not enabled() or PF1AutoDamageRecords.actorKey(target) == "" then return Data.release(lease) end
     local path = check.sRecordPath
@@ -542,6 +582,9 @@ local function finishAttack(ticket)
         if concealment and concealment.result == "miss" then result = "miss"
         elseif uncertain and attack.threat then result = "critical threat"
         elseif not uncertain and bHit then result = bCritical and "crit" or "hit" end
+        if not uncertain and result then
+            Data.designate(ticket.context, ticket.producer, bHit and "hit" or "miss")
+        end
         Data.publish(ticket.source, ticket.target, ticket.openingRoll, result, nil, ticket.context)
     end
     if uncertain and bHit and ticket.route and mode() ~= "off" then
@@ -642,8 +685,9 @@ local function observeResult(previous, kind, source, target, roll, ...)
                 or not sameActor(target, ticket.target)) then ticket = nil end
     elseif kind == "attack" and mode() ~= "off" and PF1AutoDamageRecords.actorKey(target) ~= "" then
         local route, label = routeFor(source, tag, id)
-        if (route or castGate) and not isSkillCheck(roll) then
+        if (route or castGate or Data.isProducer(Data.getActiveContext(), id)) and not isSkillCheck(roll) then
             ticket = newAttempt(source, target, route, label)
+            ticket.producer = tag == "W" and id or nil
             ticket.castGate = castGate
             local trail = PF1AutoDamageAfter.chain(roll.sDesc)
             local phase = tag == "W" and PF1AutoDamageRecords.attackPhase(id) or "attack"
@@ -1251,6 +1295,7 @@ local function nativeMultiAction(previous, drag, source, kind, rolls, ...)
             roll.bSecret = roll.bSecret or context.secret
             roll.bTower = roll.bTower or context.tower
         end
+        if context.begin and not context.begin() then return false end
         context.launched = true
         return ActionsManager.actionDirect(source, kind, rolls, { { context.target } })
     end
@@ -1282,6 +1327,7 @@ local function nativeDirect(previous, source, kind, rolls, targets, ...)
             roll.bTower = roll.bTower or rLinkedCast.tower
         end
         targets = { { rLinkedCast.target } }
+        if rLinkedCast.begin and not rLinkedCast.begin() then return false end
         rLinkedCast.launched = true
     else
         PF1AutoDamageCasts.prepare(source, rolls, spellActionPath("cast"))

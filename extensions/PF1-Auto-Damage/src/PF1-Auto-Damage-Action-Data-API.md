@@ -79,3 +79,16 @@ The host and rolling client use a common ID where native messages carry the acti
 The API relies on the native resolution and application callbacks. If another extension bypasses those callbacks, it can associate its actions explicitly. If the dice engine drops a pending roll without a cancellation callback, a caller can clear the abandoned data with `cancel(id)` or `/pf1adcontextcancel <id>`. Auto Damage's own confirmation and Full Attack cancellation paths handle cleanup directly.
 
 Use `/pf1adcontextdebug on` and `/pf1adcontextdebug off` to control local console logging. It shows context creation, stored values for visible rolls, holds, releases, and cleanup. Private values are omitted from the log. The Lua fixtures exercise host and player callback paths for both rulesets. Live tabletop behavior needs verification in Fantasy Grounds Unity.
+
+## External links in 1.5.0
+
+After tabletop initialization, feature-test both functions below. Existing roll selectors and callbacks keep their previous meaning.
+
+* `PF1AutoDamageRecords.listActions(actor)` returns an array of the editor's weapon attack, weapon damage, spell damage and Cast choices. Each has a display `label` and actor-relative `value`. Enumeration is local and requires access to the actor's sheet. The picker omits the editor's None entry. An empty list means no readable actions.
+* `PF1AutoDamage.executeLink(source, target, value, options, callback)` runs on the host with Auto Damage enabled. Use native actors and one of the returned values. A nil target requests an untargeted Cast or attack. Damage requires a CT target. The caller authorises actor access. The provider re-resolves the relative action, checks for loops, and uses its existing dispatcher, chains and confirmation settings.
+
+All options are optional. `secret` marks the linked roll private. `seed={actor=actorOrCTPath,kind="attack",total=24,dice=roll.aDice}` seeds that participant's LAST in a new, isolated context. Use the actor's Auto Damage identity, normally the CT path. This snapshot produces no synthetic resolution event. `begin(id)` must return true to allow dispatch. It runs after building the initiating roll or preparing the Cast, before submitting it. Returning false vetoes launch.
+
+The function returns a context ID after dispatch or nil and a reason on preflight failure. In the latter case no callback is due. The optional `callback(verdict,id,problem)` may run synchronously, including before the function returns. It runs when the last tracked lease closes, after outstanding throws, link decisions and acknowledged applications. Explicit context cancellation reports a problem. Completion only covers work that participates in the Auto Damage context. Missing native receipts may require GM recovery.
+
+Set `options.producer` to the full DB path of one weapon attack or Skill Checks Attack Check record. Only a uniquely observed verdict at that path can return hit or miss. Missing, indeterminate or ambiguous results give no verdict. Ordinary Cast announcements, damage, arbitrary later rolls and other records cannot supply it. A verdict says nothing about the success of other links. A launch failure after begin must be reviewed before retry. Consumers should ignore late completions after abandoning work.

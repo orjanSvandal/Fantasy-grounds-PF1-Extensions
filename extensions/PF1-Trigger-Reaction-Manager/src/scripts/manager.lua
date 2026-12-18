@@ -1,0 +1,230 @@
+local api,env
+local parents={}
+local function size(t)
+    local n=0
+    for _ in pairs(t) do n=n+1 end
+    return n
+end
+function report(msg)
+    Comm.addChatMessage({font="systemfont",text="Reactions | "..tostring(msg)})
+end
+function capabilities()
+    return {host=Session.IsHost,links=PF1AutoDamage and PF1AutoDamage.executeLink and PF1AutoDamage.enabled() or false,
+        checks=PF1AttackChecks~=nil,geometry=TRSpace.service()~=nil}
+end
+function parentFor(roll)
+    if not next(parents) then return end
+    local data=PF1AutoDamageData
+    if data and data.rollKey and data.contextOf then
+        local key=roll and (roll.sPF1ADContext or data.contextOf(data.rollKey(roll))) or data.getActiveContext()
+        local id=parents[key]
+        if id and api.context(id) then return id end
+    end
+end
+-- Preserve ancestry for native OOB callbacks that arrive after the link's
+-- last lease. Only opaque IDs cross the dice boundary.
+local trails,slots,cursor={},{},0
+function tagRoll(roll)
+    local parent=parentFor(roll)
+    local e=parent and api.context(parent)
+    if not e or not e.job then return end
+    local trail={}
+    for id in pairs(e.ancestors or {}) do trail[id]=true end
+    trail[e.job.r.id]=true
+    cursor=cursor%2048+1
+    if slots[cursor] then trails[slots[cursor]]=nil end
+    local key=api.id()
+    slots[cursor],trails[key],roll.sTRTrail=key,trail,key
+    if (e.job.r.costs.aoo or 0)>0 and roll.sType=="attack" then
+        -- Native post-resolution sends another AoO receipt for Shift.
+        -- The manager already charged the CT at this link's start.
+        roll.bOpportunity=false
+    end
+end
+function ancestry(roll)
+    return trails[roll.sTRTrail]
+end
+function executor(r)
+    return r.executor and r.executor~="" and r.executor or r.owner
+end
+local function record(path,value)
+    return path.."."..value:gsub("^%a+:","")
+end
+function unavailable(r)
+    if TRSpace.required(r) and not TRSpace.service() then return "Needs Map & Geometry v1" end
+    if not r.link or r.link=="" then return "Manual resolution" end
+    if not capabilities().links then return "Manual (Auto Damage 1.5 unavailable)" end
+    local node=DB.findNode(record(executor(r),r.link))
+    if not node then return "Missing action link" end
+    if not PF1AttackChecks and DB.getValue(node,"pf1attackcheck.rollmode","standard")~="standard" then
+        return "Manual (needs Skill Checks)"
+    end
+end
+local function targets(r,e,actor)
+    local dest=r.destination or "source"
+    if dest=="none" then return {false} end
+    if dest=="manual" then return TargetingManager.getFullTargets(actor) or {} end
+    local paths=dest=="original" and e.targets or {dest=="owner" and r.owner or e[dest]}
+    local list={}
+    for _,path in ipairs(paths or {}) do
+        local target=ActorManager.resolveActor(path)
+        if not target or not ActorManager.hasCT(target) then return {} end
+        list[#list+1]=target
+    end
+    return list
+end
+local function execute(r,e,job,begin,done)
+    local problem=unavailable(r)
+    if problem then
+        if problem=="Missing action link" or TRSpace.required(r) and not TRSpace.service() then return problem end
+        job.manual=true
+        job.begin=begin
+        report(e.id.." "..(r.name or r.id).." | "..problem..". GM /trbegin "..e.id.." then /trresult "..e.id.." success|failure|hit|miss|unchanged or /trabort "..e.id)
+        return
+    end
+    local who=executor(r)
+    -- A player-controlled record is never authority to launch another
+    -- character's action. A GM can grant an exact record pair explicitly.
+    if who~=r.owner and DB.getValue("pf1trdata.grants."..TRRecords.key(r.id)..".actor","")~=who.."/"..r.link then
+        return "GM grant required. /trallow "..r.id
+    end
+    local actor=ActorManager.resolveActor(who)
+    if not actor or not ActorManager.hasCT(actor) then return "Executor unavailable" end
+    local list=targets(r,e,actor)
+    if #list==0 then return "No reaction target. For manual targeting select CT targets before confirming." end
+    if #list>1 and r.mode and r.mode~="none" then return "Overrides require exactly one target" end
+    local producer=record(who,r.producer and r.producer~="" and r.producer or r.link)
+    local remaining=#list
+    local issue
+    local function completed(value,id,why)
+        parents[id]=nil
+        remaining=remaining-1
+        issue=issue or why
+        if remaining==0 then
+            if r.mode and r.mode~="none" and not value then issue=issue or "Designated action returned no verdict" end
+            done(value,issue)
+        end
+    end
+    for _,target in ipairs(list) do
+        local options={secret=e.secret,producer=producer,
+            seed={actor=TRRecords.ct(e.source) or e.source,kind=e.event,total=e.originalTotal,dice=e.dice},
+            begin=function(id)
+                if not job.started and not begin() then return false end
+                parents[id]=e.id
+                return true
+            end}
+        local id,why=PF1AutoDamage.executeLink(actor,target or nil,r.link,options,completed)
+        if not id then
+            if not job.started then return why end
+            completed(nil,"",why)
+        end
+    end
+end
+
+local commands="trhelp trdebug trstatus trreactions trpending trcontext trresume trdecline trabort trcancel trreset trstats trtest trmanage trprompt trbegin trresult trallow trsync"
+local function command(cmd,text)
+    local id,arg=(text or ""):match("^%s*(%S*)%s*(%S*)")
+    if cmd=="trhelp" then return report("/"..commands:gsub(" "," /")) end
+    if cmd=="trmanage" then
+        local actor=ActorManager.getActiveActor()
+        local path=actor and TRRecords.owner(actor)
+        if path and ActorManager.isOwner(actor) then Interface.openWindow("pf1tr_list",path)
+        else report("Activate an owned character or GM combatant first") end
+        return
+    end
+    if not Session.IsHost then return report("GM only") end
+    if cmd=="trdebug" then env.debug=id=="on" and report or nil; report(env.debug and "Debug on" or "Debug off")
+    elseif cmd=="trstatus" then
+        report(size(api.saved).." saved, "..size(api.enabled).." enabled, "..size(api.pending()).." pending")
+        for k,v in pairs(capabilities()) do report(k.." = "..tostring(v)) end
+    elseif cmd=="trreactions" then
+        for key,r in pairs(api.saved) do
+            local _,why=api.usage(r)
+            report(key.." "..r.name.." "..r.event.."/"..r.phase.." "..(r.ready and "ready" or "inactive").." "..why.." "..(unavailable(r) or ""))
+        end
+    elseif cmd=="trstats" then
+        if id=="reset" then api.statsReset() end
+        for k,v in pairs(api.stats) do report(k.." "..v) end
+    elseif cmd=="trpending" or cmd=="trcontext" then
+        report(size(api.pending()).." pending")
+        for key,e in pairs(api.pending()) do
+            if id=="" or id==key then
+                report(key.." "..e.event.."/"..e.phase.." "..(e.source or "-").." -> "..(e.target or "-")..
+                    " parent "..(e.parent or "-").." total "..tostring(e.total).." vs "..tostring(e.defense)..
+                    " "..(e.originalResult or "-").." -> "..(e.result or "-").." children "..size(e.children)..
+                    " running "..(e.job and e.job.r.name or "-"))
+                for _,p in pairs(e.prompts) do report("Prompt "..p.user.." ("..#p.rows..")") end
+                for rid,state in pairs(e.seen) do report(rid.." "..state) end
+            end
+        end
+    elseif cmd=="trprompt" then TRPrompt.inspect(id)
+    elseif cmd=="trreset" then
+        if not api.saved[id] then return report("Specify a reaction ID from /trreactions") end
+        for _,k in ipairs({"day","round","turn","once"}) do if arg=="" or k==arg then api.reset(k,nil,id) end end
+    elseif cmd=="trallow" then
+        local r=api.saved[id]
+        if r then
+            DB.setValue("pf1trdata.grants."..TRRecords.key(id)..".actor","string",arg=="off" and "" or executor(r).."/"..r.link)
+            report("Updated cross-actor grant for "..id)
+        end
+    elseif cmd=="trtest" then
+        local actor=ActorManager.getActiveActor()
+        local target=actor and TargetingManager.getFullTargets(actor)[1]
+        api.publish({event="manual",phase="test",source=actor and ActorManager.getCTNodeName(actor),
+            target=target and ActorManager.getCTNodeName(target),result=id~="" and id or "hit",total=tonumber(arg) or 24,
+            defense=20,validate=function() return true end},function(e) report("Test "..e.id.." final "..(e.cancelled and "cancelled" or e.result)) end)
+    elseif cmd=="trsync" then TRSpace.sync()
+    elseif cmd=="trbegin" or cmd=="trresult" then
+        local e=api.context(id)
+        local job=e and e.job
+        if not job or not job.manual then return report("No manual reaction waiting") end
+        if cmd=="trbegin" then
+            if job.started then return end
+            if not api.eligible(job.r,e,job.token) or not job.begin() then api.resume(id,"abort"); return report("Usage or actor unavailable") end
+            report(id.." manual execution started")
+        elseif job.started then api.submit(id,job.key,arg)
+        else report("Use /trbegin before resolving") end
+    else
+        local ok,why=api.resume(id,cmd:sub(3))
+        if not ok then report(why or "Unknown context") end
+    end
+end
+function onTabletopInit()
+    env={error=report,present=TRRecords.present,status=TRRecords.status,relation=TRRecords.relation,live=TRRecords.live,enable=TRRecords.enable,
+        count=TRRecords.count,spend=TRRecords.spend,reset=TRRecords.reset,aoo=TRRecords.aoo,useAoO=TRRecords.useAoO,
+        user=TRPrompt.user,save=TRPrompt.save,prompt=TRPrompt.offer,close=TRPrompt.close,
+        reach=TRSpace.reach,geometry=TRSpace.geometry,execute=execute}
+    api=PF1TR.new(env)
+    api.capabilities=capabilities
+    TRNative.catalog(api)
+    TRRecords.conditions(api)
+    PF1TR.catalog=api.events
+    PF1TR.conditions=api.conditions
+    for name in commands:gmatch("%S+") do
+        local cmd=name
+        Comm.registerSlashHandler(cmd,function(_,text) command(cmd,text) end,"Trigger & Reaction Manager")
+    end
+    TRPrompt.install()
+    if not Session.IsHost then return end
+    PF1TR.api=api
+    TRRecords.install(api)
+    TRNative.install(api)
+    api.subscribe("pf1tr.cleanup",function(stage,e)
+        if stage=="finished" and next(parents) then
+            for key,id in pairs(parents) do if id==e.id then parents[key]=nil end end
+        end
+    end)
+    local function sync()
+        if not PF1TR.api then return end
+        local ok,why=pcall(TRSpace.sync)
+        if not ok and env.debug then report(why) end
+        if Timer and Timer.start then Timer.start(3,sync) end
+    end
+    sync()
+end
+function onTabletopClose()
+    if not PF1TR.api then return end
+    for id in pairs(api.saved) do api.remove(id) end
+    if TRSpace.service() then TRSpace.service().subscribe("pf1tr.move",nil) end
+    PF1TR.api=nil
+end

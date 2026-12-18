@@ -1,5 +1,9 @@
 # Auto Damage changelog
 
+## 1.5.0
+
+Added a host API to list and execute a single action link with isolated stored rolls, an optional designated result and notification at context cleanup.
+
 ## 1.4.1
 
 Imported the existing package into the source repository with its original version and contents.

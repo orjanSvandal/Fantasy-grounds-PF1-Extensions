@@ -1,0 +1,227 @@
+local api
+-- Resolve PC links once per CT change. Native getCTFromNode scans the CT.
+local linked,bySheet={},{}
+function ct(path)
+    if not path then return end
+    if path:match("^combattracker%.list%.") then return path end
+    if api then return bySheet[path] end
+    return ActorManager.getCTNodeName(path)
+end
+local function read(node,key,default)
+    local v=DB.getValue(node,key,default)
+    if v=="" then return default end
+    return v
+end
+function owner(v)
+    if type(v)=="string" then
+        if v:match("^charsheet%.") then return v end
+        if linked[v] then return linked[v] end
+    end
+    local actor=v and ActorManager.resolveActor(v)
+    if not actor then return end
+    if ActorManager.isPC(actor) then return ActorManager.getCreatureNodeName(actor) end
+    return ActorManager.getCTNodeName(actor)
+end
+function relation(a,b)
+    if not a or not b then return end
+    if a==b or ct(a) and ct(a)==ct(b) then return "self" end
+    local x,y=ActorManager.getFaction(ct(a)),ActorManager.getFaction(ct(b))
+    if x and x~="" and x==y then return "ally" end
+    if x=="friend" and y=="foe" or y=="friend" and x=="foe" then return "enemy" end
+end
+function present(r)
+    return ct(r.owner)~=nil and ct(r.owner)~=""
+end
+function status(r,why)
+    if not r.owner:match("^charsheet%.") or not DB.findNode(r.id) then return end
+    local path=r.owner..".pf1trstatus."..DB.getName(DB.findNode(r.id))
+    if DB.getValue(path,"")~=why then DB.setValue(path,"string",why) end
+end
+function live(path,e)
+    return ct(path) and DB.findNode(ct(path)) and
+        (not e.source or DB.findNode(e.source)) and (not e.target or DB.findNode(e.target))
+end
+function key(value)
+    return "k"..tostring(value):gsub(".",function(c) return string.format("%02x",string.byte(c)) end)
+end
+local function counter(pool,kind,source)
+    local base="pf1trdata.counters."..key(pool).."."..kind
+    if kind=="once" and source then return base.."."..key(source) end
+    return base
+end
+function count(pool,kind,source)
+    return DB.getValue(counter(pool,kind,source),0)
+end
+function spend(pool,kind,source)
+    DB.setValue(counter(pool,kind,source),"number",count(pool,kind,source)+1)
+end
+function reset(pool,kind,source)
+    local node=DB.findNode(counter(pool,kind,source))
+    if node then DB.deleteNode(node) end
+end
+function aoo(r)
+    local node=ct(r.owner) and DB.findNode(ct(r.owner))
+    if not node or not DB.getChild(node,"aoomax") then return nil,"No native AoO tracker" end
+    return DB.getValue(node,"aoo",0),DB.getValue(node,"aoomax",0)
+end
+function useAoO(r)
+    ActionAttack.handleApplyAoO({sSourceNode=ct(r.owner)})
+end
+function ranks(path,name)
+    for _,node in ipairs(DB.getChildList(path..".skilllist") or {}) do
+        local label=DB.getValue(node,"label","")
+        local sub=DB.getValue(node,"sublabel","")
+        if sub~="" then label=label.." ("..sub..")" end
+        if label:lower()==name:lower() then
+            local n=DB.getValue(node,"ranks",ActorManager.isPC(path) and 0 or -1)
+            if n>=0 then return n end
+        end
+    end
+end
+function readReaction(node)
+    local id=DB.getPath(node)
+    local r={id=id,owner=id:match("^(.-)%.pf1tr%."),conditions={},costs={}}
+    for k,v in pairs({name="Reaction",description="",event="manual",phase="test",source="all",target="all",
+        outcome="",mode="none",pass="unchanged",fail="unchanged",link="",executor="",producer="",pool="",
+        destination="source",range="unlimited",stat="",rate="1",endpoint="source",base=0,minimum=0,priority=0,order=0}) do
+        r[k]=read(node,k,v)
+    end
+    for _,k in ipairs({"enabled","auto","original","effect","sight"}) do r[k]=read(node,k,0)==1 end
+    for _,k in ipairs({"day","round","turn","once","aoo"}) do
+        local n=read(node,k,0)
+        if n>0 then r.costs[k]=n end
+    end
+    for _,row in ipairs(DB.getChildList(node,"conditions") or {}) do
+        table.insert(r.conditions,{kind=read(row,"kind",""),who=read(row,"who","owner"),value=read(row,"value","")})
+    end
+    return r
+end
+function enable(r,on)
+    if not DB.findNode(r.id) then return false end
+    DB.setValue(r.id..".enabled","number",on and 1 or 0)
+    return true
+end
+
+local function hp(actor)
+    return GameManager.getRecordFieldValue(actor,"hptotal",0)-GameManager.getRecordFieldValue(actor,"wounds",0)
+end
+function conditions(a)
+    local attack={attack=true,cmb=true,confirmation=true}
+    for key,events in pairs({attack=attack,critical={attack=true,confirmation=true},skill={skill=true},save={save=true},level={spell=true},
+        damage={damage=true},status={health=true}}) do
+        local field=key
+        a.registerCondition(key,{events=events,test=function(c,r,e)
+            if field=="damage" then
+                if not e.types or not next(e.types) then return nil end
+                return e.types[c.value:lower()]==true
+            end
+            if e[field]==nil then return nil end
+            return tostring(e[field]):lower()==c.value:lower()
+        end})
+    end
+    for _,k in ipairs({"required","forbidden","hp","ranks","actor","condition","originalResult","result"}) do
+        local field=k
+        a.registerCondition(field,{test=function(c,r,e)
+            if field=="originalResult" or field=="result" then
+                if not e[field] then return nil end
+                return e[field]==c.value:lower()
+            end
+            local path=c.who=="owner" and r.owner or e[c.who]
+            local actor=path and ActorManager.resolveActor(path)
+            if not actor or c.value=="" then return nil end
+            if field=="actor" then return path==c.value or owner(path)==c.value end
+            if field=="condition" then return EffectManager.hasCondition(actor,c.value)==true end
+            if field=="hp" then return tonumber(c.value) and hp(actor)<=tonumber(c.value) end
+            if field=="ranks" then
+                local name,n=c.value:match("^(.-)%s*>=%s*(%d+)$")
+                local value=name and ranks(owner(path),name)
+                if not value or value<0 then return nil end
+                return value>=tonumber(n)
+            end
+            local present=EffectManager.hasEffect(actor,c.value) or EffectManager.hasCondition(actor,c.value)
+            return (not not present)==(field=="required")
+        end})
+    end
+end
+local function update(node)
+    local id=DB.getPath(node)
+    local root=id:match("^(.-%.pf1tr%.[^.]+)")
+    if root and DB.findNode(root) then api.register(readReaction(DB.findNode(root))) end
+end
+local function scan(path)
+    for _,node in ipairs(DB.getChildList(path..".pf1tr") or {}) do update(node) end
+end
+local lastHealth={}
+local function health(node)
+    if not api.available.health then return end
+    local path=DB.getPath(node)
+    local id=path:match("^(charsheet%.[^.]+)") or path:match("^(combattracker%.list%.[^.]+)")
+    if not id or owner(id)~=id then return end
+    local actor=ActorManager.resolveActor(id)
+    local value,status=hp(actor),ActorHealthManager.getHealthStatus(actor)
+    local prev=lastHealth[id] or {}
+    lastHealth[id]={value=value,status=status}
+    for phase,changed in pairs({changed=value~=prev.value,status=status~=prev.status}) do
+        if changed and api.has("health",phase) then
+            api.publish({event="health",phase=phase,source=id,hp=value,status=status,previous=prev,parent=TRManager.parentFor()})
+        end
+    end
+end
+local function mapActor(path,remove)
+    local old=linked[path]
+    if old and bySheet[old]==path then bySheet[old]=nil end
+    linked[path]=nil
+    if not remove then
+        local _,sheet=DB.getValue(DB.findNode(path),"link","","")
+        if sheet and sheet:match("^charsheet%.") then
+            linked[path],bySheet[sheet]=sheet,path
+        end
+    end
+    if old and old~=linked[path] then api.refreshOwner(old) end
+    if linked[path] then api.refreshOwner(linked[path]) end
+end
+local function ctChanged(node)
+    local path=DB.getPath(node):match("^(combattracker%.list%.[^.]+)")
+    if not path then return end
+    if DB.getName(node)=="link" then mapActor(path); return end
+    api.refreshOwner(linked[path] or path)
+end
+local function fire(event,phase,node)
+    if api.has(event,phase) then api.publish({event=event,phase=phase,source=node and DB.getPath(node),parent=TRManager.parentFor()}) end
+end
+function install(a)
+    api=a
+    for _,node in pairs(CombatManager.getCombatantNodes()) do mapActor(DB.getPath(node)) end
+    for _,prefix in ipairs({"charsheet","combattracker.list"}) do
+        local base=prefix..".*"
+        local list=base..".pf1tr"
+        DB.addHandler(list,"onChildAdded",function(_,node) update(node) end)
+        DB.addHandler(list..".*","onChildUpdate",update)
+        DB.addHandler(list..".*","onDelete",function(node) a.remove(DB.getPath(node)) end)
+        DB.addHandler(base,"onDelete",function(node)
+            local id=DB.getPath(node)
+            for key in pairs(a.owners[id] or {}) do a.remove(key) end
+            lastHealth[id]=nil
+            if linked[id] then mapActor(id,true) end
+        end)
+        for _,node in ipairs(DB.getChildList(prefix) or {}) do scan(DB.getPath(node)) end
+    end
+    DB.addHandler("combattracker.list.*.link","onAdd",ctChanged)
+    for _,field in ipairs({"aoo","aoomax","link"}) do DB.addHandler("combattracker.list.*."..field,"onUpdate",ctChanged) end
+    for _,field in ipairs({"combattracker.list.*.wounds","combattracker.list.*.hp","combattracker.list.*.nonlethal",
+        "charsheet.*.hp.wounds","charsheet.*.hp.total","charsheet.*.hp.nonlethal"}) do DB.addHandler(field,"onUpdate",health) end
+    CombatManager.setCustomAddCombatantEffectHandler(function(node) fire("effect","added",node) end)
+    CombatManager.setCustomDeleteCombatantEffectHandler(function(node) fire("effect","removed",node) end)
+    CombatManager.setCustomTurnStart(function(node)
+        a.reset("once")
+        local who=owner(node)
+        if who then a.reset("turn",who) end
+        fire("combat","turnStart",node)
+    end)
+    CombatManager.setCustomTurnEnd(function(node) fire("combat","turnEnd",node) end)
+    CombatManager.setCustomRoundStart(function(round)
+        if round and round>1 then fire("combat","roundEnd") end
+        a.reset("round")
+        fire("combat","roundStart")
+    end)
+end

@@ -7,6 +7,7 @@ From the repository root:
 ```sh
 lua5.1 tests/smoke.lua
 lua5.1 tests/map_geometry_perf.lua
+lua5.1 tests/reactions.lua
 python3 tools/build.py validate all
 python3 tools/build.py build extensions
 python3 tools/build.py build PF1-Skill-Checks

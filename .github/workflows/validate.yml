@@ -21,6 +21,8 @@ jobs:
         run: lua5.1 tests/smoke.lua
       - name: Exercise geometry performance scenario
         run: lua5.1 tests/map_geometry_perf.lua
+      - name: Test trigger and reaction processing
+        run: lua5.1 tests/reactions.lua
       - name: Build and validate
         run: python3 tools/build.py build all
       - name: Verify packages
