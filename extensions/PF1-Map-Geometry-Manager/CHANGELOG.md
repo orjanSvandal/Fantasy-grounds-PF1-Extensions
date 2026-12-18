@@ -1,5 +1,20 @@
 # Map & Geometry Manager changelog
 
+## 0.2.2
+
+- Pace the shared movement executor at 100 ms between steps by default. Set delayMs per API call or use /mgmove speed for GM test routes. Zero keeps instant execution.
+- Suspend before reactions, recheck each step and discard cancelled or duplicate callbacks. Add manual clock recovery on hosts without asynchronous timers.
+- Interpret exported barrier types and toggle states. Show nearby cached flags with /mgbarriers. Reject attack corners beyond walls and closed doors.
+- Allow a token grazing a wall to start a route away from the obstruction. Keep destination, occupancy and sweep checks.
+- Test build only. Verify module state flags, host timing and client rendering in Fantasy Grounds.
+
+## 0.2.1
+
+- Apply an inclusive elevation limit to movement AoO candidates using the reactor's effective reach. Preserve other departure triggers, attack exposure, planar reach and overlays. Invalidate old routes on height changes.
+- Show the departure height and movement AoO candidates in /mgmovementdebug. Expose movementExposure on manual observations, trace results, route results and committed steps.
+- Add /mgwatch probe and /mgwatch check to compare native signals with a change in exported door or wall geometry. The normal export policy stays unchanged.
+- Test build only. Live event delivery and the separate Trigger & Reaction Manager pre-step integration remain outstanding.
+
 ## 0.2.0
 
 - Show geometric reach on hover by default. Attach reach cells to the token for 2D zoom and pan. Distinguish ordinary attacks through cover from uncovered threats and hide total cover.

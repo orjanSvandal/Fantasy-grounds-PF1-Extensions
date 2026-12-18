@@ -46,6 +46,8 @@ end
 
 The best square pair has `kind` (none, partial, cover or total), `hard` (wall classification alone), `softAlly`, `softOther`, `ignoreAllies`, `adjacent`, `visible` and `rays` (wall-clear and tested lines), and suggested `ac` and `reflex` bonuses when attackable. The optional `origin` is a grid corner. `source` and `target` identify the chosen cells. Partial cover is a GM judgment. Soft cover grants no Reflex bonus by itself. Only none permits an opportunity attack on cover grounds. Other eligibility is external.
 
+A closed door, toggleable wall or window blocks effect and movement. Windows permit sight. Illusions permit effect and movement, and pits block them only with an explicit triggered, trapped or sprung flag. Point placement is strict. A path may start with a pre-existing wall graze on the receding outer edge of the mover. It must clear the wall on its first step.
+
 Freshness refers to the last capture. The default cache survives movement, focus changes and elapsed time. Use /mgrefresh after any door, wall or LoS edit. /mgwatch on opts into generic image notifications for the current session.
 
 ## Reach and reactions
@@ -79,7 +81,7 @@ g.unregisterReaction(guardID, "trm.aoo") -- Patrol remains registered.
 
 - `path(actor,destination,budget,opts)` returns destination, path (including origin), distance before terrain, cost after terrain, exposure and freshness. Failures include invalid start, invalid destination, outside search budget, unreachable and search limit.
 - `reachable(actor,budget,opts)` returns order (cost-ordered legal stops with x, y, size, distance and cost), positions (keyed by "x,y"), explored, budget, safe, revision, freshness and optional truncated flag. Truncated results are partial. `reconstruct(search,position)` returns destination, path, distance, cost and exposure for one included stop without a second search.
-- Optional settings include minimum (filter by shortest cost), maxStates (default 12000), safe (exclude departure exposure) and relevant(mover,reactor,key,payload), a boolean predicate replacing the default different-faction rule. Self is always excluded. Path avoidance considers only registered threats at query time.
+- Optional settings include minimum (filter by shortest cost), maxStates (default 12000), safe (exclude movement AoO exposure) and relevant(mover,reactor,key,payload), a boolean predicate replacing the default different-faction rule. Self is always excluded. Path avoidance considers only registered threats at query time.
 
 ## Combat positioning
 
@@ -109,6 +111,14 @@ Speed is required. Attack numbers default to zero. A zero maximum, increment or 
 | 11 / 12 | Furthest reachable stop within two moves. |
 
 Each entry includes available, target and freshness. Available entries add path, destination, cost, distance, remaining, targetDistance, exposure (departure registrations), geometric and active (unfiltered unions on the destination). Melee and ranged results include `cover` for the attack from the chosen stop. The input option `ignoreAllies` overrides the attacker setting for this attack. Ranged entries also include increment, penalty and attackExposure for firing at the destination. An unavailable entry has reason disabled, needs more movement (a valid attack beyond speed was found), unreachable (exhausted search) or search limit (unknown beyond the bounded horizon). A missing image or untrusted export fails the entire call with nil and a reason. This service makes no attack rolls or tactical decisions.
+
+## Movement elevation in 0.2.1
+
+The v1 API keeps `exposure` as the general departure registrations. Use **`movementExposure`** for ordinary movement AoO candidates. The latter is now available on route and reconstructed path results, original combat objectives, manual movement events, trace results and their transitions as well as the planner and executor. It is empty for step and teleport. Withdraw and forced movement policies remain with the consumer. Check freshness and exactness before resolving a reaction.
+
+A reactor must already threaten the departed square. Its effective maximum reach must also cover the absolute elevation difference at departure, including equality. Both positive and negative heights work. Token `z` is in image units. Event and transition `fromHeight` and `toHeight` are in map distance units. Zero is assumed when native elevation is absent. Traced and planned paths use the mover's current elevation for every anchor. Manual moves use the previous elevation for departure. Pure elevation changes invalidate snapshots and do not emit horizontal steps.
+
+Safe searches and safe validation reject height-qualified movement threats. `threats`, attack exposure, general registration data and visual overlays stay planar. Do not merge unfiltered threat results back into movement AoO candidates. A consumer declining an AoO should call `resume(true)`. Use `resume(false,reason)` only when the movement itself must stop. Trigger & Reaction Manager 0.1.1 still observes committed movement and needs a separate update to support this contract.
 
 ## Combat automation additions in 0.2.0
 
@@ -154,13 +164,19 @@ Each successful candidate supplies the following data.
 
 `executeMovement(actor,path,opt,callback)` requires a complete path. Use `type` of normal (default), double, step, charge, withdraw, forced or teleport. Supply optional `map, budget, context, safe, relevant, requireTerrain, allowed, before`. Step and teleport take exactly two anchors. Teleport checks the destination and consumes zero movement cost without sweeping intervening cells. Withdraw and forced tag the event for consumer rules. For a charge use the returned candidate options to bind the target and profile. An unbound charge checks lane geometry only. A caller authorizing a special route can set `allowTurns=true` on a manually supplied charge. A pure `allowed(actor,event)` must return true or false and an optional reason. Use it to recheck conditions and death, including after a pause.
 
+### Timing in 0.2.2
+
+Pass `delayMs` in the options to `executeMovement`. It is an integer from 0 to 60000, default 100. For example, `PF1MapGeometry.executeMovement(actor, path, {budget=30, delayMs=150}, finished)` uses 150 ms between confirmed steps. GM test settings do not change other callers' defaults. Zero executes synchronously until a hook suspends. Timing does not change path, cost, parity or transition IDs. The first transition can commit immediately. One-step moves and teleports need no timer.
+
+During an interval the status is `running`, with `waitingFor="timer"`, `delayMs` and a `timing` of `timer` or `host pulse`. A host without a working asynchronous clock can report `suspended` and `waitingFor="manual"`. The experimental host pulse requires deferred OOB delivery and an advancing clock. Use `advanceMovement(id)` on the host to consume one manual or pending timer step, including recovery from a lost callback. This returns true on dispatch or nil and a reason when no clock step is pending. It runs the same checks and hooks. It cannot release a reaction wait (`waitingFor="reaction"`). Only the reaction's continuation or cancellation can end that wait. No step timer runs during reaction resolution.
+
 Initial rejection returns `nil,reason[,validation]` and never starts a job. Otherwise the result is `movementID,state`. Only one job per actor runs at a time. The callback receives the terminal state once, possibly **before the call returns**. `getMovementStatus(id)` returns the live state, one of the last 64 terminal states or nil for an unknown ID. `cancelMovement(id,reason)` cancels active work and leaves committed steps in place. Cancellation during a native write takes effect after that transition. There is no automatic rerouting.
 
 State fields include `movementID, actor, map, type, context, status, position, completedPath, remainingPath, distance, cost, remaining, reason, freshness` and the proposed `transition` while suspended. The remaining path starts at the current planned anchor. Remaining budget exists only with a budget. Position may be absent after removal. States progress through planned, running, optionally suspended, then completed, interrupted, cancelled or failed. An unconfirmed native move fails the job. Reacquire the actor before further actions.
 
 ### Reaction consumer
 
-- `subscribeMovement(key,fn)` observes `fn(stage,movementID,data)`. Planned and terminal stages carry state. Before and suspended carry a proposed transition. Committed carries the original movement event enriched with transition identity, movement type and full path. The established `subscribe` API still receives one committed event per observed anchor. Native manual drags have no pre-transition hook.
+- `subscribeMovement(key,fn)` observes `fn(stage,movementID,data)`. Planned and terminal stages carry state. Before and reaction suspension carry a proposed transition. Manual clock suspension carries state with waitingFor set to manual. Committed carries the original movement event enriched with transition identity, movement type and full path. The established `subscribe` API still receives one committed event per observed anchor. Native manual drags have no pre-transition hook.
 - `beforeMovement(key,fn)` installs `fn(event,resume)` for executor moves. Hooks are captured at job start, in key order, followed by optional `opt.before`. Pass nil to unregister either listener. The event includes `actor, id, map, movementID, transitionID, index, type, context, from, to, path, entered, departed, exposure, movementExposure, cost, distance, terrain, terrainStatus, freshness`. IDs are unique within a session. Never mutate event tables.
 - Return normally to proceed, return `false,reason` to interrupt or return `"suspend"` to wait without blocking Lua. Call the supplied continuation once with `resume(true)` or `resume(false,reason)`. An inline continuation is supported. A late or repeated continuation returns false. Hook errors fail the move. Observational listener errors are counted. The next transition is validated again before committing.
 - Trigger & Reaction Manager currently observes committed movement. Its adapter must register a pre-departure event, check the movement type, registration and eligibility, and publish through its continuation mechanism while the mover is still at `from`. Use `transitionID` to skip only the duplicate departure after commit. Preserve enter and other committed triggers and ordinary manual movement. Check whether the actor can continue before resuming. Cancel outstanding waits when shutting down. Without an adapter there are no automatic reaction prompts.

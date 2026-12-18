@@ -1,5 +1,5 @@
 local debugOn,movement,last=false,false,nil
-local commands={"help","watch","cover","debug","status","refresh","reach","overlay","active","distance","los","loe","spread",
+local commands={"help","watch","barriers","cover","debug","status","refresh","reach","overlay","active","distance","los","loe","spread",
     "movementdebug","path","reachable","combat","show","stats"}
 local function say(text) Comm.addChatMessage({font="chatfont",text="[MG] "..tostring(text)}) end
 local function count(t) local n=0; for _ in pairs(t or {}) do n=n+1 end; return n end
@@ -21,7 +21,8 @@ local function reportMove(e)
     if not movement then return end
     say(MGRegistry.actors[e.id].name.." "..coords(e.previous).." to "..coords(e.position)
         ..(e.exact and "" or " (endpoints only)").." | Left "..points(e.departed)
-        .." | Entered "..points(e.entered).." | Potential reactions "..(e.freshness=="valid" and names(e.exposure) or e.freshness))
+        .." | Entered "..points(e.entered).." | Potential reactions "..(e.freshness=="valid" and names(e.exposure) or e.freshness)
+        .." | Departure height "..e.fromHeight.." | Movement AoO "..(e.freshness=="valid" and names(e.movementExposure) or e.freshness))
 end
 local pairCommands={cover=true,distance=true,los=true,loe=true,spread=true}
 function selection(pair)
@@ -134,7 +135,7 @@ local function movementPreview(a,words,path)
     if not result then return say(err) end
     MGOverlay.show(nil,a.map,result.path,true,warning)
     local label=other and (a.name.." toward "..other.name.." | ") or ""
-    local risk=warning and "unverified" or ("exposure "..names(result.exposure).." | "..result.freshness)
+    local risk=warning and "unverified" or ("movement AoO "..names(result.movementExposure).." | "..result.freshness)
     say(label..coords(result.destination).." | cost "..result.cost.." | distance "..result.distance.." | "..risk)
 end
 local function coverText(r)
@@ -155,7 +156,7 @@ local function display(i,r)
     end
     if r.increment then range=range.." | fire "..names(r.attackExposure) end
     return label.." "..coords(r.destination).." | cost "..r.cost.." | target "..r.targetDistance
-        .." | leave "..names(r.exposure)..range
+        .." | leave "..names(r.movementExposure)..range
 end
 local function status()
     say(count(MGRegistry.maps).." maps, "..count(MGRegistry.actors).." actors. "
@@ -173,6 +174,31 @@ local function status()
     for id,err in pairs(MGNative.problems()) do say(id.." "..err) end
 end
 
+-- Group nearby segments by exported flags. Include open barriers, which
+-- are deliberately absent from the collision index. Never export on inspection.
+local function barriers(m,a,saved)
+    if m.problem and not saved then return say(m.problem) end
+    local x,y=a.x+a.size/2,a.y+a.size/2
+    local nearest,rows={},{}
+    for _,s in pairs((saved or m).walls) do
+        local dx,dy=s.bx-s.ax,s.by-s.ay
+        local t=math.max(0,math.min(1,((x-s.ax)*dx+(y-s.ay)*dy)/(dx*dx+dy*dy)))
+        local u,v=s.ax+t*dx,s.ay+t*dy
+        local d=(x-u)^2+(y-v)^2
+        local label=(s.kind or "wall").." | reach "..((s.open or s.effect==false) and "passes" or "blocked")
+            .." | sight "..((s.open or s.sight==false) and "passes" or "blocked")
+            .." | "..((s.flags or "")~="" and s.flags:sub(1,160) or "no flags")
+        if not nearest[label] or nearest[label].d>d then nearest[label]={d=d,u=u,v=v,label=label} end
+    end
+    for _,row in pairs(nearest) do rows[#rows+1]=row end
+    table.sort(rows,function(l,r) return l.d<r.d end)
+    say((saved and "Saved estimate" or "Cached walls").." near "..coords(a).." | "..#rows.." flag groups. /mgrefresh after edits.")
+    for i=1,math.min(6,#rows) do
+        local r=rows[i]
+        say(string.format("(%.2f,%.2f) ",r.u,r.v)..r.label)
+    end
+end
+
 function run(cmd,args)
     if not Session.IsHost then return end
     if cmd~="refresh" and cmd~="watch" then MGNative.pump() end
@@ -181,15 +207,27 @@ function run(cmd,args)
     for word in (args or ""):lower():gmatch("%S+") do words[#words+1]=word end
     local arg=words[1]
     if cmd=="help" then
-        say("/mgstep, /mgcharge, /mgprofiles, /mgpositions, /mgflank, /mgvalidate, /mgmove, /mgcancelmove")
-        say("/mgstatus, /mgrefresh, /mgwatch on|off, /mgdebug on|off, /mgstats [reset], /mgmovementdebug on|off")
-        say("Select one token. /mgreach, /mgactive on|off, /mgoverlay hover|selected|all|raw|geometric|active|off")
+        say("/mgstep, /mgcharge, /mgprofiles, /mgpositions, /mgflank, /mgvalidate, /mgmove speed 100, /mgmove, /mgcancelmove")
+        say("/mgstatus, /mgrefresh, /mgwatch on|off|probe|check, /mgdebug on|off, /mgstats [reset], /mgmovementdebug on|off")
+        say("Select one token. /mgbarriers, /mgreach, /mgactive on|off, /mgoverlay hover|selected|all|raw|geometric|active|off")
         say("/mgcover [melee|ranged] [ignoreallies] | Select attacker and target one token.")
         say("Select two linked CT tokens or use one target arrow. /mgdistance, /mglos, /mgloe, /mgspread")
         say("/mgpath shortest|safe [X Y [budget]], /mgreachable 30 [safe], /mgcombat 30 0 5 80 10, /mgshow 1 2")
         return
     elseif cmd=="watch" then
-        if arg~="on" and arg~="off" then return say("/mgwatch on|off") end
+        if arg=="probe" then
+            local id=next(MGRegistry.maps)
+            if not id then return say("Open a square-grid map first.") end
+            if next(MGRegistry.maps,id) then
+                local a,why=selection(false)
+                if not a then return say(why) end
+                id=a.map
+            end
+            return say(MGNative.beginProbe(id))
+        end
+        if arg=="check" then return say(MGNative.checkProbe()) end
+        if arg~="on" and arg~="off" then return say("/mgwatch on|off|probe|check") end
+        MGNative.stopProbe()
         MGNative.watch=arg=="on"
         return say(MGNative.watch and "Image watch enabled. Image updates may export the map."
             or "Image watch off. Use /mgrefresh after wall or door changes.")
@@ -246,6 +284,7 @@ function run(cmd,args)
     if debugOn then say(a.id.." "..a.map.." "..coords(a).." | "..a.status) end
     local m=MGRegistry.maps[a.map]
     local saved=MGNative.savedMap(m)
+    if cmd=="barriers" then return barriers(m,a,saved) end
     if cmd=="reach" then
         local p=a.config[a.config.active]
         local mode=p.mode=="add" and "base + value" or p.mode=="static" and "static" or "default (value unused)"
@@ -257,7 +296,7 @@ function run(cmd,args)
         return say(a.name.." "..coords(a).." "..a.size.."x"..a.size.." | profile "..a.config.active
             .." | "..mode.." | base "..a.base.." | min "..a.minimum.." | effective "..a.effective
             .." | raw "..#a.raw.." | geometric "..geometric.." | live "..a.status
-            .." | registrations "..count(a.registrations)..note)
+            .." | registrations "..count(a.registrations).." | height "..MGRegistry.elevation(m,a)..note)
     elseif cmd=="active" then
         if arg=="on" then api.registerReaction(a.id,"mg.test") else api.unregisterReaction(a.id,"mg.test") end
         MGOverlay.changed(a.map)

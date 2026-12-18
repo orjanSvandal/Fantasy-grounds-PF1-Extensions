@@ -317,6 +317,7 @@ function traceMovement(actor,anchors)
     local first=MGGrid.point(anchors[1].x,anchors[1].y,a.size)
     local last=MGGrid.point(previous.x,previous.y,a.size)
     last.map,last.id,last.token,last.faction=a.map,a.id,a.token,a.faction
+    first.z,last.z=a.z,a.z
     last.previous,last.cells=first,MGGrid.cells(last)
     first.cells=MGGrid.cells(first)
     return MGRegistry.movement(MGRegistry.maps[a.map],last,first,anchors)
@@ -383,6 +384,10 @@ function executeMovement(actor,path,opt,callback)
     local a,err=getActor(actor)
     if not a then return nil,err end
     return MGTravel.execute(a,path,opt or {},callback)
+end
+function advanceMovement(id)
+    if not host() then return nil,"host only" end
+    return MGTravel.advance(id)
 end
 function cancelMovement(id,reason)
     if not host() then return nil,"host only" end

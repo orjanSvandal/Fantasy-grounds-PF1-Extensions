@@ -1,5 +1,6 @@
 -- Explicit host test harness. A preview never starts movement.
 local staged,lastID,continuation
+local delayMs=100
 local function say(s) Comm.addChatMessage({font="chatfont",text="[MG] "..s}) end
 local function xy(p) return "("..p.x..","..p.y..")" end
 function clearPreview() staged=nil end
@@ -10,8 +11,11 @@ local function stage(a,path,opt)
     say(opt.type.." to "..xy(path[#path]).." | /mgvalidate then /mgmove or /mgmove pause")
 end
 local function inspect(s)
-    if s then say(s.movementID.." "..s.status.." | cost "..s.cost.." | "..(s.reason or
-        (s.transition and ("before "..xy(s.transition.to)) or "done")))
+    if s then
+        local detail=s.reason or (s.transition and ("before "..xy(s.transition.to)))
+        if s.waitingFor=="timer" then detail=s.delayMs.." ms via "..s.timing.." | /mgresume to step now"
+        elseif s.waitingFor=="manual" then detail="No async timer. /mgresume for one step or /mgcancelmove" end
+        say(s.movementID.." "..s.status.." | cost "..s.cost.." | "..(detail or "done"))
     else say("No movement to inspect.") end
 end
 local function setup(a)
@@ -34,6 +38,12 @@ local function run(cmd,args)
     if not Session.IsHost then return end
     local api=PF1MapGeometry
     local first,second=(args or ""):match("^%s*(%S*)%s*(%S*)")
+    if cmd=="move" and first=="speed" then
+        local ms=tonumber(second)
+        if not ms or ms<0 or ms>60000 or ms%1~=0 then return say("/mgmove speed 0-60000 (milliseconds)") end
+        delayMs=ms
+        return say("Test movement interval "..ms.." ms. Preview a route, then /mgmove.")
+    end
     if cmd=="movestatus" then return inspect(api.getMovementStatus(lastID)) end
     if cmd=="cancelmove" then
         if not api.cancelMovement(lastID) then say("No active test movement.") end
@@ -42,7 +52,10 @@ local function run(cmd,args)
     if cmd=="resume" then
         local fn=continuation
         continuation=nil
-        if not fn or not fn(true) then say("No test pause.") end
+        if fn then fn(true)
+        elseif not api.advanceMovement(lastID) then return say("No clock step or GM test pause.") end
+        local s=api.getMovementStatus(lastID)
+        if s and s.waitingFor then inspect(s) end
         return
     end
     if cmd=="move" or cmd=="validate" then
@@ -53,6 +66,10 @@ local function run(cmd,args)
         if not r or not r.valid then return say(err or r.reason) end
         if cmd=="validate" then return say("Valid | cost "..r.cost.." | "..r.terrainStatus.." terrain | "..r.freshness) end
         if first~="" and first~="pause" then return say("/mgmove or /mgmove pause") end
+        local prior=api.getMovementStatus(lastID)
+        if prior and (prior.status=="running" or prior.status=="suspended") then return say("Finish or /mgcancelmove first.") end
+        continuation=nil
+        staged.options.delayMs=delayMs
         if first=="pause" then
             staged.options.before=function(e,resume)
                 if e.index==1 then continuation=resume; return "suspend" end
@@ -61,7 +78,7 @@ local function run(cmd,args)
         local id,s=api.executeMovement(a.id,staged.path,staged.options,inspect)
         if not id then return say(s) end
         lastID,staged=id,nil
-        if s.status=="suspended" then inspect(s) end
+        if s.waitingFor then inspect(s) end
         return
     end
     local a,why=MGDebug.selection(false)
@@ -119,6 +136,7 @@ function install()
         Comm.registerSlashHandler("mg"..cmd,function(_,args) run(cmd,args) end)
     end
     PF1MapGeometry.subscribeMovement("mg.diagnostics",function(stage,id,e)
+        if stage=="suspended" and id==lastID and e.waitingFor=="manual" then inspect(e) end
         if MGDebug.logging() then say(id.." "..stage.." "..(e.transitionID or "")) end
     end)
 end

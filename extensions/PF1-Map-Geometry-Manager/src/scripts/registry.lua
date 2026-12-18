@@ -217,6 +217,28 @@ function lookup(m,points,active,mover,predicate)
     end
     return out
 end
+-- getHeight returns image units, while CT reach uses map distance.
+-- Keep the spatial index planar. Only movement AoOs use this vertical band.
+function elevation(m,a)
+    return (a.z or 0)*m.units/(m.grid or m.units)
+end
+
+function departure(m,left,a,predicate,height)
+    local exposure=lookup(m,left,true,a,predicate)
+    local risk=exposure
+    for id in pairs(exposure) do
+        local guard=m.actors[id]
+        if math.abs(height-elevation(m,guard))>guard.effective+1e-7 then
+            if risk==exposure then
+                risk={}
+                for key,regs in pairs(exposure) do risk[key]=regs end
+            end
+            risk[id]=nil
+        end
+    end
+    return exposure,risk
+end
+
 function merge(to,from)
     for id,regs in pairs(from) do
         to[id] = to[id] or {}
@@ -229,7 +251,8 @@ end
 function movement(m,a,old,steps)
     local event = {id=a.id, token=a.token, map=m.id, size=a.size, before=old.cells,
         after=a.cells, previous=a.previous, position=MGGrid.point(a.x,a.y,a.size),
-        path={a.previous}, departed={}, entered={}, exposure={}, transitions={},
+        path={a.previous}, departed={}, entered={}, exposure={}, movementExposure={}, transitions={},
+        fromHeight=elevation(m,old),toHeight=elevation(m,a),
         exact=steps~=nil or math.max(math.abs(old.x-a.x),math.abs(old.y-a.y))<=1}
     event.freshness = freshness(m)
     local prev = a.previous
@@ -237,11 +260,13 @@ function movement(m,a,old,steps)
         if p.x==prev.x and p.y==prev.y then return end
         local q = MGGrid.point(p.x,p.y,a.size)
         local left,joined = MGGrid.difference(prev,q),MGGrid.difference(q,prev)
-        local exposure = lookup(m,left,true,a)
+        local exposure,risk = departure(m,left,a,nil,event.fromHeight)
         merge(event.exposure,exposure)
+        merge(event.movementExposure,risk)
         for _,v in ipairs(left) do event.departed[#event.departed+1] = v end
         for _,v in ipairs(joined) do event.entered[#event.entered+1] = v end
-        event.transitions[#event.transitions+1] = {from=prev,to=q,departed=left,entered=joined,exposure=exposure}
+        event.transitions[#event.transitions+1] = {from=prev,to=q,departed=left,entered=joined,
+            exposure=exposure,movementExposure=risk,fromHeight=event.fromHeight,toHeight=event.toHeight}
         event.path[#event.path+1],prev = q,q
     end
     for _,p in ipairs(steps or {}) do advance(p) end
@@ -263,6 +288,7 @@ function put(a,now,steps,immediate)
         and old.effective==a.effective and old.minimum==a.minimum and old.config.enabled==a.config.enabled
         and old.config.active==a.config.active and old.config.ignoreAllies==a.config.ignoreAllies
     if unchanged then
+        if (old.z or 0)~=(a.z or 0) then touch(m) end
         for k,v in pairs(a) do old[k] = v end
         return old
     end

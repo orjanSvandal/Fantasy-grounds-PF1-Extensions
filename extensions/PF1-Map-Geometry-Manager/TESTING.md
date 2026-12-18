@@ -4,10 +4,24 @@ Run the entire checklist separately in disposable **PFRPG** and **3.5E** campaig
 
 ## Setup and first ten minutes
 
-1. Enable only **PF1 Map & Geometry Manager**. Check that `PF1 Map & Geometry Manager v0.2.0 loaded.` appears once and there is no MGGrid initialization error. Repeat with all eight PF1 extensions selected. Open a 30 by 30 square grid, five feet per square. Make a second map with a different offset. Put two friendly PCs and one hostile NPC on the first from the CT. Check /mgstatus and /mghelp.
+1. Enable only **PF1 Map & Geometry Manager**. Check that `PF1 Map & Geometry Manager v0.2.2 loaded.` appears once and there is no MGGrid initialization error. Repeat with all eight PF1 extensions selected. Open a 30 by 30 square grid, five feet per square. Make a second map with a different offset. Put two friendly PCs and one hostile NPC on the first from the CT. Check /mgstatus and /mghelp.
 2. Give a player ownership of one PC. Connect a second observer without ownership. Compare the Combat tab with an unmodified sheet, looking for clipping, overlap or broken attack fields. Try narrow and expanded windows, alternate themes and UI scaling. Check the Reach editor opens and closes, Enable Reach starts checked, and profile 1 defaults to CT reach.
 3. Hover a Medium PC on open ground before selecting an overlay. Expect eight mint squares at 5 feet and no second native reach ring. Drag one square and check immediate geometry. With 20 feet of reach or a Large PC, a timer host should show gold until one second after the last move. Repeat moves less than a second apart. Expect immediate geometry on timerless hosts. Without live walls expect cyan for saved walls or gold if neither source works. Check independent updates with /mgoverlay all.
 4. Set profile 2 to Base + value, value 5, minimum 10. Toggle on the sheet and check a 10-foot band without adjacent cells. Try Static 15, then minimum 20 for a valid empty result. Change native CT reach and space. Check default and modified profiles follow CT reach while static stays fixed. Disable reach and verify /mgdistance still works. Save, restart and reconnect to verify persistence and synchronization.
+
+### Test build 0.2.2
+
+- Select a Large token next to the closed door on the module map. Run /mgrefresh and /mgbarriers. Save the flags and coordinates. Compare reach, /mgcover and /mgloe with a target fully behind the door. Open, repeat both commands and compare. Close and repeat. Check that /mgbarriers itself never exports.
+- Repeat with a wall, toggleable wall, window, illusion and pit. A closed window must allow sight and block attacks. An illusion permits attacks. Test a pit before and after trapping a token, recording whether the export identifies the trigger.
+- At a slightly inset wall run /mgcombat 50 5 5 40 5. Try moving away, through the wall and into another occupied square. Only moving away should succeed. Repeat with the wall through the center and check the start reason.
+- Use /mgmove speed 100, preview a route of at least six transitions using /mgroute X Y, then /mgmove. Compare /mgmovestatus and movement logs for host and client. Repeat at 500 and 0. Check the cost of successive diagonals. Cancel between steps. Test /mgresume when the host lacks a clock and verify that no stale callback repeats a step.
+- Suspend before the second step via beforeMovement. Wait longer than the delay, try /mgresume, then answer the hook. Verify one commit per approved step and no movement on rejection. Close a door and /mgrefresh during the wait, then approve and check validation.
+
+### Elevation and door events
+
+- On the cave map use /mgwatch off, then /mgwatch probe. Open one closed door without moving a token. Run /mgwatch check. Record both messages, including state availability, event counts, open toggles and geometry. Repeat with closing the door, clicking outside and back, zooming, moving a token, editing a wall and toggling from a player client. Use a fresh probe each time. Expect one map capture at each endpoint and no probe exports between them. Verify native toolbar actions still work. Repeat on a campaign image. Check cancellation with /mgwatch off and map close.
+- Set a friendly guard to Static 10, minimum 0 and /mgactive on. Put a hostile in a mint cell 10 feet away. Use /mgmovementdebug on. Leave from that same cell at elevations 0, +10, +15, −10 and −15 with the guard at zero. The guard should appear under Movement AoO only for 0 and ±10. Potential reactions should still include the guard. Repeat with both tokens elevated, with a Large mover, a covered cell and a 5-foot step. Change elevation in place and check /mgreach and that old routes expire. Expect no departure until changing grid cells.
+- Preview a safe route with the hostile above reach. Through the API, suspend before departure and bring the guard into vertical range. Verify resuming the safe route stops before committing. The general movement subscription remains post-step. Automatic interception requires the separate reaction adapter.
 
 ### Regression from the FG Battle Maps screenshots
 

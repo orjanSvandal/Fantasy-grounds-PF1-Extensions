@@ -3,6 +3,7 @@
 fields={"mg_ignore_allies","mg_disabled","mg_profile","mg_mode1","mg_mode2","mg_value1","mg_value2","mg_min1","mg_min2"}
 local images,byToken,dirty,errors = {},{},{},{}
 local busy,timerFailed=false,false
+local probe
 function config(node)
     local cfg={ignoreAllies=DB.getValue(node,"mg_ignore_allies",0)==1,enabled=DB.getValue(node,"mg_disabled",0)==0,
         active=DB.getValue(node,"mg_profile","")=="2" and 2 or 1}
@@ -54,6 +55,7 @@ end
 local function commit(a)
     local prior=MGRegistry.actors[a.id]
     local moved=prior and (prior.x~=a.x or prior.y~=a.y or prior.size~=a.size)
+    local heightChanged=prior and prior.z~=a.z
     local immediate=not hasTimer() or MGTravel.committing(a.id) or
         (a.size==1 and MGRegistry.profile(a.config,a.base)<=MGRegistry.maps[a.map].units)
     local current=MGRegistry.put(a,os.time(),nil,immediate)
@@ -67,7 +69,7 @@ local function commit(a)
         current.scheduled=later(1,expire)
         if not current.scheduled then MGRegistry.complete(current) end
     end
-    if moved or not prior or prior.faction~=current.faction or prior.config.ignoreAllies~=current.config.ignoreAllies then invalidate(current.map)
+    if moved or heightChanged or not prior or prior.faction~=current.faction or prior.config.ignoreAllies~=current.config.ignoreAllies then invalidate(current.map)
     elseif current.faction=="friend" or (prior and prior.faction=="friend") then MGOverlay.changed(current.map) end
 end
 local function sync(ct)
@@ -105,10 +107,19 @@ end
 local function moved(t)
     if not hasTimer() then pump() end
     local token,map=tokenKey(t)
+    if probe and probe.id==map then probe.moves=probe.moves+1 end
     local a=MGRegistry.actors[byToken[token]]
     if not a then sync(CombatManager.getCTFromToken(t)); return end
     local x,y,z,px,py=locate(MGRegistry.maps[map],t,a.size)
-    if x==a.x and y==a.y then a.z,a.px,a.py=z,px,py; return end
+    if x==a.x and y==a.y then
+        a.px,a.py=px,py
+        if z~=a.z then
+            a.z=z
+            MGRegistry.touch(MGRegistry.maps[map])
+            invalidate(map)
+        end
+        return
+    end
     commit({id=a.id,token=token,instance=t,map=map,x=x,y=y,z=z,px=px,py=py,space=a.space,size=a.size,
         record=a.record,name=a.name,owner=a.owner,faction=a.faction,base=a.base,config=a.config})
 end
@@ -199,6 +210,8 @@ local function snapshot(m)
     local segments,invalid=convert(m,data)
     problem=problem or invalid
     m.trace=trace
+    m.toggles=data and data.toggles
+    m.openToggles=data and data.open
     m.source=data and (data.disabled and "LoS off" or (data.empty and "no occluders" or "live")) or "failed"
     m.checked=os.time()
     local changed=updateEstimate(m,problem)
@@ -206,7 +219,21 @@ local function snapshot(m)
     MGGrid.count("exports")
     MGGrid.timed("export",stamp)
 end
+-- Temporary GM diagnostic. The image state signal is generic and may be
+-- absent or read-only. Never consume a click or export from a notification.
+function stopProbe()
+    local p=probe
+    probe=nil
+    if p and p.wrapper then
+        pcall(function()
+            if p.image.onStateChanged==p.wrapper then p.image.onStateChanged=p.original end
+        end)
+    end
+    return p
+end
+
 local function discard(id)
+    if probe and probe.id==id then stopProbe() end
     estimates[id]=nil
     local m=MGRegistry.maps[id]
     if m then
@@ -270,8 +297,54 @@ function refresh()
     for id in pairs(images) do refreshMap(id,true,true) end
     MGOverlay.draw()
 end
+local function toggleSummary(m)
+    if not m or m.problem or not m.toggles then return "unavailable" end
+    return m.openToggles.."/"..m.toggles.." open"
+end
+
+function beginProbe(id)
+    if not Session.IsHost or not images[id] then return "Choose an open map." end
+    if watch then return "Use /mgwatch off before probing." end
+    stopProbe()
+    refreshMap(id,false,true)
+    local m=MGRegistry.maps[id]
+    if not m or m.problem then return "Probe needs live walls. See /mgstatus." end
+    local p={id=id,image=images[id],map=m,revision=m.revision,doors=toggleSummary(m),
+        updates=0,moves=0,states=0}
+    local ok,attached=pcall(function()
+        local original=p.image.onStateChanged
+        if type(original)~="function" then return false end
+        p.original=original
+        p.wrapper=function(...)
+            if probe==p then p.states=p.states+1 end
+            return original(...)
+        end
+        p.image.onStateChanged=p.wrapper
+        return p.image.onStateChanged==p.wrapper
+    end)
+    p.available=ok and attached
+    probe=p
+    return "Probe "..id.." | "..p.doors.." | State "..(p.available and "attached" or "unavailable")
+        .." | Toggle one door, then /mgwatch check."
+end
+
+function checkProbe()
+    local p=stopProbe()
+    if not p then return "No active probe. Use /mgwatch probe." end
+    -- Detach before the readback so its own notifications are excluded.
+    refreshMap(p.id,false,true)
+    local m=MGRegistry.maps[p.id]
+    local result="unavailable"
+    if m==p.map and not m.problem then
+        result=m.revision==p.revision and "unchanged" or "changed"
+    end
+    return p.id.." | onUpdate "..p.updates.." | onStateChanged "..(p.available and p.states or "unavailable")
+        .." | onMove "..p.moves.." | "..p.doors.." -> "..toggleSummary(m).." | Geometry "..result
+end
+
 local function dirtyImage(node)
     local id=DB.getPath(node)
+    if probe and probe.id==id then probe.updates=probe.updates+1 end
     if dirty[id] then return end
     dirty[id]=true
     later(.4,function() if dirty[id] then refreshMap(id,false,watch) end end)
@@ -281,6 +354,7 @@ local function opened(image)
     if not node then return end
     local id=DB.getPath(node)
     if images[id]==image and MGRegistry.maps[id] then return end
+    if probe and probe.id==id then stopProbe() end
     if not images[id] then DB.addHandler(id,"onUpdate",dirtyImage)
     elseif images[id]~=image then MGOverlay.clear(id) end
     images[id]=image
@@ -357,6 +431,7 @@ function onTabletopInit()
     MGTrial.install()
 end
 function onClose()
+    stopProbe()
     ready=false
     if originalReach and TokenManager.getReachUnderlayGridUnits==hoverRadius then
         TokenManager.getReachUnderlayGridUnits=originalReach

@@ -34,17 +34,17 @@ local directions = {{1,0},{0,1},{-1,0},{0,-1},{1,1},{-1,1},{-1,-1},{1,-1}}
 function context(m,a,opts)
     return {map=m, actor=a, options=opts or {}, positions={}, edges={}}
 end
-local function placement(ctx,x,y)
+local function placement(ctx,x,y,origin)
     local k = MGGrid.key(x,y)
     local pos = ctx.positions[k]
-    if not pos then
-        local pass,stop,terrain,knowledge = MGGrid.placement(ctx.map,ctx.actor,x,y,ctx.options.spread)
+    if not pos or origin then
+        local pass,stop,terrain,knowledge,why = MGGrid.placement(ctx.map,ctx.actor,x,y,ctx.options.spread,origin)
         if pass and not ctx.options.spread and knowledge~="known" then
             ctx.unknown=true
             if ctx.options.requireTerrain then pass,stop=false,false end
         end
-        pos = {x=x,y=y,key=k,pass=pass,stop=stop,terrain=terrain,knowledge=knowledge,size=ctx.actor.size}
-        ctx.positions[k] = pos
+        pos = {x=x,y=y,key=k,pass=pass,stop=stop,terrain=terrain,knowledge=knowledge,size=ctx.actor.size,origin=origin,why=why}
+        if not origin then ctx.positions[k] = pos end
     end
     return pos
 end
@@ -70,11 +70,13 @@ local function neighbors(ctx,pos)
     for i,dir in ipairs(directions) do
         local x,y = pos.x+dir[1],pos.y+dir[2]
         local dest = placement(ctx,x,y)
-        if dest.pass and not MGGrid.blocked(m,pos.x,pos.y,x,y,kind,a.size) then
+        if dest.pass and not MGGrid.blocked(m,pos.x,pos.y,x,y,kind,a.size,nil,pos.origin) then
             local edge = {to=dest,diagonal=i>4}
             if threatened then
-                local exposure = MGRegistry.lookup(m,MGGrid.difference(pos,dest),true,a,ctx.options.relevant)
+                local exposure,risk = MGRegistry.departure(m,MGGrid.difference(pos,dest),a,
+                    ctx.options.relevant,MGRegistry.elevation(m,a))
                 if next(exposure) then edge.exposure = exposure end
+                if next(risk) then edge.movementExposure = risk end
             end
             list[#list+1] = edge
         end
@@ -85,7 +87,7 @@ end
 
 local function label(pos,parity,cost,dist,prev,edge)
     return {pos=pos,x=pos.x,y=pos.y,size=pos.size,parity=parity,cost=cost,distance=dist,
-        previous=prev,exposure=edge and edge.exposure}
+        previous=prev,exposure=edge and edge.exposure,movementExposure=edge and edge.movementExposure}
 end
 
 -- Spread begins at every occupied square and ignores occupants and terrain.
@@ -98,7 +100,8 @@ function search(ctx,budget,safe,minimum,goal)
     local out = {positions=best,order=order,explored=0,budget=budget,safe=safe,
         freshness=MGRegistry.freshness(m),revision=m.revision,map=m.id,mapRef=m,epoch=m.epoch,actor=a.id,relevant=opt.relevant,requireTerrain=opt.requireTerrain}
     for _,p in ipairs(opt.spread and opt.origins or {a}) do
-        local pos = placement(ctx,p.x,p.y)
+        local pos = placement(ctx,p.x,p.y,not opt.spread)
+        if not pos.pass and pos.why and not opt.spread then return nil,"invalid start ("..pos.why..")" end
         if pos.pass then
             local root = label(pos,0,0,0)
             push(heap,root)
@@ -123,7 +126,7 @@ function search(ctx,budget,safe,minimum,goal)
                 out.frontier = true
             else
                 for _,edge in ipairs(neighbors(ctx,pos)) do
-                    if not safe or not edge.exposure then
+                    if not safe or not edge.movementExposure then
                         local dest,nextParity,d = edge.to,parity,m.units
                         if edge.diagonal then
                             if m.diagonal==1.5 then
@@ -156,7 +159,7 @@ end
 
 function reconstruct(node)
     if not node then return nil,"no destination" end
-    local result = {path={},distance=node.distance,cost=node.cost,exposure={},
+    local result = {path={},distance=node.distance,cost=node.cost,exposure={},movementExposure={},
         destination=MGGrid.point(node.x,node.y,node.size)}
     local stack = {}
     result.terrainStatus="known"
@@ -165,6 +168,7 @@ function reconstruct(node)
         local state=node.pos and node.pos.knowledge
         if state and (state=="unavailable" or result.terrainStatus=="known") then result.terrainStatus=state end
         if node.exposure then MGRegistry.merge(result.exposure,node.exposure) end
+        if node.movementExposure then MGRegistry.merge(result.movementExposure,node.movementExposure) end
         node = node.previous
     end
     for i=#stack,1,-1 do

@@ -64,27 +64,82 @@ local function appendSegment(map, ax, ay, bx, by, flags)
     -- in that space first, then convert to Lua's Y-down token coordinates.
     ay, by = -ay, -by
     map.segments[#map.segments + 1] = { ax = ax, ay = ay, bx = bx, by = by,
-        open = flags.open, door = flags.door, move = flags.move, effect = flags.effect, sight = flags.sight }
+        kind = flags.kind, flags = flags.summary, open = flags.open, door = flags.door,
+        move = flags.move, effect = flags.effect, sight = flags.sight }
     return true
 end
 
-local function addOccluder(map, xml, matrices)
-    -- The "closed" flag joins the last point to the first. It has no bearing
-    -- on whether a door is currently open. Allow Vision by itself still
-    -- blocks movement, as a closed window does.
-    local toggle = flag(xml, "toggleable") or flag(xml, "door") or flag(xml, "window")
-    local state = (element(xml, "state") or ""):lower():match("^%s*(.-)%s*$")
-    local open = flag(xml, "open") or flag(xml, "inactive") or flag(xml, "disabled") or flag(xml, "off")
-        or flag(xml, "active") == false or flag(xml, "enabled") == false or state == "open" or state == "inactive"
-    if toggle then
-        map.toggles = map.toggles + 1
-        if open then map.open = map.open + 1 end
+-- FG also encodes doors/windows as toggleable polygons. "closed"
+-- joins the first and last vertex, independently of the toggle state.
+local function classify(xml,attrs)
+    local values={}
+    for key,value in attrs:gmatch([=[([%w_]+)%s*=%s*["']([^"']*)["']]=]) do
+        values[key]=value
     end
-    local permeable = flag(xml, "allow_move") or flag(xml, "allow_movement")
-        or flag(xml, "terrain") or flag(xml, "pit") or flag(xml, "shadowcaster")
-    local flags = { open = open == true, door = toggle == true,
-        sight = not (flag(xml, "allow_vision") or flag(xml, "window") or flag(xml, "pit")),
-        move = not permeable, effect = not permeable }
+    for key in xml:gmatch("<([%w_]+)%f[%s/>]") do
+        if key~="points" and key~="id" then values[key]=element(xml,key) end
+    end
+    local fields,summary={},{}
+    for key,value in pairs(values) do
+        local name=key:lower():gsub("_","")
+        local v=value:lower():match("^%s*(.-)%s*$")
+        fields[name]=v
+        -- Only simple flag names/values for GM diagnostics. No raw XML.
+        if v=="" or v:match("^[%w_%-]+$") and #v<=20 then
+            summary[#summary+1]=key..(v=="" and "" or "="..v)
+        end
+    end
+    table.sort(summary)
+    local function yes(name)
+        local v=fields[name]
+        return v=="" or v=="true" or v=="1" or v=="on"
+    end
+    local function no(name)
+        local v=fields[name]
+        return v=="false" or v=="0" or v=="off"
+    end
+    local kind=(fields.type or fields.kind or ""):gsub("[%s_%-]","")
+    local state=fields.state or ""
+    local pit=yes("pit") or kind=="pit"
+    local illusion=yes("illusionary") or yes("illusion") or yes("illusory") or yes("illusionarywall")
+        or yes("illusorywall") or kind=="illusionarywall" or kind=="illusorywall" or kind=="illusion"
+        or kind=="illusionary" or kind=="illusory"
+    local window=yes("window") or kind=="window"
+    local door=yes("door") or kind=="door"
+    local toggle=yes("toggleable") or yes("toggable") or yes("toggleablewall") or yes("toggablewall") or kind=="toggleablewall"
+        or kind=="toggablewall" or kind=="toggleable" or kind=="toggable" or door or window
+    local terrain=yes("terrain") or yes("shadowcaster")
+    local through=yes("allowmove") or yes("allowmovement")
+    local transparent=window or yes("allowvision")
+    local inactive=yes("inactive") or yes("disabled") or yes("off") or no("active")
+        or no("enabled") or state=="inactive" or state=="disabled"
+    local opened=yes("open") or yes("isopen") or state=="open"
+    local f={open=inactive,door=false,move=true,effect=true,sight=not transparent,
+        kind="wall",summary=table.concat(summary,",")}
+    if pit then
+        local triggered=yes("triggered") or yes("istriggered") or yes("trapped") or yes("sprung")
+            or state=="triggered" or state=="trapped" or state=="sprung"
+        if no("triggered") or no("istriggered") or state=="untriggered" then triggered=false end
+        f.kind,f.sight,f.open="pit",false,inactive or not triggered
+    elseif illusion or (through and not toggle and not terrain and kind~="wall" and not yes("wall")) then
+        f.kind,f.move,f.effect="illusion",false,false
+        f.open=inactive or (toggle and opened)
+    elseif terrain and not (door or window) then
+        f.kind,f.move,f.effect="terrain",false,false
+        f.open=inactive or (toggle and opened)
+    elseif toggle then
+        f.door,f.open=true,inactive or opened
+        f.kind=transparent and "window" or (door and "door" or "toggle")
+    end
+    return f
+end
+
+local function addOccluder(map, xml, matrices, attrs)
+    local flags=classify(xml,attrs)
+    if flags.door then
+        map.toggles=map.toggles+1
+        if flags.open then map.open=map.open+1 end
+    end
 
     local points = element(xml, "points")
     local data = points and numbers(points)
@@ -110,9 +165,9 @@ end
 
 local function readGeometry(map, geometry, matrices)
     local hasOccluders = false
-    for row in geometry:gmatch("<occluder%f[%s>][^>]*>(.-)</occluder%s*>") do
+    for attrs,row in geometry:gmatch("<occluder%f[%s>]([^>]*)>(.-)</occluder%s*>") do
         hasOccluders = true
-        if not addOccluder(map, row, matrices) then return false end
+        if not addOccluder(map, row, matrices, attrs) then return false end
     end
     -- An explicit empty occluder list is valid. An unknown nonempty shape
     -- format must not be interpreted as a map that has no barriers.

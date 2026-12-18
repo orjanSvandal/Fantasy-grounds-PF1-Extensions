@@ -174,7 +174,7 @@ local function location(c,p)
     if c.locations[k] then MGGrid.count("locationHits"); return c.locations[k] end
     local q=actorAt(c.a,p)
     local cells=MGGrid.cells(q)
-    local _,stop,cost,status=MGGrid.placement(c.m,q,q.x,q.y)
+    local _,stop,cost,status=MGGrid.placement(c.m,q,q.x,q.y,false,same(q,c.a))
     local loc={actor=q,occupiable=stop,terrain=cost,terrainStatus=status,
         geometric=MGRegistry.lookup(c.m,cells,false,q,function() return true end),
         active=MGRegistry.lookup(c.m,cells,true,q,function() return true end),
@@ -383,13 +383,14 @@ local function alternatives(c,r)
                 if #row.validTargets>0 then
                     row.node,row.mode=n,mode
                     row.options={type=row.kind,budget=budget,safe=safe,requireTerrain=o.requireTerrain,relevant=o.relevant,allowed=o.allowed}
-                    local e={}
+                    local e,risk={},{}
                     local v=n
                     while v do
                         if v.exposure then MGRegistry.merge(e,v.exposure) end
+                        if v.movementExposure then MGRegistry.merge(risk,v.movementExposure) end
                         v=v.previous
                     end
-                    row.movementExposure,row.exposure=e,e
+                    row.movementExposure,row.exposure=risk,e
                     r.positions[#r.positions+1]=row
                     count=count+1
                 end
