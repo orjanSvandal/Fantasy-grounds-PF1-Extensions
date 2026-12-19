@@ -1,6 +1,6 @@
 # Map & Geometry Manager
 
-Current version: 0.2.7
+Current version: 0.2.8
 
 A standalone **PFRPG and 3.5E** extension for Fantasy Grounds Unity. Test candidate for square-grid play. It provides a host geometry service, PC reach settings, local map highlights and movement previews. The GM can explicitly execute a previewed route. Host extensions can also supply a route. The controller handles actions, attack rolls and reaction eligibility.
 
@@ -8,7 +8,7 @@ A standalone **PFRPG and 3.5E** extension for Fantasy Grounds Unity. Test candid
 
 ## First session
 
-1. Download the Map & Geometry Manager artifact from the pull request's **Validate and build** run. Extract the outer ZIP. Put **PF1-Map-Geometry-Manager-v0.2.7.ext** in the Fantasy Grounds data folder under **extensions**. Leave the extension itself compressed. Remove duplicate versions.
+1. Download the Map & Geometry Manager artifact from the pull request's **Validate and build** run. Extract the outer ZIP. Put **PF1-Map-Geometry-Manager-v0.2.8.ext** in the Fantasy Grounds data folder under **extensions**. Leave the extension itself compressed. Remove duplicate versions.
 2. In a disposable PFRPG or 3.5E campaign, enable **PF1 Map & Geometry Manager**. No other extension is required. Check the startup version in chat.
 3. Open a square-grid map as GM. Place a friendly PC and an enemy from the Combat Tracker (CT). Run `/mgstatus`. Verify scale, counts and wall source. Use `/mgrefresh` after changing doors, walls or LoS.
 4. On the host, hover over an enabled CT token. **Mint** marks uncovered reach. **Blue-violet** marks squares you can attack through cover. Total cover stays blank. Cyan replaces mint for estimates from saved walls. Gold is raw distance only. In group views light blue indicates overlap. Use `/mgoverlay hover` to return to the default view and `/mgoverlay off` to restore native hover.

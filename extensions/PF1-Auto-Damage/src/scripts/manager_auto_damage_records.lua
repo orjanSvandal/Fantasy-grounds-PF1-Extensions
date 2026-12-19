@@ -658,6 +658,10 @@ end
 
 function fullAttackChoices(actor)
     local _, line = npcLines(actor)
+    return npcChoices(actor, line)
+end
+
+function npcChoices(actor, line)
     local attacks, damages, combos = parse(actor, line)
     if not attacks or not combos then return {} end
     local choices = {}
@@ -671,9 +675,10 @@ function fullAttackChoices(actor)
                 local bonuses = modifiers(attack)
                 local count = math.max(1, tonumber(attack.count) or 1)
                 labels[#labels + 1] = (count > 1 and (count .. " × ") or "") .. attack.label
-                for _ = 1, count do
-                    for _, bonus in ipairs(bonuses) do
+                for repetition = 1, count do
+                    for iterative, bonus in ipairs(bonuses) do
                         local step = copy(attack)
+                        step.order = #bonuses > 1 and iterative or repetition
                         step.modifier = bonus
                         step.count = 1
                         steps[#steps + 1] = { attack = step, damage = damage, label = attack.label }

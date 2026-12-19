@@ -291,6 +291,7 @@ end
 local function complete(ticket, outcome)
     if not ticket or ticket.completed then return end
     ticket.completed = true
+    ticket.outcome = outcome
     tAttempts[ticket.id], tDamage[ticket.id] = nil, nil
     local sequence = ticket.sequence
     if sequence and rSequence == sequence and sequence.current == ticket then
@@ -325,6 +326,7 @@ local function playLinkedAction(ticket)
     local targetKey = PF1AutoDamageRecords.actorKey(ticket.target)
     local nodeTarget = targetKey ~= "" and DB.findNode(targetKey)
     if not nodeTarget and not ticket.untargeted then
+        if ticket.externalNPC then ticket.problem = "Target removed before damage" end
         tell("The target has left the Combat Tracker.")
         complete(ticket)
         return
@@ -389,6 +391,7 @@ local function playLinkedAction(ticket)
     end
     local ok, roll = pcall(PF1AutoDamageRecords.damageRoll, ticket.source, ticket.route)
     if not ok or not roll then
+        ticket.problem = "Damage unavailable"
         tell("The linked damage could not be built. Roll it from the sheet.")
         if not ok and Debug and Debug.console then Debug.console("PF1 Auto Damage", roll) end
         complete(ticket)
@@ -498,6 +501,7 @@ function showPrompt()
                 rPrompt, window, wPrompt = nil, wPrompt, nil
                 if window and window.close then window.close() end
                 sLastAttack = "The confirmation window could not open."
+                ticket.problem = sLastAttack
                 tell(sLastAttack .. " Use Always in Auto Damage on Hit to run links without a prompt.")
                 complete(ticket)
             end
@@ -586,6 +590,9 @@ local function finishAttack(ticket)
             Data.designate(ticket.context, ticket.producer, bHit and "hit" or "miss")
         end
         Data.publish(ticket.source, ticket.target, ticket.openingRoll, result, nil, ticket.context)
+    end
+    if ticket.externalNPC and (uncertain or not (attack.result or attack.threat) or mode() == "off") then
+        ticket.problem = "Unresolved attack or disabled Auto Damage"
     end
     if uncertain and bHit and ticket.route and mode() ~= "off" then
         tell("A follow-up defense needs manual resolution for this hit. Roll its damage from the sheet if it hits.")
@@ -749,6 +756,7 @@ local function observeResult(previous, kind, source, target, roll, ...)
             end
             finishAttack(ticket)
         else
+            if ticket.externalNPC then ticket.problem = "Native result handling failed" end
             complete(ticket)
         end
     end
@@ -1050,6 +1058,48 @@ end
 
 local function addFullTag(roll)
     if not (roll.sDesc or ""):find("[FULL]", 1, true) then roll.sDesc = (roll.sDesc or "") .. " [FULL]" end
+end
+
+-- Run one parsed CT component through the same Q ticket as Full Attack.
+-- Hold the root through dispatch, including synchronous result callbacks.
+function npcReady()
+    return Session.IsHost and enabled() and bTracksDamage and not rSequence
+end
+
+function awaitingChoice()
+    return Session.IsHost and (rPrompt ~= nil or #tPrompts > 0 or (rSequence and rSequence.decision ~= nil)) or false
+end
+
+function executeNPCStep(source, target, step, full, callback)
+    if not npcReady() or not ActorManager.getCTNode(source) or ActorManager.isPC(source)
+        or not ActorManager.getCTNode(target) or type(callback) ~= "function" then
+        return nil, "NPC dispatch unavailable"
+    end
+    local manager = PF1AutoDamageRecords.attackManager()
+    local attack = PF1AutoDamageRecords.copy(step.attack)
+    attack.pf1adDamage = step.damage
+    local roll = manager and manager.getRoll(source, attack)
+    if not roll or roll.sType ~= "attack" then return nil, "Unsupported native attack" end
+    if full then addFullTag(roll) end
+    if CombatManager.isCTHidden(ActorManager.getCTNode(source)) then roll.bSecret = true end
+    local route
+    if step.damage and step.damage.clauses and #step.damage.clauses > 0 then route = { damage = step.damage } end
+    local id, root = Data.acquire(nil, "NPC dispatch")
+    local ticket = newAttempt(source, target, route, step.label, nil, id)
+    ticket.externalNPC = true
+    Data.initializeLink(id, {}, function(_, key, problem)
+        if problem then tAttempts[ticket.id], tDamage[ticket.id] = nil, nil end
+        callback(key, problem or ticket.problem or (ticket.outcome == "failed" and "Damage application failed" or nil))
+    end)
+    setMarker(roll, "Q", ticket.id)
+    Data.associate(root, source, roll, target)
+    local ok, result = pcall(Data.dispatch, id, ActionsManager.actionDirect, source, "attack", { roll }, { { target } })
+    if not ok or result == false then
+        ticket.problem = "Native NPC dispatch failed"
+        complete(ticket)
+    end
+    Data.release(root)
+    return id
 end
 
 function showSequencePause(sequence)

@@ -1,0 +1,81 @@
+<?xml version='1.0' encoding='utf-8'?>
+<root>
+    <!--
+        Local framed controls keep the custom editors readable when a game theme
+        changes the colors or styles used by stock sheet controls.
+    -->
+    <framedef name="pf1mcm_dialog_panel_frame">
+        <bitmap>graphics/dialog/panel.png</bitmap>
+        <offset>8,8,8,8</offset>
+    </framedef>
+    <framedef name="pf1mcm_dialog_button_frame">
+        <bitmap>graphics/dialog/button.png</bitmap>
+        <offset>8,8,8,8</offset>
+    </framedef>
+    <framedef name="pf1mcm_dialog_button_hover_frame">
+        <bitmap>graphics/dialog/button_hover.png</bitmap>
+        <offset>8,8,8,8</offset>
+    </framedef>
+    <framedef name="pf1mcm_dialog_button_pressed_frame">
+        <bitmap>graphics/dialog/button_pressed.png</bitmap>
+        <offset>8,8,8,8</offset>
+    </framedef>
+    <framedef name="pf1mcm_dialog_primary_frame">
+        <bitmap>graphics/dialog/primary.png</bitmap>
+        <offset>8,8,8,8</offset>
+    </framedef>
+    <framedef name="pf1mcm_dialog_primary_hover_frame">
+        <bitmap>graphics/dialog/primary_hover.png</bitmap>
+        <offset>8,8,8,8</offset>
+    </framedef>
+    <framedef name="pf1mcm_dialog_primary_pressed_frame">
+        <bitmap>graphics/dialog/primary_pressed.png</bitmap>
+        <offset>8,8,8,8</offset>
+    </framedef>
+    <!-- The bundled Open Sans files have a separate license notice in graphics/dialog. -->
+    <font name="pf1mcm_dialog_title">
+        <ttf file="graphics/dialog/OpenSans-Semibold.ttf" name="Open Sans Semibold" size="18" />
+        <color>#F6FAFF</color>
+    </font>
+    <font name="pf1mcm_dialog_body">
+        <ttf file="graphics/dialog/OpenSans-Regular.ttf" name="Open Sans" size="14" />
+        <color>#F1F5F9</color>
+    </font>
+    <font name="pf1mcm_dialog_label">
+        <ttf file="graphics/dialog/OpenSans-Semibold.ttf" name="Open Sans Semibold" size="14" />
+        <color>#F6FAFF</color>
+    </font>
+    <template name="pf1mcm_dialog_button">
+        <buttoncontrol>
+            <font>pf1mcm_dialog_label</font>
+            <frame name="pf1mcm_dialog_button_frame" />
+            <hover>
+                <frame>pf1mcm_dialog_button_hover_frame</frame>
+            </hover>
+            <pressed>
+                <frame>pf1mcm_dialog_button_pressed_frame</frame>
+            </pressed>
+        </buttoncontrol>
+    </template>
+    <template name="pf1mcm_dialog_primary">
+        <buttoncontrol>
+            <font>pf1mcm_dialog_label</font>
+            <frame name="pf1mcm_dialog_primary_frame" />
+            <hover>
+                <frame>pf1mcm_dialog_primary_hover_frame</frame>
+            </hover>
+            <pressed>
+                <frame>pf1mcm_dialog_primary_pressed_frame</frame>
+            </pressed>
+        </buttoncontrol>
+    </template>
+
+    <icon name="pf1mcm_check_off" file="graphics/dialog/check_off.png" />
+    <icon name="pf1mcm_check_on" file="graphics/dialog/check_on.png" />
+    <template name="pf1mcm_choice_checkbox">
+        <buttoncontrol>
+            <state icon="pf1mcm_check_off" />
+            <state icon="pf1mcm_check_on" />
+        </buttoncontrol>
+    </template>
+</root>

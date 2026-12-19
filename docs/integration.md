@@ -12,6 +12,7 @@ The reported load orders come from the packaged manifests. Actual execution orde
 | Wall Draw | 1209 | Declares `PF1-Spell-Targeting` as an extension dependency and checks its wall placement API version at tabletop initialization. |
 | Spell Targeting | 1210 | Coordinates wall placement with Wall Draw and consults existing Cast adapters. Linked Casts with explicit targets pass through its native `actionDirect` wrapper. |
 | Trigger & Reaction Manager | 1220 | Installs a native result adapter at initialization and host gates after tabletop observers. Optionally calls Auto Damage 1.5 and Map & Geometry v1. |
+| [PF1 Minion Combat Manager](../extensions/PF1-Minion-Combat-Manager/README.md) | 1250 | PFRPG host. Uses Geometry 0.2.8, Auto Damage 1.5.1 and Trigger & Reaction Manager 0.1.3. |
 
 ## Shared hooks and data
 
@@ -22,6 +23,8 @@ The reported load orders come from the packaged manifests. Actual execution orde
 - **Map state.** Spell Targeting delegates supported wall placement to one registered provider. Wall Draw shares capture and marker functions, updates managed panel combatants, and renders with optional module assets. Spell Targeting recognizes marker/wall metadata when selecting actors. Review image API support and combatant filtering when adding geometry, pathfinding or automation.
 
 ## Interfaces in use
+
+- **Host NPC turns.** [Minion Combat Manager](../extensions/PF1-Minion-Combat-Manager/README.md) consumes [geometry and transient route previews](../extensions/PF1-Map-Geometry-Manager/API.md#temporary-path-previews-in-028), [native NPC component completion](../extensions/PF1-Auto-Damage/src/PF1-Auto-Damage-Action-Data-API.md#native-npc-components-in-151) and the [reaction queue](../extensions/PF1-Trigger-Reaction-Manager/API.md#queue-operations). See the [turn test matrix](../extensions/PF1-Minion-Combat-Manager/TESTING.md) before changing provider callbacks.
 
 - `PF1AutoDamageData` has the [published-in-package API and reaction example](../extensions/PF1-Auto-Damage/src/PF1-Auto-Damage-Action-Data-API.md). Action data is visible only for the context lifetime and to the session that receives the relevant native data.
 - Wall Draw checks `PF1SpellTargeting.wallPlacementApiVersion` and calls `registerWallPlacementProvider(offerPlacement, PF1WallDrawProfiles.matchesSpell)`. Use [the registration code](../extensions/PF1-Wall-Draw/src/scripts/manager_wall_draw.lua) and [the dispatcher](../extensions/PF1-Spell-Targeting/src/scripts/manager_spell_targeting.lua) together when editing the provider contract. The provider is specific to wall placement. It shares helpers for manual placement and marker creation.

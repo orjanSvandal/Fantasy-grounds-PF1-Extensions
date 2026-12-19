@@ -1,0 +1,188 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+    <windowclass name="ct_entry" merge="join">
+        <sheetdata>
+            <pf1mcm_dialog_primary name="mcm_configure" insertbefore="initresult">
+                <anchored to="rightanchor" width="24" height="18">
+                    <top />
+                    <right anchor="left" relation="relative" offset="-5" />
+                </anchored>
+                <state text="M" />
+                <tooltip text="Minion control" />
+                <script>
+                    local watched={}
+                    local function refresh()
+                        setVisible(MCMActor.hostile(window.getDatabaseNode()) or false)
+                    end
+                    function onInit()
+                        if super and super.onInit then super.onInit() end
+                        local node=window.getDatabaseNode()
+                        if Session.IsHost and node then
+                            watched={DB.getPath(node,"link"),DB.getPath(node,"friendfoe")}
+                            for _,path in ipairs(watched) do DB.addHandler(path,"onUpdate",refresh) end
+                        end
+                        refresh()
+                    end
+                    function onClose()
+                        for _,path in ipairs(watched) do DB.removeHandler(path,"onUpdate",refresh) end
+                    end
+                    function onButtonPress() MCMTurn.configure(window.getDatabaseNode()) end
+                </script>
+            </pf1mcm_dialog_primary>
+        </sheetdata>
+    </windowclass>
+    <windowclass name="mcm_config">
+        <frame>pf1mcm_dialog_panel_frame</frame>
+        <placement><size width="544" height="238" /><nosave /></placement>
+        <script>function onClose() MCMUI.closed("config") end</script>
+        <sheetdata>
+            <stringcontrol name="heading">
+                <bounds>22,16,500,24</bounds>
+                <font>pf1mcm_dialog_title</font><readonly />
+            </stringcontrol>
+            <stringcontrol name="warning">
+                <bounds>22,46,500,48</bounds>
+                <font>pf1mcm_dialog_body</font><readonly /><multilinespacing>20</multilinespacing>
+            </stringcontrol>
+            <pf1mcm_choice_checkbox name="remember"><bounds>22,101,20,20</bounds></pf1mcm_choice_checkbox>
+            <stringcontrol name="rememberlabel">
+                <bounds>50,101,472,22</bounds>
+                <font>pf1mcm_dialog_body</font><readonly /><static text="Remember mode (unchecked asks again next round)" />
+            </stringcontrol>
+            <pf1mcm_choice_checkbox name="group"><bounds>22,127,20,20</bounds></pf1mcm_choice_checkbox>
+            <stringcontrol name="grouplabel">
+                <bounds>50,127,472,22</bounds>
+                <font>pf1mcm_dialog_body</font><readonly /><static text="Apply to identical hostile NPCs currently in the tracker" />
+            </stringcontrol>
+            <pf1mcm_dialog_button name="manual">
+                <bounds>22,160,88,26</bounds>
+                <state text="Manual" />
+                <script>function onButtonPress() MCMUI.save("manual") end</script>
+            </pf1mcm_dialog_button>
+            <pf1mcm_dialog_button name="semi">
+                <bounds>118,160,146,26</bounds>
+                <state text="Semi-automatic" />
+                <script>function onButtonPress() MCMUI.save("semi") end</script>
+            </pf1mcm_dialog_button>
+            <pf1mcm_dialog_primary name="auto">
+                <bounds>272,160,146,26</bounds>
+                <state text="Fully automatic" />
+                <script>function onButtonPress() MCMUI.save("auto") end</script>
+            </pf1mcm_dialog_primary>
+            <pf1mcm_dialog_button name="reset">
+                <bounds>426,160,96,26</bounds>
+                <state text="Reset" />
+                <script>function onButtonPress() MCMUI.save("") end</script>
+            </pf1mcm_dialog_button>
+            <pf1mcm_dialog_button name="dismiss">
+                <bounds>426,194,96,24</bounds>
+                <state text="Close" />
+                <script>function onButtonPress() window.close() end</script>
+            </pf1mcm_dialog_button>
+        </sheetdata>
+    </windowclass>
+    <windowclass name="mcm_select">
+        <frame>pf1mcm_dialog_panel_frame</frame>
+        <placement><size width="690" height="290" /><nosave /></placement>
+        <script>function onClose() MCMUI.closed("select") end</script>
+        <sheetdata>
+            <stringcontrol name="heading">
+                <bounds>22,16,646,24</bounds>
+                <font>pf1mcm_dialog_title</font><readonly />
+            </stringcontrol>
+            <pf1mcm_dialog_button name="choice1">
+                <bounds>22,48,646,26</bounds>
+                <state text="Action" />
+                <script>
+                    function onHover(inside) MCMUI.hover(1,inside) end
+                    function onButtonPress() MCMUI.pick(1) end
+                </script>
+            </pf1mcm_dialog_button>
+            <pf1mcm_dialog_button name="choice2">
+                <bounds>22,78,646,26</bounds>
+                <state text="Action" />
+                <script>
+                    function onHover(inside) MCMUI.hover(2,inside) end
+                    function onButtonPress() MCMUI.pick(2) end
+                </script>
+            </pf1mcm_dialog_button>
+            <pf1mcm_dialog_button name="choice3">
+                <bounds>22,108,646,26</bounds>
+                <state text="Action" />
+                <script>
+                    function onHover(inside) MCMUI.hover(3,inside) end
+                    function onButtonPress() MCMUI.pick(3) end
+                </script>
+            </pf1mcm_dialog_button>
+            <pf1mcm_dialog_button name="choice4">
+                <bounds>22,138,646,26</bounds>
+                <state text="Action" />
+                <script>
+                    function onHover(inside) MCMUI.hover(4,inside) end
+                    function onButtonPress() MCMUI.pick(4) end
+                </script>
+            </pf1mcm_dialog_button>
+            <pf1mcm_dialog_button name="choice5">
+                <bounds>22,168,646,26</bounds>
+                <state text="Action" />
+                <script>
+                    function onHover(inside) MCMUI.hover(5,inside) end
+                    function onButtonPress() MCMUI.pick(5) end
+                </script>
+            </pf1mcm_dialog_button>
+            <pf1mcm_dialog_button name="choice6">
+                <bounds>22,198,646,26</bounds>
+                <state text="Action" />
+                <script>
+                    function onHover(inside) MCMUI.hover(6,inside) end
+                    function onButtonPress() MCMUI.pick(6) end
+                </script>
+            </pf1mcm_dialog_button>
+            <pf1mcm_dialog_button name="prevpage">
+                <bounds>22,239,90,22</bounds>
+                <state text="Previous" />
+                <script>function onButtonPress() MCMUI.page(-1) end</script>
+            </pf1mcm_dialog_button>
+            <pf1mcm_dialog_button name="nextpage">
+                <bounds>125,239,90,22</bounds>
+                <state text="Next" />
+                <script>function onButtonPress() MCMUI.page(1) end</script>
+            </pf1mcm_dialog_button>
+            <pf1mcm_dialog_button name="manual">
+                <bounds>522,239,146,22</bounds>
+                <state text="Manual control" />
+                <script>function onButtonPress() MCMUI.pick() end</script>
+            </pf1mcm_dialog_button>
+        </sheetdata>
+    </windowclass>
+    <windowclass name="mcm_control">
+        <frame>pf1mcm_dialog_panel_frame</frame>
+        <placement><size width="386" height="126" /><nosave /></placement>
+        <script>function onClose() MCMUI.closed("control") end</script>
+        <sheetdata>
+            <stringcontrol name="heading">
+                <bounds>22,16,342,24</bounds>
+                <font>pf1mcm_dialog_title</font><readonly />
+            </stringcontrol>
+            <stringcontrol name="stage">
+                <bounds>22,43,342,24</bounds>
+                <font>pf1mcm_dialog_body</font><readonly />
+            </stringcontrol>
+            <pf1mcm_dialog_button name="pause">
+                <bounds>22,76,128,22</bounds>
+                <state text="Pause" />
+                <script>function onButtonPress() MCMRun.control("pause") end</script>
+            </pf1mcm_dialog_button>
+            <pf1mcm_dialog_primary name="resume">
+                <bounds>22,76,128,22</bounds>
+                <state text="Resume" />
+                <script>function onButtonPress() MCMRun.control("resume") end</script>
+            </pf1mcm_dialog_primary>
+            <pf1mcm_dialog_button name="abort">
+                <bounds>236,76,128,22</bounds>
+                <state text="Abort" />
+                <script>function onButtonPress() MCMRun.control("abort") end</script>
+            </pf1mcm_dialog_button>
+        </sheetdata>
+    </windowclass>
+</root>

@@ -77,6 +77,14 @@ g.unregisterReaction(guardID, "trm.aoo") -- Patrol remains registered.
 -- On consumer shutdown call g.subscribe("trm.movement", nil).
 ```
 
+## Temporary path previews in 0.2.8
+
+On the host, call `PF1MapGeometry.previewPath(actor,path,snapshot[,kind])` with an actor reference, a dense grid path including the origin and a current report from `evaluate`, `evaluateProfiles` or `fiveFootSteps`. The optional kind is `normal` (default), `double` or `step`. The map must be open with overlays enabled. Always feature-test this additive v1 function.
+
+The result is a release function, or nil and a reason if the preview is unavailable. Hold the function for the hover lifetime and call it on leave, page change and close. It returns true only if it removed the current preview. A new preview replaces the previous one. Out-of-order cleanup is harmless. Changing the map geometry, moving a token or switching overlay modes can clear the preview early.
+
+The overlay copies anchors, paints entered footprints blue and the destination gold, and preserves staged GM commands. It sends no client messages and starts no movement. Validate budget, attack legality and the current path separately before execution.
+
 ## Movement
 
 - `path(actor,destination,budget,opts)` returns destination, path (including origin), distance before terrain, cost after terrain, exposure and freshness. Failures include invalid start, invalid destination, outside search budget, unreachable and search limit.
@@ -98,6 +106,8 @@ if report and report.freshness == "valid" then
     end
 end
 ```
+
+From 0.2.8, pass `safe=false` to `evaluate` to skip the safe search. Read the odd-numbered rows directly. The default still runs both searches.
 
 Speed is required. Attack numbers default to zero. A zero maximum, increment or increment count disables its attack family. Optional maxRange caps the increment product. Supply targets or default to all friendly actors on this map. An optional filter(actor) narrows candidates. Optional relevant, attackRelevant (defaults to relevant), maxStates and lookahead customize exposure and bounded search. The result has order (sorted target CT IDs), targets, freshness and revision.
 

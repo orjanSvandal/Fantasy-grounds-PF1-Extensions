@@ -1,5 +1,9 @@
 # Auto Damage changelog
 
+## 1.5.1
+
+Added native NPC routine enumeration and explicit-target component dispatch with context completion and prompt visibility.
+
 ## 1.5.0
 
 Added a host API to list and execute a single action link with isolated stored rolls, an optional designated result and notification at context cleanup.

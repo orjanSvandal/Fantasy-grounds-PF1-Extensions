@@ -115,7 +115,7 @@ function evaluate(m,a,opt,targets)
             for i=2,12,2 do report.targets[t.id][i]={available=false,target=t.id,reason="pending threats",freshness="pending"} end
         end
     end
-    for offset=0,((pending or m.estimated) and 0 or 1) do
+    for offset=0,((pending or m.estimated or opt.safe==false) and 0 or 1) do
         local need,remaining = {},0
         for _,t in ipairs(targets) do
             need[t.id] = {contact=true,melee=opt.meleeMax>0,ranged=opt.range>0}

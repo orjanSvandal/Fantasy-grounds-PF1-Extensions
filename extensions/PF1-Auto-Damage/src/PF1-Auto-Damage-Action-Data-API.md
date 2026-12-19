@@ -92,3 +92,11 @@ All options are optional. `secret` marks the linked roll private. `seed={actor=a
 The function returns a context ID after dispatch or nil and a reason on preflight failure. In the latter case no callback is due. The optional `callback(verdict,id,problem)` may run synchronously, including before the function returns. It runs when the last tracked lease closes, after outstanding throws, link decisions and acknowledged applications. Explicit context cancellation reports a problem. Completion only covers work that participates in the Auto Damage context. Missing native receipts may require GM recovery.
 
 Set `options.producer` to the full DB path of one weapon attack or Skill Checks Attack Check record. Only a uniquely observed verdict at that path can return hit or miss. Missing, indeterminate or ambiguous results give no verdict. Ordinary Cast announcements, damage, arbitrary later rolls and other records cannot supply it. A verdict says nothing about the success of other links. A launch failure after begin must be reviewed before retry. Consumers should ignore late completions after abandoning work.
+
+## Native NPC components in 1.5.1
+
+After tabletop initialization, use these on the host. Keep returned tables local to the current action.
+
+* `PF1AutoDamageRecords.npcChoices(actor, line)` expands one native CT string into ordered alternatives with label and steps. Each step contains the parser's attack, paired damage and label with counts and iteratives expanded. Reparse after edits.
+* `PF1AutoDamage.npcReady()` checks host dispatch, damage tracking, mode and Full Attack queue availability. `awaitingChoice()` reports host confirmation or retarget decisions across contexts.
+* `PF1AutoDamage.executeNPCStep(source, target, step, full, callback)` takes native CT actors, one returned step and a boolean for the FULL tag. The caller validates legality and orders components. Returns nil and reason on rejection, otherwise a context ID. Callback(id, problem) runs once at context cleanup, possibly inline. A problem requires manual review. Native actions already dispatched cannot be recalled. Missing receipts can leave a context pending. Observe independent reaction queues separately.
