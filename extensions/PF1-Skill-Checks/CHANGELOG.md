@@ -1,5 +1,10 @@
 # Skill Checks changelog
 
+## 1.4.12
+
+- Added Dice to + Term on Roll and Against. Each alternative resolves its own dice before the highest total wins, including in Static DC mode.
+- A skill paired with a d20 uses the native skill roll and applicable effects.
+
 ## 1.4.11
 
 - Added **Attack Check** to the native Cast Action Attack selector in PFRPG and 3.5E. Saving a check selects it automatically.

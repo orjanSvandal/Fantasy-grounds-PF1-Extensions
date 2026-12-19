@@ -33,6 +33,15 @@ end
 -- Balanced parentheses keep a skill specialty within its own Skill or Trained
 -- argument. Only known term names have a meaning.
 local function readTerm(text)
+    local count, sides, after = text:match("^(%d*)[dD](%d+)()")
+    if count then
+        count = count == "" and 1 or tonumber(count)
+        sides = tonumber(sides)
+        if count < 1 or count > 100 or sides < 2 or sides > 1000 then
+            return nil, "Use 1–100 dice with 2–1000 sides, such as 1d20."
+        end
+        return { kind = "dice", count = count, die = "d" .. sides }, after
+    end
     local nNumber, nNext = text:match("^(%d+)()")
     if nNumber then
         local nValue = PF1SkillRolls.finite(nNumber)
@@ -71,11 +80,16 @@ end
 function parse(sFormula)
     local remaining = trim(sFormula or "")
     if remaining == "" then return {} end
-    local choices, terms = {}, {}
+    local choices, terms, diceCount = {}, {}, 0
     while true do
         local sign, body = remaining:match("^([+-]?)%s*(.*)$")
         local term, nNext = readTerm(body)
         if not term then return nil, nNext end
+        if term.kind == "dice" then
+            diceCount = diceCount + term.count
+            if diceCount > 100 then return nil, "Use up to 100 dice per formula." end
+            choices.hasDice = true
+        end
         term.sign = sign == "-" and -1 or 1
         terms[#terms + 1] = term
         remaining = trim(body:sub(nNext))
@@ -130,35 +144,118 @@ local function getValue(term, actor, other, context)
     return nil, "The ruleset stat calculator is unavailable."
 end
 
--- Treat an untrained skill or unavailable caster level as an incomplete
--- alternative. Other stat errors are reported to the caller. A successful
--- alternative can still supply the value when a named class is missing.
-function evaluate(sFormula, actor, other, context)
-    local choices, err = parse(sFormula)
-    if not choices then return nil, err end
-    if #choices == 0 then return 0 end
-    local best, sUnavailable
-    for _, terms in ipairs(choices) do
-        local total = 0
-        for _, term in ipairs(terms) do
-            local value, reason = getValue(term, actor, other, context or {})
-            local nValue = PF1SkillRolls.finite(value)
-            if not nValue then
-                if reason and term.kind ~= "cl" then return nil, reason end
-                sUnavailable = sUnavailable or reason
-                total = nil
-                break
+function hasDice(formula)
+    if not (formula or ""):find("[dD]%d") then return false end
+    local choices = parse(formula)
+    return choices and choices.hasDice or false
+end
+
+-- Pair a positive skill bonus with one positive d20 in the same sum. The
+-- native skill roll supplies both the bonus and die, including effect dice.
+local function prepareSum(terms, actor, other, context)
+    local sum = { total = 0, rolls = {} }
+    local skills, dice = {}, {}
+    for _, term in ipairs(terms) do
+        if term.kind == "dice" then
+            dice[#dice + 1] = term
+        else
+            local value, reason = getValue(term, actor, other, context)
+            value = PF1SkillRolls.finite(value)
+            if not value then return nil, reason, term.kind == "cl" or not reason end
+            sum.total = sum.total + term.sign * value
+            if term.sign == 1 and (term.kind == "skill" or term.kind == "trained") then
+                skills[#skills + 1] = { name = term.value, bonus = value }
             end
-            total = total + term.sign * nValue
         end
-        if total and (not best or total > best) then best = total end
     end
-    return PF1SkillRolls.finite(best), sUnavailable or "No formula alternative is available for this creature."
+    local nextSkill = 1
+    for _, term in ipairs(dice) do
+        local count = term.count
+        while term.sign == 1 and term.die == "d20" and count > 0 and skills[nextSkill] do
+            local skill = skills[nextSkill]
+            local roll, err = PF1SkillRolls.makeCheck(actor, "skill", skill.name, 0)
+            if not roll then return nil, err end
+            sum.total = sum.total - skill.bonus
+            sum.rolls[#sum.rolls + 1] = { roll = roll, sign = 1 }
+            nextSkill, count = nextSkill + 1, count - 1
+        end
+        if count > 0 then
+            local pool = {}
+            for i = 1, count do pool[i] = term.die end
+            local roll = makeRoll(actor, "Formula " .. count .. term.die, 0, pool)
+            sum.rolls[#sum.rolls + 1] = { roll = roll, sign = term.sign }
+        end
+    end
+    return sum
+end
+
+-- Prepare every available alternative before launching dice. A missing trained
+-- skill or caster level skips that sum without consuming effects or rolling.
+local function prepare(formula, actor, other, context)
+    local choices, err = parse(formula)
+    if not choices then return nil, err end
+    if #choices == 0 then return { { total = 0, rolls = {} } } end
+    local sums, unavailable = {}, nil
+    for _, terms in ipairs(choices) do
+        local sum, reason, optional = prepareSum(terms, actor, other, context or {})
+        if sum then
+            sums[#sums + 1] = sum
+        elseif optional then
+            unavailable = unavailable or reason
+        else
+            return nil, reason
+        end
+    end
+    if #sums == 0 then return nil, unavailable or "No formula alternative is available for this creature." end
+    return sums
+end
+
+local function highest(sums)
+    local best
+    for _, sum in ipairs(sums) do
+        if not best or sum.total > best then best = sum.total end
+    end
+    if not PF1SkillRolls.finite(best) then return nil, "The formula total is too large." end
+    return best
+end
+
+function evaluate(formula, actor, other, context)
+    local sums, err = prepare(formula, actor, other, context)
+    if not sums then return nil, err end
+    for _, sum in ipairs(sums) do
+        if #sum.rolls > 0 then return nil, "Dice require a Roll or Against formula." end
+    end
+    return highest(sums)
+end
+
+-- Serialize native rolls so each callback updates only its own alternative.
+function resolve(formula, actor, other, context, launch, finish)
+    local sums, err = prepare(formula, actor, other, context)
+    if not sums then return finish(nil, err) end
+    local index, position = 1, 1
+    local function advance()
+        while sums[index] do
+            local sum = sums[index]
+            local pending = sum.rolls[position]
+            if pending then
+                position = position + 1
+                pending.roll.tags = context.tags
+                return launch(pending.roll, function(total)
+                    sum.total = sum.total + pending.sign * total
+                    advance()
+                end)
+            end
+            index, position = index + 1, 1
+        end
+        return finish(highest(sums))
+    end
+    advance()
 end
 
 -- Use the actor's configured d20 when available. The custom roll type allows a
 -- plain stat comparison to resolve without invoking native AC or spell resistance.
-function makeRoll(actor, label, modifier)
-    local dice = DiceRollManager and DiceRollManager.getActorDice and DiceRollManager.getActorDice({ "d20" }, actor)
-    return { sType = "pf1formula", sDesc = label, aDice = dice or { "d20" }, nMod = modifier }
+function makeRoll(actor, label, modifier, pool)
+    pool = pool or { "d20" }
+    local dice = DiceRollManager and DiceRollManager.getActorDice and DiceRollManager.getActorDice(pool, actor)
+    return { sType = "pf1formula", sDesc = label, aDice = dice or pool, nMod = modifier }
 end

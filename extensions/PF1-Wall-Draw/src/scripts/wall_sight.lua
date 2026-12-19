@@ -1,6 +1,6 @@
 -- The image editor's point selection and Duplicate Selection as Walls are
--- native UI commands. Write the equivalent open occluders to a layer created
--- by Image.addLayer, after checking a round trip through an isolated record.
+-- native UI commands. Prefer the occluders imported with Wall Art. Only
+-- attempt an image update after a round trip through an isolated record.
 local scratchFile = "PF1-Wall-Draw-sight.xml"
 local busy
 local modes = { Wall = "", ["Sight only"] = "<allow_move />", ["Transparent barrier"] = "<allow_vision />" }
@@ -17,6 +17,7 @@ end
 
 local function flag(xml, tag)
     local value = element(xml, tag)
+    if value then value = value:lower():match("^%s*(.-)%s*$") end
     return value ~= nil and (value == "" or value == "on" or value == "true" or value == "1")
 end
 
@@ -61,17 +62,19 @@ local function matrix(fields)
     return { m[1], m[5], m[2], m[6], m[13], m[14] }
 end
 
-local function imageTransform(layers, id)
+local function imageTransform(layers, id, worldCoordinates)
     local a, b, c, d, x, y = 1, 0, 0, 1, 0, 0
     local layer, seen = layers[id], {}
     while layer do
         if seen[layer] or flag(layer.fields, "disablewalls") or flag(layer.fields, "disable_walls")
             or element(layer.fields, "usewalls") == "off" then return end
         seen[layer] = true
-        local m = matrix(layer.fields)
-        if not m then return end
-        a, b, c, d, x, y = m[1]*a + m[2]*c, m[1]*b + m[2]*d, m[3]*a + m[4]*c, m[3]*b + m[4]*d,
-            m[1]*x + m[2]*y + m[5], m[3]*x + m[4]*y + m[6]
+        if not worldCoordinates then
+            local m = matrix(layer.fields)
+            if not m then return end
+            a, b, c, d, x, y = m[1]*a + m[2]*c, m[1]*b + m[2]*d, m[3]*a + m[4]*c, m[3]*b + m[4]*d,
+                m[1]*x + m[2]*y + m[5], m[3]*x + m[4]*y + m[6]
+        end
         layer = layers[layer.parent]
     end
     local determinant = a*d - b*c
@@ -97,20 +100,28 @@ local function occluders(runs, toLayer, mode)
     return table.concat(parts)
 end
 
-local function matches(layer, runs, toMap, mode)
+local function at(ax, ay, bx, by)
+    return math.abs(ax - bx) <= 0.25 and math.abs(ay - by) <= 0.25
+end
+
+local function matches(layers, id, runs, mode, worldCoordinates)
+    local layer = layers[id]
+    local _, toMap = imageTransform(layers, id, worldCoordinates)
+    if not layer or not toMap then return false end
     local count = 0
     for row in (element(layer.xml, "occluders") or ""):gmatch("<occluder%f[%s>][^>]*>(.-)</occluder%s*>") do
         count = count + 1
         local run = runs[count]
-        if not run or flag(row, "closed") or flag(row, "closedpolygon")
+        if not run or flag(row, "closed") or flag(row, "closedpolygon") or flag(row, "disabled")
+            or flag(row, "open") or flag(row, "toggleable")
             or flag(row, "allow_move") ~= (mode == "Sight only")
             or flag(row, "allow_vision") ~= (mode == "Transparent barrier") then return false end
         local p = numbers(element(row, "points") or "")
         if #p ~= 4 then return false end
         local x1, y1 = toMap(p[1], p[2])
         local x2, y2 = toMap(p[3], p[4])
-        if math.abs(x1 - run.x1) > 0.25 or math.abs(y1 - run.y1) > 0.25
-            or math.abs(x2 - run.x2) > 0.25 or math.abs(y2 - run.y2) > 0.25 then return false end
+        if not ((at(x1, y1, run.x1, run.y1) and at(x2, y2, run.x2, run.y2))
+            or (at(x1, y1, run.x2, run.y2) and at(x2, y2, run.x1, run.y1))) then return false end
     end
     return count == #runs
 end
@@ -128,50 +139,117 @@ local function empty(text)
     return not text or text:gsub("^\239\187\191", ""):match("^%s*$") ~= nil
 end
 
-local function imageExport(filename, record, field)
+local function readExport(filename, source, field)
     File.saveTextFile(filename, "")
-    if not empty(File.openTextFile(filename)) then return end
-    if DB.export(filename, record) == false then return end
+    if not empty(File.openTextFile(filename)) then return nil, "Cannot clear LoS file" end
+    local ok, result = pcall(DB.export, filename, source, "pf1wd_snapshot")
+    if not ok then
+        if Debug and Debug.console then Debug.console("Wall Draw LoS - DB.export", result) end
+        return nil, "Map export API error"
+    end
+    if result == false then return nil, "Map export refused" end
     local export = File.openTextFile(filename)
-    if not export then return end
+    if empty(export) then return nil, "Empty map export" end
     local root = export:match("<root%f[%s>][^>]*>")
+    if not root then return nil, "Invalid map export" end
     local tag = field:gsub("([^%w_])", "%%%1")
     for opening, attributes, value, closing in export:gmatch("(<" .. tag .. "(%s+[^>]-)>)(.-)(</" .. tag .. "%s*>)") do
-        if root and attributes:find("%f[%w]type%s*=%s*['\"]image['\"]") then
+        if attributes:find("%f[%w]type%s*=%s*['\"]image['\"]") then
             return { root = root, opening = opening, value = value, closing = closing }
         end
     end
+    return nil, "Image missing in export"
+end
+
+local function imageExport(filename, record, field)
+    local snapshot, reason = readExport(filename, DB.getPath(record), field)
+    if snapshot or reason == "Cannot clear LoS file" then return snapshot, reason end
+    -- Spell Targeting passes the live node. Keep the module qualifier on
+    -- the record, even when a campaign image has the same numeric ID.
+    local retry, retryReason = readExport(filename, record, field)
+    if not retry and Debug and Debug.console then
+        Debug.console("Wall Draw LoS - export by path", reason, "by node", retryReason)
+    end
+    return retry, reason
 end
 
 local function importImage(filename, record, field, imageValue)
     local text = field.root .. field.opening .. imageValue .. field.closing .. "</root>"
     File.saveTextFile(filename, text)
-    if File.openTextFile(filename) ~= text then return false end
-    return DB.import(filename, record) ~= false
+    local saved = File.openTextFile(filename)
+    if not saved or saved:gsub("^\239\187\191", ""):gsub("\r\n", "\n"):gsub("%s+$", "")
+        ~= text:gsub("\r\n", "\n") then return false end
+    return DB.import(filename, DB.getPath(record)) ~= false
 end
 
 function available()
-    return not busy and Session.IsHost and DB.export and DB.import and DB.getName and DB.getParent
-        and DB.createChild and DB.deleteNode and File and File.getCampaignFolder and File.saveTextFile and File.openTextFile
+    return not busy and Session.IsHost and DB.export and DB.getPath and DB.getParent
+        and File and File.getCampaignFolder and File.saveTextFile and File.openTextFile
 end
 
-function write(map, id, runs, mode)
-    if not available() or not modes[mode] or (DB.isReadOnly and DB.isReadOnly(map)) then return false end
-    local folder, record, field = File.getCampaignFolder(), DB.getParent(map), DB.getName(map)
-    local root = DB.findNode("pf1walldraw")
-    if not root or not record or not field or not folder or folder == "" then return false end
+-- Several IDs mean one asset per straight run. A single layer can also
+-- hold the entire wall when the engine omits or misaligns asset metadata.
+function write(map, ids, runs, mode)
+    if not available() or not modes[mode] then return false, "LoS API unavailable" end
+    if type(ids) == "number" then ids = { ids } end
+    local folder, record = File.getCampaignFolder(), DB.getParent(map)
+    -- image.id-00010.image@Module has an <image> field in the export.
+    local path = DB.getPath(map)
+    local field = (path:match("^[^@]+") or ""):match("([^.]+)$")
+    if not record or not field or not folder or folder == "" then return false, "Map unavailable" end
     local filename = folder .. "/" .. scratchFile
-    if not empty(File.openTextFile(filename)) then return false end
+    if not empty(File.openTextFile(filename)) then return false, "LoS file in use" end
     busy = true
-    local original, stage, attempted
+    local original, stage, copy, attempted, retrySingle
+    local reason = "LoS file API error"
     local ok, applied = pcall(function()
-        original = imageExport(filename, record, field)
-        if not original then return false end
+        local snapshot, failure = imageExport(filename, record, field)
+        if not snapshot then
+            reason = failure
+            if not path:find("@", 1, true) or not DB.createChildAndCopy or not DB.deleteNode
+                or failure == "Cannot clear LoS file" then return false end
+            -- A module record may not export directly. Use a temporary
+            -- campaign copy only to verify layers already placed by FG.
+            local root = DB.findNode("pf1walldraw")
+            if not root then return false end
+            copy = DB.createChildAndCopy(root, record)
+            if not copy then return false end
+            snapshot = imageExport(filename, copy, field)
+            if not snapshot then return false end
+        end
+        original = snapshot
+        reason = "Unknown map format"
         local major, minor = original.root:match("%f[%w]version%s*=%s*['\"](%d+)%.(%d+)")
-        if not major or tonumber(major) < 4 or (tonumber(major) == 4 and tonumber(minor) < 6) then return false end
+        -- Before 4.6, FG exported occluders in world coordinates. We can
+        -- verify these assets, but only rewrite known layer-local formats.
+        local legacy = major and (tonumber(major) < 4 or (tonumber(major) == 4 and tonumber(minor) < 6))
         local layers = indexLayers(original.value)
+        if #ids == #runs then
+            local verified = true
+            for i, layerId in ipairs(ids) do
+                if not matches(layers, layerId, { runs[i] }, mode, legacy) then verified = false; break end
+            end
+            if verified then return true end
+        end
+        -- Copying an image can omit live data such as linked tokens.
+        -- Never import a copy or a saved moduledb file over the live map.
+        if copy then reason = "Module LoS unverified"; return false end
+        if not major or legacy then return false end
+        if #ids ~= 1 then
+            reason, retrySingle = "Asset LoS mismatch", true
+            return false
+        end
+        reason = "Map import unavailable"
+        if not DB.import or not DB.createChild or not DB.deleteNode or (DB.isReadOnly and DB.isReadOnly(map)) then
+            return false
+        end
+        local root = DB.findNode("pf1walldraw")
+        if not root then return false end
+        reason = "LoS layer unavailable"
+        local id = ids[1]
         local layer = layers[id]
-        if not layer or element(layer.fields, "type") ~= "image" then return false end
+        local kind = layer and element(layer.fields, "type")
+        if kind ~= "image" and kind ~= "paint" then return false end
         local toLayer = imageTransform(layers, id)
         if not toLayer then return false end
         local unstamped = comparable(replaceLayer(original.value, layer, layer.fields))
@@ -183,15 +261,18 @@ function write(map, id, runs, mode)
             if not snapshot then return false end
             local exportedLayers = indexLayers(snapshot.value)
             local added = exportedLayers[id]
-            local _, toMap = imageTransform(exportedLayers, id)
-            return added and toMap and comparable(replaceLayer(snapshot.value, added, added.fields)) == unstamped
-                and matches(added, runs, toMap, mode)
+            return added and comparable(replaceLayer(snapshot.value, added, added.fields)) == unstamped
+                and matches(exportedLayers, id, runs, mode)
         end
+        reason = "LoS staging failed"
         stage = DB.createChild(root)
-        if not stage or not importImage(filename, stage, original, updated)
-            or not verify(imageExport(filename, stage, field)) then return false end
+        if not stage or not importImage(filename, stage, original, updated) then return false end
+        reason = "LoS staging mismatch"
+        if not verify(imageExport(filename, stage, field)) then return false end
+        reason = "Map changed during export"
         local current = imageExport(filename, record, field)
         if not current or comparable(current.value) ~= comparable(original.value) then return false end
+        reason = "LoS update failed"
         attempted = true
         return importImage(filename, record, original, updated) and verify(imageExport(filename, record, field))
     end)
@@ -204,7 +285,10 @@ function write(map, id, runs, mode)
         end)
     end
     if stage then pcall(DB.deleteNode, stage) end
+    if copy then pcall(DB.deleteNode, copy) end
     pcall(File.saveTextFile, filename, "")
     busy = nil
-    return ok and applied == true
+    if ok and applied then return true end
+    if not ok and Debug and Debug.console then Debug.console("Wall Draw LoS - " .. reason, applied) end
+    return false, reason, retrySingle
 end

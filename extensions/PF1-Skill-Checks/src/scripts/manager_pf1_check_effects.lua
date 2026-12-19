@@ -192,6 +192,7 @@ function validate(rows)
                     return false, "Enter at least 1 point per copy step."
                 end
                 local parsed, err = PF1CheckFormula.parse(trim(row.copycap))
+                if parsed and parsed.hasDice then return false, "Max copies requires a static formula." end
                 if not parsed then return false, "Invalid Max copies formula. " .. err end
             end
         end

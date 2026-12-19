@@ -586,7 +586,7 @@ local function resolveFeint(check, nDC, nTotal, bOpposed)
     finishCheck(check, bHit, nTotal - nDC)
 end
 
-local resolveHost, resolveReverse
+local resolveHost, resolveReverse, resolveSource
 
 -- A native attack or grapple result handler would compare defense itself. Display
 -- that roll's dice directly here and reserve the outcome for this controller.
@@ -717,7 +717,7 @@ local function onResult(previous, rSource, rTarget, rRoll, ...)
     -- the roll. Preserve it before the final result is synthesized.
     for _, field in ipairs(aItemFields) do check[field] = shown[field] or rSource[field] end
     if Session.IsHost then
-        if config.reverseactors == 1 then resolveReverse(check) else resolveHost(check) end
+        if config.reverseactors == 1 then resolveReverse(check) else resolveSource(check) end
     else
         nRequest = nRequest + 1
         local msg = { type = sRequest, source = getActorPath(rSource), target = getActorPath(rTarget),
@@ -740,17 +740,11 @@ end
 -- Build the defense from the target's live stats, its formula terms, and the flat
 -- adjustment. AC and CMD delegate to the native defense helpers. Return either a
 -- fixed value or a native/formula roll for an opposed comparison.
-local function getDefense(check)
+local function getDefense(check, nTerms)
     local config = check.config
-    local kind, formula = config.sTargetType, config.targetterms
+    local kind = config.sTargetType
     local rRoller, rDefender = roller(check), defender(check)
-    local context = check
-    if config.reverseactors == 1 and check.spell then
-        context = PF1FG.shallowCopy(check)
-        context.casterLevel = PF1SkillRolls.getActionCasterLevel(check.node)
-    end
-    local nTerms, err = PF1CheckFormula.evaluate(formula, rDefender, rRoller, context)
-    if not nTerms then return nil, err end
+    local err
 
     local defense = { opposed = config.sTargetType ~= "stored" and config.targetopposed == 1 }
     local nBase, nCompared, rRoll, sLabel
@@ -767,7 +761,7 @@ local function getDefense(check)
     elseif kind == "formula" then
         nBase, sLabel = 0, "Defense"
     elseif kind == "cl" then
-        nBase, err = PF1SkillRolls.getCasterLevel(rDefender, nil, context.casterLevel)
+        nBase, err = PF1SkillRolls.getCasterLevel(rDefender, nil, check.casterLevel)
         if not nBase then return nil, err end
         sLabel = "Caster Level"
     else
@@ -780,7 +774,7 @@ local function getDefense(check)
     -- The defense hooks may also adjust the attacker. A static total is final at
     -- launch, including when it already contains the original attack's effects.
     defense.compared, defense.label = check.static and check.total or nCompared or check.total, sLabel
-    if defense.opposed then
+    if defense.opposed and not (kind == "formula" and PF1CheckFormula.hasDice(config.targetterms)) then
         defense.roll = rRoll or PF1CheckFormula.makeRoll(rDefender, sLabel .. " check", defense.value)
         defense.roll.nMod = defense.value
     end
@@ -840,8 +834,8 @@ local function launchCheckRoll(check, rActor, rOther, rRoll, finish)
     return true
 end
 
-resolveHost = function(check)
-    local ok, defense, err = pcall(getDefense, check)
+local function finishDefense(check, nTerms)
+    local ok, defense, err = pcall(getDefense, check, nTerms)
     if not ok then PF1FG.logIssue("Attack Check defense calculation", defense) end
     if not ok or not defense then messageError(err or "Could not calculate the target's defense."); return end
     if not defense.roll then return compare(check, defense, defense.value) end
@@ -850,14 +844,47 @@ resolveHost = function(check)
     end)
 end
 
+local function resolveTerms(check, formula, actor, other, finish)
+    local function launch(roll, callback)
+        return launchCheckRoll(check, actor, other, roll, callback)
+    end
+    local function complete(total, err)
+        if not total then messageError(err or "Could not calculate the formula."); return end
+        finish(check, total)
+    end
+    local ok, err = pcall(PF1CheckFormula.resolve, formula, actor, other, check, launch, complete)
+    if not ok then
+        PF1FG.logIssue("Attack Check formula", err)
+        messageError("Could not resolve the check formula.")
+    end
+end
+
+resolveHost = function(check)
+    if check.config.reverseactors == 1 and check.spell then
+        check.casterLevel = PF1SkillRolls.getActionCasterLevel(check.node)
+    end
+    resolveTerms(check, check.config.targetterms, defender(check), roller(check), finishDefense)
+end
+
+-- The original attack carries the base modifier and the tabletop modifier.
+-- Resolve explicit dice once the host has both actors, including client casts.
+resolveSource = function(check)
+    if not PF1CheckFormula.hasDice(check.config.rollterms) then return resolveHost(check) end
+    if check.spell then check.casterLevel = PF1SkillRolls.getActionCasterLevel(check.node) end
+    resolveTerms(check, check.config.rollterms, check.source, check.target, function(current, terms)
+        current.total = current.total + terms
+        if current.storedResultRoll then current.storedResultRoll.nTotal = current.total end
+        current.casterLevel = nil
+        resolveHost(current)
+    end)
+end
+
 -- The initiating native action is a zero-dice dispatch, owned by the sheet.
 -- Build the actual primary roll only once its selected target is known. Stored
 -- operands have already been captured using the original SELF/TARGET roles.
-resolveReverse = function(check)
+local function finishReverse(check, nTerms)
     local config = check.config
     local rActor, rOther = roller(check), defender(check)
-    local nTerms, err = PF1CheckFormula.evaluate(config.rollterms, rActor, rOther, check)
-    if nTerms == nil then messageError(err or "Could not calculate the roll formula."); return end
     local nModifier = config.rollmod + nTerms
     local function resolveValue(nTotal, shown)
         check.total = nTotal
@@ -873,6 +900,10 @@ resolveReverse = function(check)
         if check.storedRoll == nil then messageError("Stored Roll unavailable: " .. config.rollstored); return end
         check.static = true
         return resolveValue(check.storedRoll + nModifier)
+    end
+    if config.sRollType == "d20" and PF1CheckFormula.hasDice(config.rollterms) then
+        check.static = true
+        return resolveValue(nModifier)
     end
     local rRoll, sError
     if config.sRollType == "d20" then
@@ -893,6 +924,10 @@ resolveReverse = function(check)
     end
     rRoll.tags = check.tags
     launchCheckRoll(check, rActor, rOther, rRoll, resolveValue)
+end
+
+resolveReverse = function(check)
+    resolveTerms(check, check.config.rollterms, roller(check), defender(check), finishReverse)
 end
 
 -- Resolve the live combatants and saved configuration on the GM. Check that the
@@ -954,7 +989,7 @@ local function receive(msg)
         if context and data.isActive and data.isActive(context) then check.context = context end
         resolveReverse(check)
     else
-        resolveHost(check)
+        resolveSource(check)
     end
 end
 
@@ -970,7 +1005,8 @@ local function getAttackRoll(rActor, rAction, node, config, native, ...)
     native = native or {}
     local sTags = displayTags(native.tags) or displayTags(select(1, ...)) or displayTags(rAction.tags)
     local ok, nTerms, sTermsError = true, 0, nil
-    if config.reverseactors ~= 1 then
+    local explicitDice = PF1CheckFormula.hasDice(config.rollterms)
+    if config.reverseactors ~= 1 and not explicitDice then
         ok, nTerms, sTermsError = pcall(PF1CheckFormula.evaluate, config.rollterms, rActor, nil,
             { tags = sTags, range = native.sRange or rAction.range, casterLevel = rAction.nPF1CasterLevel })
     end
@@ -1004,7 +1040,8 @@ local function getAttackRoll(rActor, rAction, node, config, native, ...)
         rRoll, sError = PF1SkillRolls.makeCheck(rActor, config.sRollType, config.sRollChoice, nModifier)
     end
     if not rRoll then return errorRoll(sError or "Could not build the check.") end
-    if config.reverseactors ~= 1 and (config.rollstatic == 1 or config.sRollType == "stored") then
+    if config.reverseactors ~= 1 and (config.rollstatic == 1 or config.sRollType == "stored" or
+        (config.sRollType == "d20" and explicitDice)) then
         -- Keep the base and explicitly configured terms. CoreRPG applies the
         -- tabletop modifier at launch even though this action has no dice.
         rRoll.sType, rRoll.aDice, rRoll.nTotal = sStaticRoll, {}, nil

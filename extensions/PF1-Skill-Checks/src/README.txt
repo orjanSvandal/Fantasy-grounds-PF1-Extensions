@@ -1,4 +1,4 @@
-PF1 SKILL CHECKS 1.4.11
+PF1 SKILL CHECKS 1.4.12
 Fantasy Grounds Unity / Pathfinder 1E (PFRPG) and D&D 3.5E
 
 This free community extension adds configurable checks to spells and weapons
@@ -13,7 +13,7 @@ corresponding source. Open Sans has its own license in graphics/dialog.
 
 INSTALLATION
 
-For a manual installation, put PF1-Skill-Checks-v1.4.11.ext in the Fantasy
+For a manual installation, put PF1-Skill-Checks-v1.4.12.ext in the Fantasy
 Grounds data folder under extensions. Remove the previous manually installed
 copy and enable Feature: PF1 Skill Checks in your PFRPG or 3.5E campaign.
 
@@ -99,7 +99,17 @@ starts another sum. The check uses the highest complete sum.
 For d20 + BAB + Wisdom, choose Formula and Roll dice. Enter BAB + WIS
 under Extra roll terms.
 For a custom defense, choose Formula under Against and enter the entire
-expression. Opposed d20 adds one die to the resulting defense.
+expression. With no explicit dice, Opposed d20 adds a die to that defense.
+
+Choose + Term > Dice or type dice such as 1d20, d4 or 2d6. For example,
+set Against to Formula and Static DC and enter AC | Skill(Ride) + 1d20.
+The defender rolls Ride with native skill effects. The higher of the final
+Ride result and static AC becomes the DC. Each alternative resolves its
+own dice before comparison. On either side, Formula uses explicit dice
+in place of its automatic d20. Static and Static DC still roll those dice.
+Opposed ties still favor the defender. Other base modes keep their usual
+roll and add the winning terms. Use up to 100 dice per formula, each with
+2 to 1000 sides. Max copies accepts only static formulas.
 
 For Sense Motive + 10, choose Skill, Sense Motive, Static DC, and Target
 modifier +10. For Sense Motive + d20 use Opposed d20 and a modifier of zero.

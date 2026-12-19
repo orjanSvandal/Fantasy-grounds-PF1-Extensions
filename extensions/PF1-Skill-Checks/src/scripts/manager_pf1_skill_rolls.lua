@@ -240,6 +240,8 @@ function make(rActor, sSkill)
             rRoll = ActionSkill.getPCRoll(rActor, details.node)
         elseif not ActorManager.isPC(rActor) and ActionSkill.getNPCRoll then
             rRoll = ActionSkill.getNPCRoll(rActor, details.label, details.mod)
+        elseif ActionSkill.getRoll then
+            rRoll = ActionSkill.getRoll(rActor, details.label, details.mod, details.ability)
         end
     end
     if type(rRoll) == "table" and rRoll.sType == "skill" and rRoll.sDesc then return rRoll, details.label end

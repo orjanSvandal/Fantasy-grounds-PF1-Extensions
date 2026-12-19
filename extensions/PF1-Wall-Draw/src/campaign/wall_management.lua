@@ -28,9 +28,11 @@ function refresh()
     hardnessButton.setVisible(not state.manual)
     currentPanel.setValue(string.format("Active panel  Column %d of %d  |  Level %d of %d%s",
         state.column, state.columns, state.level, state.levels, state.breached and "  |  Breached" or ""))
+    local detail = state.sightDetail ~= "" and state.sightDetail .. ". " or ""
     local sight = { Guide = "Use Redraw to update this wall's line of sight.",
-        Manual = "Select the Wall points layer. In Paint > Select, select its points and choose Duplicate Selection As Walls.",
-        Retry = "Some LoS layers could not be removed. Try Redraw.", Unavailable = "Could not create LoS. Try Redraw." }
+        Manual = detail .. "Paint > Select all Wall points, then Duplicate Selection As Walls.",
+        Retry = detail .. "Some LoS layers could not be removed. Try Redraw.",
+        Unavailable = detail .. "Could not create LoS or a points guide. Try Redraw." }
     message.setValue(sight[state.sight] or (state.manualDamage and "Use Breach panel or Restore panel to edit this section."
         or (state.usesSharedHP and "Drop a resolved damage roll on the token to damage the whole wall."
             or "Drop a resolved damage roll on the wall token to damage this panel.")))
