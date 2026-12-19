@@ -29,9 +29,17 @@ local palettes = { iron = "metal", clockwork = "metal", silver = "force", holy_i
     augmenting = "force", sound = "force", blindness = "force", prismatic = "force", suppression = "force",
     scintillating = "force" }
 local function availableArt(file)
-    if not file or not Module or not Module.getModuleInfo then return end
-    local ok, module = pcall(Module.getModuleInfo, artPack)
-    if ok and module then return "images/walls/" .. file .. "@" .. artPack end
+    if not file then return end
+    local asset = "images/walls/" .. file .. "@" .. artPack
+    if Module and Module.getModuleInfo then
+        local ok, module = pcall(Module.getModuleInfo, artPack)
+        if ok and module then return asset end
+    end
+    -- Image Assets modules may be visible in Assets without a library entry.
+    if Interface and Interface.getAssetSize then
+        local ok, w, h = pcall(Interface.getAssetSize, asset)
+        if ok and w and h and w > 0 and h > 0 then return asset end
+    end
 end
 
 function erase(map, layer)
@@ -40,11 +48,15 @@ function erase(map, layer)
     return ok and result ~= false
 end
 
+local function strokeAdded(result)
+    return result and (type(result) ~= "number" or result >= 0)
+end
+
 local function fillPolygon(map, layer, path, color)
     -- Closed fills work even when no image brush is available.
     path[#path + 1] = { x = path[1].x, y = path[1].y }
     local id = Image.addLayerPaintStroke(map, layer, { path = path, fill = { color = color } })
-    return id and (type(id) ~= "number" or id >= 0)
+    return strokeAdded(id)
 end
 
 local function fillBand(map, layer, band, from, to, width, color, offset)
@@ -216,7 +228,7 @@ local function paintWallPoints(map, layer, runs)
     for _, run in ipairs(runs) do
         local path = { { x = run.x1, y = run.y1 }, { x = run.x2, y = run.y2 } }
         local id = Image.addLayerPaintStroke(map, layer, { path = path, stroke = stroke })
-        if type(id) ~= "number" or id < 0 then return false end
+        if not strokeAdded(id) then return false end
     end
     return true
 end
@@ -240,14 +252,45 @@ function eraseSight(map, ids)
     return remaining
 end
 
+local sightArt = { Wall = "los_wall.png", ["Sight only"] = "los_sight.png", ["Transparent barrier"] = "los_window.png" }
+
 function nativeSight(map, name, runs, grid, mode)
-    local asset = availableArt("los_wall.png")
-    if not (asset and PF1WallDrawSight.available()) then return nil end
-    local first = runs[1]
-    local data = { name = name, asset = asset, x = first.x1, y = first.y1, w = 128/grid, h = 128/grid }
-    local ok, id = pcall(Image.addLayer, map, "image", data)
-    if not ok or type(id) ~= "number" or id < 0 then return nil end
-    local written, verified = pcall(PF1WallDrawSight.write, map, id, runs, mode)
-    if written and verified then return { id } end
-    return nil, eraseSight(map, { id })
+    if not PF1WallDrawSight.available() then return nil, nil, "LoS API unavailable" end
+    local asset = availableArt(sightArt[mode])
+    local ids = {}
+    local function add(kind, data)
+        data.name = name
+        local ok, id = pcall(Image.addLayer, map, kind, data)
+        if not ok or type(id) ~= "number" or id < 0 then return false end
+        ids[#ids + 1] = id
+        return true
+    end
+    if asset then
+        -- Each transparent 128px tile has one horizontal, full-width
+        -- occluder. Align it with the same centre and angle as the art.
+        for _, run in ipairs(runs) do
+            local length = math.sqrt((run.x2 - run.x1)^2 + (run.y2 - run.y1)^2)
+            if not add("image", layerTransform(run, length, 128, grid, asset)) then break end
+        end
+    end
+    if #ids == 0 and not add("paint", {}) then return nil, nil, "LoS layer unavailable" end
+    if #ids > 1 then
+        if #ids == #runs then
+            local ok, verified, reason, retrySingle = pcall(PF1WallDrawSight.write, map, ids, runs, mode)
+            if ok and verified then return ids end
+            if not retrySingle then return nil, eraseSight(map, ids), reason or "LoS API error" end
+        end
+        -- Some builds ignore image scaling, rotation or sidecar XML.
+        -- Reuse just the first layer for the verified single-layer update.
+        local first = table.remove(ids, 1)
+        local remaining = eraseSight(map, ids)
+        if #remaining > 0 then
+            if not erase(map, first) then remaining[#remaining + 1] = first end
+            return nil, remaining, "LoS cleanup failed"
+        end
+        ids = { first }
+    end
+    local ok, verified, reason = pcall(PF1WallDrawSight.write, map, ids, runs, mode)
+    if ok and verified then return ids end
+    return nil, eraseSight(map, ids), reason or "LoS API error"
 end
