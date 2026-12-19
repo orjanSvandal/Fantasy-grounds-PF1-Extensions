@@ -15,6 +15,7 @@ function config(node)
 end
 function problems() return errors end
 function controls() return images end
+function actorForToken(key) return MGRegistry.actors[byToken[key]] end
 function resolve(ref)
     if type(ref)=="table" and ref.id then return ref.id end
     local ok,node=pcall(ActorManager.getCTNode,ref)
@@ -412,6 +413,7 @@ function refreshUnderlays()
     end
 end
 function onTabletopInit()
+    MGPlayerRange.install()
     if not Session.IsHost or ready then return end
     ready=true
     originalReach=TokenManager.getReachUnderlayGridUnits

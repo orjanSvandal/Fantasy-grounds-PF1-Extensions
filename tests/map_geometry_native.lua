@@ -159,8 +159,7 @@ assert(chat[#chat]:find("State unavailable") and image.onStateChanged==originalS
 commands.mgwatch("","off")
 setmetatable(image,nil)
 image.onStateChanged=originalState
-print("Passed isolated door probe, native chaining and export counts")
-
+assert(not image.onClickDown and not image.onClickRelease and not image.onHoverUpdate)
 -- Token z is measured in image pixels. Changing height in place invalidates
 -- old safe routes but never emits a departure or rebuilds planar reach.
 local heightEvents=0
@@ -442,6 +441,18 @@ report=combat()
 assert(report:find("3 Shortest ranged normal .-cost 0") and not report:find("estimate"))
 commands.mgshow("","1 3")
 assert(chat[#chat]:find("Shortest ranged"))
+-- Only explicit refresh should reread this module after a door toggle.
+local priorCopies=copies
+module.checked=os.time()-60
+wall=wall:gsub("<open/>","")
+events.onHover(t,true)
+commands.mgcover("","ranged")
+assert(copies==priorCopies and api.measure(img.path,t,other,"effect"))
+commands.mgrefresh("","")
+assert(copies==priorCopies+1 and not api.measure(img.path,t,other,"effect"))
+wall=wall:gsub("<door/>","<door/><open/>")
+commands.mgrefresh("","")
+assert(api.measure(img.path,t,other,"effect"))
 -- A genuinely bad layer must invalidate live reach. Display the offending
 -- layer in /mgbarriers even without a usable saved module record.
 local savedReader=File.openTextFile
@@ -564,8 +575,23 @@ tick()
 assert(commits==4 and nativeEvents==4 and api.getActor(other).x==7)
 commands.mgmovestatus("","")
 assert(chat[#chat]:find("Timer.start") and chat[#chat]:find("175 ms"))
+-- Weapon hover temporarily replaces a staged movement preview, then
+-- restores it without destroying the route. Use the actual row script.
+local bow={type=1,rangeincrement=30}
+DB.getChild=function(n,k) if n==bow and k=="..." then return pc end end
+local baseHover,baseClose=0,0
+local row=setmetatable({getDatabaseNode=function() return bow end,self={},super={
+    onHover=function() baseHover=baseHover+1 end,onClose=function() baseClose=baseClose+1 end}}, {__index=_G})
+setfenv(assert(loadfile(dir.."campaign/ranged.lua")),row)()
 commands.mgmove("","speed 0")
 commands.mgroute("","9 3")
+row.onHover(true)
+assert(baseHover==1 and hasColor(MGRanged.color("none")) and not hasColor("BEFFDE63"))
+row.onHover(false)
+assert(baseHover==2 and hasColor("BEFFDE63"))
+row.onHover(true)
+row.onClose()
+assert(baseClose==1 and hasColor("BEFFDE63"))
 commands.mgmove("","")
 assert(commits==6 and nativeEvents==6 and chat[#chat]:find("completed"))
 Timer=nil

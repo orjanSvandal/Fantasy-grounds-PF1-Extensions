@@ -1,6 +1,6 @@
 # Map & Geometry Manager
 
-Current version: 0.2.4
+Current version: 0.2.7
 
 A standalone **PFRPG and 3.5E** extension for Fantasy Grounds Unity. Test candidate for square-grid play. It provides a host geometry service, PC reach settings, local map highlights and movement previews. The GM can explicitly execute a previewed route. Host extensions can also supply a route. The controller handles actions, attack rolls and reaction eligibility.
 
@@ -8,12 +8,29 @@ A standalone **PFRPG and 3.5E** extension for Fantasy Grounds Unity. Test candid
 
 ## First session
 
-1. Download the Map & Geometry Manager artifact from the pull request's **Validate and build** run. Extract the outer ZIP. Put **PF1-Map-Geometry-Manager-v0.2.4.ext** in the Fantasy Grounds data folder under **extensions**. Leave the extension itself compressed. Remove duplicate versions.
+1. Download the Map & Geometry Manager artifact from the pull request's **Validate and build** run. Extract the outer ZIP. Put **PF1-Map-Geometry-Manager-v0.2.7.ext** in the Fantasy Grounds data folder under **extensions**. Leave the extension itself compressed. Remove duplicate versions.
 2. In a disposable PFRPG or 3.5E campaign, enable **PF1 Map & Geometry Manager**. No other extension is required. Check the startup version in chat.
-3. Open a square-grid map as GM. Place a friendly PC and an enemy from the Combat Tracker (CT). Run `/mgstatus`. Verify scale, counts and wall source. Walls are read on map open, a grid change or explicit refresh. **Use `/mgrefresh` after changing a door, wall or LoS setting.** Ordinary movement and elapsed time reuse the snapshot.
+3. Open a square-grid map as GM. Place a friendly PC and an enemy from the Combat Tracker (CT). Run `/mgstatus`. Verify scale, counts and wall source. Use `/mgrefresh` after changing doors, walls or LoS.
 4. On the host, hover over an enabled CT token. **Mint** marks uncovered reach. **Blue-violet** marks squares you can attack through cover. Total cover stays blank. Cyan replaces mint for estimates from saved walls. Gold is raw distance only. In group views light blue indicates overlap. Use `/mgoverlay hover` to return to the default view and `/mgoverlay off` to restore native hover.
    On a five-foot grid, a one-square creature with five feet of reach updates immediately. For larger footprints or longer reach, hosts with timers show gold until one second after the last manual move. Without timers the host calculates immediately. Hostile reach is calculated on hover. Try `/mgoverlay selected` and `/mgreach` to inspect the selected ally.
 5. Run `/mgactive on`, then `/mgoverlay active` for purple test threats. Select the enemy, enable `/mgmovementdebug on` and walk through the area one square at a time. Compare `/mgreachable 30` and `/mgreachable 30 safe`.
+
+## Ranged weapons on Actions
+
+Hover over a friendly PC's ranged weapon row with a positive range increment and an open CT-linked square-grid map on the host. Leave the row to restore the previous display. This preview does not roll an attack, change melee reach or create threats.
+
+| Shade | Shot |
+|---|---|
+| Dark teal | No cover |
+| Turquoise | Partial cover |
+| Pale mint | Cover, including soft cover |
+| Blank | Total cover, outside range or unavailable |
+
+The GM sees the attackable squares in the current viewport. Re-enter the row after changing the view. Players using their own sheets see highlights only on locally visible CT tokens on the open map. Empty squares are omitted because the inspected rulesets provide no reliable way to verify visibility there. Hidden creatures do not contribute soft cover to a player's preview. The GM checks the final result. Both views require live geometry.
+
+**Actions previews stop at 110 feet** on both GM and player machines. A composite longbow therefore shows one full range increment. The GM computer calculates cover automatically for both views. No manual sharing is needed. Weapon ranges used by combat queries and attack rolls are unchanged.
+
+The preview uses the shorter of 110 feet and the weapon maximum. Automatic range uses ten increments for projectiles or five for thrown weapons. Automatic thrown detection uses the Thrown property or a linked item's melee or thrown subtype. For exceptions, edit **Map range increments** in the weapon editor. Enter the maximum number of increments, or zero for automatic detection.
 
 ## Reach on a character
 
@@ -36,7 +53,7 @@ For an ordinary movement AoO, first check whether the departing square is threat
 
 Use `/mgmovementdebug on` to compare general departure reactions and the separate **Movement AoO** candidates. A 5-foot step or teleport has no ordinary movement AoO. The map highlights, sight, cover and attack exposure stay planar. Eligibility belongs to the reaction consumer.
 
-Geo can move a token one grid transition at a time. The pre-step callback lets a reaction consumer pause a move before departure. Declining an attack allows movement to continue. If the attack incapacitates the mover the consumer should stop it. Trigger & Reaction Manager 0.1.2 uses this callback and the height-filtered list for eligible movement AoOs. A manual drag only supplies observed changes.
+Geo can move a token one grid transition at a time. The pre-step callback lets a reaction consumer pause a move before departure. Declining an attack allows movement to continue. If the attack incapacitates the mover the consumer should stop it. Trigger & Reaction Manager 0.1.3 uses this callback and the height-filtered list for eligible movement AoOs. A manual drag only supplies observed changes.
 
 ### Check a barrier
 
@@ -44,12 +61,9 @@ Select a nearby token, run `/mgrefresh` and then `/mgbarriers`. If the export fa
 
 Walls block reach. Doors, toggleable walls and windows block it while closed. A closed window allows sight. Illusions allow reach. A pit only blocks reach if exported as triggered, trapped or sprung. A corner beyond a wall cannot start an attack. If the outer edge of a preplaced token grazes a wall, try moving away. A wall through the interior still prevents a valid start.
 
-### Test door events
+### Door changes during play
 
-1. With image watch off, open a map with a known door. If multiple maps are open, select one CT token on the test map.
-2. Run `/mgwatch probe`, toggle one door once, then run `/mgwatch check`. Each command explicitly reads that map once. Two export notices are expected. The listeners only count events.
-3. Repeat with just a token move, then with a click outside and back into the map. Compare `onUpdate`, `onStateChanged`, `onMove`, open toggle counts and geometry changes. Toggle counts include windows. A state counter marked unavailable means the handler could not be observed.
-4. `/mgwatch off` cancels a probe. Keep using `/mgrefresh` after edits in ordinary play. A native sight change alone does not establish that a Lua event identifies the door.
+After opening or closing a door, run `/mgrefresh` before checking cover, planning or moving. Repeat any preview that used the old geometry. The GM can drag the command to a hotkey. Automatic door detection is on hold pending a supported FGU event.
 
 ## GM commands
 
@@ -60,7 +74,7 @@ Select exactly one CT token across open maps. For a measurement, select two CT t
 | `/mghelp`, `/mgstatus`, `/mgrefresh` | Examples, registry health and forced reread of open maps and CT links. |
 | `/mgbarriers` | Show the export failure detail or up to six nearby groups of cached barrier flags, including open doors. |
 | `/mgwatch probe`, `/mgwatch check` | Start and finish a one-map event test. |
-| `/mgwatch on` or `off` | Optional session-wide image editing mode. Off by default. When enabled, generic image changes can trigger repeated exports. |
+| `/mgwatch on` or `off` | Generic image editing diagnostics. Leave off during play (default). |
 | `/mgcover [melee or ranged] [ignoreallies]` | Reports cover, wall-clear lines and suggested bonuses. Use `/mgcover melee ignoreallies` to preview the feat for one check. |
 | `/mgdebug on` or `off` | Extra actor, position and map details. Default off. |
 | `/mgreach` | Size, coordinates, active profile, limits, cell counts, status and reaction count. |
@@ -108,6 +122,6 @@ Only a numbered route preview or `/mgroute` prepares a test move. Replacing or c
 
 ## Scope before deployment
 
-Host-only widgets avoid giving clients hidden actors, occluders or routes. Players can edit their owned PC settings. Geometry is planar, uses complete square cells and assumes the image starts at pixel (0,0). Irregular maps, masks, lighting, invisibility, vertical combat, terrain inferred from artwork, squeezing, special movement, cover and reaction eligibility need GM judgement. The host uses a temporary private campaign record to export module images and removes it immediately. When only saved walls are available, door state may be stale. Save the campaign and run `/mgrefresh` to reread it. Check a known closed door with `/mgloe` and compare after opening it. Verify it against native movement on each map. Exact intermediate positions cannot be inferred from a single drag jump. See [known limitations](DESIGN.md) before use.
+Full overlays and routes are GM-only. Players receive ranged grades on visible token squares. Players can edit their owned PC settings. Geometry is planar, uses complete square cells and assumes the image starts at pixel (0,0). Irregular maps, masks, lighting, invisibility, vertical combat, terrain inferred from artwork, squeezing, special movement, cover and reaction eligibility need GM judgement. The host uses a temporary private campaign record to export module images and removes it immediately. When only saved walls are available, door state may be stale. Save the campaign and run `/mgrefresh` to reread it. Check a known closed door with `/mgloe` and compare after opening it. Verify it against native movement on each map. Exact intermediate positions cannot be inferred from a single drag jump. See [known limitations](DESIGN.md) before use.
 
 Run `lua5.1 tests/smoke.lua`, `lua5.1 tests/map_geometry_perf.lua`, `python3 tools/build.py build PF1-Map-Geometry-Manager` and `python3 tools/build.py verify PF1-Map-Geometry-Manager` from the repository root with Lua 5.1 on PATH.

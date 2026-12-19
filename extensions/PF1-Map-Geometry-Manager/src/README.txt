@@ -1,12 +1,15 @@
-PF1 Map & Geometry Manager 0.2.4
+PF1 Map & Geometry Manager 0.2.7
 PFRPG and 3.5E tabletop test build
 
 Load on a disposable campaign. Open a square-grid combat map with linked CT tokens.
 Host commands start with /mghelp, /mgstatus and /mgoverlay hover.
 On a PC's Combat tab click Reach to edit profiles. Click Profile to switch.
-Wall snapshots are cached. Use /mgrefresh after wall, door or grid edits.
-For diagnostics use /mgwatch probe, toggle one door, then /mgwatch check.
-These commands read the test map twice in total. /mgwatch off cancels the test.
+Hover a friendly ranged weapon on Actions. Dark teal, turquoise and pale mint
+mean no cover, partial cover and cover. Total cover stays blank.
+GM sees the viewport. Owners see visible CT token squares only. Live walls required.
+GM computes cover automatically. Actions previews stop at 110 feet for everyone.
+Map range increments in the weapon editor defaults to 0 for automatic range.
+Run /mgrefresh after door, wall or grid changes. Replan routes after edits.
 Movement AoO uses the same threatened cells up to max reach above and below.
 Use /mgmovementdebug on for general reactions and Movement AoO separately.
 The reaction consumer must subscribe before each step to pause a move.

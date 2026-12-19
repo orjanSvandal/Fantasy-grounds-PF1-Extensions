@@ -160,8 +160,13 @@ local function pair(m,a,b,s,t,opt,ignore,lanes)
         elseif count==4 or n>0 then
             if lanes then
                 if n==4 then lanes[#lanes+1]={x,y} end
-            elseif not opt.any then
-                local ally,other=soft(m,a,{x=t.x,y=t.y,id=b.id},x,y)
+            elseif not opt.any and (not opt.shadeOnly or n>0) then
+                -- The preview needs a grade only. Soft cover cannot make
+                -- an already covered shot any darker or reveal a blocked ray.
+                local ally,other=false,false
+                if not opt.shadeOnly or n>2 then
+                    ally,other=soft(m,a,{x=t.x,y=t.y,id=b.id},x,y)
+                end
                 local r=classify(grade(n,4),ally,other,ignore,n,4,x,y,s,t,false)
                 if r.kind=="none" then return r end
                 if better(r,best) then best=r end
@@ -180,7 +185,7 @@ local function pair(m,a,b,s,t,opt,ignore,lanes)
         if not (denied and denied[i]) and gap(a,m,s,t,x,y) then
             if opt.any then return true end
             local ally,other=false,false
-            if not adjacent then ally,other=soft(m,a,{x=t.x,y=t.y,id=b.id},x,y) end
+            if not adjacent and not opt.shadeOnly then ally,other=soft(m,a,{x=t.x,y=t.y,id=b.id},x,y) end
             return classify("cover",ally,other,ignore,0,4,x,y,s,t,adjacent)
         end
     end
