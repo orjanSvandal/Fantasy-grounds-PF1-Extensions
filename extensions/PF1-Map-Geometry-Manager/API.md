@@ -48,7 +48,7 @@ The best square pair has `kind` (none, partial, cover or total), `hard` (wall cl
 
 A closed door, toggleable wall or window blocks effect and movement. Windows permit sight. Illusions permit effect and movement, and pits block them only with an explicit triggered, trapped or sprung flag. Point placement is strict. A path may start with a pre-existing wall graze on the receding outer edge of the mover. It must clear the wall on its first step.
 
-Freshness refers to the last capture. The cache survives ordinary movement, focus changes and elapsed time. The default /mgwatch doors mode can update that cache on pointer input, relevant hover or GM commands. API consumers cannot assume a door toggle has already been observed. Use /mgrefresh after wall or LoS edits or to force a door check. /mgwatch on opts into generic image notifications and /mgwatch off disables both modes.
+Freshness refers to the last capture. After door or wall changes the GM must run /mgrefresh before planning or executing a route. Recheck isCurrent and discard stale previews. Hovering does not refresh geometry.
 
 ## Reach and reactions
 

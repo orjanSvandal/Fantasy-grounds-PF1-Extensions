@@ -192,9 +192,7 @@ end
 assert(rowAt(23) and not rowAt(24))
 -- This limit applies only to the preview, including for GM-initiated shots.
 assert(MGCover.test(m,a,beyond,{ranged=true,limit=1100}))
-local checks,traces=0,0
-local review,test=MGDoors.review,MGCover.test
-MGDoors.review=function(_,limit) assert(limit==110); checks=checks+1 end
+local traces,test=0,MGCover.test
 MGCover.test=function(view,src,dest,opt)
     traces=traces+1
     assert(opt.limit==110 and G.distance(view,src,dest)<=110)
@@ -203,14 +201,14 @@ end
 image.getTokens=function() return {source,beyond.instance} end
 client.show(weapon,6)
 host(requests[6])
-assert(checks==0 and traces==0 and #replies==6)
+assert(traces==0 and #replies==6)
 image.getTokens=function() return {source,at.instance,beyond.instance} end
 client.show(weapon,7)
 decode(requests[7].data).limit=1100
 host(requests[7])
 local grades=decode(replies[7].data).grades
 assert(#grades==1 and grades[1].i==1 and grades[1].codes~="-")
-assert(checks==1 and traces==1)
+assert(traces==1)
 receive(replies[7])
 assert(#widgets==4)
 client.hide(7)
@@ -221,6 +219,6 @@ image.getTokens=function() return {source,at.instance} end
 client.show(weapon,8)
 host(requests[8])
 assert(decode(replies[8].data).grades[1].codes:match("^[npc]%-[npc]%-$"))
-assert(checks==2 and traces==3)
-MGDoors.review,MGCover.test=review,test
-print("Passed 110 ft Actions cap on host and player, overrides, skipped door reads and partial footprints")
+assert(traces==3)
+MGCover.test=test
+print("Passed 110 ft Actions cap on host and player, overrides, partial footprints")

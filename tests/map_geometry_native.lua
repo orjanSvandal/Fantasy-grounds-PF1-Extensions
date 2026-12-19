@@ -159,57 +159,7 @@ assert(chat[#chat]:find("State unavailable") and image.onStateChanged==originalS
 commands.mgwatch("","off")
 setmetatable(image,nil)
 image.onStateChanged=originalState
--- Optional mouse callbacks may be suppressed by native door controls.
--- With no timer or DB notification the next relevant hover must recover.
-commands.mgwatch("","doors")
-local passive={onClickDown=function(b,x,y) return b,x,y end}
-local originalDown=passive.onClickDown
-MGDoors.attach("passive",passive)
-local button,mx,my=passive.onClickDown(1,3,4)
-assert(button==1 and mx==3 and my==4)
-local another=function() end
-passive.onClickRelease=another
-MGDoors.detach("passive")
-assert(passive.onClickDown==originalDown and passive.onClickRelease==another and not passive.onHoverUpdate)
-local doorMap=MGRegistry.maps[img.path]
-local doorChecks=MGGrid.measurements().exports
-image.onClickRelease(1,900,500)
-assert(MGGrid.measurements().exports==doorChecks)
-wall=wall:gsub("<open/>","")
-image.onClickDown(1,310,130)
-image.onClickRelease(1,310,130)
-assert(MGGrid.measurements().exports==doorChecks+1 and not api.measure(img.path,t,other,"effect"))
-wall=wall:gsub("<door/>","<door/><open/>")
-doorMap.checked=os.time()-3
-events.onHover(t,true)
-assert(MGGrid.measurements().exports==doorChecks+2 and api.measure(img.path,t,other,"effect"))
-events.onHover(t,false)
-events.onHover(t,true)
-assert(MGGrid.measurements().exports==doorChecks+2)
-commands.mgwatch("","probe")
-image.onHoverUpdate(310,120)
-image.onClickDown(1,310,120)
-image.onClickRelease(1,310,120)
-commands.mgwatch("","check")
-assert(chat[#chat]:find("Pointer over door yes"))
-assert(chat[#chat]:find("Click callbacks 2 | Near door 2",1,true))
-assert(MGGrid.measurements().exports==doorChecks+4)
--- The real probe sees pointer updates and no clicks. A quick pass must
--- check once even inside the hover cooldown. Recheck a quick reversal.
-doorMap.checked=os.time()
-image.onHoverUpdate(310,120)
-image.onHoverUpdate(312,123)
-wall=wall:gsub("<open/>","")
-image.onHoverUpdate(820,120)
-image.onHoverUpdate(825,120)
-assert(MGGrid.measurements().exports==doorChecks+5 and not api.measure(img.path,t,other,"effect"))
-image.onHoverUpdate(310,120)
-wall=wall:gsub("<door/>","<door/><open/>")
-events.onHover(t,true)
-assert(MGGrid.measurements().exports==doorChecks+6 and api.measure(img.path,t,other,"effect"))
-commands.mgwatch("","off")
-print("Passed isolated door probe, click checks, silent hover recovery and export counts")
-
+assert(not image.onClickDown and not image.onClickRelease and not image.onHoverUpdate)
 -- Token z is measured in image pixels. Changing height in place invalidates
 -- old safe routes but never emits a departure or rebuilds planar reach.
 local heightEvents=0
@@ -491,30 +441,18 @@ report=combat()
 assert(report:find("3 Shortest ranged normal .-cost 0") and not report:find("estimate"))
 commands.mgshow("","1 3")
 assert(chat[#chat]:find("Shortest ranged"))
--- Timerless module map, no image callback or move after the door closes.
-commands.mgwatch("","doors")
+-- Only explicit refresh should reread this module after a door toggle.
+local priorCopies=copies
+module.checked=os.time()-60
 wall=wall:gsub("<open/>","")
-module.checked=os.time()-3
-local lastCopies=copies
 events.onHover(t,true)
-assert(copies==lastCopies+1 and not api.measure(img.path,t,other,"effect"))
+commands.mgcover("","ranged")
+assert(copies==priorCopies and api.measure(img.path,t,other,"effect"))
+commands.mgrefresh("","")
+assert(copies==priorCopies+1 and not api.measure(img.path,t,other,"effect"))
 wall=wall:gsub("<door/>","<door/><open/>")
-image.onClickRelease(1,310,120)
-assert(copies==lastCopies+2 and api.measure(img.path,t,other,"effect"))
--- No input event at all between the preview and /mgmove, including
--- a silent toggle within the two-second hover cooldown.
-local mover=api.getActor(other)
-commands.mgroute("",(mover.x+1).." "..mover.y)
-local x0,y0=other.getPosition()
-wall=wall:gsub("<open/>","")
-module.checked=os.time()
-commands.mgmove("","")
-local x1,y1=other.getPosition()
-assert(chat[#chat]:find("Map changed") and x0==x1 and y0==y1,chat[#chat])
-assert(not api.measure(img.path,t,other,"effect"))
-wall=wall:gsub("<door/>","<door/><open/>")
-image.onClickRelease(1,310,120)
-commands.mgwatch("","off")
+commands.mgrefresh("","")
+assert(api.measure(img.path,t,other,"effect"))
 -- A genuinely bad layer must invalidate live reach. Display the offending
 -- layer in /mgbarriers even without a usable saved module record.
 local savedReader=File.openTextFile

@@ -42,7 +42,6 @@ function show(node,owner)
     local ct=char and ActorManager.getCTNode(char)
     local a=ct and PF1MapGeometry.getActor(DB.getPath(ct))
     if not a or a.faction~="friend" then return end
-    MGDoors.review(a,distance)
     local m=MGRegistry.maps[a.map]
     if not m or m.problem or m.actors[a.id]~=a then return end
     local old=active

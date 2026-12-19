@@ -172,8 +172,7 @@ local function status()
         if saved then say("Saved walls only. Reach and combat are estimates. Safe routes and reactions unavailable.")
         elseif m.problem then say("Raw reach only. Normal movement previews are grid estimates. Try /mgrefresh.") end
     end
-    say(MGNative.watch and "Image watch on." or MGDoors.enabled and "Door checks on. /mgrefresh after wall edits."
-        or "Walls cached. Run /mgrefresh after wall or door changes.")
+    say(MGNative.watch and "Image watch on." or "Walls cached. Run /mgrefresh after wall or door changes.")
     for id,err in pairs(MGNative.problems()) do say(id.." "..err) end
 end
 
@@ -214,7 +213,7 @@ function run(cmd,args)
     local arg=words[1]
     if cmd=="help" then
         say("/mgstep, /mgcharge, /mgprofiles, /mgpositions, /mgflank, /mgvalidate, /mgmove speed 100|0, /mgmove, /mgcancelmove")
-        say("/mgstatus, /mgrefresh, /mgwatch doors|on|off|probe|check, /mgdebug on|off, /mgstats [reset], /mgmovementdebug on|off")
+        say("/mgstatus, /mgrefresh, /mgwatch on|off|probe|check, /mgdebug on|off, /mgstats [reset], /mgmovementdebug on|off")
         say("Select one token. /mgbarriers, /mgreach, /mgactive on|off, /mgoverlay hover|selected|all|raw|geometric|active|off")
         say("/mgcover [melee|ranged] [ignoreallies] | Select attacker and target one token.")
         say("Select two linked CT tokens or use one target arrow. /mgdistance, /mglos, /mgloe, /mgspread")
@@ -232,11 +231,9 @@ function run(cmd,args)
             return say(MGNative.beginProbe(id))
         end
         if arg=="check" then return say(MGNative.checkProbe()) end
-        if arg~="on" and arg~="off" and arg~="doors" then return say("/mgwatch doors|on|off|probe|check") end
+        if arg~="on" and arg~="off" then return say("/mgwatch on|off|probe|check") end
         MGNative.stopProbe()
         MGNative.watch=arg=="on"
-        MGDoors.enable(arg=="doors")
-        if MGDoors.enabled then return say("Door checks on. Click near a door or hover a nearby token or ranged attack.") end
         return say(MGNative.watch and "Image watch enabled. Image updates may export the map."
             or "Image watch off. Use /mgrefresh after wall or door changes.")
     elseif cmd=="status" then return status()
@@ -289,7 +286,6 @@ function run(cmd,args)
     end
     local a,second=selection(pairCommands[cmd])
     if not a then return say(second) end
-    if cmd~="active" and cmd~="barriers" then MGDoors.review(a) end
     if debugOn then say(a.id.." "..a.map.." "..coords(a).." | "..a.status) end
     local m=MGRegistry.maps[a.map]
     local saved=MGNative.savedMap(m)

@@ -121,13 +121,12 @@ local function answer(q)
         if b and b~=a and not seen[b.id] then
             seen[b.id]=true
             MGGrid.index(view.occupied,b.cells,b.id,b)
-            -- Check the closest occupied square before exporting doors or
+            -- Check the closest occupied square before
             -- tracing rays. A large target can straddle the preview limit.
             if MGGrid.distance(m,a,b)<=limit then targets[i]=b end
         end
     end
     if not next(targets) then return end
-    MGDoors.review(a,limit)
     if m.problem or MGRegistry.maps[a.map]~=m then return end
     -- Share hard geometry on the host only. Never include a hidden actor
     -- in the occupancy table used to determine the player's soft cover.

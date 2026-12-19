@@ -1,5 +1,10 @@
 # Map & Geometry Manager changelog
 
+## 0.2.7
+
+- Pause automatic door detection. Remove pointer hooks and implicit door exports from token and weapon hover, queries and movement. Use /mgrefresh after door changes.
+- Keep the 110-foot Actions preview, private player grades and existing host API v1 for controller integration.
+
 ## 0.2.6
 
 - Cap friendly Actions previews at 110 feet for both GM and player hovers, including manual overrides. Preserve actual weapon ranges and combat queries.

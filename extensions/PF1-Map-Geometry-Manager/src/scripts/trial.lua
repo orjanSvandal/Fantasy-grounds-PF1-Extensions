@@ -65,9 +65,6 @@ local function run(cmd,args)
         if not staged or not api.isCurrent(staged) then return say("Preview a fresh route first.") end
         local a=MGDebug.selection(false)
         if not a or a.id~=staged.actor then return say("Select the previewed mover.") end
-        -- A silent door toggle can fall inside the hover cooldown.
-        MGDoors.review(a,nil,cmd=="move")
-        if not staged or not api.isCurrent(staged) then return say("Map changed. Preview a fresh route first.") end
         local r,err=api.validatePath(a.id,staged.path,staged.options)
         if not r or not r.valid then return say(err or r.reason) end
         if cmd=="validate" then return say("Valid | cost "..r.cost.." | "..r.terrainStatus.." terrain | "..r.freshness) end
@@ -89,7 +86,6 @@ local function run(cmd,args)
     end
     local a,why=MGDebug.selection(false)
     if not a then return say(why) end
-    MGDoors.review(a)
     local o=setup(a)
     if cmd=="flank" then
         if not o.targets then return say("Target one actor.") end

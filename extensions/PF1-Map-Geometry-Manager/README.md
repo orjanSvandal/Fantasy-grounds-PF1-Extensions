@@ -1,6 +1,6 @@
 # Map & Geometry Manager
 
-Current version: 0.2.6
+Current version: 0.2.7
 
 A standalone **PFRPG and 3.5E** extension for Fantasy Grounds Unity. Test candidate for square-grid play. It provides a host geometry service, PC reach settings, local map highlights and movement previews. The GM can explicitly execute a previewed route. Host extensions can also supply a route. The controller handles actions, attack rolls and reaction eligibility.
 
@@ -8,9 +8,9 @@ A standalone **PFRPG and 3.5E** extension for Fantasy Grounds Unity. Test candid
 
 ## First session
 
-1. Download the Map & Geometry Manager artifact from the pull request's **Validate and build** run. Extract the outer ZIP. Put **PF1-Map-Geometry-Manager-v0.2.6.ext** in the Fantasy Grounds data folder under **extensions**. Leave the extension itself compressed. Remove duplicate versions.
+1. Download the Map & Geometry Manager artifact from the pull request's **Validate and build** run. Extract the outer ZIP. Put **PF1-Map-Geometry-Manager-v0.2.7.ext** in the Fantasy Grounds data folder under **extensions**. Leave the extension itself compressed. Remove duplicate versions.
 2. In a disposable PFRPG or 3.5E campaign, enable **PF1 Map & Geometry Manager**. No other extension is required. Check the startup version in chat.
-3. Open a square-grid map as GM. Place a friendly PC and an enemy from the Combat Tracker (CT). Run `/mgstatus`. Verify scale, counts and wall source. Door checks start automatically. Use `/mgrefresh` after editing walls or LoS, or if a door still looks wrong.
+3. Open a square-grid map as GM. Place a friendly PC and an enemy from the Combat Tracker (CT). Run `/mgstatus`. Verify scale, counts and wall source. Use `/mgrefresh` after changing doors, walls or LoS.
 4. On the host, hover over an enabled CT token. **Mint** marks uncovered reach. **Blue-violet** marks squares you can attack through cover. Total cover stays blank. Cyan replaces mint for estimates from saved walls. Gold is raw distance only. In group views light blue indicates overlap. Use `/mgoverlay hover` to return to the default view and `/mgoverlay off` to restore native hover.
    On a five-foot grid, a one-square creature with five feet of reach updates immediately. For larger footprints or longer reach, hosts with timers show gold until one second after the last manual move. Without timers the host calculates immediately. Hostile reach is calculated on hover. Try `/mgoverlay selected` and `/mgreach` to inspect the selected ally.
 5. Run `/mgactive on`, then `/mgoverlay active` for purple test threats. Select the enemy, enable `/mgmovementdebug on` and walk through the area one square at a time. Compare `/mgreachable 30` and `/mgreachable 30 safe`.
@@ -61,18 +61,9 @@ Select a nearby token, run `/mgrefresh` and then `/mgbarriers`. If the export fa
 
 Walls block reach. Doors, toggleable walls and windows block it while closed. A closed window allows sight. Illusions allow reach. A pit only blocks reach if exported as triggered, trapped or sprung. A corner beyond a wall cannot start an attack. If the outer edge of a preplaced token grazes a wall, try moving away. A wall through the interior still prevents a valid start.
 
-### Automatic door checks
+### Door changes during play
 
-`/mgwatch doors` is the session default. Geo tries to observe a host click near a known door, window or toggleable wall. If FGU handles the click internally, Geo checks when the host pointer leaves the switch, even after a quick pass. Simply passing over a door can produce an export. Other checks on relevant token or weapon hovers and geometry commands are limited to once per map per two clock seconds. `/mgmove` checks again before a staged move. A changed map requires a new route.
-
-Each check can produce an export notice on that map. There is no periodic export or guaranteed door event. If the host misses the pointer event or a player opens the door, try a new hover after two seconds. Use `/mgrefresh` for an immediate check. `/mgbarriers` only inspects the cache.
-
-### Test door events
-
-1. Open a map with a known door. If multiple maps are open, select one CT token on the test map.
-2. Run `/mgwatch probe`, toggle one door once, then run `/mgwatch check`. Each command explicitly reads that map once. Two export notices are expected. The listeners only count events.
-3. Repeat with just a token move, then with a click outside and back into the map. Compare `Click callbacks`, `Near door`, `Pointer over door`, `onUpdate`, `onStateChanged`, `onMove`, open toggle counts and geometry changes. Toggle counts include windows. A state counter marked unavailable means the handler could not be observed.
-4. `/mgwatch off` cancels a probe. Use `/mgwatch doors` to restore automatic checks. A native sight change alone does not establish that a Lua event identifies the door.
+After opening or closing a door, run `/mgrefresh` before checking cover, planning or moving. Repeat any preview that used the old geometry. The GM can drag the command to a hotkey. Automatic door detection is on hold pending a supported FGU event.
 
 ## GM commands
 
@@ -83,7 +74,7 @@ Select exactly one CT token across open maps. For a measurement, select two CT t
 | `/mghelp`, `/mgstatus`, `/mgrefresh` | Examples, registry health and forced reread of open maps and CT links. |
 | `/mgbarriers` | Show the export failure detail or up to six nearby groups of cached barrier flags, including open doors. |
 | `/mgwatch probe`, `/mgwatch check` | Start and finish a one-map event test. |
-| `/mgwatch doors`, `on` or `off` | Targeted door checks (default), broad image editing mode (may export repeatedly), or manual refresh only. |
+| `/mgwatch on` or `off` | Generic image editing diagnostics. Leave off during play (default). |
 | `/mgcover [melee or ranged] [ignoreallies]` | Reports cover, wall-clear lines and suggested bonuses. Use `/mgcover melee ignoreallies` to preview the feat for one check. |
 | `/mgdebug on` or `off` | Extra actor, position and map details. Default off. |
 | `/mgreach` | Size, coordinates, active profile, limits, cell counts, status and reaction count. |
