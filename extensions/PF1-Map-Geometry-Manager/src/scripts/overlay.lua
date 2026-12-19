@@ -1,6 +1,7 @@
 -- Private host widgets in token space, with a screen-space preview fallback.
 local mode,views,preview,scheduled="hover",{},nil,false
 local hovered={}
+local route
 function hover(id,key,over)
     if not id then return end
     if over then hovered[id]=key elseif hovered[id]==key then hovered[id]=nil end
@@ -10,6 +11,7 @@ function enabled() return mode~="off" end
 local colors={covered="8297ACFF",raw="86FFBB39",geometric="7549F1BC",active="8BD39BFF",
     overlap="808CC6FF",path="9073BCFF",goal="BEFFDE63",range="775AA7FF",estimate="85FFA642",saved="9324D8FF"}
 function clear(id)
+    if route and route.map==id then route=nil end
     MGRanged.clear(id)
     local v=views[id]
     if v then
@@ -32,6 +34,10 @@ local function paint(id,m,image)
         end
     end
     if mode=="hover" then keys[1]=hovered[id] or "" end
+    if route and route.map==id and (route.epoch~=m.epoch or m.problem) then
+        route=nil
+        v.signature=nil
+    end
     local sig=table.concat({cx,cy,z,width,height,mode,table.concat(keys,"/")},":")
     if v.signature==sig then return end
     v.signature=sig
@@ -45,7 +51,14 @@ local function paint(id,m,image)
         layer[k]={x=p.x,y=p.y,color=color,actor=actor}
     end
     local shooter,limit=MGRanged.current(m)
-    if shooter then
+    local showing=route and route.map==id
+    if showing then
+        shooter=nil
+        for i=2,#route.points do
+            local color=i==#route.points and "goal" or "path"
+            for _,p in ipairs(MGGrid.cells(route.points[i])) do add(p,color,true,route.actor) end
+        end
+    elseif shooter then
         layer=MGRanged.rows(m,shooter,limit,cx,cy,z,width,height)
     elseif mode~="off" then
         local saved=MGNative.savedMap(m)
@@ -78,7 +91,7 @@ local function paint(id,m,image)
             end
         end
     end
-    if not shooter and preview and preview.map==id then
+    if not showing and not shooter and preview and preview.map==id then
         local color=preview.estimate and "estimate" or (preview.path and "path" or "range")
         for _,p in ipairs(preview.points) do add(p,color,true) end
         if preview.path and #preview.points>0 then
@@ -150,12 +163,31 @@ function changed(id)
     if scheduled then draw()
     elseif mode~="off" or preview then tick() end
 end
+-- A release closure owns only its own hover. Preserve the GM's staged
+-- command route and restore the previous overlay on mouse leave.
+function previewPath(actor,path,epoch)
+    local previous=route
+    local entry={map=actor.map,actor=actor,points={},epoch=epoch}
+    for i,p in ipairs(path) do entry.points[i]=MGGrid.point(p.x,p.y,actor.size) end
+    route=entry
+    if previous and previous.map~=entry.map then changed(previous.map) end
+    changed(entry.map)
+    if route~=entry then return nil,"overlay unavailable" end
+    return function()
+        if route~=entry then return false end
+        route=nil
+        changed(entry.map)
+        return true
+    end
+end
 function invalidate(id)
+    if route and route.map==id then route=nil end
     if preview and preview.map==id then preview=nil; MGTrial.clearPreview() end
     if views[id] and mode=="off" and not preview then clear(id); return end
     changed(id)
 end
 function show(value,map,points,path,estimate)
+    route=nil
     MGTrial.clearPreview()
     if value=="off" then MGRanged.clear() end
     if value then mode=value end
@@ -168,5 +200,5 @@ function show(value,map,points,path,estimate)
     if not scheduled then tick() end
 end
 function reactions(id)
-    if mode=="active" then changed(id) end
+    if mode=="active" or (route and route.map==id) then changed(id) end
 end

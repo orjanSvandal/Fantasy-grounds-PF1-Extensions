@@ -11,6 +11,7 @@ on:
           - PF1-Auto-Damage
           - PF1-Combat-Rewind
           - PF1-Map-Geometry-Manager
+          - PF1-Minion-Combat-Manager
           - PF1-Power-Words
           - PF1-Skill-Checks
           - PF1-Spell-Targeting

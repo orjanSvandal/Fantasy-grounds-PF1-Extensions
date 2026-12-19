@@ -71,7 +71,14 @@ CharManager={getWeaponAttackRollStructures=function(item)
     return rider,{label=item.name,range="M"}
 end,getSkillValue=function() return 10 end,
 getWeaponDamageRollStructures=function() damage=damage+1 end}
-ActionDamageD20={getRoll=noop}
+local damageRequests,receipt=0
+ActionDamageD20={getRoll=function(_,action)
+    if action.label=="NPC axe" then return {sType="damage",sDesc="NPC axe",aDice={{type="d8",result=4}},nTotal=4} end
+end}
+handlers.damage=function(s,t,r)
+    damageRequests=damageRequests+1
+    receipt=function() ActionHealthD20.apply(s,t,r) end
+end
 ActionHealthD20={apply=noop}
 ActionSaveCore={decodeLabelText=function() return "Reflex" end}
 local saved
@@ -94,7 +101,11 @@ ActionAttack.applyAttack=function(s,t,r)
     if not r.sPF1ACPath then applied[#applied+1]={result=r.sResult,who=t,threat=r.bCritThreat} end
 end
 ActionAttack.onAttackResolve=function(s,t,r) ActionAttack.applyAttack(s,t,r) end
-ActionAttack.getRoll=function() return {sType="attack",sDesc="Saddle",aDice={}} end
+ActionAttack.getRoll=function(_,action)
+    if action.label=="NPC axe" then
+        return {sType="attack",sDesc="NPC axe",nTotal=24,nMod=10,aDice={{type="d20",result=14}}}
+    end
+    return {sType="attack",sDesc="Saddle",aDice={}} end
 handlers.attack=ActionAttack.onAttack
 handlers.grapple=ActionAttack.onGrapple or ActionAttack.onAttack
 handlers.skill=noop
@@ -201,6 +212,22 @@ assert(api.answer(p1.e.id,p1.p.key,"rider",{ride=true}))
 assert(first.sResult=="miss" and second.sResult=="hit")
 assert(not api.answer(p1.e.id,p1.p.key,"rider",{ride=true}))
 api.remove("ride")
+
+-- Real Auto Damage dispatch with a deferred native health receipt.
+CombatManager=CombatManager or {}
+CombatManager.isCTHidden=function() return false end
+local step={attack={label="NPC axe",range="M",modifier=10},label="NPC axe",damage={label="NPC axe",clauses={{}}}}
+local completed,issue=0,nil
+local before=#applied
+local context=assert(PF1AutoDamage.executeNPCStep(attacker,mount,step,true,function(_,why)
+    completed=completed+1
+    issue=why
+end))
+assert(#applied==before+1 and applied[#applied].who==mount)
+assert(damageRequests==1 and completed==0 and d.isActive(context),table.concat(errors,"; "))
+receipt()
+assert(completed==1 and not issue and not d.isActive(context) and damageRequests==1,issue)
+print("Native NPC component waited for one explicit-target Auto Damage application")
 
 -- Provider absence and an explicitly manual verdict. No AD API is required
 -- for the queue, and an unset automatic return cannot silently consume a use.

@@ -1,0 +1,302 @@
+-- One owner. Every asynchronous continuation captures that owner and is consumed once.
+local live,serial,queue,draining=nil,0,{},false
+local function active(e)
+    local node=CombatManager.getActiveCT()
+    return live==e and node and DB.getPath(node)==e.actor and MCMActor.canAct(node)
+end
+
+local function stage(e,value)
+    e.stage,e.elapsed=value,0
+    MCMTurn.log(e,value)
+    if e.auto or e.action then MCMUI.status(e) end
+end
+
+local function release(e,why)
+    live=nil
+    if e.movement then pcall(PF1MapGeometry.cancelMovement,e.movement,why or "Stopped") end
+    pcall(MCMUI.closeExecution)
+end
+
+function cancel(reason,failed)
+    local e=live
+    if not e then return end
+    local previous=e.stage
+    release(e,reason)
+    e.stage=failed and "Failed" or "Cancelled"
+    MCMTurn.log(e,e.stage,reason)
+    if failed then MCMTurn.tell(previous.." - "..tostring(reason)..". Manual control.") end
+end
+
+local function guard(e,fn)
+    if live~=e then return end
+    local ok,err=pcall(fn)
+    if not ok and live==e then cancel(err,true) end
+end
+
+-- A timer only schedules work. It never acknowledges a roll or a step.
+local function later(seconds,fn)
+    if not Timer or not Timer.start then return false end
+    local armed,inline=false,false
+    local ok,value=pcall(Timer.start,seconds,function()
+        if not armed then inline=true; return end
+        armed=false
+        fn()
+    end)
+    armed=ok and value~=false and not inline
+    return armed
+end
+
+local function enqueue(e,fn)
+    queue[#queue+1]={e,fn}
+    if draining then return end
+    draining=true
+    local count=0
+    while #queue>0 do
+        local job=table.remove(queue,1)
+        count=count+1
+        if count>512 then cancel("Synchronous turn limit",true); queue={}; break end
+        guard(job[1],job[2])
+    end
+    draining=false
+end
+
+local function deferred(e,fn)
+    local function run() enqueue(e,fn) end
+    if not later(.01,run) then run() end
+end
+
+local function waiting()
+    if PF1AutoDamage.awaitingChoice() then return true end
+    for _,event in pairs(PF1TR.api.pending()) do
+        if next(event.prompts or {}) or (event.job and event.job.manual) then return true end
+    end
+    return false
+end
+
+local function watchdog(e)
+    if not later(1,function()
+        guard(e,function()
+            assert(active(e),"NPC no longer active or able to act")
+            if e.stage~="Paused" and e.stage~="GM selection" and not waiting() then
+                e.elapsed=e.elapsed+1
+                assert(e.elapsed<(e.stage=="Movement" and 60 or 120),"Technical timeout")
+            end
+            watchdog(e)
+        end)
+    end) then MCMTurn.log(e,"No timer","Use /mcm stop for missing callbacks") end
+end
+
+local function boundary(e,fn)
+    assert(active(e),"NPC no longer active or able to act")
+    if e.pause then
+        e.resume=fn
+        stage(e,"Paused")
+    elseif next(PF1TR.api.pending()) then
+        e.afterReactions=fn
+        stage(e,"Waiting for reactions")
+    else fn() end
+end
+
+function reaction(event,context,_,problem)
+    local e=live
+    if not e then return end
+    if event=="completed" and problem then return cancel("Reaction failed - "..tostring(problem),true) end
+    if event~="finished" then return end
+    guard(e,function()
+        assert(not context.abort and not context.cancelled,"Reaction cancelled")
+        MCMTurn.log(e,"Reaction complete",context.id)
+        local fn=e.afterReactions
+        if fn and not next(PF1TR.api.pending()) then
+            e.afterReactions=nil
+            deferred(e,function() boundary(e,fn) end)
+        end
+    end)
+end
+
+function control(command)
+    local e=live
+    if not e or not Session.IsHost then return end
+    guard(e,function()
+        if command=="abort" then cancel("GM abort")
+        elseif command=="pause" and not e.pause then
+            e.pause=true
+            MCMTurn.log(e,"Pause requested")
+            MCMUI.status(e)
+            if e.afterReactions then
+                local fn=e.afterReactions
+                e.afterReactions=nil
+                boundary(e,fn)
+            end
+        elseif command=="resume" and e.resume then
+            local fn=e.resume
+            e.pause,e.resume=nil,nil
+            MCMTurn.log(e,"Resume")
+            boundary(e,fn)
+        end
+    end)
+end
+
+local function fresh(e)
+    local npc=MCMActor.read(e.actor)
+    assert(npc.map==e.npc.map and npc.token==e.npc.token and npc.size==e.npc.size,"Actor or map changed")
+    assert(PF1MapGeometry.freshness(npc.map)=="valid","Geometry unavailable")
+    return npc
+end
+
+local function finish(e)
+    stage(e,"Completion")
+    deferred(e,function()
+        boundary(e,function()
+            fresh(e)
+            assert(not e.action.target or DB.findNode(e.action.target),"Target removed")
+            release(e)
+            MCMTurn.log(e,"Advance turn")
+            local ok,why=pcall(CombatManager.nextActor)
+            if not ok then MCMTurn.tell("Turn advancement failed - "..tostring(why)) end
+        end)
+    end)
+end
+
+local function attack(e,index)
+    local a=e.action
+    if not a.attack or index>#a.attack.steps then return finish(e) end
+    local npc=fresh(e)
+    assert(npc.x==a.destination.x and npc.y==a.destination.y,"Unexpected attack position")
+    assert(MCMActor.opponent(a.target,npc.map),"Target removed or ineligible")
+    local ref=MCMPlan.recheck(npc,a)
+    local step=assert(ref.steps[index],"Attack component missing")
+    stage(e,"Attack "..index.."/"..#ref.steps)
+    MCMTurn.log(e,"Native dispatch",step.label)
+    local done=false
+    local function completed(id,problem)
+        if done or live~=e then return end
+        done=true
+        deferred(e,function()
+            assert(not problem,problem)
+            MCMTurn.log(e,"Auto Damage complete",id)
+            boundary(e,function() attack(e,index+1) end)
+        end)
+    end
+    local id,why=PF1AutoDamage.executeNPCStep(npc.native,ActorManager.resolveActor(a.target),
+        step,ref.full,completed)
+    assert(id,why)
+    if not done then stage(e,"Waiting for attack and damage") end
+end
+
+local function validate(e,opt)
+    local v,why=PF1MapGeometry.validatePath(e.actor,e.action.path,opt)
+    assert(v and v.valid and v.freshness=="valid",why or (v and v.reason) or "Invalid path")
+end
+
+local function move(e,npc)
+    local a=e.action
+    stage(e,"Movement")
+    if a.attack then MCMPlan.recheck(npc,a,true) end
+    local budget=assert(npc.speed,"Speed unavailable")
+    if a.movement=="step" then
+        assert(budget>5 and a.attack and a.attack.full and a.cost==5,"Invalid five-foot step")
+        budget=5
+    elseif a.movement=="double" then budget=budget*2 end
+    assert(not a.attack or not a.attack.full or a.movement=="step","Full attack requires a legal step")
+    local opt={map=npc.map,budget=budget,type=a.movement,context=e.id,safe=a.safe}
+    opt.allowed=function(_,event)
+        return active(e) and event.freshness=="valid" and MCMActor.opponent(a.target,npc.map)~=nil,
+            "Actor, geometry or target changed"
+    end
+    opt.before=function(event,resume)
+        e.elapsed=0
+        if e.pause or next(PF1TR.api.pending()) then
+            boundary(e,function()
+                local current=fresh(e)
+                assert(current.speed==npc.speed,"Speed changed")
+                if a.attack then MCMPlan.recheck(current,a,true) end
+                local status=assert(PF1MapGeometry.getMovementStatus(event.movementID))
+                validate(e,{map=npc.map,start=event.index,budget=status.remaining,safe=a.safe,type=opt.type})
+                stage(e,"Movement")
+                assert(resume(true),"Movement continuation expired")
+            end)
+            return "suspend"
+        end
+    end
+    validate(e,opt)
+    local anchors={}
+    for _,p in ipairs(a.path) do anchors[#anchors+1]=p.x..","..p.y end
+    MCMTurn.log(e,"Path",table.concat(anchors," "))
+    local done=false
+    local id,why=PF1MapGeometry.executeMovement(e.actor,a.path,opt,function(result)
+        if done or live~=e then return end
+        done,e.movement=true,nil
+        deferred(e,function()
+            assert(result.status=="completed",result.reason or result.status)
+            MCMTurn.log(e,"Movement complete",result.cost)
+            boundary(e,function()
+                local now=fresh(e)
+                assert(now.x==a.destination.x and now.y==a.destination.y,"Destination missed")
+                assert(MCMActor.opponent(a.target,now.map),"Target unavailable")
+                attack(e,1)
+            end)
+        end)
+    end)
+    assert(id,why)
+    if not done then
+        if live==e then e.movement=id else PF1MapGeometry.cancelMovement(id,"Execution cancelled") end
+    end
+end
+
+local function execute(e,a)
+    e.action=a
+    stage(e,"Starting")
+    MCMTurn.log(e,"Selected",MCMUI.describe(a))
+    boundary(e,function()
+        local npc=fresh(e)
+        if a.kind=="end" then return finish(e) end
+        assert(PF1MapGeometry.isCurrent(a.snapshot),"Stale plan")
+        assert(MCMActor.opponent(a.target,npc.map),"Invalid target")
+        if a.path then move(e,npc) else attack(e,1) end
+    end)
+end
+
+function choose(id,index)
+    local e=live
+    if not e or e.id~=id or e.stage~="GM selection" then return end
+    guard(e,function()
+        if not index then return cancel("Manual control") end
+        execute(e,assert(e.plan.actions[index],"Invalid selection"))
+    end)
+end
+
+function start(actor,auto)
+    if live or not Session.IsHost then return end
+    serial=serial+1
+    local e={id=serial,actor=actor,auto=auto,stage="Planning",elapsed=0}
+    live=e
+    guard(e,function()
+        assert(PF1MapGeometry and PF1MapGeometry.version==1 and PF1MapGeometry.executeMovement
+            and PF1MapGeometry.evaluateProfiles and PF1MapGeometry.hypothetical and PF1MapGeometry.isCurrent
+            and PF1MapGeometry.validatePath and PF1MapGeometry.cancelMovement and PF1MapGeometry.getMovementStatus
+            and PF1AutoDamageRecords and PF1AutoDamageRecords.npcChoices and PF1TR and PF1TR.version==1 and PF1TR.api
+            and PF1AutoDamage and PF1AutoDamage.executeNPCStep and PF1AutoDamage.awaitingChoice and PF1AutoDamage.npcReady and PF1AutoDamage.npcReady(),
+            "Check Geometry, Trigger & Reaction and Auto Damage versions and settings")
+        PF1TR.api.subscribe("mcm",reaction)
+        if auto then MCMUI.status(e) end
+        watchdog(e)
+        deferred(e,function()
+            boundary(e,function()
+                stage(e,"Planning")
+                e.npc=MCMActor.read(actor)
+                local n=e.npc
+                MCMTurn.log(e,"NPC",table.concat({n.name,n.source,n.map,n.x,n.y,n.size,n.health,
+                    tostring(n.speed),tostring(n.reach),#n.entries,tostring(n.caster)},"/"))
+                local startTime=os.clock()
+                e.plan=MCMPlan.generate(n,auto)
+                MCMTurn.log(e,"Planning ms",math.floor((os.clock()-startTime)*1000))
+                for _,a in ipairs(e.plan.actions) do MCMTurn.log(e,"Available",MCMUI.describe(a)) end
+                if auto then execute(e,assert(MCMMindless.selectAction(e.plan),"No supported action"))
+                else
+                    stage(e,"GM selection")
+                    MCMUI.select(e)
+                end
+            end)
+        end)
+    end)
+end

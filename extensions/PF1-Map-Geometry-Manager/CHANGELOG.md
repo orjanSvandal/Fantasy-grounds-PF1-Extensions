@@ -1,5 +1,10 @@
 # Map & Geometry Manager changelog
 
+## 0.2.8
+
+- Add the host-only previewPath API for temporary footprint highlights. Restore the previous display on release and preserve staged movement.
+- Support normal-only combat searches for controllers that ignore exposure.
+
 ## 0.2.7
 
 - Pause automatic door detection. Remove pointer hooks and implicit door exports from token and weapon hover, queries and movement. Use /mgrefresh after door changes.

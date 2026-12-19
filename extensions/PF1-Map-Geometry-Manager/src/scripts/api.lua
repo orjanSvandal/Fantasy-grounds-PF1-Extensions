@@ -380,6 +380,23 @@ function validatePath(actor,path,opt)
     if type(opt)=="table" and (opt._internal or opt._parity or opt._distance) then return nil,"invalid options" end
     return MGTravel.validate(a,path,opt)
 end
+-- Display only. No trial route or movement job is created.
+function previewPath(actor,path,snapshot,kind)
+    local a,err=getActor(actor)
+    if not a then return nil,err end
+    if not isCurrent(snapshot) or snapshot.map~=a.map or snapshot.freshness~="valid"
+        or (snapshot.actor and snapshot.actor~=a.id) then return nil,"stale or invalid snapshot" end
+    if not MGNative.ready or not MGNative.controls()[a.map] or not MGOverlay.enabled() then
+        return nil,"map or overlay unavailable"
+    end
+    if kind and kind~="normal" and kind~="double" and kind~="step" then return nil,"unsupported preview type" end
+    local v,why=MGTravel.validate(a,path,{type=kind,map=a.map})
+    if not v or not v.valid or v.freshness~="valid" or #path<2 then
+        return nil,why or (v and v.reason) or "invalid preview"
+    end
+    return MGOverlay.previewPath(a,path,snapshot.epoch)
+end
+
 function executeMovement(actor,path,opt,callback)
     local a,err=getActor(actor)
     if not a then return nil,err end

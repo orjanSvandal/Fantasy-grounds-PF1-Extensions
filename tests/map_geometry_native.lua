@@ -546,7 +546,31 @@ assert(t.radius==radius(unit) and other.radius==radius(npc))
 commands.mgmove("","")
 assert(commits==0 and chat[#chat]:find("fresh route"))
 commands.mgoverlay("","hover")
+do
+    local path={{x=7,y=3},{x=8,y=3},{x=9,y=3}}
+    local snap=assert(api.evaluate(npc.path,{speed=30,safe=false}))
+    assert(not snap.targets[unit.path][2])
+    local first=assert(api.previewPath(npc.path,path,snap))
+    assert(hasColor("9073BCFF") and hasColor("BEFFDE63"))
+    local second=assert(api.previewPath(npc.path,{path[1],path[2]},snap,"step"))
+    assert(not first() and not hasColor("9073BCFF") and hasColor("BEFFDE63"))
+    assert(second() and not second() and not hasColor("BEFFDE63"))
+    assert(not api.previewPath(npc.path,{path[1],path[3]},snap))
+    local stale=assert(api.previewPath(npc.path,path,snap))
+    api.registerReaction(unit.path,"test.stale")
+    assert(not stale() and not hasColor("BEFFDE63") and not api.previewPath(npc.path,path,snap))
+    api.unregisterReaction(unit.path,"test.stale")
+    Session.IsHost=false
+    assert(select(2,api.previewPath(npc.path,path,snap))=="host only")
+    Session.IsHost=true
+    assert(commits==0 and nativeEvents==0)
+end
 commands.mgroute("","9 3")
+do
+    local snap=assert(api.evaluate(npc.path,{speed=30}))
+    local hide=assert(api.previewPath(npc.path,{{x=7,y=3},{x=8,y=3}},snap,"step"))
+    assert(not hasColor("9073BCFF") and hide() and hasColor("9073BCFF"))
+end
 commands.mgmove("","speed 100")
 commands.mgvalidate("","")
 assert(commits==0 and chat[#chat]:find("Valid"))

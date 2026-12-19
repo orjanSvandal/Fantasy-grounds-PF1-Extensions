@@ -1,6 +1,6 @@
 # Auto Damage
 
-Current version: 1.5.0
+Current version: 1.5.1
 
 Copy the .ext to the Fantasy Grounds data folder under `extensions/`. Replace any earlier copy before enabling it. See [installation](../../README.md#installation).
 
