@@ -2,7 +2,7 @@
 <root version="3.0">
     <properties>
         <name>Feature: PF1 Spell Targeting</name>
-        <version>1.28.0</version>
+        <version>1.29.0</version>
         <description>Preview areas from compatible Cast actions or from the map toolbar.</description>
         <loadorder>1210</loadorder>
     </properties>
@@ -21,6 +21,7 @@
         <script name="PF1SpellTargetPresets" file="scripts/target_presets.lua" />
         <script name="PF1SpellTeleport" file="scripts/teleport.lua" />
         <script name="PF1SpellTargeting" file="scripts/manager_spell_targeting.lua" />
+        <script name="PF1SpellTeleportCast" file="scripts/teleport_cast.lua" />
         <script name="PF1SpellTargetToolbar" file="scripts/map_toolbar.lua" />
         <includefile source="graphics/dialog.xml" />
         <includefile source="campaign/spell_targeting.xml" />

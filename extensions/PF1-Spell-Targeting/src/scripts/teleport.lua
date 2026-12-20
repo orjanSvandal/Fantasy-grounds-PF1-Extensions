@@ -74,17 +74,19 @@ function swapPlan(state)
         seen[path], seen[other] = true, true
         ids[#ids + 1], ids[#ids + 2] = path, other
     end
-    local plan = PF1MapGeometry.calculateTeleport({
+    local projection = PF1MapGeometry.calculateTeleport({
         tokens = ids, anchor = state.source.path, distance = 0, direction = 0,
     })
-    if not plan then return end
-    plan.pairs = {}
+    if not projection then return end
+    local plan = { anchor = projection.anchor, map = projection.map, pairs = {}, tokens = {} }
+    for i, row in ipairs(projection.tokens) do
+        plan.tokens[i] = { id = row.id, original = row.original }
+    end
     for i = 1, #ids, 2 do
         local a, b = plan.tokens[i], plan.tokens[i + 1]
         plan.pairs[#plan.pairs + 1] = { a.id, b.id }
         a.requested = { x = b.original.x, y = b.original.y, size = a.original.size }
         b.requested = { x = a.original.x, y = a.original.y, size = b.original.size }
-        a.footprint, b.footprint = nil, nil
     end
     return plan
 end

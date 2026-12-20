@@ -7,7 +7,8 @@ local function number(field)
 end
 
 local function canvas(control)
-    return { input = control, widgets = {}, widgetCount = 0 }
+    local w, h = control.getSize()
+    return { input = control, widgets = {}, widgetCount = 0, camera = { w = w, h = h } }
 end
 
 function update()

@@ -775,7 +775,7 @@ end
 local function updateHUD(state)
     local controls, camera = state.window, state.camera
     local info = state.spell .. (state.wallPlacement and "" or ("  |  " .. #state.hits .. " targets")) .. "  |  WASD pan"
-    if state.wallMap and #state.wallMap.segments > 0 then
+    if state.stage ~= "map" and state.wallMap and #state.wallMap.segments > 0 then
         info = info .. (state.showWalls and "  |  Loaded walls in purple (L)" or "  |  L shows loaded walls")
     end
     if state.rangeFeet then info = info .. "  |  range " .. string.format("%g %s", state.rangeFeet, state.unit)
@@ -984,7 +984,7 @@ function keyPressed(input, keycode)
     local key = string.char(keycode):lower()
     if key == "q" then return scrollHeight(input, 1) end
     if key == "e" then return scrollHeight(input, -1) end
-    if key == "l" and state.wallMap and #state.wallMap.segments > 0 then
+    if key == "l" and state.stage ~= "map" and state.wallMap and #state.wallMap.segments > 0 then
         state.showWalls = not state.showWalls
         if state.showWalls and state.wallMap.liveError and Debug and Debug.console then
             Debug.console("Spell Targeting uses saved wall data. " .. state.wallMap.liveError)
@@ -1976,6 +1976,19 @@ local function confirmPreview(state, approval)
             chosenActors[#chosenActors + 1] = target
         end
     end
+    if state.plan then
+        if not PF1SpellTeleportCast.ready() or #chosenActors ~= #state.plan.tokens then
+            return notify("Native teleport resolution or a participant is unavailable.")
+        end
+        if not Session.IsHost then
+            if not ActorManager.isPC(actor) then return notify("Geo requires a PC caster on a player client.") end
+            for _, participant in ipairs(chosenActors) do
+                if not ActorManager.isPC(participant) or not ActorManager.isOwner(participant) then
+                    return notify("Geo requires the GM to cast for mixed ownership or NPCs.")
+                end
+            end
+        end
+    end
     local applied = pcall(replaceTargets, source, previousTargets, chosenPaths)
     if not applied then
         pcall(replaceTargets, source, markedTargets(source, actor), previousTargets)
@@ -1995,6 +2008,7 @@ local function confirmPreview(state, approval)
     local function dispatch()
         return castNative(state.actionPath, nil, { source = state.source.path, actors = chosenActors }, state.resume)
     end
+    if state.plan then return PF1SpellTeleportCast.dispatch(state.plan, dispatch) end
     local cast, castID
     if point and hasNativeCasting() and PF1StatCast and PF1StatCast.observePreview then
         cast, castID = PF1StatCast.observePreview(state.actionPath, dispatch)

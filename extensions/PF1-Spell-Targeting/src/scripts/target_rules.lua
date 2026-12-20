@@ -32,7 +32,9 @@ end
 
 function save(node, config)
     for key, default in pairs(tDefaults) do
-        DB.setValue(node, "pf1at." .. key, type(default), config[key] or default)
+        if config.shape == "teleport" or (key ~= "participants" and key ~= "destination") then
+            DB.setValue(node, "pf1at." .. key, type(default), config[key] or default)
+        end
     end
 end
 
