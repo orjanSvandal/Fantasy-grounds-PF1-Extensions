@@ -63,3 +63,44 @@ function closeDirection()
     local dialog = Interface.findWindow("pf1at_direction", "")
     if dialog then dialog.close() end
 end
+
+-- A zero translation gives both groups' original Geo grid anchors and sizes.
+function swapPlan(state)
+    if not available() or #state.primary ~= #state.hits or #state.hits == 0 then return end
+    local ids, seen = {}, {}
+    for i, path in ipairs(state.primary) do
+        local other = state.hits[i].path
+        if not state.visible[path] or not state.visible[other] or path == other or seen[path] or seen[other] then return end
+        seen[path], seen[other] = true, true
+        ids[#ids + 1], ids[#ids + 2] = path, other
+    end
+    local plan = PF1MapGeometry.calculateTeleport({
+        tokens = ids, anchor = state.source.path, distance = 0, direction = 0,
+    })
+    if not plan then return end
+    plan.pairs = {}
+    for i = 1, #ids, 2 do
+        local a, b = plan.tokens[i], plan.tokens[i + 1]
+        plan.pairs[#plan.pairs + 1] = { a.id, b.id }
+        a.requested = { x = b.original.x, y = b.original.y, size = a.original.size }
+        b.requested = { x = a.original.x, y = a.original.y, size = b.original.size }
+        a.footprint, b.footprint = nil, nil
+    end
+    return plan
+end
+
+function survivors(plan, resisted)
+    local ids = {}
+    if plan.pairs then
+        for _, pair in ipairs(plan.pairs) do
+            if not resisted[pair[1]] and not resisted[pair[2]] then
+                ids[#ids + 1], ids[#ids + 2] = pair[1], pair[2]
+            end
+        end
+    else
+        for _, row in ipairs(plan.tokens) do
+            if not resisted[row.id] then ids[#ids + 1] = row.id end
+        end
+    end
+    return ids
+end

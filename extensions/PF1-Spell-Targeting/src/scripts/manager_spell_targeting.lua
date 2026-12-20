@@ -357,6 +357,7 @@ local function wallTipEditable(state)
 end
 
 local function canPick(state, row, origin)
+    if state.stage == "swap" and row and state.primarySet[row.path] then return false end
     if not row or not PF1SpellTargetRules.eligible(state.source, row, state.settings) then return false end
     local settings = state.settings
     -- Keep a manually selected creature visible even outside casting range.
@@ -618,6 +619,7 @@ local function calculate(state, byPath)
                 end
             end
             ready = ready and #hits > 0 and not state.invalidSpacing
+            if state.stage == "swap" then ready = ready and #hits == #state.primary end
         else
             if not directed or anchored then
                 area, state.directionMessage = template(state, origin, aim)
@@ -672,6 +674,9 @@ local function prompt(state)
     if state.invalidHeight then return "Enter a height in " .. state.unit .. " or leave the field blank for the default." end
     if state.invalidSpacing then return "Enter a non-negative maximum gap in " .. state.unit .. "." end
     if state.message then return state.message end
+    if state.stage == "swap" then
+        return string.format("Select partners in order (%d/%d). Geo 0.4.0 supports preview only.", #state.hits, #state.primary)
+    end
     if state.stage == "map" then
         if state.ready then return "Review the destination and Cast, or click another square." end
         if state.projection and not state.valid then return "Choose a square within casting range." end
@@ -834,7 +839,7 @@ local function updateHUD(state)
         if map then controls.pf1at_map_marked.setText("Direction & Distance", "Direction & Distance") end
         controls.pf1at_map_spacing_label.setVisible(not map)
         controls.pf1at_map_spacing.setVisible(not map)
-        local label = state.stage and "Cast" or "Choose destination"
+        local label = state.stage == "swap" and "Review pairs" or (state.stage and "Cast" or "Choose destination")
         confirm.setText(label, label)
     end
     local ready = not not state.ready
@@ -1951,6 +1956,17 @@ local function confirmPreview(state, approval)
         PF1SpellTeleport.advance(state)
         state.showWalls = false
         return refresh(state)
+    end
+    if state.stage == "swap" then
+        state.plan = PF1SpellTeleport.swapPlan(state)
+        if not state.plan then return notify("Swap participants unavailable. Reset and select again.") end
+        -- Geo 0.4.0 accepts only one shared translation. Never turn a swap
+        -- into multiple requests or spend a Cast on an unsupported operation.
+        local names = {}
+        for i, pair in ipairs(state.plan.pairs) do
+            names[i] = state.visible[pair[1]].name .. " ↔ " .. state.visible[pair[2]].name
+        end
+        return notify(table.concat(names, ", ") .. ". Swap needs individual destinations in Geo. Cast skipped.")
     end
     local previousTargets, chosenPaths, chosenActors = markedTargets(source, actor), {}, {}
     for _, hit in ipairs(state.hits) do
