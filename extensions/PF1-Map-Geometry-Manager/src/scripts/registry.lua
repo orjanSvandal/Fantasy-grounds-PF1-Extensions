@@ -75,13 +75,19 @@ end
 
 -- Recheck nearby soft cover after placement changes. Keep the expensive
 -- wall-only origins intact, including lanes temporarily screened by a token.
-local function screens(m,before,after)
-    for _,a in pairs(m.allies or {}) do
-        if a.candidates and a~=after and a.effective>m.units then
+local function screens(m,before,after,batch)
+    for id,a in pairs(m.allies or {}) do
+        if a.candidates and a~=after and a.effective>m.units and not (batch and batch[id]) then
             local function near(p)
                 return p and MGGrid.distance(m,a,p)<=a.effective+m.units
             end
-            if near(before) or near(after) then
+            local affected=near(before) or near(after)
+            if batch then
+                for _,body in pairs(batch) do
+                    if near(body.previous) or near(body) then affected=true; break end
+                end
+            end
+            if affected then
                 a.geometric,a.uncovered,a.covered=filter(m,a,a.candidates,a.lanes,a.wallCover)
                 MGGrid.count("screenUpdates")
             end
@@ -150,6 +156,29 @@ local function rebuild(m,a,moving,now)
     if moving then
         a.status,a.due = "pending",now+1
     else finish(m,a) end
+end
+
+-- Publish all occupied bodies first. Reach must never see a half-moved group.
+-- Preserve the actor records and registration tables. No movement listeners.
+function relocate(m,updates)
+    local changed={}
+    for id,p in pairs(updates) do
+        local a=m.actors[id]
+        a.px,a.py,a.z=p.px,p.py,p.z
+        if a.x~=p.x or a.y~=p.y then
+            changed[id]=a
+            invalidate(m,a)
+            MGGrid.index(m.occupied,a.cells,id,nil)
+            a.previous=MGGrid.point(a.x,a.y,a.size)
+            a.x,a.y=p.x,p.y
+            a.cells=MGGrid.cells(a)
+            MGGrid.index(m.occupied,a.cells,id,a)
+        end
+    end
+    if not next(changed) then return end
+    touch(m)
+    for _,a in pairs(changed) do rebuild(m,a,false,0) end
+    screens(m,nil,nil,changed)
 end
 
 -- A non-friendly actor normally has no persistent index. An explicit

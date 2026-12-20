@@ -11,6 +11,7 @@ function clock() return os and os.clock and os.clock() * 1000 or 0 end
 function timed(name, start) count(name .. "Ms", clock() - start) end
 
 function key(x,y) return (x+0) .. "," .. (y+0) end
+function snap(x) return math.floor(x+.5) end
 function point(x,y,size) return {x=x, y=y, size=size or 1} end
 function cells(p)
     local list = {}
@@ -288,7 +289,7 @@ function terrainAt(m,x,y)
     return value,"known"
 end
 
-function placement(m,a,x,y,spread,origin)
+function placement(m,a,x,y,spread,origin,departingIDs)
     local n = a.size
     if not inside(m,x,y,n) then return false,false,nil,nil,"outside map bounds" end
     if blocked(m,x,y,x,y,spread and "effect" or "move",n,nil,origin) then
@@ -304,7 +305,7 @@ function placement(m,a,x,y,spread,origin)
             if status=="unavailable" or knowledge=="known" then knowledge=status end
             if m.occupied[k] then
                 for id,other in pairs(m.occupied[k]) do
-                    if id~=a.id then
+                    if id~=a.id and not (departingIDs and departingIDs[id]) then
                         if other.faction~=a.faction or other.faction=="neutral" then return false,false,nil,nil,"occupied footprint" end
                         canEnd = false
                     end

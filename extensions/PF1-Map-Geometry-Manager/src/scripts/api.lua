@@ -447,3 +447,28 @@ function continueTactical(context,maxUniqueResults)
     if not host() then return nil,"host only" end
     return MGTactical.resume(context,maxUniqueResults)
 end
+
+function calculateTeleport(request)
+    host()
+    local q,err=MGTeleport.normalize(request)
+    if not q then return nil,err end
+    return MGTeleport.calculate(q)
+end
+
+function validateTeleport(request)
+    if not host() then return nil,"host only" end
+    local q,err=MGTeleport.normalize(request)
+    if not q then return nil,err end
+    return MGTeleport.validate(q)
+end
+
+function executeTeleport(request)
+    local r,err=validateTeleport(request)
+    if not r then return nil,err end
+    if not r.valid then return MGTeleport.result(r,"invalid","placement requires GM resolution") end
+    return MGTeleport.execute(r,"original")
+end
+
+function requestTeleport(request,callback)
+    return MGTeleportRequest.request(request,callback)
+end

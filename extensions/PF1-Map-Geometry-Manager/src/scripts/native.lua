@@ -2,6 +2,8 @@
 -- and ordinary character fields instead of an OOB write channel.
 fields={"mg_ignore_allies","mg_disabled","mg_profile","mg_mode1","mg_mode2","mg_value1","mg_value2","mg_min1","mg_min2"}
 local images,byToken,dirty,errors = {},{},{},{}
+local relocating={} -- Only CT actors currently being written by the teleport batch.
+function relocatingActor(id) return relocating[id] end
 local busy,timerFailed=false,false
 local probe
 function config(node)
@@ -52,6 +54,7 @@ local function forget(id)
     if a then
         byToken[a.token]=nil
         MGRegistry.remove(id)
+        MGTeleportRequest.removed(id)
         invalidate(a.map)
     end
 end
@@ -61,7 +64,7 @@ local function tokenKey(t)
 end
 local function locate(m,t,size)
     local x,y=t.getPosition()
-    return math.floor((x-m.ox)/m.grid-size/2+.5),math.floor((y-m.oy)/m.grid-size/2+.5),
+    return MGGrid.snap((x-m.ox)/m.grid-size/2),MGGrid.snap((y-m.oy)/m.grid-size/2),
         t.getHeight and t.getHeight() or 0,x,y
 end
 local function commit(a)
@@ -84,9 +87,18 @@ local function commit(a)
     if moved or heightChanged or not prior or prior.faction~=current.faction or prior.config.ignoreAllies~=current.config.ignoreAllies then invalidate(current.map)
     elseif current.faction=="friend" or (prior and prior.faction=="friend") then MGOverlay.changed(current.map) end
 end
+local function tokenSize(m,ct)
+    local space=DB.getValue(ct,"space",m.units)
+    local size=math.max(1,math.ceil(space/m.units))
+    if GameSystem.getDistanceUnitsPerGrid()==m.units and TokenManager.calcTokenSpace then
+        size=math.ceil(TokenManager.calcTokenSpace(space))
+    end
+    return space,size
+end
 local function sync(ct)
     if not ct then return end
     local id=DB.getPath(ct)
+    if relocating[id] then return end
     local t=CombatManager.getTokenFromCT(ct)
     local token,map=tokenKey(t)
     local m=MGRegistry.maps[map]
@@ -95,14 +107,14 @@ local function sync(ct)
         return
     end
     local old=MGRegistry.actors[id]
-    if old and old.token~=token then byToken[old.token]=nil; MGOverlay.changed(old.map) end
+    if old and old.token~=token then
+        byToken[old.token]=nil
+        MGOverlay.changed(old.map)
+        MGTeleportRequest.removed(id)
+    end
     local actor=ActorManager.resolveActor(ct)
     local record=ActorManager.getRecordType(actor)=="charsheet" and ActorManager.getCreatureNode(actor) or ct
-    local space=DB.getValue(ct,"space",m.units)
-    local size=math.max(1,math.ceil(space/m.units))
-    if GameSystem.getDistanceUnitsPerGrid()==m.units and TokenManager.calcTokenSpace then
-        size=math.ceil(TokenManager.calcTokenSpace(space))
-    end
+    local space,size=tokenSize(m,ct)
     if size>32 then forget(id); return end
     local x,y,z,px,py=locate(m,t,size)
     local a={id=id,token=token,instance=t,map=map,x=x,y=y,z=z,px=px,py=py,space=space,size=size,
@@ -117,8 +129,9 @@ end
 
 -- Avoid CoreRPG's linear CT reverse scan on the common movement path.
 local function moved(t)
-    if not hasTimer() then pump() end
     local token,map=tokenKey(t)
+    if relocating[byToken[token]] then return end
+    if not hasTimer() then pump() end
     if probe and probe.id==map then probe.moves=probe.moves+1 end
     local a=MGRegistry.actors[byToken[token]]
     if not a then sync(CombatManager.getCTFromToken(t)); return end
@@ -135,13 +148,16 @@ local function moved(t)
     commit({id=a.id,token=token,instance=t,map=map,x=x,y=y,z=z,px=px,py=py,space=a.space,size=a.size,
         record=a.record,name=a.name,owner=a.owner,faction=a.faction,base=a.base,config=a.config})
 end
+local function writePosition(m,a,p)
+    return pcall(a.instance.setPosition,m.ox+(p.x+a.size/2)*m.grid,m.oy+(p.y+a.size/2)*m.grid)
+end
 function commitStep(a,p)
     local m=MGRegistry.maps[a.map]
     local t=a.instance
     if not t or not t.setPosition or tokenKey(t)~=a.token then return nil,"token unavailable" end
     local x,y=locate(m,t,a.size)
     if x~=a.x or y~=a.y then return nil,"token moved externally" end
-    local ok,err=pcall(t.setPosition,m.ox+(p.x+a.size/2)*m.grid,m.oy+(p.y+a.size/2)*m.grid)
+    local ok,err=writePosition(m,a,p)
     if not ok then return nil,tostring(err) end
     -- Engines may deliver onMove inline, later or not at all. Same-cell
     -- updates are idempotent and never publish another transition.
@@ -149,6 +165,77 @@ function commitStep(a,p)
     local current=MGRegistry.actors[a.id]
     if not current or current.x~=p.x or current.y~=p.y then return nil,"engine did not confirm step" end
     return true
+end
+local function sample(m,a)
+    if MGRegistry.maps[m.id]~=m or m.actors[a.id]~=a or tokenKey(a.instance)~=a.token then return end
+    local x,y,z,px,py=locate(m,a.instance,a.size)
+    return {x=x,y=y,z=z,px=px,py=py}
+end
+local function at(p,q) return p and p.x==q.x and p.y==q.y end
+
+-- One synchronous transaction. Restore exact pixel centres in reverse order
+-- on failure, then reconcile observed positions even after failed rollback.
+function teleportBatch(m,rows,nearest,movementID)
+    if not Session.IsHost then return nil,"host only" end
+    local batch={}
+    for i,row in ipairs(rows) do
+        local a=m.actors[row.id]
+        if not a or relocating[row.id] or (not movementID and MGTravel.busy(row.id))
+            or not a.instance or not a.instance.setPosition then return nil,"token unavailable or moving" end
+        local ok,p=pcall(sample,m,a)
+        if not ok or not at(p,row.original) or a.size~=row.original.size then return nil,"token changed" end
+        batch[i]={a=a,from=p,to=nearest and row.alternative or row.requested}
+    end
+    local last=0
+    local function apply()
+        for i,b in ipairs(batch) do
+            if not at(sample(m,b.a),b.from) then return "token changed during batch" end
+            last=i
+            if not at(b.from,b.to) then
+                local ok,value=writePosition(m,b.a,b.to)
+                if not ok or value==false then return "position write failed" end
+            end
+            if not at(sample(m,b.a),b.to) then return "engine did not confirm placement" end
+        end
+        for _,b in ipairs(batch) do
+            if not at(sample(m,b.a),b.to) then return "formation changed during batch" end
+        end
+    end
+    for _,b in ipairs(batch) do relocating[b.a.id]=true end
+    local ok,err=pcall(apply)
+    if not ok or err then
+        err=err or "position write failed"
+        for i=last,1,-1 do
+            local b=batch[i]
+            pcall(function()
+                local p=sample(m,b.a)
+                if p and (p.px~=b.from.px or p.py~=b.from.py) then
+                    b.a.instance.setPosition(b.from.px,b.from.py)
+                end
+            end)
+        end
+    end
+    local updates,missing,partial={},{},false
+    for _,b in ipairs(batch) do
+        local read,p=pcall(sample,m,b.a)
+        relocating[b.a.id]=nil
+        if read and p then
+            updates[b.a.id]=p
+            if err and not at(p,b.from) then partial=true end
+        else
+            missing[#missing+1]=b.a
+            err,partial="token lost during placement",true
+        end
+    end
+    for _,a in ipairs(missing) do if MGRegistry.actors[a.id]==a then forget(a.id) end end
+    if MGRegistry.maps[m.id]==m then
+        if not pcall(MGRegistry.relocate,m,updates) then
+            err,partial="position index update failed",true
+            MGRegistry.geometry(m,{},"refresh required")
+        end
+        if not pcall(invalidate,m.id) then MGGrid.count("listenerErrors") end
+    end
+    return not err,err,partial
 end
 local function deleted(t)
     local token=tokenKey(t)
@@ -251,13 +338,12 @@ local function discard(id)
     if m then
         for _,a in pairs(m.actors) do byToken[a.token]=nil end
         MGRegistry.drop(id)
+        MGTeleportRequest.removed(nil,id)
     end
     MGDebug.invalidate(id)
     MGOverlay.clear(id)
 end
-local function readMap(id,full,force)
-    local image=images[id]
-    if not image then return end
+local function gridInfo(id,image)
     local node=image.getDatabaseNode()
     local grid=image.getGridSize()
     local _,height=Image.getGridSize(node)
@@ -269,18 +355,49 @@ local function readMap(id,full,force)
     diag=diag=="*" and "*" or tonumber(diag) or 1.5
     if image.getGridType()~="square" or not grid or grid<=0 or (height and height~=grid)
         or not units or units<=0 or not w or not h or w<=0 or h<=0 then
+        return
+    end
+    local spec=table.concat({grid,units,ox,oy,w,h,diag},"/")
+    return {id=id,node=node,grid=grid,gridType="square",units=units,
+            suffix=Image.getDistanceSuffix(node),ox=ox,oy=oy,diagonal=diag,spec=spec,
+            bounds={left=math.ceil(-ox/grid),top=math.ceil(-oy/grid),
+                right=math.floor((w-ox)/grid),bottom=math.floor((h-oy)/grid)}}
+end
+
+-- Clients only project tokens already rendered on their own open image.
+-- No wall export, registry replication or occupancy query.
+function visibleActor(id)
+    local ct=DB.findNode(id)
+    local t=ct and CombatManager.getTokenFromCT(ct)
+    if not t or not t.isVisible then return end
+    local visible,setting=t.isVisible()
+    if not visible or setting==false then return end
+    local token,map=tokenKey(t)
+    for _,image in pairs(ImageManager.getActiveImages()) do
+        if DB.getPath(image.getDatabaseNode())==map then
+            local m=gridInfo(map,image)
+            if not m then return end
+            local _,size=tokenSize(m,ct)
+            if size<1 or size>32 then return end
+            local x,y=locate(m,t,size)
+            return {id=id,token=token,map=map,x=x,y=y,size=size},m
+        end
+    end
+end
+local function readMap(id,full,force)
+    local image=images[id]
+    if not image then return end
+    local info=gridInfo(id,image)
+    if not info then
         discard(id)
         errors[id]="requires a bounded square grid with positive scale"
         return
     end
     local m=MGRegistry.maps[id]
-    local spec=table.concat({grid,units,ox,oy,w,h,diag},"/")
+    local spec=info.spec
     if not m or m.spec~=spec then
         discard(id)
-        m=MGRegistry.register({id=id,node=node,grid=grid,gridType="square",units=units,
-            suffix=Image.getDistanceSuffix(node),ox=ox,oy=oy,diagonal=diag,spec=spec,
-            bounds={left=math.ceil(-ox/grid),top=math.ceil(-oy/grid),
-                right=math.floor((w-ox)/grid),bottom=math.floor((h-oy)/grid)}})
+        m=MGRegistry.register(info)
         full,force=true,true
     end
     errors[id]=nil
@@ -424,6 +541,7 @@ function refreshUnderlays()
 end
 function onTabletopInit()
     MGPlayerRange.install()
+    MGTeleportRequest.install()
     if not Session.IsHost or ready then return end
     ready=true
     originalReach=TokenManager.getReachUnderlayGridUnits
