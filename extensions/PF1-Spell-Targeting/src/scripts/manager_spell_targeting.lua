@@ -370,7 +370,7 @@ local function hasLineOfEffect(state, row)
 end
 
 local function canAutoTarget(state)
-    return state.settings.shape == "targets" and state.ready and #state.hits < #state.tokens
+    return not state.stage and state.settings.shape == "targets" and state.ready and #state.hits < #state.tokens
         and #state.picks < (state.settings.cap or math.huge)
 end
 
@@ -577,6 +577,7 @@ end
 
 local function calculate(state, byPath)
     local settings = state.settings
+    if state.stage == "map" then return PF1SpellTeleport.preview(state, byPath) end
     if state.wallPoints then return calculateWallLine(state) end
     if settings.shape == "cubes" then return calculateCubes(state) end
     local directed = isDirectional(state)
@@ -650,6 +651,10 @@ end
 
 local function checkSelection(state)
     local rules, settings = PF1SpellTargetRules, state.settings
+    if state.stage == "map" then
+        state.farthestA, state.farthestB, state.spacingExceeded, state.outsideRange = nil, nil, false, {}
+        return
+    end
     state.farthestA, state.farthestB, state.spacingDistance = rules.farthestPair(state.hits, settings.spacingMode == "primary")
     state.spacingExceeded = settings.maxSpacing and state.spacingDistance and state.spacingDistance > settings.maxSpacing
     state.outsideRange = {}
@@ -667,6 +672,12 @@ local function prompt(state)
     if state.invalidHeight then return "Enter a height in " .. state.unit .. " or leave the field blank for the default." end
     if state.invalidSpacing then return "Enter a non-negative maximum gap in " .. state.unit .. "." end
     if state.message then return state.message end
+    if state.stage == "map" then
+        if state.ready then return "Review the destination and Cast, or click another square." end
+        if state.projection and not state.valid then return "Choose a square within casting range." end
+        if state.cursor and not state.projection then return "Formation unavailable. Check the selected tokens or Reset." end
+        return "Click a square for the caster anchor, or choose Direction & Distance."
+    end
     if state.wallPoints then
         if state.areaPlaced then return "Confirm the wall or use Reset to place it again." end
         if state.directionMessage then return state.directionMessage end
@@ -816,6 +827,16 @@ local function updateHUD(state)
         end
     end
     local confirm = controls.pf1at_map_confirm
+    if state.settings.teleport and state.displayStage ~= (state.stage or "primary") then
+        state.displayStage = state.stage or "primary"
+        local map = state.stage == "map"
+        controls.pf1at_map_marked.setVisible(map)
+        if map then controls.pf1at_map_marked.setText("Direction & Distance", "Direction & Distance") end
+        controls.pf1at_map_spacing_label.setVisible(not map)
+        controls.pf1at_map_spacing.setVisible(not map)
+        local label = state.stage and "Cast" or "Choose destination"
+        confirm.setText(label, label)
+    end
     local ready = not not state.ready
     local auto = not not canAutoTarget(state)
     if auto ~= state.autoVisible then
@@ -884,6 +905,7 @@ local function refresh(state, x, y)
     if state.chooseCorner then updateCasterCorners(state) end
     state.wallStatus = state.wallError and ("Line of effect unavailable. " .. state.wallError)
     state.wallApplied, state.wallCoverage, state.passesWalls = false, nil, nil
+    if state.settings.teleport then state.visible = byPath end
     calculate(state, byPath)
     checkSelection(state)
     local effectiveArea = state.wallCoverage and state.wallCoverage.clipped or state.area
@@ -1224,7 +1246,10 @@ local function beginPreview(context, actionPath, resume, placement)
     window.pf1at_map_status.setVisible(true)
     window.pf1at_map_reset.setVisible(true)
     window.pf1at_map_cancel.setVisible(true)
-    window.pf1at_map_marked.setVisible(not placement and not context.manual)
+    window.pf1at_map_marked.setVisible(not placement and not context.manual and not settings.teleport)
+    if window.pf1at_map_marked.setText then
+        window.pf1at_map_marked.setText("Cast on previous marked targets", "Cast on previous marked targets")
+    end
     if window.pf1at_map_confirm.setText then
         local label = placement and (context.manual and "Place wall" or "Cast")
             or (context.manual and "Apply targets" or "Cast on highlighted targets")
@@ -1232,7 +1257,14 @@ local function beginPreview(context, actionPath, resume, placement)
     end
     window.pf1at_map_keys.setVisible(true)
     local state = current
-    captureWalls(state, context.container)
+    if settings.teleport then
+        state.originalCap = settings.cap
+        if settings.selfOnly then
+            state.hits = { source }
+            PF1SpellTeleport.advance(state)
+        end
+    end
+    if state.stage ~= "map" then captureWalls(state, context.container) end
     refresh(state)
     if current == state then window.pf1at_map_keys.setFocus() end
     return true
@@ -1360,6 +1392,7 @@ function stop(input, closing)
     if not current or current.input ~= input then return end
     local state = current
     current = nil
+    if state.settings.teleport then PF1SpellTeleport.closeDirection() end
     state.wallMap, state.wallCache, state.wallCoverage = nil, nil, nil
     closeWarning()
     if closing then return end
@@ -1641,7 +1674,11 @@ function click(input, x, y, shift)
     if state.invalidHeight then return true end
     local settings = state.settings
     state.message = nil
-    if state.wallPoints then
+    if state.stage == "map" then
+        state.vector, state.plan = nil, nil
+        PF1SpellTeleport.preview(state, state.visible)
+        if state.valid then state.vector = { position = state.projection.destination } end
+    elseif state.wallPoints then
         if not shift and not state.areaPlaced and state.valid and state.wallCorner and (#state.wallPoints == 0 or state.area) then
             state.wallPoints[#state.wallPoints + 1] = state.wallCorner
             if state.area then
@@ -1722,6 +1759,15 @@ function reset(input)
     state.areaPlaced, state.dragging = nil, nil
     state.excluded, state.picks = {}, {}
     state.autoRequest = nil
+    if state.settings.teleport then
+        PF1SpellTeleport.closeDirection()
+        state.vector, state.plan, state.projection, state.stage, state.primarySet = nil, nil, nil, nil, nil
+        state.settings.cap = state.originalCap
+        if state.settings.selfOnly then
+            state.hits = { state.source }
+            PF1SpellTeleport.advance(state)
+        end
+    end
     state.cubes, state.cubeStack = nil, nil
     state.wallLayout, state.wallPathCache = nil, nil
     if state.wallPoints then
@@ -1874,7 +1920,7 @@ local function confirmPreview(state, approval)
         updateHUD(state)
         return
     end
-    local warning = selectionWarning(state)
+    local warning = state.stage ~= "map" and selectionWarning(state)
     if warning and (not approval or warning ~= approval.message) then
         closeWarning()
         local dialog = Interface.openWindow("pf1at_target_warning", "")
@@ -1900,6 +1946,11 @@ local function confirmPreview(state, approval)
     if not actor then
         stop(input)
         return notify("The selected source is unavailable in the Combat Tracker.")
+    end
+    if state.settings.teleport and not state.stage then
+        PF1SpellTeleport.advance(state)
+        state.showWalls = false
+        return refresh(state)
     end
     local previousTargets, chosenPaths, chosenActors = markedTargets(source, actor), {}, {}
     for _, hit in ipairs(state.hits) do
@@ -1978,6 +2029,23 @@ end
 
 function castMarked(input)
     if not current or current.input ~= input or current.wallPlacement or current.manual then return end
+    if current.settings.teleport then
+        local state = current
+        if state.stage ~= "map" then return end
+        local dialog = Interface.openWindow("pf1at_direction", "")
+        if dialog then
+            dialog.load(state.rangeFeet, function(vector)
+                if current ~= state or state.stage ~= "map" then return false end
+                state.vector, state.plan = vector, nil
+                refresh(state)
+                if state.ready then return true end
+                state.vector = nil
+                refresh(state)
+                return false
+            end, state.vector)
+        end
+        return
+    end
     local path, resume = current.actionPath, current.resume
     stop(input)
     castNative(path, nil, nil, resume)

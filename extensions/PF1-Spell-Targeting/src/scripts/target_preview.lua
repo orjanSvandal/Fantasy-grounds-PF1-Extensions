@@ -802,7 +802,7 @@ local function frameKey(state, area, valid, origin, hits)
         source.path, source.x, source.y, source.z, source.half, source.bodySize,
         state.settings.shape, state.settings.origin, state.settings.range or false,
         state.startHeight or false, not not valid, not not state.spacingExceeded,
-        state.wallCoverage or false, not not state.showWalls,
+        state.stage or false, state.wallCoverage or false, not not state.showWalls,
         state.wallLines or false, state.wallLines and #state.wallLines or 0,
         state.cornerIndex or false, state.hoverCorner or false, state.cornerSize or false,
         first and first.path or false, second and second.path or false,
@@ -849,6 +849,17 @@ function draw(state, area, valid, origin, hits)
     drawRange(state, origin)
     for _, leg in ipairs(state.wallLines or {}) do template(state, leg, true) end
     if area then template(state, area, valid) end
+    if state.projection then
+        local side = state.grid * state.camera.zoom
+        for _, token in ipairs(state.projection.tokens) do
+            for _, cell in ipairs(token.footprint) do
+                local x, y = toScreen(state.camera, { x = state.offsetX + (cell.x + 0.5)*state.grid,
+                    y = state.offsetY + (cell.y + 0.5)*state.grid })
+                PF1SpellTargetGraphics.bitmap(state, "pf1at_grid_square", x, y, side, side,
+                    valid and sCubeGround or sWarningColor)
+            end
+        end
+    end
     if state.cubeHover then
         local hover = state.cubeHover
         local color = hover.valid and cubeColor(hover, state.settings.size) or sWarningColor

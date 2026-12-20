@@ -24,6 +24,7 @@
         <script name="PF1SpellTargetToolbar" file="scripts/map_toolbar.lua" />
         <includefile source="graphics/dialog.xml" />
         <includefile source="campaign/spell_targeting.xml" />
+        <includefile source="campaign/teleport_direction.xml" />
         <includefile source="campaign/spell_target_map.xml" />
     </base>
 </root>
