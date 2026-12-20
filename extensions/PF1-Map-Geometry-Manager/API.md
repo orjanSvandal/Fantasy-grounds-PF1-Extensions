@@ -1,6 +1,10 @@
 # PF1MapGeometry API v1
 
-Check `PF1MapGeometry and PF1MapGeometry.version == 1` at tabletop initialization or later. Call functions with a dot. The namespace and version can be checked on either side. **All functions below are host-only** and return `nil, "host only"` on clients. API calls do not send network requests. The separate owned-sheet ranged preview uses private OOB messages. Never relay these records or debug output to players. Only the sheet controls read and write native PC fields on clients.
+Check `PF1MapGeometry and PF1MapGeometry.version == 1` at tabletop initialization or later. Call functions with a dot. The namespace and version can be checked on either side. **Host only**, except for the two client entry points in the [teleportation API](TELEPORT.md). Host-only calls return `nil, "host only"` on clients. Keep spatial records and debug output private. Owner ranged previews and teleport results use private OOB messages.
+
+## Teleportation in 0.4.0
+
+See [request schema, results, working examples and commands](TELEPORT.md). Both sides can project visible footprints with `calculateTeleport(request)` and submit `requestTeleport(request,callback)`. The host also provides `validateTeleport(request)` and strict `executeTeleport(request)`. The high-level request handles GM review internally. Only the host validates, resolves collisions and moves tokens.
 
 ## Values and lifetime
 
@@ -172,7 +176,7 @@ Each successful candidate supplies the following data.
 
 `validatePath(actor,path,opt)` takes ordered adjacent grid anchors including the current origin. Include size and map for additional checks. Use `start=i` to check the remainder starting at the actor's current anchor in the full path, preserving diagonal parity. `nextOnly=true` checks the next transition. Budget applies to the portion being checked. Check both returns. Malformed requests or unavailable geometry give nil and an error. A validation record contains `valid, firstInvalid` (1-based index of the departure anchor), `reason, transitions, cost, distance, exposure, movementExposure, terrainStatus, freshness, revision, epoch`. On failure, cost covers the valid prefix.
 
-`executeMovement(actor,path,opt,callback)` requires a complete path. Use `type` of normal (default), double, step, charge, withdraw, forced or teleport. Supply optional `map, budget, context, safe, relevant, requireTerrain, allowed, before`. Step and teleport take exactly two anchors. Teleport checks the destination and consumes zero movement cost without sweeping intervening cells. Withdraw and forced tag the event for consumer rules. For a charge use the returned candidate options to bind the target and profile. An unbound charge checks lane geometry only. A caller authorizing a special route can set `allowTurns=true` on a manually supplied charge. A pure `allowed(actor,event)` must return true or false and an optional reason. Use it to recheck conditions and death, including after a pause.
+`executeMovement(actor,path,opt,callback)` requires a complete path. Use `type` of normal (default), double, step, charge, withdraw, forced or teleport. Supply optional `map, budget, context, safe, relevant, requireTerrain, allowed, before`. Step and teleport take exactly two anchors. Teleport checks the destination and consumes zero movement cost without sweeping intervening cells. It skips all physical movement hooks and events, including opt.before and registered departures. Only the legacy terminal movement status and callback are published. Withdraw and forced tag the event for consumer rules. For a charge use the returned candidate options to bind the target and profile. An unbound charge checks lane geometry only. A caller authorizing a special route can set `allowTurns=true` on a manually supplied charge. A pure `allowed(actor,event)` must return true or false and an optional reason. Use it to recheck conditions and death, including after a pause.
 
 ### Timing in 0.2.4
 

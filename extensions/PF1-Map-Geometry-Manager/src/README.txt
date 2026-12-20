@@ -1,7 +1,11 @@
-PF1 Map & Geometry Manager 0.3.0
+PF1 Map & Geometry Manager 0.4.0
 PFRPG and 3.5E tabletop test build
 
 Load on a disposable campaign. Open a square-grid combat map with linked CT tokens.
+GM teleport test: select CT tokens, then /mgteleport list.
+Preview /mgteleport check 1 xy 12 8 or /mgteleport calc 1 dir 30 90.
+Replace check or calc with go to execute. Valid requests move immediately.
+Conflicts require GM review. Only Force ignores walls and occupied squares.
 Host commands start with /mghelp, /mgstatus and /mgoverlay hover.
 On a PC's Combat tab click Reach to edit profiles. Click Profile to switch.
 Enable Clear shot per ranged weapon (default off). Max dist. (ft) is optional.

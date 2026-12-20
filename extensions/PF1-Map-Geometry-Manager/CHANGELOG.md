@@ -1,5 +1,12 @@
 # Map & Geometry Manager changelog
 
+## 0.4.0
+
+- Add formation projection, landing checks, bounded joint alternative placement and direct group teleportation to API v1.
+- Add GM conflict review, private owned-PC requests, completion callbacks and `/mgteleport`. Recheck placements on confirmation.
+- Share direct token positioning with ordinary movement. Teleports bypass physical movement events and AoO, including the existing two-anchor executor option. Reconcile observed positions and rebuild reach after the batch.
+- Lua 5.1 simulations and package checks only. Live host, owner and UI testing remains outstanding.
+
 ## 0.3.0
 
 - Replace the full ranged grid with optional nearest clear firing positions, weapon-specific target distance and a private current-position check for owners.

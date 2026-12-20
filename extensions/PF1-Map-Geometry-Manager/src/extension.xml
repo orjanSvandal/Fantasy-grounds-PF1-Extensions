@@ -2,7 +2,7 @@
 <root version="3.0">
     <properties>
         <name>PF1 Map &amp; Geometry Manager</name>
-        <version>0.3.0</version>
+        <version>0.4.0</version>
         <description>Host spatial queries, reach, movement events and combat pathfinding.</description>
         <loadorder>1090</loadorder>
         <ruleset><name>3.5E</name></ruleset>
@@ -17,6 +17,8 @@
         <script name="MGCombat" file="scripts/combat.lua" />
         <script name="MGWalls" file="scripts/walls.lua" />
         <script name="MGMoveClock" file="scripts/move_clock.lua" />
+        <script name="MGTeleport" file="scripts/teleport.lua" />
+        <script name="MGTeleportRequest" file="scripts/teleport_request.lua" />
         <script name="MGTravel" file="scripts/travel.lua" />
         <script name="MGTactical" file="scripts/tactical.lua" />
         <script name="MGPlans" file="scripts/plans.lua" />
@@ -32,6 +34,7 @@
         <icon name="pf1mg_cell" file="graphics/cell.png" />
         <includefile source="graphics/dialog.xml" />
         <includefile source="campaign/reach.xml" />
+        <includefile source="campaign/teleport.xml" />
         <includefile source="campaign/ranged.xml" />
     </base>
 </root>

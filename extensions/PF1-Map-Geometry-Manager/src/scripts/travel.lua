@@ -11,7 +11,7 @@ local function same(p,q) return p.x==q.x and p.y==q.y end
 local function point(p) return MGGrid.point(p.x,p.y,p.size) end
 local function delta(m,from,to,parity,mode)
     local d=m.units
-    if mode=="teleport" then return MGGrid.distance(m,from,to),parity end
+    if mode=="teleport" then return MGGrid.distance(m,MGGrid.point(from.x,from.y),MGGrid.point(to.x,to.y)),parity end
     if from.x~=to.x and from.y~=to.y then
         if m.diagonal==1.5 then d,parity=d*(1+parity),1-parity
         elseif m.diagonal=="*" then d=d*math.sqrt(2) end
@@ -63,7 +63,8 @@ local function transition(m,a,p,q,opt,parity,index,last)
     if mode=="step" and distance>5 then return nil,"step exceeds five feet" end
     local left=MGGrid.difference(p,q)
     local height=MGRegistry.elevation(m,a)
-    local exposure,risk,conditional=MGRegistry.departure(m,left,a,opt.relevant,height,opt,index)
+    local exposure,risk,conditional={},{},{}
+    if mode~="teleport" then exposure,risk,conditional=MGRegistry.departure(m,left,a,opt.relevant,height,opt,index) end
     if opt.safe and mode~="step" and mode~="teleport" and (MGRegistry.freshness(m)~="valid" or next(risk)) then
         return nil,"threatened or pending"
     end
@@ -103,7 +104,8 @@ function validate(a,path,opt)
         end
     end
     if not same(a,path[start]) then return fail(start,"actor moved") end
-    local pass,stop,terrain,status=MGGrid.placement(m,a,a.x,a.y,false,true)
+    local pass,stop,terrain,status=true,true,1,"known"
+    if opt.type~="teleport" then pass,stop,terrain,status=MGGrid.placement(m,a,a.x,a.y,false,true) end
     if not pass or (start==#path and not stop) then return fail(start,"invalid origin") end
     r.terrainStatus=status
     if opt.requireTerrain and status~="known" then return fail(start,"terrain unknown") end
@@ -171,6 +173,7 @@ function status(id)
     local j=active[id]
     return j and j.state or history[id]
 end
+function busy(actor) return byActor[actor]~=nil end
 function committing(actor)
     local j=byActor[actor]
     return j and j.writing
@@ -338,7 +341,7 @@ drive=function(j)
     MGGrid.timed("execution",stamp)
 end
 function execute(a,path,opt,callback)
-    if byActor[a.id] then return nil,"actor already moving" end
+    if byActor[a.id] or (MGNative and MGNative.relocatingActor and MGNative.relocatingActor(a.id)) then return nil,"actor already moving" end
     if type(opt)~="table" or (callback and type(callback)~="function") or (opt.before and type(opt.before)~="function") then
         return nil,"invalid movement options"
     end
@@ -364,6 +367,18 @@ function execute(a,path,opt,callback)
     if opt.before then j.hooks[#j.hooks+1]=opt.before end
     active[id],byActor[a.id]=j,j
     update(j)
+    if opt.type=="teleport" then
+        -- Preserve the movement handle, final state and completion callback.
+        -- A relocation has no physical departure, hook or step notification.
+        j.writing=true
+        local ok,done,err=pcall(MGNative.teleportBatch,j.map,{{id=a.id,original=point(a),requested=j.path[2]}},false,j.id)
+        j.writing=false
+        if ok and done then
+            j.state.distance,j.state.completedPath[2],j.index=r.distance,j.path[2],2
+            finish(j,"completed")
+        else finish(j,"failed",ok and err or tostring(done)) end
+        return id,j.state
+    end
     publish("planned",j)
     if active[id] then drive(j) end
     return id,j.state

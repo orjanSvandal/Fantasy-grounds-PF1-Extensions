@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+    <windowclass name="pf1mg_teleport">
+        <frame>pf1mg_panel</frame>
+        <placement><size width="636" height="398" /></placement>
+        <sizelimits><minimum width="636" height="398" /></sizelimits>
+        <script file="campaign/teleport.lua" />
+        <sheetdata>
+            <stringcontrol name="title">
+                <bounds>20,12,560,26</bounds><font>pf1mg_title</font><readonly /><static>Review teleport destinations</static>
+            </stringcontrol>
+            <buttoncontrol name="dismiss">
+                <bounds>596,11,28,28</bounds>
+                <icon><normal>pf1mg_close</normal><hover>pf1mg_close_hover</hover><pressed>pf1mg_close_pressed</pressed></icon>
+                <tooltip text="Cancel the entire teleport" />
+                <script>function onButtonPress() window.close() end</script>
+            </buttoncontrol>
+            <pf1mg_caption name="notice"><bounds>20,44,596,23</bounds><font>pf1mg_warning</font></pf1mg_caption>
+            <pf1mg_caption name="name1"><bounds>20,78,596,21</bounds></pf1mg_caption>
+            <pf1mg_caption name="detail1"><bounds>20,99,596,21</bounds><font>pf1mg_hint</font></pf1mg_caption>
+            <pf1mg_caption name="name2"><bounds>20,130,596,21</bounds></pf1mg_caption>
+            <pf1mg_caption name="detail2"><bounds>20,151,596,21</bounds><font>pf1mg_hint</font></pf1mg_caption>
+            <pf1mg_caption name="name3"><bounds>20,182,596,21</bounds></pf1mg_caption>
+            <pf1mg_caption name="detail3"><bounds>20,203,596,21</bounds><font>pf1mg_hint</font></pf1mg_caption>
+            <pf1mg_caption name="name4"><bounds>20,234,596,21</bounds></pf1mg_caption>
+            <pf1mg_caption name="detail4"><bounds>20,255,596,21</bounds><font>pf1mg_hint</font></pf1mg_caption>
+            <button_text_sm name="back">
+                <anchored position="insidetopleft" offset="22,288" width="84" height="22" />
+                <state text="Previous" /><script>function onButtonPress() window.turn(-1) end</script>
+            </button_text_sm>
+            <pf1mg_caption name="page"><bounds>116,288,122,22</bounds><center /></pf1mg_caption>
+            <button_text_sm name="forward">
+                <anchored position="insidetopleft" offset="248,288" width="84" height="22" />
+                <state text="Next" /><script>function onButtonPress() window.turn(1) end</script>
+            </button_text_sm>
+            <pf1mg_caption name="warning">
+                <bounds>20,320,596,22</bounds><font>pf1mg_warning</font>
+                <static>Force ignores walls and occupied squares for the whole group.</static>
+            </pf1mg_caption>
+            <button_text_sm name="nearest">
+                <anchored position="insidetopleft" offset="22,354" width="224" height="26" />
+                <state text="Place in nearest valid positions" />
+                <script>function onButtonPress() window.choose("nearest") end</script>
+            </button_text_sm>
+            <button_text_sm name="force">
+                <anchored position="insidetopleft" offset="260,354" width="170" height="26" />
+                <state text="Force original placement" />
+                <script>function onButtonPress() window.choose("force") end</script>
+            </button_text_sm>
+            <button_text_sm name="cancel">
+                <anchored position="insidetopleft" offset="444,354" width="170" height="26" />
+                <state text="Cancel teleportation" />
+                <script>function onButtonPress() window.choose("cancel") end</script>
+            </button_text_sm>
+        </sheetdata>
+    </windowclass>
+</root>

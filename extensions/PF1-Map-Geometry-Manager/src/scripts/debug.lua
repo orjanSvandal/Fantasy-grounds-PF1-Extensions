@@ -1,5 +1,5 @@
 local debugOn,movement,last=false,false,nil
-local commands={"help","watch","barriers","coverdebug","cover","debug","status","refresh","reach","overlay","active","distance","los","loe","spread",
+local commands={"teleport","help","watch","barriers","coverdebug","cover","debug","status","refresh","reach","overlay","active","distance","los","loe","spread",
     "movementdebug","path","reachable","combat","show","stats"}
 local function say(text) Comm.addChatMessage({font="chatfont",text="[MG] "..tostring(text)}) end
 local function count(t) local n=0; for _ in pairs(t or {}) do n=n+1 end; return n end
@@ -25,17 +25,22 @@ local function reportMove(e)
         .." | Departure height "..e.fromHeight.." | Movement AoO "..(e.freshness=="valid" and names(e.movementExposure) or e.freshness))
 end
 local pairCommands={cover=true,distance=true,los=true,loe=true,spread=true}
-function selection(pair)
+local function selectedActors(strict)
     local selected,seen={},{}
     for _,image in pairs(MGNative.controls()) do
         for _,t in ipairs(image.getSelectedTokens()) do
             local a=PF1MapGeometry.getActor(t)
+            if strict and not a then return {} end
             if a and not seen[a.id] then
                 seen[a.id]=true
                 selected[#selected+1]=a
             end
         end
     end
+    return selected
+end
+function selection(pair)
+    local selected=selectedActors()
     if #selected==0 then return nil,"Select a CT token on an open square grid." end
     if #selected==1 then return selected[1] end
     if #selected==2 and pair and selected[1].map==selected[2].map then
@@ -204,6 +209,43 @@ local function barriers(m,a,saved)
     end
 end
 
+local function teleport(words)
+    local group=selectedActors(true)
+    if #group==0 then return say("Select one or more CT tokens on the same map.") end
+    table.sort(group,function(a,b) return a.id<b.id end)
+    local mode,index,kind=words[1],tonumber(words[2]),words[3]
+    if mode=="list" then
+        for i,a in ipairs(group) do say(i.." | "..a.name.." "..coords(a).." "..a.id) end
+        return
+    end
+    local x,y,radius=tonumber(words[4]),tonumber(words[5]),tonumber(words[6])
+    if not group[index] or (mode~="calc" and mode~="check" and mode~="go") or not x or not y
+        or (kind~="xy" and kind~="dir") or (words[6] and not radius) or words[7] then
+        return say("/mgteleport list | calc|check|go INDEX xy X Y [radius] or dir FEET DEGREES [radius]")
+    end
+    local q={anchor=group[index].id,tokens={},radius=radius}
+    for i,a in ipairs(group) do q.tokens[i]=a.id end
+    if kind=="xy" then q.position={x=x,y=y} else q.distance,q.direction=x,y end
+    local function report(r)
+        say("Teleport "..(r.status or "projection").." "..(r.reason or r.search or ""))
+        for _,t in ipairs(r.tokens) do
+            local line=(t.name or t.id).." "..coords(t.original).." to "..coords(t.requested).." | "..#t.footprint.." cells"
+            if t.valid~=nil then line=line.." | "..(t.valid and "valid" or table.concat(t.conflicts,", ")) end
+            if t.found then line=line.." | nearest "..coords(t.alternative).." offset "..t.alternativeDistance end
+            if t.actual then line=line.." | actual "..coords(t.actual) end
+            say(line)
+        end
+    end
+    if mode=="go" then
+        local id,err=PF1MapGeometry.requestTeleport(q,report)
+        if not id then say(err) end
+        return
+    end
+    local query=mode=="check" and PF1MapGeometry.validateTeleport or PF1MapGeometry.calculateTeleport
+    local r,err=query(q)
+    if r then report(r) else say(err) end
+end
+
 function run(cmd,args)
     if not Session.IsHost then return end
     if cmd~="refresh" and cmd~="watch" then MGNative.pump() end
@@ -216,7 +258,9 @@ function run(cmd,args)
         if arg=="off" then return say("Cover rays off.") end
         cmd,arg,words="cover",nil,{}
     end
+    if cmd=="teleport" then return teleport(words) end
     if cmd=="help" then
+        say("/mgteleport list | calc|check|go INDEX xy X Y [radius] or dir FEET DEGREES [radius]")
         say("/mgcoverdebug on|off|1-16 for adjacent melee. Select attacker and target.")
         say("/mgstep, /mgcharge, /mgprofiles, /mgpositions, /mgflank, /mgvalidate, /mgmove speed 100|0, /mgmove, /mgcancelmove")
         say("/mgstatus, /mgrefresh, /mgwatch on|off|probe|check, /mgdebug on|off, /mgstats [reset], /mgmovementdebug on|off")
