@@ -33,11 +33,15 @@ local function origins(m,s)
     return denied
 end
 
-local function clear(m,s,t,x,y,u,v)
-    -- Sample just inside each endpoint cell. This catches a barrier on
-    -- their shared edge without counting a parallel wall behind the cells.
-    return not next(m.index) or not MGGrid.blocked(m,x+(s.x+.5-x)*inset,y+(s.y+.5-y)*inset,
-        u+(t.x+.5-u)*inset,v+(t.y+.5-v)*inset,"effect")
+local function clear(m,s,t,x,y,u,v,ray)
+    -- Both evaluation and tracing use these exact inset endpoints.
+    local ax,ay=x+(s.x+.5-x)*inset,y+(s.y+.5-y)*inset
+    local bx,by=u+(t.x+.5-u)*inset,v+(t.y+.5-v)*inset
+    if ray then
+        ray.ax,ray.ay,ray.bx,ray.by=ax,ay,bx,by
+        ray.hits={}
+    end
+    return not next(m.index) or not MGGrid.blocked(m,ax,ay,bx,by,"effect",nil,ray and ray.hits)
 end
 
 -- Walk the interiors crossed by an integer corner ray. Ties advance both
@@ -135,17 +139,29 @@ local function pair(m,a,b,s,t,opt,ignore,lanes)
     local adjacent=not opt.ranged and math.max(math.abs(t.x-s.x),math.abs(t.y-s.y))==1
     local best,seen,total=nil,0,0
     local denied=origins(m,s)
+    local trace=adjacent and opt.trace and a.size==1 and b.size==1 and opt.trace
     for i,c in ipairs(corners) do
         local x,y=s.x+c[1],s.y+c[2]
         local n,count=0,0
         -- A threat needs all four corners from one origin. Eliminate
         -- inward origins and stop at the first failed ray for this test.
         if not lanes or adjacent or outward(a,x,y,t.x+.5,t.y+.5) then
-            for _,d in ipairs(corners) do
+            for j,d in ipairs(corners) do
                 local u,v=t.x+d[1],t.y+d[2]
-                if outward(a,x,y,u,v) then
+                local allowed=outward(a,x,y,u,v)
+                local rejected=denied and denied[i]
+                local ray
+                if trace then
+                    ray={source=i,target=j,x=x,y=y,u=u,v=v,rejected=rejected,eligible=allowed}
+                    trace[#trace+1]=ray
+                    -- Also record the direct intersection for vetoed origins.
+                    ray.direct=clear(m,s,t,x,y,u,v,ray)
+                    ray.reason=not allowed and "inward" or rejected and "origin blocked" or
+                        (ray.direct and "clear" or "wall")
+                end
+                if allowed then
                     count=count+1
-                    if not (denied and denied[i]) and clear(m,s,t,x,y,u,v) then
+                    if not rejected and ((ray and ray.direct) or (not ray and clear(m,s,t,x,y,u,v))) then
                         if opt.any then return true end
                         n=n+1
                     elseif lanes then
@@ -175,6 +191,7 @@ local function pair(m,a,b,s,t,opt,ignore,lanes)
     end
     if lanes then return adjacent and total>0 and seen==total end
     if adjacent and total>0 and not opt.any then
+        if trace then trace.seen,trace.total=seen,total end
         best=classify(grade(seen,total),false,false,ignore,seen,total,nil,nil,s,t,true)
     end
     if best and best.kind~="total" then return best end
@@ -183,6 +200,7 @@ local function pair(m,a,b,s,t,opt,ignore,lanes)
     for i,c in ipairs(corners) do
         local x,y=s.x+c[1],s.y+c[2]
         if not (denied and denied[i]) and gap(a,m,s,t,x,y) then
+            if trace then trace.gap=i end
             if opt.any then return true end
             local ally,other=false,false
             if not adjacent and not opt.shadeOnly then ally,other=soft(m,a,{x=t.x,y=t.y,id=b.id},x,y) end
@@ -238,6 +256,7 @@ end
 -- Only the existence of a wall-clear ray ignores creature positions.
 -- Share the bounded geometry cache, invalidated by MGGrid.replace.
 function test(m,a,b,opt)
+    MGGrid.count("coverEvaluations")
     if m.problem then return nil,m.problem end
     if not opt or not opt.any or opt.sourceCell then return evaluate(m,a,b,opt) end
     local k=table.concat({"effect/",a.x,a.y,a.size,b.x,b.y,b.size,opt.limit or "*",

@@ -143,13 +143,22 @@ local function rebuild(m,a,moving,now)
     m.allies = m.allies or {}
     m.allies[a.id] = nil
     if not a.config.enabled then a.status = "disabled"; return end
-    if a.faction~="friend" then a.status = "untracked"; return end
+    if a.faction~="friend" and not next(a.indexed or {}) then a.status = "untracked"; return end
     if a.effective/m.units>64 or a.size>32 then a.status = "unsupported"; return end
     m.allies[a.id] = a
     a.raw=rawCells(m,a)
     if moving then
         a.status,a.due = "pending",now+1
     else finish(m,a) end
+end
+
+-- A non-friendly actor normally has no persistent index. An explicit
+-- index request opts it in until the final such registration is removed.
+function registrationChanged(m,a)
+    if a.faction~="friend" and (a.status=="untracked" or not next(a.indexed or {})) then
+        rebuild(m,a,false,0)
+    end
+    touch(m)
 end
 
 function geometry(m,segments,problem)
@@ -192,7 +201,69 @@ function drop(map)
 end
 
 -- Joining registrations at read time keeps activation O(1).
-function lookup(m,points,active,mover,predicate)
+-- Session leases belong to callers, independently of token and CT churn.
+local leases,serial={},0
+local function changed(id)
+    local m=maps[id]
+    if m then
+        touch(m)
+        if MGOverlay then MGOverlay.reactions(id) end
+    end
+end
+function suppress(map,o)
+    local m=maps[map]
+    if not m or type(o)~="table" or not (o.source or o.registration or o.mover or o.execution) then return nil,"missing suppression scope" end
+    if (o.source and not m.actors[o.source]) or (o.mover and not m.actors[o.mover]) then return nil,"unknown actor" end
+    for _,k in ipairs({"source","registration","mover","execution"}) do
+        if o[k]~=nil and (type(o[k])~="string" or o[k]=="") then return nil,"invalid "..k end
+    end
+    local r={map=map,source=o.source,registration=o.registration,mover=o.mover,execution=o.execution}
+    if o.initial then r.steps={[1]=true}; r.last=1 end
+    if o.transitions then
+        if r.steps or type(o.transitions)~="table" or #o.transitions==0 then return nil,"invalid transitions" end
+        r.steps,r.last={},0
+        for _,i in ipairs(o.transitions) do
+            if type(i)~="number" or i<1 or i%1~=0 then return nil,"invalid transition" end
+            r.steps[i],r.last=true,math.max(i,r.last)
+        end
+    end
+    serial=serial+1
+    local id="suppression/"..serial
+    leases[id]=r
+    changed(map)
+    return id
+end
+function release(id)
+    local r=leases[id]
+    if not r then return false end
+    leases[id]=nil
+    changed(r.map)
+    return true
+end
+local function matches(r,m,a,execution)
+    return r.map==m.id and (not r.mover or (a and r.mover==a.id))
+        and (not r.execution or r.execution==execution)
+end
+function horizon(m,a,execution)
+    local n=0
+    for _,r in pairs(leases) do
+        if r.last and matches(r,m,a,execution) then n=math.max(n,r.last) end
+    end
+    return n
+end
+function eligible(m,id,name,a,execution,index)
+    for _,r in pairs(leases) do
+        if matches(r,m,a,execution) and (not r.source or r.source==id)
+            and (not r.registration or r.registration==name) and (not r.steps or r.steps[index]) then return false end
+    end
+    return true
+end
+function active(m,a)
+    for name in pairs(a.registrations) do if eligible(m,a.id,name) then return true end end
+    return false
+end
+
+function lookup(m,points,active,mover,predicate,execution,index)
     local out = {}
     for _,p in ipairs(points) do
         local key=MGGrid.key(p.x,p.y)
@@ -205,7 +276,7 @@ function lookup(m,points,active,mover,predicate)
                     if not active then out[id] = true
                     else
                         for name,data in pairs(other.registrations) do
-                            if not predicate or predicate(mover,other,name,data) then
+                            if eligible(m,id,name,mover,execution,index) and (not predicate or predicate(mover,other,name,data)) then
                                 out[id] = out[id] or {}
                                 out[id][name] = data
                             end
@@ -223,8 +294,8 @@ function elevation(m,a)
     return (a.z or 0)*m.units/(m.grid or m.units)
 end
 
-function departure(m,left,a,predicate,height)
-    local exposure=lookup(m,left,true,a,predicate)
+function departure(m,left,a,predicate,height,opt,index)
+    local exposure=lookup(m,left,true,a,predicate,opt and opt.execution,index)
     local risk=exposure
     for id in pairs(exposure) do
         local guard=m.actors[id]
@@ -236,7 +307,19 @@ function departure(m,left,a,predicate,height)
             risk[id]=nil
         end
     end
-    return exposure,risk
+    if opt and (opt.type=="step" or opt.type=="teleport") then return exposure,{},{} end
+    if opt and opt.conditional and next(risk) then
+        local pending,remaining={},{}
+        for id,regs in pairs(risk) do
+            for name,data in pairs(regs) do
+                local bucket=opt.conditional(a,m.actors[id],name,data) and pending or remaining
+                bucket[id]=bucket[id] or {}
+                bucket[id][name]=data
+            end
+        end
+        return exposure,remaining,pending
+    end
+    return exposure,risk,{}
 end
 
 function merge(to,from)
@@ -248,10 +331,10 @@ end
 
 -- Exact traversed anchors may be supplied by a movement provider. For a
 -- native jump with no intermediate samples only report the observed delta.
-function movement(m,a,old,steps)
+function movement(m,a,old,steps,opt)
     local event = {id=a.id, token=a.token, map=m.id, size=a.size, before=old.cells,
         after=a.cells, previous=a.previous, position=MGGrid.point(a.x,a.y,a.size),
-        path={a.previous}, departed={}, entered={}, exposure={}, movementExposure={}, transitions={},
+        path={a.previous}, departed={}, entered={}, exposure={}, movementExposure={},conditionalExposure={}, transitions={},
         fromHeight=elevation(m,old),toHeight=elevation(m,a),
         exact=steps~=nil or math.max(math.abs(old.x-a.x),math.abs(old.y-a.y))<=1}
     event.freshness = freshness(m)
@@ -260,13 +343,14 @@ function movement(m,a,old,steps)
         if p.x==prev.x and p.y==prev.y then return end
         local q = MGGrid.point(p.x,p.y,a.size)
         local left,joined = MGGrid.difference(prev,q),MGGrid.difference(q,prev)
-        local exposure,risk = departure(m,left,a,nil,event.fromHeight)
+        local exposure,risk,conditional = departure(m,left,a,opt and opt.relevant,event.fromHeight,opt,#event.transitions+1)
+        merge(event.conditionalExposure,conditional)
         merge(event.exposure,exposure)
         merge(event.movementExposure,risk)
         for _,v in ipairs(left) do event.departed[#event.departed+1] = v end
         for _,v in ipairs(joined) do event.entered[#event.entered+1] = v end
         event.transitions[#event.transitions+1] = {from=prev,to=q,departed=left,entered=joined,
-            exposure=exposure,movementExposure=risk,fromHeight=event.fromHeight,toHeight=event.toHeight}
+            exposure=exposure,movementExposure=risk,conditionalExposure=conditional,fromHeight=event.fromHeight,toHeight=event.toHeight}
         event.path[#event.path+1],prev = q,q
     end
     for _,p in ipairs(steps or {}) do advance(p) end
@@ -281,6 +365,7 @@ function put(a,now,steps,immediate)
     local same = old and old.map==a.map and old.token==a.token
     local moved = same and old.size==a.size and (old.x~=a.x or old.y~=a.y)
     a.registrations = old and old.registrations or {}
+    a.indexed = old and old.indexed or {}
     a.config = a.config or {enabled=true,active=1,{},{}}
     a.effective,a.minimum = profile(a.config,a.base or m.units)
     a.previous = moved and MGGrid.point(old.x,old.y,old.size) or (same and old.previous or nil)

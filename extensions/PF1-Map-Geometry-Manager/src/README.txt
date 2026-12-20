@@ -1,14 +1,16 @@
-PF1 Map & Geometry Manager 0.2.8
+PF1 Map & Geometry Manager 0.3.0
 PFRPG and 3.5E tabletop test build
 
 Load on a disposable campaign. Open a square-grid combat map with linked CT tokens.
 Host commands start with /mghelp, /mgstatus and /mgoverlay hover.
 On a PC's Combat tab click Reach to edit profiles. Click Profile to switch.
-Hover a friendly ranged weapon on Actions. Dark teal, turquoise and pale mint
-mean no cover, partial cover and cover. Total cover stays blank.
-GM sees the viewport. Owners see visible CT token squares only. Live walls required.
-GM computes cover automatically. Actions previews stop at 110 feet for everyone.
-Map range increments in the weapon editor defaults to 0 for automatic range.
+Enable Clear shot per ranged weapon (default off). Max dist. (ft) is optional.
+Target one creature and hover Actions for nearest uncovered firing positions.
+GM sees tied destinations within one normal move. Routes may provoke.
+Owners see only a clear current position against a visible target.
+Actions previews stop at 110 feet. Increments defaults to 0 for automatic range.
+Use Refresh Map Geometry on the GM map toolbar for one map.
+Use /mgcoverdebug on, 1-16 or off for adjacent melee rays.
 Run /mgrefresh after door, wall or grid changes. Replan routes after edits.
 Movement AoO uses the same threatened cells up to max reach above and below.
 Use /mgmovementdebug on for general reactions and Movement AoO separately.

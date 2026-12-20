@@ -189,17 +189,20 @@ function reach(actor,level)
     if level~="active" and level~="geometric" and level~="raw" then return nil,"unknown level" end
     local cells=a.geometric
     if level=="raw" then cells=a.raw
-    elseif level=="active" and cells and not next(a.registrations) then cells={} end
+    elseif level=="active" and cells and not MGRegistry.active(MGRegistry.maps[a.map],a) then cells={} end
     return {cells=cells,covered=a.covered,status=a.status,config=a.config,base=a.base,effective=a.effective,
         minimum=a.minimum,registrations=a.registrations}
 end
-function threats(map,points,active)
+function threats(map,points,active,opt)
     local m,err=getMap(map)
     if not m then return nil,err end
     if m.problem then return nil,m.problem end
     if type(points)~="table" then return nil,"expected cell list" end
     for _,p in ipairs(points) do if not valid(p) then return nil,"invalid cell" end end
-    return MGRegistry.lookup(m,points,active),MGRegistry.freshness(m)
+    opt=opt or {}
+    if type(opt)~="table" or (opt.mover and not m.actors[opt.mover]) or
+        (opt.relevant and type(opt.relevant)~="function") then return nil,"invalid threat context" end
+    return MGRegistry.lookup(m,points,active,m.actors[opt.mover],opt.relevant,opt.execution,opt.index),MGRegistry.freshness(m)
 end
 function switchProfile(actor,index)
     local a,err=getActor(actor)
@@ -209,12 +212,14 @@ function switchProfile(actor,index)
     DB.setValue(a.record,"mg_profile","string",index==2 and "2" or "")
     return true
 end
-function registerReaction(actor,name,data)
+function registerReaction(actor,name,data,opt)
     local a,err=getActor(actor)
     if not a then return nil,err end
     if type(name)~="string" or name=="" then return nil,"invalid registration" end
+    if opt and type(opt)~="table" then return nil,"invalid registration options" end
+    if opt and opt.index then a.indexed[name]=true end
     a.registrations[name]=data or true
-    MGRegistry.touch(MGRegistry.maps[a.map])
+    MGRegistry.registrationChanged(MGRegistry.maps[a.map],a)
     if MGOverlay then MGOverlay.reactions(a.map) end
     return true
 end
@@ -223,7 +228,8 @@ function unregisterReaction(actor,name)
     if not a then return nil,err end
     if type(name)~="string" then return nil,"invalid registration" end
     a.registrations[name]=nil
-    MGRegistry.touch(MGRegistry.maps[a.map])
+    a.indexed[name]=nil
+    MGRegistry.registrationChanged(MGRegistry.maps[a.map],a)
     if MGOverlay then MGOverlay.reactions(a.map) end
     return true
 end
@@ -237,7 +243,7 @@ end
 local function options(opt)
     return type(opt)=="table" and number(opt.minimum or 0) and
         number(opt.maxStates or 12000) and not opt.spread and
-        (not opt.relevant or type(opt.relevant)=="function") and
+        (not opt.conditional or type(opt.conditional)=="function") and (not opt.relevant or type(opt.relevant)=="function") and
         (not opt.attackRelevant or type(opt.attackRelevant)=="function")
 end
 function reachable(actor,budget,opt)
@@ -302,9 +308,18 @@ end
 
 -- Replay exact anchors supplied by a movement provider, without moving
 -- the token or emitting another native event. Reject gaps in the samples.
-function traceMovement(actor,anchors)
+function suppressThreat(map,opt)
+    if not host() then return nil,"host only" end
+    return MGRegistry.suppress(map,opt)
+end
+function releaseSuppression(id)
+    if not host() then return nil,"host only" end
+    return MGRegistry.release(id)
+end
+function traceMovement(actor,anchors,opt)
     local a,err=getActor(actor)
     if not a then return nil,err end
+    if opt and not options(opt) then return nil,"invalid movement options" end
     if type(anchors)~="table" or #anchors<2 then return nil,"expected movement anchors" end
     local previous
     for _,p in ipairs(anchors) do
@@ -320,7 +335,7 @@ function traceMovement(actor,anchors)
     first.z,last.z=a.z,a.z
     last.previous,last.cells=first,MGGrid.cells(last)
     first.cells=MGGrid.cells(first)
-    return MGRegistry.movement(MGRegistry.maps[a.map],last,first,anchors)
+    return MGRegistry.movement(MGRegistry.maps[a.map],last,first,anchors,opt)
 end
 
 -- Additive v1 extensions. Positions, searches and reports are read-only.
@@ -421,4 +436,14 @@ end
 function subscribeMovement(key,fn)
     if not host() then return nil,"host only" end
     return MGTravel.subscribe(key,fn)
+end
+
+function tacticalSearch(actor,options)
+    local a,err=getActor(actor)
+    if not a then return nil,err end
+    return MGTactical.search(a,options)
+end
+function continueTactical(context,maxUniqueResults)
+    if not host() then return nil,"host only" end
+    return MGTactical.resume(context,maxUniqueResults)
 end

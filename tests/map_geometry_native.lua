@@ -90,6 +90,29 @@ events.onHover(t,true)
 assert(widgets[1].visible)
 events.onHover(t,false)
 assert(not widgets[1].visible)
+-- The native action and slash handler share the same refresh routine.
+do
+    local button,focused
+    ToolbarManager={registerButton=function(key,spec)
+        assert(key=="pf1mg_refresh" and spec.sType=="action")
+        button=spec.fnActivate
+    end}
+    WindowManager={callOuterWindowFunction=function(_,name) assert(name=="getImage"); return image end}
+    image.setFocus=function() focused=true end
+    local before=assert(api.reachable(unit.path,5))
+    local n=MGGrid.measurements().exports
+    MGRefresh.onInit()
+    Session.IsHost=false
+    button({})
+    assert(MGGrid.measurements().exports==n)
+    Session.IsHost=true
+    -- A second control must not be read by a scoped refresh.
+    MGNative.controls().other={getDatabaseNode=function() error("wrong image") end}
+    button({})
+    assert(not MGNative.problems().other and focused and MGGrid.measurements().exports==n+1)
+    MGNative.controls().other=nil
+    assert(not api.isCurrent(before))
+end
 local a=assert(api.getActor(t))
 assert(a.owner=="Alice" and a.x==1 and a.y==1 and a.z==12 and #a.cells==4 and contents=="")
 assert(api.switchProfile(t,2) and api.reach(t).effective==15)
@@ -601,7 +624,9 @@ commands.mgmovestatus("","")
 assert(chat[#chat]:find("Timer.start") and chat[#chat]:find("175 ms"))
 -- Weapon hover temporarily replaces a staged movement preview, then
 -- restores it without destroying the route. Use the actual row script.
-local bow={type=1,rangeincrement=30}
+local bow={type=1,rangeincrement=30,mg_nearest=1}
+pc["speed.final"]=30
+t.getTargets=function() return {2} end
 DB.getChild=function(n,k) if n==bow and k=="..." then return pc end end
 local baseHover,baseClose=0,0
 local row=setmetatable({getDatabaseNode=function() return bow end,self={},super={
@@ -613,6 +638,9 @@ row.onHover(true)
 assert(baseHover==1 and hasColor(MGRanged.color("none")) and not hasColor("BEFFDE63"))
 row.onHover(false)
 assert(baseHover==2 and hasColor("BEFFDE63"))
+row.onHover(true)
+events.onTargetUpdate(t)
+assert(hasColor("BEFFDE63"))
 row.onHover(true)
 row.onClose()
 assert(baseClose==1 and hasColor("BEFFDE63"))

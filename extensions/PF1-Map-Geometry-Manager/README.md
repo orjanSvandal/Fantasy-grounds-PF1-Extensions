@@ -1,6 +1,6 @@
 # Map & Geometry Manager
 
-Current version: 0.2.8
+Current version: 0.3.0
 
 A standalone **PFRPG and 3.5E** extension for Fantasy Grounds Unity. Test candidate for square-grid play. It provides a host geometry service, PC reach settings, local map highlights and movement previews. The GM can explicitly execute a previewed route. Host extensions can also supply a route. The controller handles actions, attack rolls and reaction eligibility.
 
@@ -8,7 +8,7 @@ A standalone **PFRPG and 3.5E** extension for Fantasy Grounds Unity. Test candid
 
 ## First session
 
-1. Download the Map & Geometry Manager artifact from the pull request's **Validate and build** run. Extract the outer ZIP. Put **PF1-Map-Geometry-Manager-v0.2.8.ext** in the Fantasy Grounds data folder under **extensions**. Leave the extension itself compressed. Remove duplicate versions.
+1. Download the Map & Geometry Manager artifact from the **Validate and build** run on main. Extract the outer ZIP. Put **PF1-Map-Geometry-Manager-v0.3.0.ext** in the Fantasy Grounds data folder under **extensions**. Leave the extension itself compressed. Remove duplicate versions.
 2. In a disposable PFRPG or 3.5E campaign, enable **PF1 Map & Geometry Manager**. No other extension is required. Check the startup version in chat.
 3. Open a square-grid map as GM. Place a friendly PC and an enemy from the Combat Tracker (CT). Run `/mgstatus`. Verify scale, counts and wall source. Use `/mgrefresh` after changing doors, walls or LoS.
 4. On the host, hover over an enabled CT token. **Mint** marks uncovered reach. **Blue-violet** marks squares you can attack through cover. Total cover stays blank. Cyan replaces mint for estimates from saved walls. Gold is raw distance only. In group views light blue indicates overlap. Use `/mgoverlay hover` to return to the default view and `/mgoverlay off` to restore native hover.
@@ -17,16 +17,11 @@ A standalone **PFRPG and 3.5E** extension for Fantasy Grounds Unity. Test candid
 
 ## Ranged weapons on Actions
 
-Hover over a friendly PC's ranged weapon row with a positive range increment and an open CT-linked square-grid map on the host. Leave the row to restore the previous display. This preview does not roll an attack, change melee reach or create threats.
+In a ranged weapon editor enable **Clear shot** (off by default). Leave **Max dist. (ft)** empty or enter a nonnegative maximum distance to the target. Both settings persist on the weapon row. Target exactly one creature on the same open square-grid map. Hover the row on Actions. The attack buttons and rolls retain their native behavior.
 
-| Shade | Shot |
-|---|---|
-| Dark teal | No cover |
-| Turquoise | Partial cover |
-| Pale mint | Cover, including soft cover |
-| Blank | Total cover, outside range or unavailable |
+The GM sees the current footprint if the shot is clear. Otherwise the display marks every tied lowest-cost firing position reachable in one normal move. Movement costs include the map distance rule and any supplied terrain. The preview reads the PC sheet speed and needs live geometry. A shorter optional distance can bring positions closer. A legal shot must be in range and have line of effect with no cover. **The route may provoke reactions.** No token moves.
 
-The GM sees the attackable squares in the current viewport. Re-enter the row after changing the view. Players using their own sheets see highlights only on locally visible CT tokens on the open map. Empty squares are omitted because the inspected rulesets provide no reliable way to verify visibility there. Hidden creatures do not contribute soft cover to a player's preview. The GM checks the final result. Both views require live geometry.
+The owner can confirm a clear shot from their own footprint against a visible target. Empty squares cannot be verified as visible on a player client. No alternative positions or paths are sent to players. Hidden creatures are omitted from the player estimate. The GM checks the final shot. Leave the row and hover again after changes.
 
 **Actions previews stop at 110 feet** on both GM and player machines. A composite longbow therefore shows one full range increment. The GM computer calculates cover automatically for both views. No manual sharing is needed. Weapon ranges used by combat queries and attack rolls are unchanged.
 
@@ -63,7 +58,11 @@ Walls block reach. Doors, toggleable walls and windows block it while closed. A 
 
 ### Door changes during play
 
-After opening or closing a door, run `/mgrefresh` before checking cover, planning or moving. Repeat any preview that used the old geometry. The GM can drag the command to a hotkey. Automatic door detection is on hold pending a supported FGU event.
+After opening or closing a door, click **Refresh Map Geometry** in the GM image toolbar for that map or run `/mgrefresh` for all open maps before checking cover, planning or moving. Repeat any preview that used the old geometry. The GM can drag the command to a hotkey. Automatic door detection is on hold pending a supported FGU event.
+
+### Adjacent melee diagnostics
+
+Select the attacker and target one adjacent Medium creature. Run `/mgcoverdebug on` to draw the actual melee test. Green indicates a clear ray, red a blocked or excluded one. Amber marks a rejected source corner. The GM chat shows numbered reasons and counts. Use `/mgcoverdebug 7` to isolate one of 16 overlapping rays. Run `/mgcover melee` to repeat or `/mgcoverdebug off` to clear and disable. The default is off. See [the ray investigation](DESIGN.md#adjacent-melee-investigation).
 
 ## GM commands
 
@@ -122,6 +121,6 @@ Only a numbered route preview or `/mgroute` prepares a test move. Replacing or c
 
 ## Scope before deployment
 
-Full overlays and routes are GM-only. Players receive ranged grades on visible token squares. Players can edit their owned PC settings. Geometry is planar, uses complete square cells and assumes the image starts at pixel (0,0). Irregular maps, masks, lighting, invisibility, vertical combat, terrain inferred from artwork, squeezing, special movement, cover and reaction eligibility need GM judgement. The host uses a temporary private campaign record to export module images and removes it immediately. When only saved walls are available, door state may be stale. Save the campaign and run `/mgrefresh` to reread it. Check a known closed door with `/mgloe` and compare after opening it. Verify it against native movement on each map. Exact intermediate positions cannot be inferred from a single drag jump. See [known limitations](DESIGN.md) before use.
+Full overlays and routes are GM-only. Players receive only confirmation of a clear shot from their own visible token. Players can edit their owned PC settings. Geometry is planar, uses complete square cells and assumes the image starts at pixel (0,0). Irregular maps, masks, lighting, invisibility, vertical combat, terrain inferred from artwork, squeezing, special movement, cover and reaction eligibility need GM judgement. The host uses a temporary private campaign record to export module images and removes it immediately. When only saved walls are available, door state may be stale. Save the campaign and run `/mgrefresh` to reread it. Check a known closed door with `/mgloe` and compare after opening it. Verify it against native movement on each map. Exact intermediate positions cannot be inferred from a single drag jump. See [known limitations](DESIGN.md) before use.
 
 Run `lua5.1 tests/smoke.lua`, `lua5.1 tests/map_geometry_perf.lua`, `python3 tools/build.py build PF1-Map-Geometry-Manager` and `python3 tools/build.py verify PF1-Map-Geometry-Manager` from the repository root with Lua 5.1 on PATH.

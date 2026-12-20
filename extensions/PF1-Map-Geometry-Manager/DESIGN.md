@@ -1,6 +1,6 @@
 # Implementation and verification report
 
-PF1 Map & Geometry Manager 0.2.7 is a standalone host service with an owner-editable PC configuration. It leaves native callback chains, movement approval, targeting and CT action resolution intact. No native source or reference archives ship with the extension. The single-color widget texture was generated for this package. Dialog frames, controls and Open Sans fonts are local copies from Spell Targeting with the included font license.
+PF1 Map & Geometry Manager 0.3.0 is a standalone host service with an owner-editable PC configuration. It leaves native callback chains, movement approval, targeting and CT action resolution intact. No native source or reference archives ship with the extension. The single-color widget texture was generated for this package. Dialog frames, controls and Open Sans fonts are local copies from Spell Targeting with the included font license.
 
 ## Integration evidence
 
@@ -57,13 +57,45 @@ The reported FGU 5.1.18 host had no working asynchronous timer. Inspection follo
 
 Trigger & Reaction Manager 0.1.3 uses the [pre-transition contract](API.md#reaction-consumer) for departure reactions. Tests exercise its space.lua adapter with simulated FG actor lookups and prompts. NPC tactics remain the responsibility of a separate controller.
 
-## Ranged previews in 0.2.7
+## Ranged previews in 0.3.0
 
-The supplied 3.5E record_char_weapon.xml and char_weapon.lua define the weapon rows inherited by PFRPG. A row hover chains the previous script and leaves the attack controls intact. Type 1 and a positive rangeincrement enable the preview. The optional weaponlist entry field mg_range_steps overrides the maximum number of increments. The host caps the resulting Actions range at 110 feet and skips distant targets before tracing rays. Large targets are clipped per cell. The host caches one viewport by shooter, limits, geometry revision and map epoch. Horizontal runs share widgets. This is synchronous and large zoomed-out views may be slow.
+The supplied 3.5E record_char_weapon.xml and char_weapon.lua define the Actions rows inherited by PFRPG. The extension chains the row callbacks. The weapon fields mg_nearest and mg_target_distance default to off and empty. A positive rangeincrement and type 1 are required. The original increment override mg_range_steps and 110-foot preview ceiling still apply. Speed comes from speed.final with speed.total as the alternate field. Missing speed allows only stationary checks.
 
-The OOB request names the CT source, weapon row and locally visible CT tokens with their positions. The host resolves the weapon and recipient from the registered PC and DB owner. It rejects mismatched positions and checks CT and token visibility settings. Only the submitted visible creatures participate in soft cover. Replies contain request identifiers and indexed grades by target footprint. The client rechecks ownership, positions and visibility before drawing. No wall list or extra actors are transmitted. The host cannot independently reconstruct per-client fog or authenticate a visibility claim using these callbacks. The display relies on the native client visibility check and deliberately omits empty cells. Check visibility changes and large tokens with two clients in FGU.
+The host checks one outgoing CT target and evaluates stationary first. A successful square requires no path search. Otherwise a single normal tree settles all ties at the first successful cost. The owner client supplies a visible token list. The host verifies token positions, visibility settings, CT links, target and weapon, derives the recipient from the PC owner and returns only the size of a confirmed current footprint. It uses only visible actors for soft cover. The client rechecks visibility, targeting and ownership. No empty-square hints or routes are sent. The protocol relies on client visibility because the host cannot reconstruct per-client fog.
 
-Cave02 reported no door-specific notification. Pointer proximity also matched ordinary passes. Automatic detection is on hold. Use /mgrefresh after a toggle.
+## Manual refresh
+
+HOLD POINT: Automatic LOS geometry and door state change detection is deferred pending suitable native Fantasy Grounds API support.
+
+The isolated refresh.lua toolbar adapter uses CoreRPG ToolbarManager, imagewindow_toolbar and the native outer-window getImage convention. Its action passes one image ID to MGNative.refresh. The slash command omits the argument for all maps. Refresh advances the map epoch even on an identical export. Geometry changes invalidate affected indexed threats and line caches. Snapshots and previews expire for that map. No new image observers or timers are used.
+
+## Adjacent melee investigation
+
+Reproduce with tests/map_geometry_tactical.lua. The source occupies (1,1), the target (2,1). Corner order is top left, top right, bottom right, bottom left. The trace comes from the real pair loop and checks the direct intersection even when a prior filter has excluded the ray. This extra diagnostic never contributes to the result.
+
+| Fixture | Eligible rays clear | Direct blocks on eligible origins | Rejected despite no direct hit | Result |
+|---|---|---|---|---|
+| Open | 12/12 | 0 | 0 | None |
+| Target cut at x=2.6, y=1 to 1.45 | 9/12 | 3 | 0 | Partial |
+| Source cut at x=1.8 over the same span | 6/12 | 2 | 4 | Cover |
+| Wall on shared edge | 0/12 | 12 | 0 | Total |
+| Shared wall with slit at y=1.135 to 1.14 | 0/12 | 12 | 0 | Cover |
+
+- Four of the 16 pairs point through the attacker's interior in this layout. outward excludes these from the denominator even on an empty map. Perimeter tangents qualify. Other layouts can have different counts.
+- origins checks the segment from the source cell center to just inside its corner. A veto counts every otherwise eligible ray from that corner as blocked. The target receives no equivalent origin test. A target-only cut caused direct intersections in this fixture. A source-side cut rejected four rays that would have missed the wall.
+- Each endpoint moves 0.00001 of the way toward its cell center. This separates shared corners across a wall and keeps a parallel wall just outside a cell from counting. A tiny intersection near a border can therefore differ from a line drawn exactly on the lattice.
+- If no corners are visible, gap checks exposed near-edge intervals from allowed origins. In the slit case the existing result uses a synthetic 0/4 for cover. The debug summary separately shows the actual 0/12. Adjacent melee never applies creature soft cover. No grading rule changed.
+- The visualization samples the inset endpoints with disabled 2D widgets. Rays can coincide or collapse to a single pixel. Select one numbered ray for inspection. Trace arrays, hit lists and extra intersection checks are only enabled during a requested adjacent diagnostic.
+
+## Shared tactical benchmark
+
+Lua 5.1, five runs on one cloud CPU, 105 actors, 100 segments, five targets, four profiles, two cover requirements and two policies. Run tests/map_geometry_perf.lua. All calls includes effect and partner tests. Timings exclude FGU rendering, exports and networking.
+
+| Unique limit | Objectives visited | Results | Searches | States | Cover grades | All cover calls | Flank checks | Median ms |
+|---|---|---|---|---|---|---|---|---|
+| 1 | 3 | 1 | 1 | 215 | 1 | 2 | 1 | 9.59 |
+| 5 | 11 | 5 | 1 | 215 | 219 | 337 | 3 | 28.09 |
+| Unlimited | 80 | 26 | 2 | 410 | 1044 | 1624 | 8 | 129.98 |
 
 ## Elevation and door diagnostics in 0.2.1
 

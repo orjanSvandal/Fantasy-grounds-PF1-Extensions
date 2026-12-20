@@ -115,15 +115,31 @@ for i=1,100 do
 end
 print(string.format("200 validated transitions incl registry and callbacks %.3f ms, %.3f ms each",(G.clock()-stamp),(G.clock()-stamp)/200))
 
--- On-demand ranged view. Re-entering the same unchanged view reuses its strips.
-module("MGRanged","ranged")
-bench.grid,bench.ox,bench.oy=50,0,0
-local archer=place(40,1,5)
-for _,side in ipairs({20,40}) do
-    local start=G.clock()
-    local rows=MGRanged.rows(bench,archer,800,2000,2000,1,side*50,side*50)
-    local first=G.clock()-start
-    start=G.clock()
-    assert(MGRanged.rows(bench,archer,800,2000,2000,1,side*50,side*50)==rows)
-    print(string.format("714 segments | ranged %dx%d | %.2f ms | cached %.3f ms | %d strips",side,side,first,G.clock()-start,#rows))
+module("MGTactical","tactical")
+local objectives={}
+for _,policy in ipairs({"normal","safe"}) do
+    for i=1,5 do
+        for _,f in ipairs(profiles) do
+            for _,cover in ipairs({"none","any"}) do
+                objectives[#objectives+1]={id=tostring(#objectives+1),target="pc"..i,profile=f.id,
+                    threatPolicy=policy,cover=cover,goal=f.type=="ranged" and "closest" or "minimum"}
+            end
+        end
+    end
+end
+for _,cap in ipairs({1,5,0}) do
+    local times={}
+    for i=1,5 do
+        G.reset()
+        local begin=G.clock()
+        local report=assert(A.tacticalSearch("npc",{speed=30,profiles=profiles,objectives=objectives,maxUniqueResults=cap>0 and cap or nil}))
+        times[i]=G.clock()-begin
+        assert(report.status=="feasible",report.reason)
+        if i==5 then
+            table.sort(times)
+            local v=G.measurements()
+            assert(v.searches<=2)
+            print(string.format("5 targets x 4 profiles | limit %d | objectives %d | actions %d | searches %d | states %d | cover %d | all cover calls %d | flank %d | median %.2f ms",cap,#report.objectives,#report.results,v.searches,v.states,v.coverChecks or 0,v.coverEvaluations or 0,v.flankChecks or 0,times[3]))
+        end
+    end
 end

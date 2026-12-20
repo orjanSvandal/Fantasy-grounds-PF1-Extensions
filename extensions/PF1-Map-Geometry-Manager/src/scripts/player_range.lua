@@ -1,9 +1,9 @@
 -- Player requests identify an owned weapon and already visible tokens.
 -- The host never accepts arbitrary grid endpoints, a recipient or a range
--- from a client. Replies contain only grades indexed into the request.
+-- from a client. Only the current occupied footprint is known to be visible.
 local request,reply="pf1mg.range.request","pf1mg.range.result"
 local active,installed,serial=nil,false,0
-local grade={n="none",p="partial",c="cover"}
+local recipients={}
 
 function hide(owner)
     if not active or (owner and active.owner~=owner) then return end
@@ -12,7 +12,9 @@ function hide(owner)
 end
 
 local function visible(t)
-    return t and t.isVisible and t.isVisible()==true
+    if not t or not t.isVisible then return false end
+    local rendered,setting=t.isVisible()
+    return rendered==true and setting~=false
 end
 local function describe(t)
     local x,y=t.getPosition()
@@ -28,26 +30,29 @@ function show(node,owner)
     hide()
     if not installed or Session.IsHost or not node then return end
     local char=DB.getChild(node,"...")
-    if not char or not DB.isOwner(char) or not MGRanged.limit(node) then return end
+    if not char or not DB.isOwner(char) or not MGRanged.enabled(node) then return end
     local ct=ActorManager.getCTNode(char)
     if not ct or DB.getValue(ct,"friendfoe","")~="friend" then return end
     local source=CombatManager.getTokenFromCT(ct)
-    if not visible(source) then return end
+    if not visible(source) or not source.getTargets then return end
+    local refs=source.getTargets() or {}
+    if #refs~=1 then return end
     local container=source.getContainerNode()
     if not container then return end
     for _,image in pairs(ImageManager.getActiveImages()) do
         if DB.getPath(image.getDatabaseNode())==DB.getPath(container) then
-            local list,tokens={},{}
+            local list,tokens,target={},{}
             for _,t in pairs(image.getTokens()) do
                 if t~=source and visible(t) and CombatManager.getCTFromToken(t) then
                     list[#list+1]=describe(t)
                     tokens[#tokens+1]=t
+                    if tostring(t.getId())==tostring(refs[1]) then target=t end
                 end
             end
-            if #list==0 or #list>256 then return end
+            if not target or #list>256 then return end
             serial=serial+1
             local q={serial=serial,actor=DB.getPath(ct),weapon=DB.getName(node),source=describe(source),list=list}
-            active={owner=owner,char=char,q=q,image=image,source=source,tokens=tokens,widgets={}}
+            active={owner=owner,char=char,target=target,q=q,image=image,source=source,tokens=tokens,widgets={}}
             Comm.deliverOOBMessage({type=request,data=Utility.encodeJSON(q)},"")
             return
         end
@@ -58,34 +63,30 @@ end
 -- participants after network latency, including possible soft cover.
 local function receive(r)
     local v=active
-    if Session.IsHost or not v or r.serial~=v.q.serial or v.answered
+    if Session.IsHost or not v or r.serial~=v.q.serial
         or r.actor~=v.q.actor or r.weapon~=v.q.weapon then return end
+    if r.cancel then return hide() end
+    if v.answered then return end
+    local refs=v.source.getTargets() or {}
+    if #refs~=1 or tostring(refs[1])~=tostring(v.target.getId()) then return hide() end
     if not DB.isOwner(v.char) or not matches(v.source,v.q.source) then return hide() end
     for i,t in ipairs(v.tokens) do
         if not matches(t,v.q.list[i]) then return hide() end
     end
     v.answered=true
-    for _,row in ipairs(r.grades) do
-        local t=v.tokens[row.i]
-        if t and t.addBitmapWidget and type(row.codes)=="string" and type(row.size)=="number"
-            and row.size>=1 and row.size<=32 and #row.codes==row.size*row.size then
-            for k=1,#row.codes do
-                local kind=grade[row.codes:sub(k,k)]
-                if kind then
-                    local w=t.addBitmapWidget({icon="pf1mg_cell",displaymode="2D",displaytype="underlay"})
-                    v.widgets[#v.widgets+1]=w
-                    w.setBitmap("pf1mg_cell")
-                    if w.setEnabled then w.setEnabled(false) end
-                    if w.sendToBack then w.sendToBack() end
-                    local center=(row.size-1)/2
-                    w.setPosition("center",100*((k-1)%row.size-center),100*(math.floor((k-1)/row.size)-center))
-                    w.setSize(88,88)
-                    w.setColor(MGRanged.color(kind))
-                    w.setVisible(true)
-                end
-            end
-        end
-    end
+    if type(r.size)~="number" or r.size<1 or r.size>32 then return end
+    for y=1,r.size do for x=1,r.size do
+        local w=v.source.addBitmapWidget({icon="pf1mg_cell",displaymode="2D",displaytype="underlay"})
+        v.widgets[#v.widgets+1]=w
+        w.setBitmap("pf1mg_cell")
+        if w.setEnabled then w.setEnabled(false) end
+        if w.sendToBack then w.sendToBack() end
+        local center=(r.size+1)/2
+        w.setPosition("center",100*(x-center),100*(y-center))
+        w.setSize(88,88)
+        w.setColor(MGRanged.color())
+        w.setVisible(true)
+    end end
 end
 
 local function known(m,p)
@@ -100,7 +101,7 @@ local function known(m,p)
     return a
 end
 
-local code={none="n",partial="p",cover="c"}
+
 local function answer(q)
     if not Session.IsHost or not MGNative.ready or type(q.actor)~="string"
         or type(q.weapon)~="string" or not q.weapon:match("^id%-%d+$")
@@ -112,39 +113,36 @@ local function answer(q)
     local m=MGRegistry.maps[a.map]
     if not m or known(m,q.source)~=a then return end
     local node=DB.getChild(a.record,"weaponlist."..q.weapon)
-    local limit=MGRanged.limit(node)
-    if not limit then return end
-    local targets,seen={},{}
-    local view={occupied={}}
-    for i,p in ipairs(q.list) do
+    local target=MGRanged.target(a)
+    if not target or not MGRanged.enabled(node) or m.problem then return end
+    local view={occupied={},reverse={},actors={[a.id]=a},allies={}}
+    for k,v in pairs(m) do if view[k]==nil then view[k]=v end end
+    for _,p in ipairs(q.list) do
         local b=known(m,p)
-        if b and b~=a and not seen[b.id] then
-            seen[b.id]=true
+        if b and b~=a then
+            view.actors[b.id]=b
             MGGrid.index(view.occupied,b.cells,b.id,b)
-            -- Check the closest occupied square before
-            -- tracing rays. A large target can straddle the preview limit.
-            if MGGrid.distance(m,a,b)<=limit then targets[i]=b end
         end
     end
-    if not next(targets) then return end
-    if m.problem or MGRegistry.maps[a.map]~=m then return end
-    -- Share hard geometry on the host only. Never include a hidden actor
-    -- in the occupancy table used to determine the player's soft cover.
-    view.units,view.diagonal,view.index=m.units,m.diagonal,m.index
-    view.lines,view.lineCount={},0
-    local grades,opt={}, {ranged=true,limit=limit,shadeOnly=true}
-    for i,b in pairs(targets) do
-        local codes={}
-        for _,cell in ipairs(b.cells) do
-            local p=MGGrid.point(cell.x,cell.y)
-            p.id=b.id
-            local result=MGGrid.distance(view,a,p)<=limit and MGCover.test(view,a,p,opt)
-            codes[#codes+1]=result and code[result.kind] or "-"
+    if not view.actors[target.id] then return end
+    -- Never return empty squares or a path. Do not spend host time
+    -- exploring movement that cannot be displayed privately.
+    local points=MGRanged.nearest(a,target,node,view)
+    if not points then return end
+    local response={serial=q.serial,actor=q.actor,weapon=q.weapon,size=a.size}
+    recipients[user]={map=m.id,response=response}
+    Comm.deliverOOBMessage({type=reply,data=Utility.encodeJSON(response)},user)
+end
+
+function invalidate(id)
+    for user,v in pairs(recipients) do
+        if not id or v.map==id then
+            recipients[user]=nil
+            local r=v.response
+            Comm.deliverOOBMessage({type=reply,data=Utility.encodeJSON({
+                cancel=true,serial=r.serial,actor=r.actor,weapon=r.weapon})},user)
         end
-        grades[#grades+1]={i=i,size=b.size,codes=table.concat(codes)}
     end
-    Comm.deliverOOBMessage({type=reply,data=Utility.encodeJSON({
-        serial=q.serial,actor=q.actor,weapon=q.weapon,grades=grades})},user)
 end
 
 function install()
@@ -165,6 +163,8 @@ function install()
             if active.source==t then return hide() end
             for _,target in pairs(active.tokens) do if target==t then return hide() end end
         end
+        Token.addEventHandler("onTargetUpdate",invalidate)
+        Token.addEventHandler("onContainerChanged",invalidate)
         Token.addEventHandler("onMove",invalidate)
         Token.addEventHandler("onDelete",invalidate)
         GameManager.addEventFunction("onImageClose",function(image)

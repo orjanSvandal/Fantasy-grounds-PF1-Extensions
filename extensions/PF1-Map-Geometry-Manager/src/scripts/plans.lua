@@ -66,7 +66,7 @@ local function request(a,opt)
     for _,k in ipairs({"profiles","combinations","targets","partners","partnerRanges"}) do
         if opt[k]~=nil and type(opt[k])~="table" then return nil,"invalid "..k end
     end
-    for _,k in ipairs({"filter","less","relevant","attackRelevant","allowed"}) do
+    for _,k in ipairs({"filter","less","relevant","attackRelevant","allowed","conditional"}) do
         if opt[k]~=nil and type(opt[k])~="function" then return nil,"invalid "..k end
     end
     local m=MGRegistry.maps[a.map]
@@ -182,26 +182,15 @@ local function location(c,p)
     c.locations[k]=loc
     return loc
 end
-local function inspect(c,loc,t,includeInvalid)
-    local q=loc.actor
-    local k=key(q)
-    local byTarget=c.cache[k]
-    if not byTarget then byTarget={}; c.cache[k]=byTarget end
-    if byTarget[t.id] then MGGrid.count("candidateHits"); return byTarget[t.id] end
-    local m=c.m
-    local d=MGGrid.distance(m,q,t)
-    MGGrid.count("distances")
-    local row={target=t.id,distance=d,profiles={},valid={},combinations={},flanking={},covers={}}
-    local possible=false
-    for _,f in ipairs(c.profiles) do
-        if inRange(m,q,t,f,d) then possible=true; break end
+local function attacks(c,loc,t,row,profiles)
+    local m,q,d=c.m,loc.actor,row.distance
+    if row.sight==nil then
+        row.sight=MGGrid.clear(m,q,t,"sight")
+        row.effect=MGCover.test(m,q,t,{any=true})
+        MGGrid.count("lineQueries",2)
     end
-    if not possible and not includeInvalid then return nil end
-    row.sight=MGGrid.clear(m,q,t,"sight")
-    row.effect=MGCover.test(m,q,t,{any=true})
-    MGGrid.count("lineQueries",2)
-    local flanks={}
-    for _,f in ipairs(c.profiles) do
+    local flanks=row.flankCache
+    for _,f in ipairs(profiles) do
         local r={id=f.id,type=f.type,valid=false,distance=d,provokes=f.provokes or false}
         row.profiles[f.id]=r
         if not inRange(m,q,t,f,d) then r.reason="range"
@@ -235,6 +224,50 @@ local function inspect(c,loc,t,includeInvalid)
             end
         end
     end
+end
+
+-- Shared candidate evaluator. Defer all profile-specific work until that
+-- objective reaches this square, even if later objectives use other weapons.
+function tacticalContext(a,opt)
+    local c,why=request(a,opt)
+    if not c then return nil,why end
+    c.locate=function(p) return location(c,p) end
+    c.distance=function(p,t)
+        local k=key(p)
+        c.cache[k]=c.cache[k] or {}
+        local row=c.cache[k][t.id]
+        if not row then
+            row={distance=MGGrid.distance(c.m,p,t),profiles={},valid={},flanking={},flankCache={},covers={}}
+            c.cache[k][t.id]=row
+            MGGrid.count("distances")
+        end
+        return row.distance,row
+    end
+    c.attack=function(p,t,f)
+        local d,row=c.distance(p,t)
+        if not inRange(c.m,p,t,f,d) then return end
+        if not row.profiles[f.id] then attacks(c,location(c,p),t,row,{f}) end
+        return row.profiles[f.id]
+    end
+    return c
+end
+
+local function inspect(c,loc,t,includeInvalid)
+    local q=loc.actor
+    local k=key(q)
+    local byTarget=c.cache[k]
+    if not byTarget then byTarget={}; c.cache[k]=byTarget end
+    if byTarget[t.id] then MGGrid.count("candidateHits"); return byTarget[t.id] end
+    local m=c.m
+    local d=MGGrid.distance(m,q,t)
+    MGGrid.count("distances")
+    local row={target=t.id,distance=d,profiles={},valid={},combinations={},flanking={},flankCache={},covers={}}
+    local possible=false
+    for _,f in ipairs(c.profiles) do
+        if inRange(m,q,t,f,d) then possible=true; break end
+    end
+    if not possible and not includeInvalid then return nil end
+    attacks(c,loc,t,row,c.profiles)
     for _,group in ipairs(c.opt.combinations or {}) do
         local combo={valid={},all=true,components={}}
         for i,id in ipairs(group.components) do
@@ -280,11 +313,11 @@ local function steps(c)
             if not same(p,c.a) then
                 local path={pt(c.a),p}
                 local opt={type="step",budget=5,requireTerrain=c.opt.requireTerrain,allowDifficult=c.opt.allowDifficult,
-                    relevant=c.opt.relevant,allowed=c.opt.allowed}
+                    execution=c.opt.execution,conditional=c.opt.conditional,relevant=c.opt.relevant,allowed=c.opt.allowed}
                 local v=MGTravel.validate(c.a,path,opt)
                 if v and v.valid then
                     local r=candidate(c,p,"step",v.cost,v.distance,5,true)
-                    r.path,r.exposure,r.movementExposure,r.options=path,v.exposure,v.movementExposure,opt
+                    r.path,r.exposure,r.movementExposure,r.options,r.conditionalExposure=path,v.exposure,v.movementExposure,opt,v.conditionalExposure
                     result[#result+1]=r
                 else rejected[key(p)]=v and v.reason or "unavailable" end
             end
@@ -332,13 +365,13 @@ local function charges(c)
                 else
                     local path=MGTravel.line(a,p)
                     local opt={type="charge",budget=maximum,minimum=o.minimum or 10,allowDifficult=o.allowDifficult,
-                        requireTerrain=o.requireTerrain,allowed=o.allowed,relevant=o.relevant,chargeTarget=t.id,
+                        requireTerrain=o.requireTerrain,allowed=o.allowed,execution=o.execution,conditional=o.conditional,relevant=o.relevant,chargeTarget=t.id,
                         chargeProfile=f,targetX=t.x,targetY=t.y,targetSize=t.size}
                     local v,err=MGTravel.validate(a,path,opt)
                     if not v or not v.valid then r.reason=err or v.reason
                     else
                         r=candidate(c,p,"charge",v.cost,v.distance,maximum,true)
-                        r.path,r.options,r.exposure,r.movementExposure=path,opt,v.exposure,v.movementExposure
+                        r.path,r.options,r.exposure,r.movementExposure,r.conditionalExposure=path,opt,v.exposure,v.movementExposure,v.conditionalExposure
                         r.available,r.target,r.profile=true,t.id,f.id
                     end
                 end
@@ -363,7 +396,7 @@ local function alternatives(c,r)
             if o.searches then
                 search=o.searches[mode]
                 if not search or search.mapRef~=c.m or search.actor~=c.a.id or search.epoch~=c.m.epoch
-                    or not search.budget or search.budget<budget or (search.safe or false)~=safe or search.relevant~=o.relevant
+                    or not search.budget or search.budget<budget or (search.safe or false)~=safe or search.relevant~=o.relevant or search.execution~=o.execution or search.conditional~=o.conditional
                     or (search.requireTerrain or false)~=(o.requireTerrain or false) then return nil,"stale or incompatible search" end
             else search,err=MGPath.search(ctx,budget,safe) end
             if not search then return nil,err end
@@ -382,15 +415,16 @@ local function alternatives(c,r)
                 local row=candidate(c,n,o.double and "double" or "normal",n.cost,n.distance,budget,false)
                 if #row.validTargets>0 then
                     row.node,row.mode=n,mode
-                    row.options={type=row.kind,budget=budget,safe=safe,requireTerrain=o.requireTerrain,relevant=o.relevant,allowed=o.allowed}
-                    local e,risk={},{}
+                    row.options={type=row.kind,budget=budget,safe=safe,requireTerrain=o.requireTerrain,execution=o.execution,conditional=o.conditional,relevant=o.relevant,allowed=o.allowed}
+                    local e,risk,pending={},{},{}
                     local v=n
                     while v do
+                        if v.conditionalExposure then MGRegistry.merge(pending,v.conditionalExposure) end
                         if v.exposure then MGRegistry.merge(e,v.exposure) end
                         if v.movementExposure then MGRegistry.merge(risk,v.movementExposure) end
                         v=v.previous
                     end
-                    row.movementExposure,row.exposure=risk,e
+                    row.movementExposure,row.exposure,row.conditionalExposure=risk,e,pending
                     r.positions[#r.positions+1]=row
                     count=count+1
                 end
@@ -439,3 +473,5 @@ function flanking(a,t,opt)
     result.freshness=c.freshness
     return result
 end
+
+function chargeStop(c,t,f) return stopFor(c.m,c.a,c.a,t,f) end

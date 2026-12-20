@@ -32,7 +32,7 @@ end
 
 local directions = {{1,0},{0,1},{-1,0},{0,-1},{1,1},{-1,1},{-1,-1},{1,-1}}
 function context(m,a,opts)
-    return {map=m, actor=a, options=opts or {}, positions={}, edges={}}
+    return {map=m, actor=a, options=opts or {}, horizon=MGRegistry.horizon(m,a,opts and opts.execution), positions={}, edges={}}
 end
 local function placement(ctx,x,y,origin)
     local k = MGGrid.key(x,y)
@@ -49,8 +49,10 @@ local function placement(ctx,x,y,origin)
     return pos
 end
 
-local function neighbors(ctx,pos)
-    local list = ctx.edges[pos.key]
+local function neighbors(ctx,pos,depth)
+    local k=pos.key
+    if ctx.horizon>0 then k=k.."/"..math.min(depth,ctx.horizon) end
+    local list = ctx.edges[k]
     if list then return list end
     list = {}
     local m,a = ctx.map,ctx.actor
@@ -73,93 +75,117 @@ local function neighbors(ctx,pos)
         if dest.pass and not MGGrid.blocked(m,pos.x,pos.y,x,y,kind,a.size,nil,pos.origin) then
             local edge = {to=dest,diagonal=i>4}
             if threatened then
-                local exposure,risk = MGRegistry.departure(m,MGGrid.difference(pos,dest),a,
-                    ctx.options.relevant,MGRegistry.elevation(m,a))
+                local exposure,risk,pending = MGRegistry.departure(m,MGGrid.difference(pos,dest),a,
+                    ctx.options.relevant,MGRegistry.elevation(m,a),ctx.options,depth+1)
+                if next(pending) then edge.conditionalExposure=pending end
                 if next(exposure) then edge.exposure = exposure end
                 if next(risk) then edge.movementExposure = risk end
             end
             list[#list+1] = edge
         end
     end
-    ctx.edges[pos.key] = list
+    ctx.edges[k] = list
     return list
 end
 
 local function label(pos,parity,cost,dist,prev,edge)
     return {pos=pos,x=pos.x,y=pos.y,size=pos.size,parity=parity,cost=cost,distance=dist,
+        depth=prev and prev.depth+1 or 0,conditionalExposure=edge and edge.conditionalExposure,
         previous=prev,exposure=edge and edge.exposure,movementExposure=edge and edge.movementExposure}
 end
 
 -- Spread begins at every occupied square and ignores occupants and terrain.
-function search(ctx,budget,safe,minimum,goal)
-    local start = MGGrid.clock()
+function cursor(ctx,safe,minimum)
     local m,a,opt = ctx.map,ctx.actor,ctx.options
     if m.problem then return nil,m.problem end
     if safe and MGRegistry.freshness(m)~="valid" then return nil,"pending threats" end
     local heap, seen, best, order = {},{[0]={},[1]={}},{},{}
-    local out = {positions=best,order=order,explored=0,budget=budget,safe=safe,
+    local out = {positions=best,order=order,explored=0,budget=0,safe=safe,execution=opt.execution,conditional=opt.conditional,
         freshness=MGRegistry.freshness(m),revision=m.revision,map=m.id,mapRef=m,epoch=m.epoch,actor=a.id,relevant=opt.relevant,requireTerrain=opt.requireTerrain}
+    local function state(pos,depth)
+        if safe and ctx.horizon>0 then return pos.key.."/"..math.min(depth,ctx.horizon) end
+        return pos.key
+    end
     for _,p in ipairs(opt.spread and opt.origins or {a}) do
         local pos = placement(ctx,p.x,p.y,not opt.spread)
         if not pos.pass and pos.why and not opt.spread then return nil,"invalid start ("..pos.why..")" end
         if pos.pass then
             local root = label(pos,0,0,0)
             push(heap,root)
-            seen[0][pos.key] = root
+            seen[0][state(pos,0)] = root
         end
     end
     if #heap==0 then return nil,ctx.unknown and opt.requireTerrain and "terrain unknown" or "invalid start" end
-    while #heap>0 do
-        local node = pop(heap)
-        local parity,pos = node.parity,node.pos
-        if seen[parity][pos.key]==node then
-            if out.explored >= (opt.maxStates or 12000) then out.truncated=true; break end
-            out.explored = out.explored+1
-            if pos.stop and not best[pos.key] then
-                best[pos.key] = node
-                if node.cost>=(minimum or 0) then
-                    order[#order+1] = node
-                    if goal and goal(node) then out.found=node; break end
-                end
-            end
-            if node.cost+m.units>budget then
-                out.frontier = true
+    MGGrid.count("searches")
+    -- Keep unsettled labels on the heap. A caller can stop at a cost
+    -- boundary and resume without repeating any expansions.
+    function out.advance(budget,visit)
+        local start=MGGrid.clock()
+        local before=out.explored
+        out.budget=math.max(budget,out.budget)
+        while heap[1] and heap[1].cost<=budget do
+            local node=heap[1]
+            local parity,pos=node.parity,node.pos
+            if seen[parity][state(pos,node.depth)]~=node then pop(heap)
+            elseif out.explored >= (opt.maxStates or 12000) then out.truncated=true; break
             else
-                for _,edge in ipairs(neighbors(ctx,pos)) do
-                    if not safe or not edge.movementExposure then
-                        local dest,nextParity,d = edge.to,parity,m.units
-                        if edge.diagonal then
-                            if m.diagonal==1.5 then
-                                d,nextParity = d*(1+parity),1-parity
-                            elseif m.diagonal=="*" then d=d*math.sqrt(2) end
-                        end
-                        local cost = node.cost+d*dest.terrain
-                        local old = seen[nextParity][dest.key]
-                        if not old or old.cost>cost then
-                            if cost<=budget then
-                                local n = label(dest,nextParity,cost,node.distance+d,node,edge)
-                                seen[nextParity][dest.key] = n
-                                push(heap,n)
-                            else out.frontier = true end
+                pop(heap)
+                out.explored=out.explored+1
+                local stop
+                if pos.stop and not best[pos.key] then
+                    best[pos.key]=node
+                    if node.cost>=(minimum or 0) then
+                        order[#order+1]=node
+                        if visit then
+                            local done,ceiling=visit(node)
+                            if ceiling then budget=math.min(budget,ceiling) end
+                            stop=done
                         end
                     end
                 end
+                for _,edge in ipairs(neighbors(ctx,pos,node.depth)) do
+                    if not safe or not edge.movementExposure then
+                        local dest,nextParity,d=edge.to,parity,m.units
+                        if edge.diagonal then
+                            if m.diagonal==1.5 then d,nextParity=d*(1+parity),1-parity
+                            elseif m.diagonal=="*" then d=d*math.sqrt(2) end
+                        end
+                        local cost=node.cost+d*dest.terrain
+                        local k=state(dest,node.depth+1)
+                        local old=seen[nextParity][k]
+                        if not old or old.cost>cost then
+                            local n=label(dest,nextParity,cost,node.distance+d,node,edge)
+                            seen[nextParity][k]=n
+                            push(heap,n)
+                        end
+                    end
+                end
+                if stop then out.found=node; break end
             end
         end
+        out.frontier=heap[1]~=nil
+        out.nextCost=heap[1] and heap[1].cost
+        out.unknownTerrain=ctx.unknown or false
+        MGGrid.count("states",out.explored-before)
+        MGGrid.timed("path",start)
     end
+    return out
+end
+
+function search(ctx,budget,safe,minimum,goal)
+    local out,err=cursor(ctx,safe,minimum)
+    if not out then return nil,err end
+    out.advance(budget,goal)
+    out.advance=nil
     if minimum and minimum>0 then
-        for k,node in pairs(best) do if node.cost<minimum then best[k]=nil end end
+        for k,node in pairs(out.positions) do if node.cost<minimum then out.positions[k]=nil end end
     end
-    out.unknownTerrain=ctx.unknown or false
-    MGGrid.count("searches")
-    MGGrid.count("states",out.explored)
-    MGGrid.timed("path",start)
     return out
 end
 
 function reconstruct(node)
     if not node then return nil,"no destination" end
-    local result = {path={},distance=node.distance,cost=node.cost,exposure={},movementExposure={},
+    local result = {path={},distance=node.distance,cost=node.cost,exposure={},movementExposure={},conditionalExposure={},
         destination=MGGrid.point(node.x,node.y,node.size)}
     local stack = {}
     result.terrainStatus="known"
@@ -169,6 +195,7 @@ function reconstruct(node)
         if state and (state=="unavailable" or result.terrainStatus=="known") then result.terrainStatus=state end
         if node.exposure then MGRegistry.merge(result.exposure,node.exposure) end
         if node.movementExposure then MGRegistry.merge(result.movementExposure,node.movementExposure) end
+        if node.conditionalExposure then MGRegistry.merge(result.conditionalExposure,node.conditionalExposure) end
         node = node.previous
     end
     for i=#stack,1,-1 do

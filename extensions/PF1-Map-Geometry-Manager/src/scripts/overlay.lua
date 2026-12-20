@@ -11,6 +11,8 @@ function enabled() return mode~="off" end
 local colors={covered="8297ACFF",raw="86FFBB39",geometric="7549F1BC",active="8BD39BFF",
     overlap="808CC6FF",path="9073BCFF",goal="BEFFDE63",range="775AA7FF",estimate="85FFA642",saved="9324D8FF"}
 function clear(id)
+    MGRays.clear(id)
+    MGPlayerRange.invalidate(id)
     if route and route.map==id then route=nil end
     MGRanged.clear(id)
     local v=views[id]
@@ -50,7 +52,7 @@ local function paint(id,m,image)
         end
         layer[k]={x=p.x,y=p.y,color=color,actor=actor}
     end
-    local shooter,limit=MGRanged.current(m)
+    local shooter,positions=MGRanged.current(m)
     local showing=route and route.map==id
     if showing then
         shooter=nil
@@ -59,7 +61,9 @@ local function paint(id,m,image)
             for _,p in ipairs(MGGrid.cells(route.points[i])) do add(p,color,true,route.actor) end
         end
     elseif shooter then
-        layer=MGRanged.rows(m,shooter,limit,cx,cy,z,width,height)
+        for _,position in ipairs(positions) do
+            for _,cell in ipairs(MGGrid.cells(position)) do add(cell,"nearest",false,shooter) end
+        end
     elseif mode~="off" then
         local saved=MGNative.savedMap(m)
         local list=mode=="hover" and m.actors or m.allies
@@ -83,7 +87,7 @@ local function paint(id,m,image)
                     else cells=reach.geometric end
                     kind="saved"
                 end
-                if kind=="active" and not next(a.registrations) then cells=nil end
+                if kind=="active" and not MGRegistry.active(m,a) then cells=nil end
                 if kind=="geometric" or kind=="saved" then
                     for _,p in ipairs(covered or {}) do add(p,"covered",false,a) end
                 end
@@ -100,8 +104,7 @@ local function paint(id,m,image)
     end
     local index,span=0,math.max(1,math.floor(m.grid*z*.88))
     for _,p in pairs(layer) do
-        local columns=p.width or 1
-        local x=(m.ox+(p.x+columns/2)*m.grid-cx)*z+width/2
+        local x=(m.ox+(p.x+.5)*m.grid-cx)*z+width/2
         local y=(m.oy+(p.y+.5)*m.grid-cy)*z+height/2
         -- CoreRPG's 2D token widget space uses 100 units per square.
         -- Let the map transform the widget during zoom and pan even on
@@ -127,13 +130,13 @@ local function paint(id,m,image)
             local w=entry.widget
             if token then
                 local px,py=token.getPosition()
-                w.setPosition("center",100*((m.ox-px)/m.grid+p.x+columns/2),100*((m.oy-py)/m.grid+p.y+.5))
-                w.setSize(100*columns-12,88)
+                w.setPosition("center",100*((m.ox-px)/m.grid+p.x+.5),100*((m.oy-py)/m.grid+p.y+.5))
+                w.setSize(88,88)
             else
                 w.setPosition("topleft",x,y)
-                w.setSize(span+(columns-1)*m.grid*z,span)
+                w.setSize(span,span)
             end
-            w.setColor(colors[p.color] or MGRanged.color(p.color))
+            w.setColor(p.color=="nearest" and MGRanged.color() or colors[p.color])
             w.setVisible(true)
         end
     end
@@ -181,6 +184,9 @@ function previewPath(actor,path,epoch)
     end
 end
 function invalidate(id)
+    MGRays.clear(id)
+    MGPlayerRange.invalidate(id)
+    MGRanged.clear(id)
     if route and route.map==id then route=nil end
     if preview and preview.map==id then preview=nil; MGTrial.clearPreview() end
     if views[id] and mode=="off" and not preview then clear(id); return end
@@ -200,5 +206,5 @@ function show(value,map,points,path,estimate)
     if not scheduled then tick() end
 end
 function reactions(id)
-    if mode=="active" or (route and route.map==id) then changed(id) end
+    if mode=="active" or (route and route.map==id) or MGRanged.showing(id) then changed(id) end
 end

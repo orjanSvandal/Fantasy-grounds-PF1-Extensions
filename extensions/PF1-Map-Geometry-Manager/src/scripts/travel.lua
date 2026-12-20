@@ -63,16 +63,15 @@ local function transition(m,a,p,q,opt,parity,index,last)
     if mode=="step" and distance>5 then return nil,"step exceeds five feet" end
     local left=MGGrid.difference(p,q)
     local height=MGRegistry.elevation(m,a)
-    local exposure,risk=MGRegistry.departure(m,left,a,opt.relevant,height)
-    if mode=="step" or mode=="teleport" then risk={} end
-    if opt.safe and (MGRegistry.freshness(m)~="valid" or next(risk)) then
+    local exposure,risk,conditional=MGRegistry.departure(m,left,a,opt.relevant,height,opt,index)
+    if opt.safe and mode~="step" and mode~="teleport" and (MGRegistry.freshness(m)~="valid" or next(risk)) then
         return nil,"threatened or pending"
     end
     local event={id=a.id,actor=a.id,map=m.id,from=point(p),to=point(q),departed=left,
         entered=MGGrid.difference(q,p),index=index,type=mode,context=opt.context,
         distance=distance,cost=mode=="teleport" and 0 or distance*cost,parity=nextParity,
         terrain=cost,terrainStatus=knowledge,exposure=exposure,freshness=MGRegistry.freshness(m)}
-    event.movementExposure=risk
+    event.movementExposure,event.conditionalExposure,event.execution=risk,conditional,opt.execution
     event.fromHeight,event.toHeight=height,height
     if opt.allowed then
         local ok,allow,why=pcall(opt.allowed,a,event)
@@ -87,10 +86,11 @@ function validate(a,path,opt)
     if not m or m.problem then return nil,m and m.problem or "unknown map" end
     if type(path)~="table" or #path<1 or type(opt)~="table" or not types[opt.type or "normal"]
         or (opt.budget~=nil and not number(opt.budget)) or (opt.minimum~=nil and not number(opt.minimum))
-        or (opt.relevant and type(opt.relevant)~="function") then return nil,"invalid path options" end
+        or (opt.conditional and type(opt.conditional)~="function") or (opt.relevant and type(opt.relevant)~="function") then return nil,"invalid path options" end
+    if opt.snapshot and not opt._internal and not PF1MapGeometry.isCurrent(opt.snapshot) then return nil,"stale recommendation" end
     local start=opt.start or 1
     if not number(start) or start%1~=0 or start<1 or start>#path then return nil,"invalid start index" end
-    local r={valid=false,transitions={},cost=0,distance=0,terrainStatus="known",exposure={},movementExposure={},
+    local r={valid=false,transitions={},cost=0,distance=0,terrainStatus="known",exposure={},movementExposure={},conditionalExposure={},
         freshness=MGRegistry.freshness(m),revision=m.revision,epoch=m.epoch}
     local function fail(i,why) r.firstInvalid=i; r.reason=why; return r end
     if opt.map and opt.map~=m.id then return fail(start,"map changed") end
@@ -147,6 +147,7 @@ function validate(a,path,opt)
         if e.terrainStatus=="unavailable" or r.terrainStatus=="known" then r.terrainStatus=e.terrainStatus end
         MGRegistry.merge(r.exposure,e.exposure)
         MGRegistry.merge(r.movementExposure,e.movementExposure)
+        MGRegistry.merge(r.conditionalExposure,e.conditionalExposure)
     end
     if opt.type=="charge" and last==#path and previous+r.distance<(opt.minimum or 10) then
         return fail(last-1,"charge too short")
@@ -181,6 +182,7 @@ function decorate(e)
     e.type,e.context,e.movementID,e.transitionID,e.index=v.type,v.context,j.id,v.transitionID,v.index
     e.phase,e.movementExposure,e.exact="committed",v.movementExposure,true
     e.exposure,e.fullPath=v.exposure,j.path
+    e.conditionalExposure,e.execution=v.conditionalExposure,v.execution
     e.transitions[1]=v
     j.committed=e
 end
@@ -223,6 +225,7 @@ local function check(j)
     end
     local options={}
     for k,v in pairs(j.opt) do options[k]=v end
+    options.execution=options.execution or j.id
     options.start,options.budget,options.nextOnly=j.index,j.state.remaining,true
     options._internal,options._distance,options._parity=true,j.state.distance,j.parity
     local r,err=validate(a,j.path,options)

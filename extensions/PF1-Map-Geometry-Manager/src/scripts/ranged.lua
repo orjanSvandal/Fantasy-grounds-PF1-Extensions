@@ -1,10 +1,9 @@
--- A transient GM preview. Never publish wall/occupancy data to clients or
+-- The GM computes firing positions. Never publish wall/occupancy data or
 -- replace an actor's melee profile, threats, or a staged movement route.
 local active
 local previewCap=110 -- feet, applied after weapon and editor limits
-function color(kind)
-    return kind=="none" and "A309766D" or kind=="partial" and "AB48C9BE" or kind=="cover" and "AFB6F6EB" or nil
-end
+local highlight="BD24DCA2"
+function color() return highlight end
 
 function limit(node)
     if not node or DB.getValue(node,"type",0)~=1 then return end
@@ -25,79 +24,87 @@ function limit(node)
     return math.min(previewCap,increment*steps)
 end
 
-function hide(owner)
-    if not Session.IsHost then return MGPlayerRange.hide(owner) end
-    if not active or active.owner~=owner then return end
-    local id=active.map
-    active=nil
-    MGOverlay.changed(id)
+function enabled(node)
+    return node and DB.getValue(node,"mg_nearest",0)==1 and limit(node)
 end
 
+-- Only outgoing links count. An extra off-map CT target also disqualifies.
+function target(a)
+    local m=MGRegistry.maps[a.map]
+    if not m or m.problem then return end
+    local refs=a.instance and a.instance.getTargets and a.instance.getTargets() or {}
+    local found
+    for _,id in pairs(refs) do
+        local b=MGNative.actorForToken(m.id.."#"..tostring(id))
+        if not b or b==a or found then return end
+        found=b
+    end
+    local ct=DB.findNode and DB.findNode(a.id)
+    if ct then
+        local rows=DB.getChildList and DB.getChildList(ct,"targets") or DB.getChildren(ct,"targets")
+        for _,row in pairs(rows or {}) do
+            local b=m.actors[DB.getValue(row,"noderef","")]
+            if not b or b==a or (found and found~=b) then return end
+            found=b
+        end
+    end
+    return found
+end
+
+function nearest(a,t,node,view)
+    local cap=enabled(node)
+    if not cap or not t or t.map~=a.map then return end
+    local text=DB.getValue(node,"mg_target_distance","")
+    local max=tonumber(text)
+    if text~="" and (not max or max<0) then return end
+    local speed=DB.getValue(a.record,"speed.final",DB.getValue(a.record,"speed.total",0))
+    local increment=DB.getValue(node,"rangeincrement",0)
+    local function obj(mode)
+        return {id=mode,movement=mode,profile="weapon",target=t.id,cover="none",maxDistance=max,allOptimal=true}
+    end
+    local objectives={obj("stationary")}
+    if not view and speed>0 then objectives[2]=obj("normal") end
+    local report=MGTactical.search(a,{speed=speed,targets={t.id},partners={},
+        profiles={{id="weapon",type="ranged",increment=increment,increments=math.ceil(cap/increment),maxRange=cap}},
+        objectives=objectives,maxUniqueResults=1},view)
+    if not report or report.status~="feasible" then return end
+    if report.results[1].cost>0 then report=MGTactical.resume(report.context) end
+    local points={}
+    for _,r in ipairs(report.results) do points[#points+1]=r.destination end
+    return points
+end
+
+function showing(id) return active and active.map==id end
+function clear(id)
+    if active and (not id or active.map==id) then active=nil end
+end
+function cancel()
+    if active then
+        local id=active.map
+        active=nil
+        MGOverlay.changed(id)
+    end
+end
+function hide(owner)
+    if not Session.IsHost then return MGPlayerRange.hide(owner) end
+    if active and active.owner==owner then cancel() end
+end
 function show(node,owner)
     if not Session.IsHost then return MGPlayerRange.show(node,owner) end
-    if not MGNative.ready or not MGOverlay.enabled() then return end
-    local distance=limit(node)
-    if not distance then return end
+    cancel()
+    if not MGNative.ready or not MGOverlay.enabled() or not enabled(node) then return end
     local char=DB.getChild(node,"...")
     local ct=char and ActorManager.getCTNode(char)
     local a=ct and PF1MapGeometry.getActor(DB.getPath(ct))
     if not a or a.faction~="friend" then return end
-    local m=MGRegistry.maps[a.map]
-    if not m or m.problem or m.actors[a.id]~=a then return end
-    local old=active
-    active={map=m.id,actor=a.id,owner=owner,limit=distance}
-    if old and old.map~=m.id then MGOverlay.changed(old.map) end
-    MGOverlay.changed(m.id)
+    local points=nearest(a,target(a),node)
+    if not points then return end
+    active={map=a.map,actor=a.id,owner=owner,points=points,epoch=MGRegistry.maps[a.map].epoch}
+    MGOverlay.changed(a.map)
 end
-
 function current(m)
     if not active or active.map~=m.id then return end
     local a=m.actors[active.actor]
-    if not a or a.faction~="friend" or m.problem then active=nil; return end
-    return a,active.limit
-end
-
-function clear(id)
-    if active and (not id or active.map==id) then active=nil end
-end
-
--- Evaluate only cells intersecting the map viewport. Cache the last
--- rectangle per map across hover events until movement or geometry changes.
-function rows(m,a,limit,cx,cy,z,w,h)
-    limit=math.min(previewCap,limit)
-    local b=m.bounds
-    local n=math.floor(limit/m.units)
-    local l=math.max(b.left,a.x-n,math.floor((cx-w/(2*z)-m.ox)/m.grid))
-    local r=math.min(b.right-1,a.x+a.size-1+n,math.ceil((cx+w/(2*z)-m.ox)/m.grid)-1)
-    local t=math.max(b.top,a.y-n,math.floor((cy-h/(2*z)-m.oy)/m.grid))
-    local bottom=math.min(b.bottom-1,a.y+a.size-1+n,math.ceil((cy+h/(2*z)-m.oy)/m.grid)-1)
-    local key=table.concat({a.id,a.x,a.y,a.size,limit,m.epoch,m.revision,l,r,t,bottom,
-        tostring(a.config.ignoreAllies)},"/")
-    if m.shotKey==key then return m.shots end
-    local out,opt={}, {ranged=true,limit=limit,shadeOnly=true}
-    for y=t,bottom do
-        local run
-        for x=l,r do
-            local p=MGGrid.point(x,y)
-            local color
-            if not MGGrid.covers(a,x,y) and MGGrid.distance(m,a,p)<=limit then
-                -- A large target does not give itself soft cover.
-                local occupied=m.occupied[MGGrid.key(x,y)]
-                if occupied then p.id=next(occupied) end
-                local result=MGCover.test(m,a,p,opt)
-                if result and result.kind~="total" then color=result.kind end
-            end
-            -- Merge matching neighbors into horizontal strips, avoiding
-            -- one native bitmap allocation per square on longbow maps.
-            if not color then run=nil
-            elseif run and run.color==color then run.width=run.width+1
-            else
-                run={x=x,y=y,color=color,width=1}
-                out[#out+1]=run
-            end
-        end
-    end
-    m.shotKey,m.shots=key,out
-    MGGrid.count("rangedBuilds")
-    return out
+    if not a or active.epoch~=m.epoch or m.problem then active=nil; return end
+    return a,active.points
 end

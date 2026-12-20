@@ -1,5 +1,5 @@
 local debugOn,movement,last=false,false,nil
-local commands={"help","watch","barriers","cover","debug","status","refresh","reach","overlay","active","distance","los","loe","spread",
+local commands={"help","watch","barriers","coverdebug","cover","debug","status","refresh","reach","overlay","active","distance","los","loe","spread",
     "movementdebug","path","reachable","combat","show","stats"}
 local function say(text) Comm.addChatMessage({font="chatfont",text="[MG] "..tostring(text)}) end
 local function count(t) local n=0; for _ in pairs(t or {}) do n=n+1 end; return n end
@@ -211,7 +211,13 @@ function run(cmd,args)
     local words={}
     for word in (args or ""):lower():gmatch("%S+") do words[#words+1]=word end
     local arg=words[1]
+    if cmd=="coverdebug" then
+        if not MGRays.configure(arg) then return say("/mgcoverdebug on|off|1-16") end
+        if arg=="off" then return say("Cover rays off.") end
+        cmd,arg,words="cover",nil,{}
+    end
     if cmd=="help" then
+        say("/mgcoverdebug on|off|1-16 for adjacent melee. Select attacker and target.")
         say("/mgstep, /mgcharge, /mgprofiles, /mgpositions, /mgflank, /mgvalidate, /mgmove speed 100|0, /mgmove, /mgcancelmove")
         say("/mgstatus, /mgrefresh, /mgwatch on|off|probe|check, /mgdebug on|off, /mgstats [reset], /mgmovementdebug on|off")
         say("Select one token. /mgbarriers, /mgreach, /mgactive on|off, /mgoverlay hover|selected|all|raw|geometric|active|off")
@@ -351,7 +357,14 @@ function run(cmd,args)
             return say("/mgcover [melee|ranged] [ignoreallies]")
         end
         local opt={ranged=arg=="ranged",ignoreAllies=words[2]=="ignoreallies" or nil}
+        if MGRays.enabled then
+            MGRays.clear()
+            if not opt.ranged and a.size==1 and b.size==1 and math.max(math.abs(a.x-b.x),math.abs(a.y-b.y))==1 then
+                opt.trace={}
+            else say("Rays require two adjacent one-square creatures and melee.") end
+        end
         local r,err=MGCover.test(saved or m,a,b,opt)
+        if r and opt.trace then MGRays.draw(a,opt.trace,r,say) end
         if not r then return say(err) end
         local point=r.origin and (" | from "..coords(r.origin)) or ""
         local rule=r.adjacent and "adjacent melee" or opt.ranged and "ranged" or "reach"

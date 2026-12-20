@@ -1,5 +1,12 @@
 # Map & Geometry Manager changelog
 
+## 0.3.0
+
+- Replace the full ranged grid with optional nearest clear firing positions, weapon-specific target distance and a private current-position check for owners.
+- Add ordered, resumable tactical objectives, shared incremental pathfinding, tied optima and independent threat suppression handles to host API v1. Preserve the original twelve choices.
+- Add GM adjacent melee ray tracing without changing cover decisions. Add a map-scoped manual refresh toolbar action. Automatic LOS and door change detection remains deferred.
+- Lua simulations and archive validation only. Live host and owner verification remains outstanding.
+
 ## 0.2.8
 
 - Add the host-only previewPath API for temporary footprint highlights. Restore the previous display on release and preserve staged movement.

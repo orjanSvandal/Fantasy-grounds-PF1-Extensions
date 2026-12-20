@@ -53,26 +53,24 @@ local function put(id,x,y,n)
 end
 local a=put("archer",1,1,1)
 local b=put("target",4,1,2)
-local function grade(x,y,d)
-    for _,run in pairs(Q.rows(m,a,d or 50,300,250,1,600,500)) do
-        if run.y==y and x>=run.x and x<run.x+run.width then return run.color end
-    end
-end
-assert(not grade(1,1) and grade(4,1,15)=="none" and not grade(4,1,10))
-assert(grade(3,3,15)=="none" and not grade(3,3,10))
-local stamp=G.measurements().rangedBuilds
-assert(grade(2,2,10)=="none" and G.measurements().rangedBuilds==stamp)
-R.geometry(m,{{ax=2,ay=1.5,bx=2,by=2}})
-assert(grade(2,1)=="partial")
-R.geometry(m,{{ax=3,ay=0,bx=3,by=10}})
-assert(not grade(4,1))
-R.geometry(m,{})
+Session={IsHost=true}
+weapon.mg_nearest=1
+char["speed.final"]=30
+G.reset()
+local shots=Q.nearest(a,b,weapon)
+assert(#shots==1 and shots[1].x==1 and not G.measurements().searches)
+weapon.mg_target_distance="10"
+shots=Q.nearest(a,b,weapon)
+assert(#shots==3 and G.measurements().searches==1 and G.measurements().states<20)
+for _,p in ipairs(shots) do assert(p.x==2 and G.distance(m,p,b)<=10) end
+weapon.mg_target_distance=""
 put("screen",2,1,3)
-assert(grade(4,1)=="cover")
-assert(Q.color("none")~=Q.color("partial") and Q.color("partial")~=Q.color("cover") and not Q.color("total"))
-assert(not next(Q.rows(m,a,10,500,300,1,100,100)))
-print("Passed ranged limits, diagonal costs, three cover grades, cache and viewport filtering")
-
+shots=Q.nearest(a,b,weapon)
+assert(shots and (shots[1].x~=1 or shots[1].y~=1))
+R.geometry(m,{{ax=3,ay=0,bx=3,by=10}})
+assert(not Q.nearest(a,b,weapon))
+R.geometry(m,{})
+print("Passed stationary, tied minimum, optional distance, screen and full wall")
 -- Simulate two separate OOB endpoints. Never give the client the live map.
 local wire,requests,replies,widgets={},{},{},{}
 local function encode(v) wire[#wire+1]=v; return tostring(#wire) end
@@ -97,6 +95,7 @@ local function token(id,x,y,seen)
     return t
 end
 local source,target,screen=token(1,1,1,true),token(2,4,1,true),token(3,2,1,false)
+source.getTargets=function() return {2} end
 a.instance,b.instance,m.actors.screen.instance=source,target,screen
 local image={getDatabaseNode=function() return m.id end,getTokens=function() return {source,target,screen} end}
 ActorManager={getCTNode=function(n) if n==char then return ct end end,
@@ -123,35 +122,38 @@ local function endpoint(host)
     script.install()
     return script,function(msg) callbacks[msg.type](msg) end,callbacks
 end
-local _,host=endpoint(true)
+local server,host=endpoint(true)
 local client,receive,events=endpoint(false)
 owner=false
 client.show(weapon,1)
 assert(#requests==0)
 owner=true
+weapon.mg_nearest=0
+client.show(weapon,1)
+assert(#requests==0)
+weapon.mg_nearest=1
+source.getTargets=function() return {2,3} end
+client.show(weapon,1)
+assert(#requests==0)
+source.getTargets=function() return {2} end
 client.show(weapon,1)
 local q=decode(requests[1].data)
 assert(#q.list==1 and q.list[1].token=="2")
+G.reset()
 host(requests[1])
 local data=decode(replies[1].data)
-assert(#data.grades==1 and data.grades[1].codes=="n" and not data.map and not data.walls)
+assert(data.size==1 and not data.map and not data.path and not data.target and not G.measurements().searches)
 receive(replies[1])
 receive(replies[1])
-assert(#widgets==1 and widgets[1].color==Q.color("none"))
-client.hide(1)
+assert(#widgets==1 and widgets[1].color==Q.color())
+server.invalidate(m.id)
+receive(replies[2])
 assert(widgets[1].dead)
--- A hidden token added to a forged request cannot grant itself visibility.
-q.list[2]={token="3",x=125,y=75}
-host(requests[1])
-assert(#decode(replies[2].data).grades==1 and decode(replies[2].data).grades[1].codes=="n")
-q.weapon="../fake"
-host(requests[1])
-assert(#replies==2)
--- A late result after hover exit or loss of visibility must never paint.
 client.show(weapon,2)
 host(requests[2])
-client.hide(2)
+events.onTargetUpdate(source)
 receive(replies[3])
+assert(#widgets==1)
 client.show(weapon,3)
 host(requests[3])
 target.seen=false
@@ -160,65 +162,5 @@ assert(#widgets==1)
 target.seen,screen.seen,screen.public=true,true,true
 client.show(weapon,4)
 host(requests[4])
-receive(replies[5])
-assert(#widgets==3 and widgets[2].color==Q.color("cover"))
-events.onMove(target)
-assert(widgets[2].dead and widgets[3].dead)
--- GM-hidden token settings override an otherwise visible CT entry.
-screen.setting=false
-client.show(weapon,5)
-host(requests[5])
-local filtered=decode(replies[6].data)
-assert(#filtered.grades==1 and filtered.grades[1].codes=="n")
-filtered.actor="anotherArcher"
-receive(replies[6])
-assert(#widgets==3)
-print("Passed owned sheet, private replies, hidden blockers, stale replies and visible token highlights")
-
--- A composite longbow can shoot farther, but the overlay stops at 110 ft.
--- The player may request an override. The GM derives the capped range.
-m.bounds.right=32
-weapon.rangeincrement,weapon.mg_range_steps=110,20
-screen.seen=false
-R.remove("screen")
-local at=put("at",23,1,4)
-local beyond=put("beyond",24,1,5)
-at.instance,beyond.instance=token(4,23,1,true),token(5,24,1,true)
-local function rowAt(x)
-    for _,run in ipairs(Q.rows(m,a,1100,800,250,1,1600,500)) do
-        if run.y==1 and x>=run.x and x<run.x+run.width then return run.color end
-    end
-end
-assert(rowAt(23) and not rowAt(24))
--- This limit applies only to the preview, including for GM-initiated shots.
-assert(MGCover.test(m,a,beyond,{ranged=true,limit=1100}))
-local traces,test=0,MGCover.test
-MGCover.test=function(view,src,dest,opt)
-    traces=traces+1
-    assert(opt.limit==110 and G.distance(view,src,dest)<=110)
-    return test(view,src,dest,opt)
-end
-image.getTokens=function() return {source,beyond.instance} end
-client.show(weapon,6)
-host(requests[6])
-assert(traces==0 and #replies==6)
-image.getTokens=function() return {source,at.instance,beyond.instance} end
-client.show(weapon,7)
-decode(requests[7].data).limit=1100
-host(requests[7])
-local grades=decode(replies[7].data).grades
-assert(#grades==1 and grades[1].i==1 and grades[1].codes~="-")
-assert(traces==1)
-receive(replies[7])
-assert(#widgets==4)
-client.hide(7)
--- A 2x2 target at the boundary gets two shaded and two blank cells.
-R.remove("beyond")
-at.size,at.cells=2,G.cells(G.point(23,1,2))
-image.getTokens=function() return {source,at.instance} end
-client.show(weapon,8)
-host(requests[8])
-assert(decode(replies[8].data).grades[1].codes:match("^[npc]%-[npc]%-$"))
-assert(traces==3)
-MGCover.test=test
-print("Passed 110 ft Actions cap on host and player, overrides, partial footprints")
+assert(#replies==4 and not G.measurements().searches)
+print("Passed private current-position preview, ownership, hidden actors, late replies and invalidation")

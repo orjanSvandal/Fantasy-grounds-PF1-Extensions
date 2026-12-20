@@ -1,13 +1,41 @@
 <?xml version="1.0" encoding="utf-8"?>
 <root>
+    <string name="pf1mg_refresh_tip">Refresh Map Geometry</string>
+    <windowclass name="imagewindow_toolbar" merge="join">
+        <sheetdata>
+            <toolbar_action_right name="pf1mg_refresh" insertbefore="image_separator_mode">
+                <gmvisibleonly />
+                <initbyname />
+                <script>
+                    function onInit()
+                        if not Session.IsHost then setVisible(false) return end
+                        ToolbarManager.initButton(self, getName())
+                    end
+                </script>
+            </toolbar_action_right>
+        </sheetdata>
+    </windowclass>
     <!-- Leave attack buttons, modifier controls and drag handlers native. -->
     <windowclass name="char_weapon" merge="join">
         <script file="campaign/ranged.lua" />
     </windowclass>
     <windowclass name="char_weapon_editor_main" merge="join">
         <sheetdata>
+            <label_column name="mg_nearest_label" insertbefore="header_attack">
+                <static text="Clear shot" />
+                <tooltip text="Show nearest no-cover positions" />
+            </label_column>
+            <button_checkbox_column name="mg_nearest" insertbefore="header_attack">
+                <tooltip text="Show nearest no-cover positions on hover" />
+            </button_checkbox_column>
+            <label_column name="mg_distance_label" insertbefore="header_attack">
+                <static text="Max dist. (ft)" />
+            </label_column>
+            <string_column name="mg_target_distance" insertbefore="header_attack">
+                <tooltip text="Maximum target distance in feet. Leave empty for the weapon preview limit." />
+            </string_column>
             <label_column name="mg_steps_label" insertbefore="header_attack">
-                <static text="Map range increments (0 = auto)" />
+                <static text="Increments" />
             </label_column>
             <number_column name="mg_range_steps" insertbefore="header_attack">
                 <min>0</min>

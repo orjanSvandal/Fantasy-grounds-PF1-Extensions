@@ -304,9 +304,19 @@ local function refreshMap(id,full,force)
         if m then MGRegistry.geometry(m,{},"image read failed"); invalidate(id) end
     end
 end
-function refresh()
+function refresh(only)
     if not Session.IsHost then return end
-    for id in pairs(images) do refreshMap(id,true,true) end
+    for id in pairs(images) do
+        if not only or id==only then
+            refreshMap(id,true,true)
+            local m=MGRegistry.maps[id]
+            if m then
+                m.lines,m.lineCount={},0
+                MGRegistry.touch(m)
+                invalidate(id)
+            end
+        end
+    end
     MGOverlay.draw()
 end
 local function toggleSummary(m)
@@ -421,7 +431,12 @@ function onTabletopInit()
     GameManager.addEventFunction("onImageInit",opened)
     GameManager.addEventFunction("onImageClose",closed)
     Token.addEventHandler("onMove",moved)
-    Token.addEventHandler("onTargetUpdate",function() MGOverlay.draw() end)
+    Token.addEventHandler("onTargetUpdate",function()
+        MGRays.clear()
+        MGRanged.cancel()
+        MGPlayerRange.invalidate()
+        MGOverlay.draw()
+    end)
     Token.addEventHandler("onHover",function(t,over)
         local key,id=tokenKey(t)
         MGOverlay.hover(id,key,over)
@@ -438,7 +453,7 @@ function onTabletopInit()
         CombatManager.addAllCombatantFieldChangeHandler(field,"onUpdate",fieldChanged)
     end
     DB.addHandler(CombatManager.getTrackerPath()..".*","onDelete",function(ct) forget(DB.getPath(ct)) end)
-    OptionsManager.registerCallback("HRDD",refresh)
+    OptionsManager.registerCallback("HRDD",function() refresh() end)
     for _,image in ipairs(ImageManager.getActiveImages()) do opened(image) end
     MGDebug.install()
     MGTrial.install()
