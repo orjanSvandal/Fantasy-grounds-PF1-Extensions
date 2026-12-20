@@ -103,6 +103,9 @@ function writeSettings(action, config)
     if not action or not (Session.IsHost or DB.isOwner(action)) or (DB.isReadOnly and DB.isReadOnly(action)) then
         return nil, "Copy the spell to an editable character or NPC sheet first."
     end
+    if config.shape == "teleport" and not PF1SpellTeleport.available() then
+        return nil, "Enable Geo teleportation to edit this spell."
+    end
     if config.shape == "wall" and not wallPlacementProvider then return nil, "Enable Wall Draw to use its placement settings." end
     if config.tokenFormula and not PF1SpellTargetDuration.save(action, config.tokenFormula) then
         return nil, "Could not save the spell token's duration."
@@ -1010,6 +1013,10 @@ local function mapContext(action, openMap, placement)
         local spreadKeyword = PF1SpellTargetSuggestions.isSpread(details)
         settings, reason = PF1SpellTargetRules.resolve(config, details.cl, details.range, reach, spreadKeyword, actor)
         if not settings then return nil, reason end
+        if settings.teleport then
+            if not PF1SpellTeleport.available() then return nil, "Enable Geo teleportation for this Cast." end
+            if image.getGridType() ~= "square" then return nil, "Teleport needs a square grid." end
+        end
     else
         -- A passive hover only needs the spell range or its saved override.
         -- Area, angle, and target-count settings are validated during placement.

@@ -132,6 +132,10 @@
             <pf1at_form_choice name="shape"><bounds>18,115,260,27</bounds></pf1at_form_choice>
             <pf1at_form_label name="originLabel"><bounds>300,94,274,20</bounds><static text="Start / center" /></pf1at_form_label>
             <pf1at_form_choice name="origin"><bounds>300,115,274,27</bounds></pf1at_form_choice>
+            <pf1at_form_label name="participantsLabel"><bounds>300,94,274,20</bounds><static text="First selection" /><invisible /></pf1at_form_label>
+            <pf1at_form_choice name="participants"><bounds>300,115,274,27</bounds><invisible /></pf1at_form_choice>
+            <pf1at_form_label name="destinationLabel"><bounds>18,218,260,20</bounds><static text="Destination" /><invisible /></pf1at_form_label>
+            <pf1at_form_choice name="destination"><bounds>18,240,260,27</bounds><invisible /></pf1at_form_choice>
             <stringcontrol name="wallHint">
                 <bounds>18,164,550,36</bounds><font>pf1at_dialog_hint</font>
                 <static text="Cast opens Wall Draw to choose the wall's form, dimensions, and durability." /><invisible /><readonly />

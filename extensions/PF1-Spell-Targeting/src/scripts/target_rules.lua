@@ -2,7 +2,7 @@
 -- the resolved values to map pixels before testing geometry.
 -- A spread setting of -1 follows the selected shape and spell text.
 local tDefaults = {
-    shape = "circle", origin = "point", endOrigin = "", faction = "all", excludeSelf = 0,
+    shape = "circle", participants = "self", destination = "map", origin = "point", endOrigin = "", faction = "all", excludeSelf = 0,
     sizeMode = "fixed", sizeFixed = 20, sizeBase = 0, sizeStep = 1, sizeMultiplier = 1, sizeSkill = "",
     rangeMode = "spell", rangeFixed = 30, rangeBase = 0, rangeStep = 1, rangeMultiplier = 1, rangeSkill = "",
     countMode = "unlimited", countFixed = 1, countBase = 0, countStep = 1, countMultiplier = 1, countSkill = "", countCap = 0,
@@ -184,7 +184,10 @@ function resolve(config, cl, spellRange, reach, spreadKeyword, actor)
     local errorText
     result.range, errorText, result.rangeUnknown = resolveRange(config, cl, spellRange, reach, actor)
     if errorText then return nil, errorText end
-    if config.shape ~= "targets" or config.origin ~= "caster" then
+    if config.shape == "teleport" then
+        result.teleport, result.selfOnly = config.destination, config.participants == "self"
+        result.shape, result.origin, result.createToken = "targets", "caster", false
+    elseif config.shape ~= "targets" or config.origin ~= "caster" then
         result.size, errorText = configuredQuantity(config, "size", cl, actor)
         if errorText then return nil, errorText end
         if not result.size or result.size <= 0 then return nil, "The area size must be greater than zero." end
@@ -196,7 +199,7 @@ function resolve(config, cl, spellRange, reach, spreadKeyword, actor)
     if config.shape == "cubes" then
         if not result.cap or result.cap < 1 then return nil, "Set a maximum of at least one cube in Area Targets." end
         result.origin, result.cubeLimit, result.cap = "point", result.cap, nil
-    elseif config.shape == "targets" then
+    elseif result.shape == "targets" then
         result.spacingMode = config.spacingMode
         if config.maxSpacing and config.maxSpacing > 0 then result.maxSpacing = config.maxSpacing end
     end

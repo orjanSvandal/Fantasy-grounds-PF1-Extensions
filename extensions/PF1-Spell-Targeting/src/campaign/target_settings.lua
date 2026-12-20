@@ -4,10 +4,13 @@ local previewCast, castNormally
 local durationDetails, durationDraft, durationDefault, legacyRounds
 local spreadKeyword, suggestedSpread, wallOptions, suggestion
 local chooseSkill = "— Choose a skill —"
+local savedTeleport
 local tChoices = {
+    participants = { { "self", "Self" }, { "targets", "Targets" } },
+    destination = { { "map", "Map Location" }, { "swap", "Swap" } },
     shape = { { "off", "Off" }, { "targets", "Targets" }, { "circle", "Circle" },
         { "cone", "Cone" }, { "line", "Line" }, { "burst", "Burst" }, { "cubes", "Shapable cubes" },
-        { "wall", "From Wall Draw" } },
+        { "teleport", "Teleport" }, { "wall", "From Wall Draw" } },
     origin = { { "caster", "Caster" }, { "point", "Point on map" }, { "target", "Creature on map" } },
     endOrigin = { { "direction", "Map direction (full length)" }, { "point", "Point on map" },
         { "target", "Creature on map" }, { "caster", "Caster" } },
@@ -38,6 +41,9 @@ local function selected(key)
 end
 
 local function available(key, value)
+    if value == "teleport" then
+        return savedTeleport or (not manual and not previewCast and PF1SpellTeleport.available())
+    end
     if value == "wall" then return wallOptions end
     if value == "skill" then return casterSkills ~= nil and not (manual or previewCast) end
     if not (manual or previewCast) then return true end
@@ -49,7 +55,7 @@ local function available(key, value)
 end
 
 local function usesSize(shapeName, start)
-    return shapeName ~= "off" and shapeName ~= "wall" and (shapeName ~= "targets" or start ~= "caster")
+    return shapeName ~= "teleport" and shapeName ~= "off" and shapeName ~= "wall" and (shapeName ~= "targets" or start ~= "caster")
 end
 
 local function showFormula(field, enabled, mode)
@@ -110,7 +116,8 @@ end
 local function loadConfig(config, note, spellSpreads)
     config.endOrigin = PF1SpellTargetRules.endpoint(config)
     suggestion = note and ("Suggested from the spell record. " .. note) or ""
-    local choiceControls = { shape = shape, origin = origin, endOrigin = endOrigin, faction = faction, excludeSelf = excludeSelf,
+    savedTeleport = config.shape == "teleport"
+    local choiceControls = { participants = participants, destination = destination, shape = shape, origin = origin, endOrigin = endOrigin, faction = faction, excludeSelf = excludeSelf,
         sizeMode = sizeMode, rangeMode = rangeMode, countMode = countMode, spread = spread, spacingMode = spacingMode }
     numbers = { sizeFixed = sizeFixed, sizeMultiplier = sizeMultiplier, rangeFixed = rangeFixed,
         rangeMultiplier = rangeMultiplier, countFixed = countFixed, countMultiplier = countMultiplier,
@@ -255,8 +262,13 @@ function update()
     local cubes = mode == "cubes"
     local fixed = manual or previewCast
     if fixed and cubes and selected("countMode") == "unlimited" then countMode.setValue("Fixed count") end
-    originLabel.setVisible(not wall and not cubes)
-    origin.setVisible(not wall and not cubes)
+    local teleport = mode == "teleport"
+    originLabel.setVisible(not wall and not cubes and not teleport)
+    origin.setVisible(not wall and not cubes and not teleport)
+    participantsLabel.setVisible(teleport)
+    participants.setVisible(teleport)
+    destinationLabel.setVisible(teleport)
+    destination.setVisible(teleport)
     factionLabel.setVisible(not wall)
     faction.setVisible(not wall)
     selfLabel.setVisible(not wall)
@@ -299,14 +311,14 @@ function update()
     local canSpread = mode == "circle" or mode == "burst" or mode == "cone" or cubes
     spreadLabel.setVisible(canSpread)
     spread.setVisible(canSpread)
-    local targets = mode == "targets"
+    local targets = mode == "targets" or (teleport and selected("participants") == "targets")
     spacingModeLabel.setVisible(targets)
     spacingMode.setVisible(targets)
     maxSpacingLabel.setVisible(targets)
     maxSpacing.setVisible(targets)
     coneAngleLabel.setVisible(mode == "cone")
     coneAngle.setVisible(mode == "cone")
-    local canCreateToken = not wall and mode ~= "off"
+    local canCreateToken = not teleport and not wall and mode ~= "off"
     createToken.setVisible(canCreateToken)
     createTokenLabel.setVisible(canCreateToken)
     local hasToken = not manual and canCreateToken and createToken.getValue() == 1
@@ -323,7 +335,7 @@ local function readConfig()
     if selected("shape") == "wall" then return { shape = "wall" } end
     local config = {}
     for key in pairs(choices) do config[key] = selected(key) end
-    config.createToken = createToken.getValue()
+    config.createToken = config.shape == "teleport" and 0 or createToken.getValue()
     if durationDetails then
         config.tokenRounds = legacyRounds
         if config.createToken == 1 then

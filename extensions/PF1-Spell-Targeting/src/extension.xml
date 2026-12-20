@@ -19,6 +19,7 @@
         <script name="PF1SpellTargetDuration" file="scripts/target_duration.lua" />
         <script name="PF1SpellTargetMarkers" file="scripts/target_markers.lua" />
         <script name="PF1SpellTargetPresets" file="scripts/target_presets.lua" />
+        <script name="PF1SpellTeleport" file="scripts/teleport.lua" />
         <script name="PF1SpellTargeting" file="scripts/manager_spell_targeting.lua" />
         <script name="PF1SpellTargetToolbar" file="scripts/map_toolbar.lua" />
         <includefile source="graphics/dialog.xml" />
