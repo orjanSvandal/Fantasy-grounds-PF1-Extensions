@@ -1,6 +1,8 @@
 # Skill Checks
 
-Current version: 1.4.12
+Current version: 1.5.0
+
+Host extensions can [execute a check and receive its final result](src/API.md) without opening the editor. Run the API regression from the repository root with `lua5.1 extensions/PF1-Skill-Checks/tests/public_api.lua`.
 
 Copy the .ext to the Fantasy Grounds data folder under `extensions/`. Replace any earlier copy before enabling it. See [installation](../../README.md#installation).
 

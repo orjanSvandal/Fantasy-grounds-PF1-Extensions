@@ -246,7 +246,21 @@ function open()
     Interface.openWindow(sWindow, "")
 end
 
+local closing = false
+local executions = {}
+local function onCombatantDeleted(node)
+    if not next(executions) then return end
+    local path = DB.getPath(node)
+    for check in pairs(executions) do
+        if path == check.sourcePath or path == check.targetPath then check.cancel() end
+    end
+end
+
 function onTabletopInit()
+    closing = false
+    if Session.IsHost and CombatManager and CombatManager.setCustomDeleteCombatantHandler then
+        CombatManager.setCustomDeleteCombatantHandler(onCombatantDeleted)
+    end
     PF1FG.registerResultObserver("skill", "quick", onResult)
     Comm.registerSlashHandler("skillcheck", open, "Open Skill Checks")
     if OptionsManager and OptionsManager.registerButton then
@@ -258,7 +272,134 @@ function onTabletopInit()
     end)
 end
 
+-- Public host checks are session-local. Remove the request before invoking
+-- external code so re-entry, late dice and repeated cancellations are harmless.
+apiVersion = 1
+local reactionProvider
+
+local function reactions()
+    local api = PF1TR and PF1TR.version == 1 and PF1TR.api
+    if not api or not api.has or not api.publish or not api.registerEvent or not api.subscribe then return end
+    if reactionProvider ~= api then
+        api.registerEvent("pf1skillcheck", { preliminary = { success = true, failure = true, cancel = true } })
+        reactionProvider = api
+    end
+    return api
+end
+
+local function startExecution(request, check, finish)
+    if closing or not Session.IsHost then return check.fail("Checks require an active host session.") end
+    if type(request) ~= "table" then return check.fail("Expected a check request.") end
+    check.source, check.target = request.source, request.target
+    local source, target = actorPath(check.source), actorPath(check.target)
+    if not source or not target then return check.fail("Both actors must be in the Combat Tracker.") end
+    check.sourcePath, check.targetPath = source, target
+    if request.opposed ~= nil and type(request.opposed) ~= "boolean" then return check.fail("Expected boolean opposed.") end
+    if (request.skill and request.ability) or (request.node and (request.skill or request.ability))
+        or (request.defense and request.formula) then return check.fail("Choose one check and one defense.") end
+    for _, key in ipairs({ "modifier", "defenseModifier" }) do
+        if request[key] ~= nil and (type(request[key]) ~= "number" or not PF1SkillRolls.finite(request[key])) then
+            return check.fail("Invalid " .. key)
+        end
+    end
+    local tr = reactions()
+    local function guard(fn, ...)
+        if not executions[check] then return end
+        local ok, err = pcall(fn, ...)
+        if not ok then check.fail(err) end
+    end
+
+    -- Native rolled reactions hold the result handler. Final notifications
+    -- start after that handler returns, so wait for the matching finished event.
+    local waiting, nextStep, expectFinal = {}, nil, false
+    local function resume()
+        if nextStep and not expectFinal and not next(waiting) then
+            local step = nextStep
+            nextStep = nil
+            guard(step)
+        end
+    end
+    if tr then
+        local key = "PF1SkillChecks." .. check.id
+        check.unsubscribe = function() tr.subscribe(key, nil) end
+        tr.subscribe(key, function(stage, event)
+            local roll = event.metadata
+            if type(roll) ~= "table" then return end
+            local id = roll.sPF1ACDef or (roll.sDesc or ""):match("%[PF1ACDEF (%d+)%]")
+            if not id or tostring(id) ~= check.rollId then return end
+            if stage == "published" then waiting[event.id] = true end
+            if stage == "finished" then
+                waiting[event.id] = nil
+                if event.cancelled then return check.cancel() end
+                if event.phase == "final" then expectFinal = false end
+                resume()
+            end
+        end)
+    end
+    check.track = function(id, discard)
+        check.rollId, check.discard = id, discard
+    end
+    check.afterRoll = function(roll, step)
+        local kind = roll.sType
+        expectFinal = tr and (kind == "skill" or kind == "ability") and tr.has(kind, "final")
+        nextStep = step
+        resume()
+    end
+
+    check.verdict = function(success, total, dc, label)
+        local reverse = check.config.reverseactors == 1
+        local actor, other = reverse and check.target or check.source, reverse and check.source or check.target
+        local function deliver(event)
+            if event.cancelled or event.finalResult == "cancel" then return check.cancel() end
+            if event.finalResult ~= "success" and event.finalResult ~= "failure" then
+                return check.fail("Missing final reaction verdict.")
+            end
+            local passed = event.finalResult == "success"
+            local margin = total - dc
+            deliverResult(check, { roller = name(actor), skill = check.label, total = total },
+                passed and "SUCCESS" or "FAILURE", string.format("%s %s %g", name(other), label, dc))
+            if passed and #check.config.effects > 0 then PF1CheckEffects.apply(check, margin) end
+            finish({ status = "resolved", success = passed, total = total, dc = dc, margin = margin })
+        end
+        local result = success and "success" or "failure"
+        if not tr or not tr.has("pf1skillcheck", "preliminary") then return deliver({ finalResult = result }) end
+        local event = { event = "pf1skillcheck", phase = "preliminary", source = actorPath(actor),
+            target = actorPath(other), result = result, total = total, defense = dc,
+            skill = check.config.sRollType == "skill" and check.config.sRollChoice or nil,
+            validate = function(_, op) return op == "success" or op == "failure" or op == "cancel" end }
+        local id, err = tr.publish(event, function(final) guard(deliver, final) end)
+        if not id then check.fail(err or "Reaction processing failed.") end
+    end
+    PF1AttackChecks.runPublicCheck(check, request)
+end
+
+function execute(request, callback)
+    if type(callback) ~= "function" then return nil, "A completion callback is required." end
+    nSerial = nSerial + 1
+    local check = { id = nSerial }
+    local function finish(result)
+        if not executions[check] then return end
+        executions[check] = nil
+        if check.discard then pcall(check.discard) end
+        if check.unsubscribe then pcall(check.unsubscribe) end
+        local ok, err = pcall(callback, result)
+        if not ok then PF1FG.logIssue("Skill check callback", err) end
+    end
+    check.cancel = function() finish({ status = "cancelled" }) end
+    check.fail = function(reason) finish({ status = "error", message = tostring(reason) }) end
+    executions[check] = true
+    local ok, err = pcall(startExecution, request, check, finish)
+    if not ok then check.fail(err) end
+    return check.cancel
+end
+
 -- Pending roll callbacks and accepted request IDs belong to this tabletop.
 function onTabletopClose()
+    closing = true
+    for check in pairs(executions) do check.cancel() end
+    if Session.IsHost and CombatManager and CombatManager.removeCustomDeleteCombatantHandler then
+        CombatManager.removeCustomDeleteCombatantHandler(onCombatantDeleted)
+    end
+    reactionProvider = nil
     tPending, tPlayerChecks = {}, {}
 end

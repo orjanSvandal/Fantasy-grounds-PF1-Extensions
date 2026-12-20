@@ -231,10 +231,10 @@ end
 
 -- Treat an unconfigured action or an unmodified standard attack versus AC as a
 -- normal native roll. A custom check opts in through its own saved action.
-local function activeConfig(node)
+local function activeConfig(node, explicit)
     if not hasConfig(node) then return end
     local bCastCheckSelected = false
-    if DB.getValue(node, "type", "") == "cast" then
+    if not explicit and DB.getValue(node, "type", "") == "cast" then
         local attackType = DB.getValue(node, "atktype", "")
         if attackType == "" or attackType == "none" then return end
         bCastCheckSelected = attackType == sCastCheck
@@ -244,7 +244,7 @@ local function activeConfig(node)
     if config.problem then return config end
     local rollModes, targetModes = getEditorModes()
     config.sRollType, config.sTargetType = rollModes[config.rollmode + 1].key, targetModes[config.targetmode + 1].key
-    if not bCastCheckSelected and config.sRollType == "attack" and config.sTargetType == "ac" and
+    if not explicit and not bCastCheckSelected and config.sRollType == "attack" and config.sTargetType == "ac" and
         config.rollmod == 0 and config.targetmod == 0 and #config.effects == 0 and config.targetopposed == 0 and
         config.rollstatic == 0 and config.rollterms == "" and config.targetterms == "" and config.reverseactors == 0 then return end
     if config.reverseactors == 1 and config.sRollType == "attack" then
@@ -576,6 +576,7 @@ local function resolveFeint(check, nDC, nTotal, bOpposed)
         sDetail = string.format(" [%s %g]", bOpposed and "Opposed Feint" or "Feint DC", nDC)
         if nPenalty > 0 then sDetail = sDetail .. string.format(" [Feint penalty -%g]", nPenalty) end
     end
+    if check.verdict then return check.verdict(bHit, nTotal, nDC, "Feint") end
     local sTarget = ActorManager.getDisplayName(defender(check))
     local sResult, sIcon = "[MISS]", "roll_attack_miss"
     if bHit then sResult, sIcon = "[HIT]", "roll_attack_hit" end
@@ -587,6 +588,11 @@ local function resolveFeint(check, nDC, nTotal, bOpposed)
 end
 
 local resolveHost, resolveReverse, resolveSource
+
+local function checkError(check, reason)
+    if check.fail then return check.fail(reason) end
+    messageError(reason)
+end
 
 -- A native attack or grapple result handler would compare defense itself. Display
 -- that roll's dice directly here and reserve the outcome for this controller.
@@ -608,16 +614,20 @@ local function onResult(previous, rSource, rTarget, rRoll, ...)
         local pending = tDefences[tostring(id)]
         if not pending or getActorPath(rSource) ~= pending.roller then return true end
         tDefences[tostring(id)] = nil
-        local shown = displayRoll(rRoll, sDefenceTag)
-        showCheck(previous, rSource, rTarget, shown, ...)
-        local nTotal = PF1SkillRolls.getTotal(shown)
-        if nTotal then
-            local ok, err = pcall(pending.finish, nTotal, shown, rRoll)
-            if pending.release then pending.release() end
-            if not ok then error(err, 0) end
-        else
-            if pending.release then pending.release() end
-            messageError("No opposing roll total was received.")
+        local function resolvePending(...)
+            local shown = displayRoll(rRoll, sDefenceTag)
+            showCheck(previous, rSource, rTarget, shown, ...)
+            local total = PF1SkillRolls.getTotal(shown)
+            if not total then return checkError(pending.check, "No roll total was received.") end
+            if pending.check.afterRoll then
+                return pending.check.afterRoll(rRoll, function() pending.finish(total, shown, rRoll) end)
+            end
+            pending.finish(total, shown, rRoll)
+        end
+        local ok, err = pcall(resolvePending, ...)
+        pending.release()
+        if not ok then
+            if pending.check.fail then pending.check.fail(err) else error(err, 0) end
         end
         return true
     end
@@ -793,15 +803,23 @@ local function compare(check, defense, nDC)
         if check.firstDie == 1 then bHit = false end
         if check.firstDie == 20 then bHit = true end
     end
+    if check.verdict then return check.verdict(bHit, nTotal, nDC, defense.label) end
     outputAttack(check, defense.label, nDC, bHit, bTie, nTotal)
     finishCheck(check, bHit, nTotal - nDC)
+end
+
+-- CoreRPG discards cancelled manual dice without invoking a result handler.
+function cancelManualCheck(description)
+    local id = (description or ""):match(sDefenceTag)
+    local pending = id and tDefences[id]
+    if pending and pending.check.cancel then pending.check.cancel() end
 end
 
 -- Both the reversed primary roll and an opposed defense use the same pending
 -- callback mechanism. Retain Auto Damage's context across asynchronous dice.
 local function launchCheckRoll(check, rActor, rOther, rRoll, finish)
     if not PF1FG.ensureResultObserver(rRoll.sType) then
-        messageError("The check result handler is unavailable."); return false
+        checkError(check, "The check result handler is unavailable."); return false
     end
     nDefence = nDefence + 1
     local id = tostring(nDefence)
@@ -810,34 +828,49 @@ local function launchCheckRoll(check, rActor, rOther, rRoll, finish)
     local function release()
         if lease then data.release(lease); lease = nil end
     end
-    tDefences[id] = { roller = getActorPath(rActor), finish = finish, release = release }
+    tDefences[id] = { check = check, roller = getActorPath(rActor), finish = finish, release = release }
+    if check.track then
+        check.track(id, function()
+            if tDefences[id] then
+                tDefences[id] = nil
+                release()
+            end
+        end)
+    end
     rRoll.sPF1ACDef = id
     rRoll.sDesc = rRoll.sDesc .. " [PF1ACDEF " .. id .. "]"
     rRoll.bSecret = check.secret or check.fromClient or nil
     local function rollPending()
-        if not tDefences[id] then return end
+        local pending = tDefences[id]
+        if not pending or pending.started then return end
+        pending.started = true
         if lease and not data.associate(lease, rActor, rRoll, { rOther }) then
             tDefences[id] = nil
             release()
-            messageError("The stored roll context is no longer available.")
+            checkError(check, "The stored roll context is no longer available.")
             return
         end
         local ok, err = pcall(ActionsManager.actionDirect, rActor, rRoll.sType, { rRoll }, { { rOther } })
-        if not ok then
+        if not ok or err == false then
             tDefences[id] = nil
             release()
             PF1FG.logIssue("Check roll launch", err)
-            messageError("Could not launch the check roll.")
+            checkError(check, "Could not launch the check roll.")
         end
     end
-    if Timer and Timer.start then Timer.start(0.01, rollPending) else rollPending() end
+    if Timer and Timer.start then
+        local ok, scheduled = pcall(Timer.start, 0.01, rollPending)
+        if not ok or scheduled == false then rollPending() end
+    else
+        rollPending()
+    end
     return true
 end
 
 local function finishDefense(check, nTerms)
     local ok, defense, err = pcall(getDefense, check, nTerms)
     if not ok then PF1FG.logIssue("Attack Check defense calculation", defense) end
-    if not ok or not defense then messageError(err or "Could not calculate the target's defense."); return end
+    if not ok or not defense then checkError(check, err or "Could not calculate the target's defense."); return end
     if not defense.roll then return compare(check, defense, defense.value) end
     launchCheckRoll(check, defender(check), roller(check), defense.roll, function(nDC)
         compare(check, defense, nDC)
@@ -849,13 +882,13 @@ local function resolveTerms(check, formula, actor, other, finish)
         return launchCheckRoll(check, actor, other, roll, callback)
     end
     local function complete(total, err)
-        if not total then messageError(err or "Could not calculate the formula."); return end
+        if not total then checkError(check, err or "Could not calculate the formula."); return end
         finish(check, total)
     end
     local ok, err = pcall(PF1CheckFormula.resolve, formula, actor, other, check, launch, complete)
     if not ok then
         PF1FG.logIssue("Attack Check formula", err)
-        messageError("Could not resolve the check formula.")
+        checkError(check, "Could not resolve the check formula.")
     end
 end
 
@@ -879,10 +912,9 @@ resolveSource = function(check)
     end)
 end
 
--- The initiating native action is a zero-dice dispatch, owned by the sheet.
--- Build the actual primary roll only once its selected target is known. Stored
--- operands have already been captured using the original SELF/TARGET roles.
-local function finishReverse(check, nTerms)
+-- Public and reversed checks share the primary roll builder. Stored operands
+-- have already been captured using the original SELF/TARGET roles.
+local function finishPrimary(check, nTerms)
     local config = check.config
     local rActor, rOther = roller(check), defender(check)
     local nModifier = config.rollmod + nTerms
@@ -894,10 +926,11 @@ local function finishReverse(check, nTerms)
             check.storedResultRoll.nTotal = nTotal
             check.storedResultRoll.aDice = shown and shown.aDice or {}
         end
+        check.casterLevel = nil
         resolveHost(check)
     end
     if config.sRollType == "stored" then
-        if check.storedRoll == nil then messageError("Stored Roll unavailable: " .. config.rollstored); return end
+        if check.storedRoll == nil then checkError(check, "Stored Roll unavailable: " .. config.rollstored); return end
         check.static = true
         return resolveValue(check.storedRoll + nModifier)
     end
@@ -906,20 +939,23 @@ local function finishReverse(check, nTerms)
         return resolveValue(nModifier)
     end
     local rRoll, sError
-    if config.sRollType == "d20" then
+    if config.sRollType == "attack" and check.nativeAttack then
+        rRoll = check.nativeAttack
+        rRoll.nMod = (rRoll.nMod or 0) + nModifier
+    elseif config.sRollType == "d20" then
         rRoll = PF1CheckFormula.makeRoll(rActor, "Formula check", nModifier)
     elseif config.sRollType == "cl" then
         local nCL
-        nCL, sError = PF1SkillRolls.getCasterLevel(rActor)
+        nCL, sError = PF1SkillRolls.getCasterLevel(rActor, nil, check.casterLevel)
         if nCL then rRoll = PF1CheckFormula.makeRoll(rActor, "Caster Level check", nCL + nModifier) end
     else
         rRoll, sError = PF1SkillRolls.makeCheck(rActor, config.sRollType, config.sRollChoice, nModifier)
     end
-    if not rRoll then messageError(sError or "Could not build the reversed check."); return end
+    if not rRoll then checkError(check, sError or "Could not build the check."); return end
     check.static = config.rollstatic == 1
     if check.static then
         local nBase = PF1SkillRolls.finite(rRoll.nMod)
-        if nBase == nil then messageError("No reversed check total was received."); return end
+        if nBase == nil then checkError(check, "No check total was received."); return end
         return resolveValue(nBase)
     end
     rRoll.tags = check.tags
@@ -927,7 +963,71 @@ local function finishReverse(check, nTerms)
 end
 
 resolveReverse = function(check)
-    resolveTerms(check, check.config.rollterms, roller(check), defender(check), finishReverse)
+    resolveTerms(check, check.config.rollterms, roller(check), defender(check), finishPrimary)
+end
+
+-- Host API adapter. Use the same primary builder as reversed checks so
+-- callers need no temporary database record or sheet control.
+function runPublicCheck(check, request)
+    local config
+    if request.node then
+        if not isSourceRecord(request.node, check.source) then
+            return check.fail("The saved check must belong to the source.")
+        end
+        config = activeConfig(request.node, true)
+        if not config or config.problem then return check.fail(config and config.problem or "No saved check.") end
+        check.node = request.node
+        check.spell = DB.getValue(check.node, "type", "") == "cast"
+        check.label = getLabel(check.node)
+        if check.spell then check.casterLevel = PF1SkillRolls.getActionCasterLevel(check.node) end
+    else
+        local choice = request.skill or request.ability
+        if type(choice) ~= "string" or trim(choice) == "" then return check.fail("Choose a skill or ability.") end
+        check.label = choice
+        config = { sRollType = request.skill and "skill" or "ability", sRollChoice = choice,
+            rollterms = "", targetterms = "", rollmod = 0, targetmod = 0, rollstatic = 0,
+            reverseactors = 0, targetopposed = 0, effects = {} }
+    end
+    check.config = config
+    if request.defense then
+        local kind = request.defense:lower()
+        if kind ~= "ac" and kind ~= "cmd" then return check.fail("Use AC, CMD or a formula.") end
+        config.sTargetType, config.targetterms, config.targetopposed = kind, "", 0
+    elseif request.formula then
+        if trim(request.formula) == "" then return check.fail("Enter a defense formula.") end
+        config.sTargetType, config.targetterms, config.targetopposed = "formula", request.formula, 0
+    end
+    if not config.sTargetType or not PF1FG.supportsCheckStat(config.sTargetType) then
+        return check.fail("Missing or unsupported defense.")
+    end
+    if request.opposed ~= nil then config.targetopposed = request.opposed and 1 or 0 end
+    config.rollmod = config.rollmod + (request.modifier or 0)
+    config.targetmod = config.targetmod + (request.defenseModifier or 0)
+    for _, formula in ipairs({ config.rollterms, config.targetterms }) do
+        local parsed, err = PF1CheckFormula.parse(formula)
+        if not parsed then return check.fail(err) end
+    end
+    if config.sRollType == "stored" or config.sTargetType == "stored" then
+        local data = storedAPI()
+        check.context = data and data.getActiveContext()
+        check.storedRoll = storedValue(config.rollstored, check.source, check.target, check.context)
+        check.storedDefense = storedValue(config.targetstored, check.source, check.target, check.context)
+    end
+    if config.sRollType == "attack" then
+        local action
+        if check.spell then
+            action = SpellManager.getSpellAction(check.source, check.node, "atk")
+        else
+            local _, weapon = CharManager.getWeaponAttackRollStructures(check.node, 1)
+            action = weapon
+        end
+        if not action then return check.fail("The saved attack is unavailable.") end
+        action.nodePF1AttackCheck = nil
+        check.nativeAttack = ActionAttack.getRoll(check.source, action)
+        if not check.nativeAttack then return check.fail("Could not build the saved attack.") end
+        check.range, check.touch = action.range, action.touch
+    end
+    resolveTerms(check, config.rollterms, roller(check), defender(check), finishPrimary)
 end
 
 -- Resolve the live combatants and saved configuration on the GM. Check that the

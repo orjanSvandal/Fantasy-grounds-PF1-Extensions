@@ -1,5 +1,14 @@
 <?xml version='1.0' encoding='utf-8'?>
 <root>
+    <windowclass name="manualroll_entry" merge="join">
+        <script>
+            function processCancel()
+                local description = desc.getValue()
+                super.processCancel()
+                PF1AttackChecks.cancelManualCheck(description)
+            end
+        </script>
+    </windowclass>
     <!--
         Add a button to the native Cast Action editor. Keep the underlying PFRPG
         window and pass its action record straight to the controller.

@@ -1,5 +1,10 @@
 # Skill Checks changelog
 
+## 1.5.0
+
+- Added the host-side `PF1SkillChecks.execute` API for skills, abilities and saved checks, including Acrobatics versus CMD. Callers receive a single final result after reactions, cancellation or an execution error.
+- Added the packaged API guide and a regression test for concurrent requests, native roll dispatch and delayed reactions.
+
 ## 1.4.12
 
 - Added Dice to + Term on Roll and Against. Each alternative resolves its own dice before the highest total wins, including in Static DC mode.
