@@ -1,4 +1,4 @@
-local config,selection,control
+local config,selection,control,editor
 local function open(name)
     assert(Session.IsHost)
     return assert(Interface.openWindow("mcm_"..name,""),"Cannot open "..name)
@@ -35,20 +35,54 @@ end
 function describe(a)
     if a.kind=="end" then return "End turn" end
     local text=""
-    if a.movement=="step" then text="5 ft step and full attack "
+    if a.movement=="step" then text=a.attack.full and "5 ft step and full attack " or "5 ft step and attack "
     elseif a.path then text=(a.movement=="double" and "Double move " or "Move ")..a.cost.." ft " end
     if a.attack then
         if a.movement~="step" then
             text=text..(a.path and "and attack " or (a.attack.full and "Full attack " or "Attack "))
         end
         text=text..name(a.target).." with "..a.attack.label
+    elseif a.kind=="away" then text=text.."away from opponents"
     else text=text.."towards "..name(a.target) end
     if a.unknownRisk then text=text.." | Incomplete threats" end
     if a.movementRisk and next(a.movementRisk) then text=text.." | Unsafe - movement AoO" end
     if a.attackRisk and next(a.attackRisk) then text=text.." | Attack AoO" end
     if a.cover and a.cover.kind~="none" then text=text.." | Cover "..a.cover.kind end
     if a.penalty and a.penalty<0 then text=text.." | Range "..a.penalty end
+    if a.checks then text=text.." | Conditional Acrobatics" end
     return text
+end
+
+local function percent(x)
+    return x and string.format("%.1f%%",100*x) or "?"
+end
+
+function detail(a)
+    if a.kind=="end" then return "Advance without another action" end
+    local parts={}
+    local out=a.outcome
+    if out then
+        if out.unknown then parts[#parts+1]="Damage and defeat unknown"
+        else
+            parts[#parts+1]=string.format("Damage %.1f / %.1f effective   Defeat %s",out.expected,out.effective,percent(out.kill))
+        end
+        if out.partial then parts[#parts+1]="Incomplete" end
+        parts[#parts+1]="Cover "..a.cover.kind
+        parts[#parts+1]=a.flank and "Flanking" or "No flank"
+        parts[#parts+1]=out.sneak and "Sneak Attack" or out.ambiguous and "Precision uncertain" or "No sneak"
+    end
+    if a.path then
+        parts[#parts+1]=a.distance.." ft / cost "..a.cost
+        if a.checks then
+            parts[#parts+1]=a.fast and "Conditional full speed" or "Conditional half speed"
+            for _,c in ipairs(a.checks) do parts[#parts+1]=c.name.." "..percent(c.chance) end
+        else parts[#parts+1]=a.safe and "Safe movement" or "Exposed movement" end
+    end
+    if out then parts[#parts+1]=next(a.attackRisk) and "Attack AoO" or "No attack AoO" end
+    if a.chargePreview then
+        parts[#parts+1]=string.format("Hypothetical charge %.1f dmg (manual)",a.chargePreview)
+    end
+    return table.concat(parts,"  |  ")
 end
 
 local function clearPreview(s)
@@ -63,6 +97,7 @@ function hover(i,inside)
     if not inside then return end
     local a=s.e.plan.actions[s.offset+i]
     local g=PF1MapGeometry
+    if a then s.window.details.setValue(detail(a)) end
     if not a or not a.path or not g or not g.previewPath then return end
     local ok,release,why=pcall(g.previewPath,a.actor,a.path,a.snapshot,a.movement)
     if ok and release then s.hovered,s.release=i,release
@@ -74,14 +109,21 @@ function page(delta)
     clearPreview(s)
     local actions=s.e.plan.actions
     s.offset=math.max(0,math.min(s.offset+delta*6,math.floor((#actions-1)/6)*6))
-    s.window.heading.setValue(s.e.npc.name.."   /   Actions   "..(s.offset/6+1).." of "..math.ceil(#actions/6))
+    s.window.heading.setValue(s.e.npc.name.."   /   "..s.e.plan.template.name.."   /   "..(s.offset/6+1).." of "..math.ceil(#actions/6))
+    s.window.more.setVisible(s.e.plan.more or false)
+    s.window.details.setValue(s.e.plan.reason and ("Search incomplete - "..s.e.plan.reason) or "Hover to inspect movement, attacks and individual checks.")
     for i=1,6 do
         local button=s.window["choice"..i]
         local a=actions[s.offset+i]
         button.setVisible(a~=nil)
         if a then
             button.setStateText(0,describe(a))
-            button.setTooltipText(describe(a))
+            button.setTooltipText(describe(a).."\n"..detail(a))
+            local out=a.outcome
+            local stats=out and not out.unknown and string.format("%.1f dmg   %s defeat",out.expected,percent(out.kill)) or ""
+            s.window["estimate"..i].setValue(stats..(out and out.partial and " *" or ""))
+        else
+            s.window["estimate"..i].setValue("")
         end
     end
 end
@@ -91,11 +133,30 @@ function select(e)
     page(0)
 end
 
+local function closeEditor()
+    if editor then
+        local w=editor.window
+        editor=nil
+        w.close()
+    end
+end
+
+function refresh(old)
+    if not selection then return end
+    selection.offset=math.floor(old/6)*6
+    page(0)
+end
+
+function more()
+    if selection then MCMRun.update(selection.e.id,nil,true) end
+end
+
 function pick(i)
     local s=selection
     if not s then return end
     clearPreview(s)
     selection=nil
+    closeEditor()
     s.window.close()
     MCMRun.choose(s.e.id,i and s.offset+i)
 end
@@ -111,11 +172,13 @@ function status(e)
 end
 
 function closed(kind)
-    if kind=="config" then config=nil
+    if kind=="editor" then editor=nil
+    elseif kind=="config" then config=nil
     elseif kind=="select" and selection then
         local s=selection
         clearPreview(s)
         selection=nil
+        closeEditor()
         MCMRun.choose(s.e.id,nil)
     elseif kind=="control" and control then
         control=nil
@@ -127,6 +190,62 @@ function closeExecution()
     local s,w=selection,control
     clearPreview(s)
     selection,control=nil,nil
+    closeEditor()
     if s then s.window.close() end
     if w then w.close() end
+end
+
+local function showTemplate(t)
+    local w=editor.window
+    editor.name=t.name
+    w.template.setStateText(0,t.name.."   >")
+    for i,f in ipairs(MCMTemplates.fields) do
+        local c=w["setting"..i]
+        c.setValue(t[f[1]])
+        c.setTooltipText(f[2].." ("..(f[4] or 0).."-"..f[3]..")")
+    end
+    w.message.setValue("Higher weights give higher priority. Nearest priority uses Mindless ordering.")
+end
+
+function edit()
+    if not selection or not Session.IsHost then return end
+    clearPreview(selection)
+    editor={window=open("editor")}
+    showTemplate(selection.e.plan.template)
+end
+
+function settings(command)
+    if not editor or not selection or not Session.IsHost then return end
+    local w,e=editor.window,selection.e
+    local function apply()
+        if command=="next" then
+            local names=MCMTemplates.names()
+            for i,value in ipairs(names) do
+                if value==editor.name then return showTemplate(MCMTemplates.get(names[i%#names+1])) end
+            end
+            return
+        end
+        local t={name=editor.name}
+        for i,f in ipairs(MCMTemplates.fields) do
+            local value=w["setting"..i].getValue()
+            assert(value>=(f[4] or 0) and value<=f[3] and value%1==0,"Check "..f[2].." bounds")
+            t[f[1]]=value
+        end
+        if command=="save" then
+            local saved=MCMTemplates.save(w.custom.getValue(),t)
+            showTemplate(saved)
+            w.message.setValue("Saved "..saved.name..". Apply to use this template.")
+            return
+        elseif command=="reset" or command=="resetType" then
+            MCMTemplates.remember(e.npc,nil,command=="resetType")
+            t=MCMTemplates.resolve(e.npc)
+        elseif command~="apply" then
+            MCMTemplates.remember(e.npc,t,command=="type")
+            if command=="auto" then DB.setValue(DB.findNode(e.actor),"mcm.mode","string","auto") end
+        end
+        closeEditor()
+        MCMRun.update(e.id,t)
+    end
+    local ok,err=pcall(apply)
+    if not ok and editor then w.message.setValue(tostring(err)) end
 end

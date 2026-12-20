@@ -2,16 +2,20 @@
 <root version="3.0">
     <properties>
         <name>PF1 Minion Combat Manager</name>
-        <version>0.1.1</version>
+        <version>0.2.0</version>
         <description>Host-controlled hostile NPC combat turns.</description>
         <loadorder>1250</loadorder>
         <ruleset><name>PFRPG</name></ruleset>
     </properties>
     <base>
         <script name="MCMVersion" file="scripts/announce_version.lua" />
+        <script name="MCMWeapons" file="scripts/weapons.lua" />
+        <script name="MCMStats" file="scripts/stats.lua" />
+        <script name="MCMTemplates" file="scripts/templates.lua" />
+        <script name="MCMAcrobatics" file="scripts/acrobatics.lua" />
+        <script name="MCMObjectives" file="scripts/objectives.lua" />
         <script name="MCMActor" file="scripts/actor.lua" />
         <script name="MCMPlan" file="scripts/plan.lua" />
-        <script name="MCMMindless" file="scripts/mindless.lua" />
         <script name="MCMUI" file="scripts/ui.lua" />
         <script name="MCMRun" file="scripts/executor.lua" />
         <script name="MCMTurn" file="scripts/turn.lua" />

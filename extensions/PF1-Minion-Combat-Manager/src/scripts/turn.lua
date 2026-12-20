@@ -87,6 +87,7 @@ function onTabletopInit()
         end)
     end)
     CombatManager.setCustomPreDeleteCombatantHandler(function(node)
+        MCMRun.removed(DB.getPath(node))
         once[DB.getPath(node)]=nil
         if seen==node then seen=nil; MCMRun.cancel("Actor removed"); MCMUI.closeConfig() end
     end)
@@ -103,3 +104,5 @@ function onTabletopClose()
         if PF1TR and PF1TR.api then PF1TR.api.subscribe("mcm",nil) end
     end
 end
+
+function debugEnabled() return debugging end

@@ -9,15 +9,17 @@ lua5.1 tests/smoke.lua
 lua5.1 tests/map_geometry_perf.lua
 lua5.1 tests/reactions.lua
 lua5.1 tests/minion.lua
-python3 tools/build.py build all
-python3 tools/build.py verify all
+lua5.1 extensions/PF1-Minion-Combat-Manager/tests/tactics.lua
+python3 tools/build.py validate PF1-Minion-Combat-Manager
+python3 tools/build.py build PF1-Minion-Combat-Manager
+python3 tools/build.py verify PF1-Minion-Combat-Manager
 ```
 
 Set FG_NATIVE to a private directory containing CoreRPG and 3.5E subdirectories to additionally exercise the shared CT parser and native comparisons. Reference announcements inspected for CoreRPG, 3.5E and PFRPG were dated 2026-10-06. Keep native files outside the repository. The five-orc fixture exercises the real geometry service, controller and Auto Damage contexts in both modes. It simulates CT, token writes, native results including a critical confirmation, and delayed HP application. A separate integration fixture exercises the Auto Damage and reaction wrappers with a delayed health application.
 
-## Dialog and route checks for 0.1.1
+## Dialog and route regression checks
 
-- Confirm the launcher shows PF1 Minion Combat Manager. Try light and dark themes. Check all three dialogs, both checkbox states and hovered, pressed and idle buttons. Verify the host-only CT button remains readable.
+- Confirm the launcher shows PF1 Minion Combat Manager. Try light and dark themes. Check all dialogs, both checkbox states and hovered, pressed and idle buttons. Verify the host-only CT button remains readable.
 - In Semi-automatic, hover over different paths, a stationary attack and End turn. Verify blue intermediate footprints and a gold destination on the host only. Try a large creature, pan and zoom, switch pages, close the picker, and change initiative. Confirm no stale highlights, token movement, changes to existing targets or new player overlays. Stage a separate GM test route and check that it returns after leaving a choice.
 - Use a creature with speed 30 ft, reach 5 ft, a single attack and a multi-component melee Full Attack. Position the target 10 ft away. Run the ordinary single move and the five-foot step on separate turns. Verify the latter commits exactly one step and waits for each component and damage. Test with a registered departure AoO. Check the step exemption and ordinary move warning. Repeat with difficult terrain, speed 5 ft and a more distant target. The step should disappear.
 
@@ -26,9 +28,22 @@ Set FG_NATIVE to a private directory containing CoreRPG and 3.5E subdirectories 
 Record FGU version, ruleset dates, versions of all enabled extensions, host/client roles, timer availability and console errors. Use a disposable campaign and a connected player. Check startup versions and keep a copy of chat and the host debug log.
 
 1. Open a fresh square-grid map. Add two friendly PCs, a friendly NPC, a neutral NPC, and five numbered hostile Orc Barbarians from one record with speed, reach, Attack and Full Attack. Put the orcs consecutively in initiative. Give each a clear path to an enemy within one move and leave enough room for their footprints. Select an unrelated existing target for each orc. Set Auto Damage to Always.
-2. At the first orc choose Fully automatic, Remember and apply to identical NPCs. Verify five distinct execution IDs, independent nearest legal targets, confirmed movement, single attack after movement, damage once per qualifying hit, and one advancement per orc. Check the next PC remains active. Verify no player sees automation controls. Repeat after reload and then in Semi-automatic using M before the round. Verify selection never carries between orcs.
+2. At the first orc choose Fully automatic, Remember and apply to identical NPCs. Verify five distinct execution IDs, independent legal targets according to the template, confirmed movement, single attack after movement, damage once per qualifying hit, and one advancement per orc. Check the next PC remains active. Verify no player sees automation controls. Repeat after reload and then in Semi-automatic using M before the round. Verify selection never carries between orcs.
 3. Test Manual, Reset, unchecked Remember across two rounds, different source records with similar names, missing source links and a caster. Confirm the exact warning appears once after acknowledgment. Check friendly, neutral and PC turns including a hostile PC. Close the picker and try Manual control separately. Neither should advance. Test End turn.
-4. Start adjacent with a multi-component natural routine and iterative attacks. Compare with manual CT rolls. Check critical confirmation, concealment, misses, one linked damage per hit and a delayed application. Test a known ranged increment standing and after moving into range. Remove the range and confirm no guessed shot. Try a large creature, a blocked shot, a sealed nearest opponent and a double move. Check no attack after a double move.
+4. Start adjacent with a multi-component natural routine and iterative attacks. Compare with manual CT rolls. Check critical confirmation, concealment, misses, one linked damage per hit and a delayed application. Test a known ranged increment standing and after moving into range. Use an unknown ranged weapon with no range and confirm no guessed shot. Try a large creature, a blocked shot, a sealed nearest opponent and a double move. Check no attack after a double move.
 5. Register movement and ranged reactions. Compare safe detour, exposed-only path, cover and pending threats. Confirm Mindless uses normal routes. Hold a player prompt and Auto Damage Ask longer than two minutes, then resolve each. Check no early advance, duplicate reaction or damage. Pause during timed movement, again during a full attack and during a reaction. Resume and abort separately. Check completed steps and rolls never repeat.
 6. Remove a token, move a target after selection, block a route, close a map, delete a target, kill the actor during a reaction, and manually change initiative during a roll. Confirm no further automated work on the old turn. Disable each dependency separately and verify manual combat. Simulate lost and repeated notifications in Lua. Verify timeout with timers and manual recovery without them.
-7. In separate 3.5E and PFRPG campaigns check the changed providers alone and together with Trigger & Reaction Manager. Compare ordinary host and player attack clicks, dragged attacks, Full Attack, prompts and native HP changes against baseline. Minion Combat Manager should only be enabled for PFRPG.
+7. In separate 3.5E and PFRPG campaigns check the shared providers alone and together with Trigger & Reaction Manager. Compare ordinary host and player attack clicks, dragged attacks, Full Attack, prompts and native HP changes against baseline. Minion Combat Manager should only be enabled for PFRPG.
+
+## Tactical acceptance checks for 0.2.0
+
+The package fixture runs real Geometry and Auto Damage alternative expansion against simulated records and callback providers. It prints CPU time averaged over five plans with eight opponents and four routines. This does not measure FGU rendering, networking or campaign performance.
+
+1. Start in Semi-automatic. Check the initial template for an animal, a rogue, an archer and a standard combatant. Save a custom preset with two suggestions. Remember for the type, override one creature, reload, reset the individual then the type. Verify precedence, unrelated records and future Auto turns. Cancel editing and close the picker separately.
+2. Photograph the first recommendation. Restore the same state and compare automatic selection with debug enabled. Try More choices twice, then change AC, movement speed, the weapon row and Geometry. Verify compatible searches extend and stale suggestions cannot execute. Force a search limit and check higher-priority uncertainty is reported.
+3. Compare single, iterative, ranged full and natural routines against different AC, temporary HP, DR, concealment, cover and range increments. Verify mixed reach at the exact destination. Confirm that a double move never attacks. Check the manual charge preview never dispatches.
+4. Use a rogue with Sneak Attack +2d6 absent from the CT attack. Test a flank, Flat-Footed, Uncanny Dodge, concealed and immune targets and ranged shots at 30 and 35 ft. Inspect the native damage clauses on a confirmed critical, on each hit and with a separate DMG precision effect. Verify one precision contribution at most. Check that no prediction touches the target or rolls dice.
+5. Give two enemies independent TRM movement leave AoOs. Use known Acrobatics and CMD. Compare normal safe, exposed, conditional half-speed and full-speed routes. Verify the second opponent gets +2 DC and full speed adds 10. No roll before choosing. Let a reaction override the apparent verdict. Check final success, mixed success, cancellation and an error. Verify the same route, unrelated triggers, independent suppression, step exemption and subsequent movers.
+6. Pause during each check, between checks, on movement and during linked damage. Resume or abort, delete a reactor, disable timers and change initiative. Verify completed work never repeats, owned leases are released and technical failure never advances. Disable Skill Checks and verify ordinary movement still works.
+
+Live FGU results are pending. Do not treat parser fixtures, Lua mocks or archive verification as a tabletop run.

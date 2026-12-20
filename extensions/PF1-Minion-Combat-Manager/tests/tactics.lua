@@ -1,0 +1,338 @@
+-- Run from repository root, Lua 5.1. Real Geometry and NPC alternatives,
+-- simulated native record parser, tracker, map commits and provider callbacks.
+local function loadScript(name,path)
+    local env=setmetatable({},{__index=_G})
+    _G[name]=env
+    setfenv(assert(loadfile(path)),env)()
+end
+for _,package in ipairs({"Map-Geometry-Manager","Minion-Combat-Manager"}) do
+    local dir="extensions/PF1-"..package.."/src/"
+    local f=assert(io.open(dir.."extension.xml"))
+    for name,path in f:read("*a"):gmatch('<script name="(.-)" file="(.-)"') do loadScript(name,dir..path) end
+    f:close()
+end
+loadScript("PF1AutoDamageRecords","extensions/PF1-Auto-Damage/src/scripts/manager_auto_damage_records.lua")
+local function approx(a,b) assert(math.abs(a-b)<1e-8,tostring(a).." vs "..tostring(b)) end
+local W=MCMWeapons
+local function weapon(name,r)
+    return W.classify({reach=10},{label=name,range=r},name)
+end
+assert(weapon("+2 masterwork cold iron glaive").max==20)
+assert(weapon("glaive").min==15 and weapon("whip").min==0)
+assert(weapon("unlisted blade").max==10 and weapon("bite").min==0)
+assert(not weapon("mystery","R"))
+assert(weapon("mwk composite long bow","R").increment==110)
+assert(weapon("dagger","R").increments==5 and weapon("dagger","M").type=="melee")
+assert(weapon("javelin","R").increment==30)
+local function component(modifier)
+    return {attack={modifier=modifier,crit=19},damage={clauses={{dice={"d4"},modifier=0,mult=2}}}}
+end
+local ref={line="test",key="test",profiles={{type="melee"},{type="melee"}},steps={component(0)}}
+local t={id="p",hp=3,ac=11,flat=9,touch=8}
+local n={sneak={count=1,sides=6}}
+local function estimate(s) return MCMStats.compare({},n,ref,t,s or {}) end
+local single=estimate()
+approx(single.components[1].hit,.5)
+approx(single.components[1].critical,.05)
+approx(single.expected,1.375)
+approx(single.kill,.45*.5+.05*15/16)
+approx(single.effective,.45*2.25+.05*47/16)
+local sneak=estimate({denied=true})
+approx(sneak.expected-sneak.base.expected,.6*3.5)
+approx(estimate({flank=true}).expected,sneak.expected)
+approx(estimate({touch=true}).components[1].hit,.65)
+approx(estimate({penalty=-100}).components[1].hit,.05)
+approx(estimate({penalty=100}).components[1].hit,.95)
+t.conceal=.2
+assert(not estimate({denied=true}).sneak)
+t.conceal=nil
+ref.profiles[1].type="ranged"
+assert(estimate({denied=true,distance=30}).sneak and not estimate({denied=true,distance=31}).sneak)
+assert(estimate({penalty=-4}).expected<single.expected)
+ref.profiles[1].type="melee"
+ref.steps[2]=component(-5)
+local full=estimate()
+approx(full.components[2].hit,.25)
+approx(full.expected,1.375*1.5)
+-- Enumerate non-defeat outcomes with total damage 0, 1, or 2.
+local p0,p1,p2=.5,.45/4,.45/4+.05/16
+approx(full.kill,1-((p0+p1+p2)*.75+(p0+p1)*p1/2+p0*p2/2))
+local flanked=estimate({flank=true})
+approx(flanked.expected-flanked.base.expected,(.6+.35)*3.5)
+n.effects="dmg: 1d6 precision"
+assert(estimate({flank=true}).ambiguous and not estimate({flank=true}).sneak)
+t.dr=100
+assert(estimate().kill==0)
+print("Weapon profiles, exact hit, confirmation, capped damage, defeat and precision passed")
+
+Session={IsHost=true}
+CombatManager={}
+local db={}
+local function node(id)
+    db[id]=db[id] or {id=id,name=id}
+    return db[id]
+end
+DB={createNode=node,findNode=function(id) return db[id] end,getPath=function(r) return r.id end,
+    getValue=function(r,key,default)
+        if key=="sourcelink" then return "npc",r.source end
+        return r[key] or default
+    end,
+    setValue=function(r,key,_,v) r[key]=v end,
+    getChildList=function(r,key)
+        if key then return r[key] or {} end
+        local out={}
+        for id,item in pairs(db) do if id:sub(1,#r.id+1)==r.id.."." then out[#out+1]=item end end
+        return out
+    end}
+ActorManager={resolveActor=function(id) return db[id] or id end,isRecordType=function() return true end,
+    isPC=function() return false end}
+ActorHealthManager={getHealthStatus=function() return "Healthy" end,isDyingOrDeadStatus=function() return false end,
+    isDyingOrDead=function() return false end}
+CombatManager2={parseAttackLine=function(_,line)
+    local a,d,choices={},{},{}
+    for name in line:gmatch("%w+") do
+        local i=#a+1
+        a[i]={label=name,count=name=="claws" and 2 or 1,range=name=="longbow" and "R" or "M",modifier="+8"}
+        d[i]={clauses={{dice={"d8"},modifier=4,mult=2}}}
+        choices[i]={i}
+    end
+    return a,d,choices
+end}
+local map=MGRegistry.register({id="arena",bounds={left=0,top=0,right=32,bottom=24}})
+local function put(id,x,y)
+    local r=node(id)
+    r.friendfoe=id=="m" and "foe" or "friend"
+    r.hp,r.cmd,r.ac_final,r.ac_flatfooted,r.ac_touch=24,15,16,14,12
+    MGRegistry.put({map=map.id,id=id,token=id,x=x,y=y,size=1,base=5,faction=r.friendfoe},0,nil,true)
+    return r
+end
+local mover=put("m",5,5)
+mover.source,mover.speed,mover.skills,mover.specialattacks="npc.rogue","30 ft.","Acrobatics +12","sneak attack +2d6"
+mover.attacks={{id="a",value="dagger"},{id="b",value="claws"}}
+local target=put("victim",9,5)
+target.effects={{label="Flat-footed"}}
+for i,id in ipairs({"guard1","guard2"}) do
+    put(id,4,4+i).ac_final=55
+    assert(PF1MapGeometry.registerReaction(id,"pf1tr."..id,id))
+end
+local actor=MCMActor.read("m")
+target.effects={{label="DR: 3 -; RESIST: 5 fire; Conceal"}}
+target.hptemp,target.wounds=4,2
+local defense=MCMActor.target("victim",actor)
+assert(defense.dr==3 and defense.resist.fire==5 and defense.hp==26 and defense.conceal==.2)
+target.effects,target.hptemp,target.wounds={{label="Flat-footed"}},nil,nil
+assert(actor.sneak.count==2)
+local templates=MCMTemplates
+local template=templates.resolve(actor)
+assert(template.name=="Rogue")
+template.minimum=70
+template.exposed=0
+template.count=1
+node("pf1mcm.custom")
+template=templates.save("Acrobat",template)
+assert(templates.names()[8]=="Acrobat")
+templates.remember(actor,template,true)
+node("second").source=mover.source
+assert(templates.resolve({id="second"}).minimum==70)
+templates.remember(actor,templates.get("Mindless"))
+assert(templates.resolve(actor).nearest==1)
+templates.remember(actor,nil)
+assert(templates.resolve(actor).name=="Acrobat")
+local calls,cancels,hits,issues,advanced,moved,pending,paused,selection,listener
+local function reset()
+    MCMRun.cancel("test")
+    put("m",5,5)
+    calls,cancels,hits,issues,advanced,moved,pending,paused,selection={},0,{}, {},0,0,{},nil,nil
+end
+local g=PF1MapGeometry
+local before,previous,acquired,released,overlap,mirror
+local originalSuppress,originalRelease=g.suppressThreat,g.releaseSuppression
+g.suppressThreat=function(mapID,scope)
+    assert(scope.registration=="pf1tr."..scope.source and scope.mover=="m" and #scope.transitions>=1)
+    assert(scope.execution:match("^mcm/") and scope.transitions[1]==1)
+    local id=assert(originalSuppress(mapID,scope))
+    acquired[id]=scope
+    if mirror and not overlap then overlap=assert(originalSuppress(mapID,scope)) end
+    return id
+end
+g.releaseSuppression=function(id)
+    assert(acquired[id] and not released[id])
+    released[id]=true
+    return originalRelease(id)
+end
+local function checkReleased()
+    for id in pairs(acquired) do assert(released[id]) end
+end
+local function begin()
+    reset()
+    acquired,released={},{}
+    before=nil
+end
+local verdict,wait
+PF1SkillChecks={apiVersion=1,execute=function(req,callback)
+    assert(req.source==mover and req.skill=="Acrobatics" and req.defense=="CMD" and req.opposed==false)
+    assert(req.defenseModifier==#calls*2 and req.modifier==0)
+    calls[#calls+1]={request=req,callback=callback}
+    if not wait then
+        callback({status="resolved",success=verdict,total=0,dc=50})
+        callback({status="cancelled"})
+    end
+    return function() cancels=cancels+1; callback({status="cancelled"}) end
+end}
+PF1TR={version=1,api={pending=function() return pending end,subscribe=function(_,fn) listener=fn end,
+    query=function(event)
+        local id=next(event.candidates)
+        return {{id=id,owner=id,costs={aoo=1}}}
+    end}}
+PF1AutoDamage={npcReady=function() return true end,awaitingChoice=function() return false end,
+    executeNPCStep=function(source,victim,step,full,done)
+        assert(source==mover and victim==target and not full)
+        hits[#hits+1]=step
+        done("attack")
+        return "attack"
+    end}
+local pauseStep
+MGNative.commitStep=function(a,q)
+    moved=moved+1
+    put(a.id,q.x,q.y)
+    if moved==pauseStep then MCMRun.control("pause") end
+    return true
+end
+g.beforeMovement("test",function(tr)
+    if tr.index==1 then before=tr.movementExposure end
+end)
+CombatManager={getActiveCT=function() return mover end,nextActor=function() advanced=advanced+1 end}
+Comm={addChatMessage=function(m) issues[#issues+1]=m.text end}
+MCMUI.select=function(e) selection=e end
+MCMUI.closeExecution=function() end
+MCMUI.status=function(e) paused=e.stage=="Paused" end
+begin()
+local auto=MCMPlan.generate(actor,{id=101,auto=true})
+local semi=MCMPlan.generate(actor,{id=102,auto=false})
+local a=assert(auto.actions[1])
+local b=semi.actions[1]
+assert(a.checks and #a.checks==2 and a.target=="victim" and a.outcome.sneak)
+assert(a.destination.x==b.destination.x and a.destination.y==b.destination.y and a.kind==b.kind)
+assert(a.checks[1].id=="guard1" and a.checks[2].id=="guard2")
+approx(a.checks[1].chance,.9)
+approx(a.checks[2].chance,.8)
+local fast=templates.get("Rogue")
+fast.minimum,fast.exposed=25,0
+put("victim",11,5)
+local sprint=MCMPlan.generate(actor,{id=103,auto=true},fast).actions[1]
+assert(sprint.fast and sprint.checks[1].adjust==10 and sprint.checks[2].adjust==12)
+assert(sprint.cost>actor.speed/2 and sprint.cost<=actor.speed)
+fast.minimum=35
+local limited=MCMPlan.generate(actor,{id=104,auto=true},fast).actions[1]
+assert(not limited or not limited.fast)
+put("victim",9,5)
+assert(not g.isCurrent(semi.report))
+semi=MCMPlan.generate(actor,{id=105,auto=false})
+a=semi.actions[1]
+local context=semi.report.context
+MCMPlan.more(semi)
+assert(semi.report.context==context and #semi.actions==3 and #calls==0)
+target.hp=20
+assert(not MCMPlan.current(semi,actor))
+target.hp=24
+local independent=assert(originalSuppress(map.id,{source="guard1",mover="victim"}))
+assert(not g.isCurrent(a.snapshot))
+assert(not g.validatePath("m",a.path,a.options))
+verdict,mirror=true,true
+MCMRun.start("m",false)
+previous=selection.plan.report
+assert(#calls==0)
+MCMRun.choose(selection.id,1)
+assert(#calls==2 and advanced==1 and not next(before) and moved==3,issues[1])
+assert(#hits[1].damage.clauses==2 and hits[1].damage.clauses[2].mult==1)
+assert(not g.isCurrent(previous) and originalRelease(independent))
+assert(overlap and originalRelease(overlap))
+mirror=false
+checkReleased()
+begin()
+verdict=false
+MCMRun.start("m",true)
+assert(#calls==2 and before.guard1 and before.guard2 and not next(acquired) and advanced==1,issues[1])
+begin()
+wait=true
+MCMRun.start("m",true)
+MCMRun.control("pause")
+calls[1].callback({status="resolved",success=true})
+assert(paused and #calls==1 and moved==0)
+MCMRun.control("resume")
+assert(#calls==2)
+calls[1].callback({status="error"})
+pending.reaction={prompts={gm=true}}
+calls[2].callback({status="resolved",success=false})
+assert(moved==0)
+pending.reaction=nil
+listener("finished",{id="reaction"})
+assert(not before.guard1 and before.guard2 and advanced==1)
+checkReleased()
+begin()
+MCMRun.start("m",true)
+MCMRun.control("abort")
+calls[1].callback({status="resolved",success=true})
+assert(cancels==1 and moved==0 and advanced==0)
+begin()
+MCMRun.start("m",true)
+MCMRun.removed("guard2")
+assert(cancels==1 and moved==0 and advanced==0)
+for _,status in ipairs({"error","cancelled"}) do
+    begin()
+    MCMRun.start("m",true)
+    calls[1].callback({status=status})
+    assert(#issues==1 and moved==0 and advanced==0)
+end
+begin()
+MCMRun.start("m",true)
+put("victim",10,5)
+calls[1].callback({status="resolved",success=true})
+assert(#issues==1 and moved==0 and advanced==0)
+put("victim",9,5)
+wait,verdict,pauseStep=false,true,1
+for _,command in ipairs({"resume","abort"}) do
+    begin()
+    MCMRun.start("m",true)
+    assert(paused and moved==1 and next(acquired) and not next(released))
+    MCMRun.control(command)
+    assert(advanced==(command=="resume" and 1 or 0) and #calls==2)
+    checkReleased()
+end
+print("Persistence, search continuation, scoped leases, verdicts, callbacks, interruption and pauses passed")
+begin()
+mover.attacks[1].value="dagger or longbow"
+mover.attacks[2].value="claws or longbow"
+for i=1,5 do put("extra"..i,10+i,6+i) end
+local start=os.clock()
+local count=0
+for i=1,5 do
+    local plan=MCMPlan.generate(MCMActor.read("m"),{id=i,auto=false},templates.get("Ranged"))
+    assert(#plan.actions==6)
+    count=count+#plan.objectives
+end
+print(string.format("Planning benchmark, 8 opponents, 4 routines, 5 choices: %.1f ms/plan, %d objectives/plan",
+    (os.clock()-start)*200,count/5))
+
+local root=os.getenv("FG_NATIVE")
+if root then
+    for key,file in pairs({StringManager="string",DiceManager="dice",ActionCore="action_core"}) do
+        loadScript(key,root.."/CoreRPG/scripts/manager_"..file..".lua")
+    end
+    loadScript("CombatManager2",root.."/3.5E/scripts/manager_combat2.lua")
+    OptionsManager={getOption=function() return "off" end}
+    DataCommon={naturaldmgtypes={},weapondmgtypes={}}
+    ActorManager35E={getAbilityBonus=function() return 3 end}
+    ActionDamageCore={getDamageTypeArray=function() return {} end}
+    mover.attacks[1].value="+1 longspear +10 melee (1d8+4/x3) or mwk composite longbow +9 ranged (1d8+2/x3)"
+    mover.attacks[2].value="2 claws +8 melee (1d6+3) and bite +6 melee (1d4+1) or longbow +9/+4 ranged (1d8+2/x3)"
+    local parsed=MCMActor.read("m")
+    assert(#parsed.attacks==4 and parsed.attacks[1].profile.max==10 and parsed.attacks[2].profile.increment==110)
+    assert(parsed.attacks[4].full and #parsed.attacks[4].steps==2 and not parsed.attacks[4].melee)
+    local estimates=MCMPlan.generate(parsed,{id=22,auto=false},templates.get("Ranged")).estimates
+    for _,r in ipairs(parsed.attacks) do
+        local stats=estimates["victim/"..r.key]
+        assert(not stats.normal.unknown and stats.normal.expected>0 and stats.denied.sneak)
+    end
+    print("Native parser fixture passed mixed alternatives, ranged iteratives and damage predictions")
+end

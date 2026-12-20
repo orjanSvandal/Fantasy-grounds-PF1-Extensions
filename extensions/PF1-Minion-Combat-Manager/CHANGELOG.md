@@ -1,5 +1,13 @@
 # Minion Combat Manager changelog
 
+## 0.2.0
+
+- Share template-driven tactical search and continuation between both automated modes. Add seven editable defaults, custom presets and NPC or type overrides.
+- Classify native weapon routines and estimate hits, confirmations, effective damage, defeat and qualifying precision dice with discrete distributions.
+- Present ranked recommendations, movement and attack risk, route previews and optional Acrobatics checks. Resolve checks through Skill Checks and scope Geometry leases to successful departures.
+- Extend the turn executor with locked route validation, cancellation, pause boundaries, native precision clauses and diagnostics. Charge remains a manual action.
+- Add simulated tactical tests, a planning benchmark and provider documentation.
+
 ## 0.1.1
 
 - List the extension as PF1 Minion Combat Manager. Bundle fixed high-contrast dialog frames, labels, buttons and checkboxes.

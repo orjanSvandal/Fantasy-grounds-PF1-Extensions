@@ -13,7 +13,9 @@ end
 
 local function release(e,why)
     live=nil
+    if e.cancelCheck then pcall(e.cancelCheck) end
     if e.movement then pcall(PF1MapGeometry.cancelMovement,e.movement,why or "Stopped") end
+    MCMAcrobatics.release(e)
     pcall(MCMUI.closeExecution)
 end
 
@@ -25,6 +27,15 @@ function cancel(reason,failed)
     e.stage=failed and "Failed" or "Cancelled"
     MCMTurn.log(e,e.stage,reason)
     if failed then MCMTurn.tell(previous.." - "..tostring(reason)..". Manual control.") end
+end
+
+function removed(id)
+    local e=live
+    if not e or not e.action then return end
+    if e.action.target==id then return cancel("Target removed",true) end
+    for _,check in ipairs(e.action.checks or {}) do
+        if check.id==id then return cancel("Reactor removed",true) end
+    end
 end
 
 local function guard(e,fn)
@@ -77,6 +88,7 @@ local function watchdog(e)
     if not later(1,function()
         guard(e,function()
             assert(active(e),"NPC no longer active or able to act")
+            if e.action and e.action.target then assert(DB.findNode(e.action.target),"Target removed") end
             if e.stage~="Paused" and e.stage~="GM selection" and not waiting() then
                 e.elapsed=e.elapsed+1
                 assert(e.elapsed<(e.stage=="Movement" and 60 or 120),"Technical timeout")
@@ -163,8 +175,7 @@ local function attack(e,index)
     local npc=fresh(e)
     assert(npc.x==a.destination.x and npc.y==a.destination.y,"Unexpected attack position")
     assert(MCMActor.opponent(a.target,npc.map),"Target removed or ineligible")
-    local ref=MCMPlan.recheck(npc,a)
-    local step=assert(ref.steps[index],"Attack component missing")
+    local ref,step=MCMPlan.dispatchStep(npc,a,index)
     stage(e,"Attack "..index.."/"..#ref.steps)
     MCMTurn.log(e,"Native dispatch",step.label)
     local done=false
@@ -180,7 +191,7 @@ local function attack(e,index)
     local id,why=PF1AutoDamage.executeNPCStep(npc.native,ActorManager.resolveActor(a.target),
         step,ref.full,completed)
     assert(id,why)
-    if not done then stage(e,"Waiting for attack and damage") end
+    if not done and live==e then stage(e,"Waiting for attack and damage") end
 end
 
 local function validate(e,opt)
@@ -190,17 +201,32 @@ end
 
 local function move(e,npc)
     local a=e.action
-    stage(e,"Movement")
+    stage(e,"Movement validation")
     if a.attack then MCMPlan.recheck(npc,a,true) end
     local budget=assert(npc.speed,"Speed unavailable")
     if a.movement=="step" then
-        assert(budget>5 and a.attack and a.attack.full and a.cost==5,"Invalid five-foot step")
+        assert(budget>5 and a.attack and a.cost==5,"Invalid five-foot step")
         budget=5
     elseif a.movement=="double" then budget=budget*2 end
     assert(not a.attack or not a.attack.full or a.movement=="step","Full attack requires a legal step")
-    local opt={map=npc.map,budget=budget,type=a.movement,context=e.id,safe=a.safe}
+    assert(a.movement~="double" or not a.attack,"No attack after double movement")
+    local opt={}
+    for key,value in pairs(a.options) do opt[key]=value end
+    assert(opt.budget<=budget and opt.type==a.movement and a.cost<=opt.budget,"Movement allowance changed")
+    opt.map,opt.context=npc.map,e.id
+    if a.checks then
+        -- Validate against the original snapshot before changing any leases.
+        -- Now request the identical route under the new epoch. Failed checks
+        -- must allow real leave reactions through the normal movement channel.
+        assert(not npc.restricted and npc.speed==e.npc.speed,"Acrobatics no longer legal")
+        validate(e,opt)
+        stage(e,"Threat suppression")
+        MCMAcrobatics.suppress(e)
+        opt.snapshot,opt.safe,opt.conditional=nil,false,nil
+    end
     opt.allowed=function(_,event)
-        return active(e) and event.freshness=="valid" and MCMActor.opponent(a.target,npc.map)~=nil,
+        return active(e) and event.freshness=="valid" and MCMActor.opponent(a.target,npc.map)~=nil
+            and (not a.checks or (event.terrain==1 and event.terrainStatus~="unavailable")),
             "Actor, geometry or target changed"
     end
     opt.before=function(event,resume)
@@ -211,7 +237,7 @@ local function move(e,npc)
                 assert(current.speed==npc.speed,"Speed changed")
                 if a.attack then MCMPlan.recheck(current,a,true) end
                 local status=assert(PF1MapGeometry.getMovementStatus(event.movementID))
-                validate(e,{map=npc.map,start=event.index,budget=status.remaining,safe=a.safe,type=opt.type})
+                validate(e,{map=npc.map,start=event.index,budget=status.remaining,safe=opt.safe,type=opt.type,execution=opt.execution})
                 stage(e,"Movement")
                 assert(resume(true),"Movement continuation expired")
             end)
@@ -219,6 +245,7 @@ local function move(e,npc)
         end
     end
     validate(e,opt)
+    stage(e,"Movement")
     local anchors={}
     for _,p in ipairs(a.path) do anchors[#anchors+1]=p.x..","..p.y end
     MCMTurn.log(e,"Path",table.concat(anchors," "))
@@ -226,6 +253,7 @@ local function move(e,npc)
     local id,why=PF1MapGeometry.executeMovement(e.actor,a.path,opt,function(result)
         if done or live~=e then return end
         done,e.movement=true,nil
+        MCMAcrobatics.release(e)
         deferred(e,function()
             assert(result.status=="completed",result.reason or result.status)
             MCMTurn.log(e,"Movement complete",result.cost)
@@ -243,25 +271,73 @@ local function move(e,npc)
     end
 end
 
+local function checks(e,index)
+    local a=e.action
+    local n=fresh(e)
+    assert(MCMActor.opponent(a.target,n.map),"Target changed")
+    assert(PF1MapGeometry.isCurrent(a.snapshot),"Route changed during Acrobatics")
+    assert(not n.restricted and n.speed==e.npc.speed,"Movement no longer legal")
+    if a.attack then MCMPlan.recheck(n,a) end
+    validate(e,a.options)
+    local check=a.checks[index]
+    if not check then return move(e,n) end
+    stage(e,"Acrobatics "..index.."/"..#a.checks)
+    local done=false
+    local function resolved(result)
+        if done or live~=e then return end
+        done,e.cancelCheck=true,nil
+        deferred(e,function()
+            assert(result.status~="cancelled","Acrobatics cancelled")
+            assert(result.status=="resolved" and type(result.success)=="boolean",result.message or "Acrobatics error")
+            check.success=result.success
+            MCMTurn.log(e,"Acrobatics "..check.id,check.chance.." -> "..tostring(check.success))
+            boundary(e,function() checks(e,index+1) end)
+        end)
+    end
+    local stop,why=MCMAcrobatics.dispatch(n,check,resolved)
+    if not done then
+        assert(type(stop)=="function",why or "Skill provider unavailable")
+        if live==e then e.cancelCheck=stop else stop() end
+    end
+end
+
 local function execute(e,a)
     e.action=a
-    stage(e,"Starting")
-    MCMTurn.log(e,"Selected",MCMUI.describe(a))
+    stage(e,"Action selected")
+    MCMTurn.log(e,"Selected",MCMUI.describe(a).." / "..MCMUI.detail(a))
     boundary(e,function()
         local npc=fresh(e)
         if a.kind=="end" then return finish(e) end
-        assert(PF1MapGeometry.isCurrent(a.snapshot),"Stale plan")
+        assert(MCMPlan.current(e.plan,npc),"Stale plan")
         assert(MCMActor.opponent(a.target,npc.map),"Invalid target")
-        if a.path then move(e,npc) else attack(e,1) end
+        if a.checks then checks(e,1)
+        elseif a.path then move(e,npc) else attack(e,1) end
     end)
 end
 
 function choose(id,index)
     local e=live
-    if not e or e.id~=id or e.stage~="GM selection" then return end
+    if not e or e.id~=id or e.stage~="GM selection" or not Session.IsHost then return end
     guard(e,function()
         if not index then return cancel("Manual control") end
         execute(e,assert(e.plan.actions[index],"Invalid selection"))
+    end)
+end
+
+function update(id,template,more)
+    local e=live
+    if not e or e.id~=id or e.stage~="GM selection" or not Session.IsHost then return end
+    guard(e,function()
+        local n=fresh(e)
+        local old=#e.plan.actions-1
+        if more and MCMPlan.current(e.plan,n) then
+            MCMPlan.more(e.plan)
+        else
+            e.npc=n
+            e.plan=MCMPlan.generate(n,e,template or e.plan.template)
+            old=0
+        end
+        MCMUI.refresh(old)
     end)
 end
 
@@ -272,7 +348,7 @@ function start(actor,auto)
     live=e
     guard(e,function()
         assert(PF1MapGeometry and PF1MapGeometry.version==1 and PF1MapGeometry.executeMovement
-            and PF1MapGeometry.evaluateProfiles and PF1MapGeometry.hypothetical and PF1MapGeometry.isCurrent
+            and PF1MapGeometry.tacticalSearch and PF1MapGeometry.continueTactical and PF1MapGeometry.hypothetical and PF1MapGeometry.isCurrent
             and PF1MapGeometry.validatePath and PF1MapGeometry.cancelMovement and PF1MapGeometry.getMovementStatus
             and PF1AutoDamageRecords and PF1AutoDamageRecords.npcChoices and PF1TR and PF1TR.version==1 and PF1TR.api
             and PF1AutoDamage and PF1AutoDamage.executeNPCStep and PF1AutoDamage.awaitingChoice and PF1AutoDamage.npcReady and PF1AutoDamage.npcReady(),
@@ -288,10 +364,10 @@ function start(actor,auto)
                 MCMTurn.log(e,"NPC",table.concat({n.name,n.source,n.map,n.x,n.y,n.size,n.health,
                     tostring(n.speed),tostring(n.reach),#n.entries,tostring(n.caster)},"/"))
                 local startTime=os.clock()
-                e.plan=MCMPlan.generate(n,auto)
+                e.plan=MCMPlan.generate(n,e)
                 MCMTurn.log(e,"Planning ms",math.floor((os.clock()-startTime)*1000))
-                for _,a in ipairs(e.plan.actions) do MCMTurn.log(e,"Available",MCMUI.describe(a)) end
-                if auto then execute(e,assert(MCMMindless.selectAction(e.plan),"No supported action"))
+                for _,a in ipairs(e.plan.actions) do MCMTurn.log(e,"Available",MCMUI.describe(a).." / "..MCMUI.detail(a)) end
+                if auto then execute(e,assert(e.plan.actions[1],e.plan.reason or "No supported action"))
                 else
                     stage(e,"GM selection")
                     MCMUI.select(e)

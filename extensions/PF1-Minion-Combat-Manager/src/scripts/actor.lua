@@ -56,17 +56,68 @@ function opponent(id,map)
     if a and a.map==map and a.token then return a end
 end
 
--- Only use explicit increment information belonging to this component.
-local function ranged(line,attack)
-    local text=line:sub(attack.startpos,attack.endpos-1):lower()
-    local tail=line:sub(attack.endpos):lower()
-    text=text.." "..(tail:match("^%s*[,;]?%s*(range[%w%s%.:]+)") or "")
-    local explicit=text:match("range%s+increment%s*:?%s*(%d+)%s*ft")
-    local increment=tonumber(explicit or text:match("range%s*:?%s*(%d+)%s*ft"))
-    if increment and increment>0 then
-        local count=explicit and (text:find("thrown") and 5 or (text:find("projectile") and 10)) or 1
-        return {id="attack",type="ranged",increment=increment,increments=count}
+local function effects(node)
+    local list={}
+    for _,v in ipairs(DB.getChildList(node,"effects")) do
+        if DB.getValue(v,"isactive",1)==1 then list[#list+1]=DB.getValue(v,"label",""):lower() end
     end
+    table.sort(list)
+    return table.concat(list,"; ")
+end
+
+local function number(node,key)
+    if node then return tonumber((DB.getValue(node,key,""))) end
+end
+
+function target(id,actor)
+    local n=assert(DB.findNode(id),"Target removed")
+    local native=ActorManager.resolveActor(n)
+    local pc=ActorManager.isPC(native)
+    local sheet=pc and ActorManager.getCreatureNode and ActorManager.getCreatureNode(native)
+    local function value(k,ct)
+        return number(sheet,k) or number(n,ct)
+    end
+    local hp=value("hp.total","hp")
+    local temp=value("hp.temporary","hptemp") or 0
+    local wounds=value("hp.wounds","wounds") or 0
+    local fx=effects(n)
+    local traits=(field(n,"specialqualities").." "..field(n,"type")):lower()
+    local props=traits..";"..fx
+    local t={id=id,name=DB.getValue(n,"name",id),native=native,ac=value("ac.totals.general","ac_final"),
+        touch=value("ac.totals.touch","ac_touch"),flat=value("ac.totals.flatfooted","ac_flatfooted"),
+        cmd=value("ac.totals.cmd","cmd"),hp=hp and math.max(0,hp-wounds+temp),temporary=temp,
+        denied=fx:find("flat%-?footed")~=nil,conceal=0,resist={},effects=fx}
+    if t.cmd and t.cmd<=0 then t.cmd=nil end
+    local function ability(label)
+        return props:find(label:lower(),1,true) or ActorManager35E and ActorManager35E.hasSpecialAbility
+            and ActorManager35E.hasSpecialAbility(native,label)
+    end
+    if ability("Uncanny Dodge") or fx:find("if:") or fx:find("ift:") then t.denied=false end
+    t.noFlank=ability("Improved Uncanny Dodge") or props:find("cannot be flanked")
+    t.noPrecision=props:find("immune:%s*precision") or props:find("immune to precision") or props:find("ooze") or props:find("swarm")
+    t.noCrit=props:find("immune:%s*critical") or props:find("immune to critical") or props:find("ooze") or props:find("swarm")
+    local key=ModifierManager and ModifierManager.getKey
+    if fx:find("tconc") or fx:find("invisible") or fx:find("displacement") or
+        (actor and actor.effects:find("blinded")) or (key and key("DEF_TCONC")) then t.conceal=.5
+    elseif fx:find("conceal") or fx:find("%f[%a]conc%f[%A]") or fx:find("blur") or
+        (key and key("DEF_CONC")) then t.conceal=.2 end
+    for chance in (fx.." "..(actor and actor.effects or "")):gmatch("vconc:%s*(%d+)") do
+        t.conceal=math.min(1,math.max(t.conceal,tonumber(chance)/100))
+    end
+    if props:find("elemental") or props:find("incorporeal") then
+        t.noPrecision,t.noCrit,t.partial=true,true,true
+    end
+    if props:find("fortification") then t.noPrecision,t.partial=true,true end
+    for term in props:gmatch("[^;]+") do
+        local dr=term:match("^%s*dr:%s*(%d+)%s*%-?%s*$") or term:match("dr%s+(%d+)/%-")
+        if dr then t.dr=math.max(t.dr or 0,tonumber(dr))
+        elseif term:find("dr[: ]") then t.partial=true end
+        local amount,element=term:match("^%s*resist:%s*(%d+)%s+(%a+)%s*$")
+        if element then t.resist[element]=math.max(t.resist[element] or 0,tonumber(amount)) end
+    end
+    if fx~="" or props:find("resist") or props:find("immun") then t.partial=true end
+    if actor then t.distance=assert(PF1MapGeometry.measure(actor.map,actor.id,id,"distance")) end
+    return t
 end
 
 local function entries(npc,node)
@@ -77,25 +128,13 @@ local function entries(npc,node)
         local full=i==2 or (i==1 and field(node,"atk")=="" and field(node,"fullatk")~="")
         if i<=2 and line~="" then
             for k,choice in ipairs(PF1AutoDamageRecords.npcChoices(npc.native,line)) do
-                local first=choice.steps[1].attack
-                local melee=first.range=="M"
-                local uniform=true
-                for _,step in ipairs(choice.steps) do
-                    if step.attack.range~=first.range then uniform=false end
-                    -- The native parser can consume a pre-damage range as the attack bonus.
-                    if step.attack.range=="M" and step.attack.label:lower():find("%f[%a]ranged%f[%A]") then
-                        uniform=false
-                    end
-                end
-                local profile
-                if melee and npc.reach and npc.reach>0 then
-                    profile={id="attack",type="melee",min=npc.minimum,max=npc.reach}
-                elseif first.range=="R" then profile=ranged(line,first) end
-                local ref={key=DB.getPath(row).."/"..k,line=line,label=choice.label,steps=choice.steps,
-                    full=full,melee=melee,profile=profile}
-                npc.entries[#npc.entries+1]=ref
-                if profile and uniform and ((full and melee) or (not full and #choice.steps==1)) then
-                    if melee then npc.melee=true end
+                local key=DB.getPath(row).."/"..k
+                local ref,why=MCMWeapons.routine(npc,choice,line,key)
+                npc.entries[#npc.entries+1]={line=line,key=key,problem=why}
+                if ref and (full or #choice.steps==1) then
+                    ref.full=full
+                    if ref.hasMelee then npc.melee=true end
+                    if not ref.melee then npc.ranged=true end
                     npc.attacks[#npc.attacks+1]=ref
                 end
             end
@@ -108,10 +147,32 @@ function read(id)
     assert(canAct(node),"NPC unavailable or unable to act")
     local a,why=PF1MapGeometry.getActor(id)
     assert(a and a.map and a.token,why or "Missing token or map")
-    local speed=field(node,"speed"):lower():match("^%s*(%d+)%s*ft") or field(node,"speed"):match("^%s*(%d+)%s*$")
+    local speed=field(node,"speed"):lower()
+    local skills=field(node,"skills"):lower():gsub("−","-"):gsub("–","-")
+    local fx=effects(node)
+    local text={}
+    for _,key in ipairs({"specialattacks","specialqualities","abilities","text","description","feats"}) do
+        text[#text+1]=field(node,key)
+    end
+    for _,list in ipairs({"abilitylist","specialabilitylist","abilities"}) do
+        for _,v in ipairs(DB.getChildList(node,list)) do
+            text[#text+1]=DB.getValue(v,"name","").." "..DB.getValue(v,"description","")
+        end
+    end
+    local traits=table.concat(text," "):lower()
+    local count,sides=traits:match("sneak%s+attack%s*:?%s*%+?%s*(%d+)[dD](%d+)")
     local npc={id=id,name=DB.getValue(node,"name",""),source=identity(node),native=ActorManager.resolveActor(node),
-        map=a.map,x=a.x,y=a.y,size=a.size,token=a.token,faction=a.faction,reach=a.effective,minimum=a.minimum,
-        speed=tonumber(speed),health=ActorHealthManager.getHealthStatus(node),caster=caster(node),entries={},attacks={}}
+        map=a.map,x=a.x,y=a.y,size=a.size,token=a.token,faction=a.faction,reach=a.effective,baseReach=a.base,minimum=a.minimum,
+        speed=tonumber(speed:match("^%s*(%d+)%s*ft") or speed:match("^%s*(%d+)%s*$")),
+        intelligence=tonumber(field(node,"intelligence")),health=ActorHealthManager.getHealthStatus(node),
+        acrobatics=tonumber((skills:match("acrobatics%s*([+-]%d+)"))),effects=fx,
+        restricted=fx:find("prone") or fx:find("entangled") or fx:find("grappled") or fx:find("staggered")
+            or fx:find("exhausted") or fx:find("pinned") or speed:find("armor") or speed:find("load")
+            or traits:find("medium load") or traits:find("heavy load"),
+        caster=caster(node),entries={},attacks={}}
+    if count and tonumber(count)>0 and tonumber(count)<=50 and tonumber(sides)<=100 and tonumber(sides)>1 then
+        npc.sneak={count=tonumber(count),sides=tonumber(sides)}
+    end
     entries(npc,node)
     return npc
 end

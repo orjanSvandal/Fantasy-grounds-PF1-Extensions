@@ -83,75 +83,353 @@
     </windowclass>
     <windowclass name="mcm_select">
         <frame>pf1mcm_dialog_panel_frame</frame>
-        <placement><size width="690" height="290" /><nosave /></placement>
+        <placement><size width="830" height="364" /><nosave /></placement>
         <script>function onClose() MCMUI.closed("select") end</script>
         <sheetdata>
             <stringcontrol name="heading">
-                <bounds>22,16,646,24</bounds>
-                <font>pf1mcm_dialog_title</font><readonly />
+                <bounds>22,15,786,26</bounds>
+                <font>pf1mcm_dialog_title</font><readonly /><multilinespacing>19</multilinespacing>
             </stringcontrol>
             <pf1mcm_dialog_button name="choice1">
-                <bounds>22,48,646,26</bounds>
+                <bounds>22,48,590,28</bounds>
                 <state text="Action" />
                 <script>
                     function onHover(inside) MCMUI.hover(1,inside) end
                     function onButtonPress() MCMUI.pick(1) end
                 </script>
             </pf1mcm_dialog_button>
+            <stringcontrol name="estimate1">
+                <bounds>623,51,190,24</bounds>
+                <font>pf1mcm_dialog_body</font><readonly /><multilinespacing>19</multilinespacing>
+            </stringcontrol>
             <pf1mcm_dialog_button name="choice2">
-                <bounds>22,78,646,26</bounds>
+                <bounds>22,80,590,28</bounds>
                 <state text="Action" />
                 <script>
                     function onHover(inside) MCMUI.hover(2,inside) end
                     function onButtonPress() MCMUI.pick(2) end
                 </script>
             </pf1mcm_dialog_button>
+            <stringcontrol name="estimate2">
+                <bounds>623,83,190,24</bounds>
+                <font>pf1mcm_dialog_body</font><readonly /><multilinespacing>19</multilinespacing>
+            </stringcontrol>
             <pf1mcm_dialog_button name="choice3">
-                <bounds>22,108,646,26</bounds>
+                <bounds>22,112,590,28</bounds>
                 <state text="Action" />
                 <script>
                     function onHover(inside) MCMUI.hover(3,inside) end
                     function onButtonPress() MCMUI.pick(3) end
                 </script>
             </pf1mcm_dialog_button>
+            <stringcontrol name="estimate3">
+                <bounds>623,115,190,24</bounds>
+                <font>pf1mcm_dialog_body</font><readonly /><multilinespacing>19</multilinespacing>
+            </stringcontrol>
             <pf1mcm_dialog_button name="choice4">
-                <bounds>22,138,646,26</bounds>
+                <bounds>22,144,590,28</bounds>
                 <state text="Action" />
                 <script>
                     function onHover(inside) MCMUI.hover(4,inside) end
                     function onButtonPress() MCMUI.pick(4) end
                 </script>
             </pf1mcm_dialog_button>
+            <stringcontrol name="estimate4">
+                <bounds>623,147,190,24</bounds>
+                <font>pf1mcm_dialog_body</font><readonly /><multilinespacing>19</multilinespacing>
+            </stringcontrol>
             <pf1mcm_dialog_button name="choice5">
-                <bounds>22,168,646,26</bounds>
+                <bounds>22,176,590,28</bounds>
                 <state text="Action" />
                 <script>
                     function onHover(inside) MCMUI.hover(5,inside) end
                     function onButtonPress() MCMUI.pick(5) end
                 </script>
             </pf1mcm_dialog_button>
+            <stringcontrol name="estimate5">
+                <bounds>623,179,190,24</bounds>
+                <font>pf1mcm_dialog_body</font><readonly /><multilinespacing>19</multilinespacing>
+            </stringcontrol>
             <pf1mcm_dialog_button name="choice6">
-                <bounds>22,198,646,26</bounds>
+                <bounds>22,208,590,28</bounds>
                 <state text="Action" />
                 <script>
                     function onHover(inside) MCMUI.hover(6,inside) end
                     function onButtonPress() MCMUI.pick(6) end
                 </script>
             </pf1mcm_dialog_button>
+            <stringcontrol name="estimate6">
+                <bounds>623,211,190,24</bounds>
+                <font>pf1mcm_dialog_body</font><readonly /><multilinespacing>19</multilinespacing>
+            </stringcontrol>
+            <stringcontrol name="details">
+                <bounds>22,247,786,65</bounds>
+                <font>pf1mcm_dialog_body</font><readonly /><multilinespacing>19</multilinespacing>
+            </stringcontrol>
             <pf1mcm_dialog_button name="prevpage">
-                <bounds>22,239,90,22</bounds>
+                <bounds>22,318,90,26</bounds>
                 <state text="Previous" />
                 <script>function onButtonPress() MCMUI.page(-1) end</script>
             </pf1mcm_dialog_button>
             <pf1mcm_dialog_button name="nextpage">
-                <bounds>125,239,90,22</bounds>
+                <bounds>118,318,75,26</bounds>
                 <state text="Next" />
                 <script>function onButtonPress() MCMUI.page(1) end</script>
             </pf1mcm_dialog_button>
+            <pf1mcm_dialog_button name="more">
+                <bounds>203,318,132,26</bounds>
+                <state text="More choices" />
+                <script>function onButtonPress() MCMUI.more() end</script>
+            </pf1mcm_dialog_button>
+            <pf1mcm_dialog_primary name="edit">
+                <bounds>348,318,125,26</bounds>
+                <state text="Tactics" />
+                <script>function onButtonPress() MCMUI.edit() end</script>
+            </pf1mcm_dialog_primary>
             <pf1mcm_dialog_button name="manual">
-                <bounds>522,239,146,22</bounds>
+                <bounds>663,318,145,26</bounds>
                 <state text="Manual control" />
                 <script>function onButtonPress() MCMUI.pick() end</script>
+            </pf1mcm_dialog_button>
+        </sheetdata>
+    </windowclass>
+    <windowclass name="mcm_editor">
+        <frame>pf1mcm_dialog_panel_frame</frame>
+        <placement><size width="614" height="596" /><nosave /></placement>
+        <script>function onClose() MCMUI.closed("editor") end</script>
+        <sheetdata>
+            <stringcontrol name="heading">
+                <bounds>22,17,240,26</bounds>
+                <font>pf1mcm_dialog_title</font><readonly /><static text="Combat tactics" /><multilinespacing>19</multilinespacing>
+            </stringcontrol>
+            <pf1mcm_dialog_primary name="template">
+                <bounds>295,15,296,26</bounds>
+                <state text="Template" />
+                <script>function onButtonPress() MCMUI.settings("next") end</script>
+            </pf1mcm_dialog_primary>
+            <stringcontrol name="label0">
+                <bounds>22,54,218,24</bounds>
+                <font>pf1mcm_dialog_body</font><readonly /><static text="Defeat probability" /><multilinespacing>19</multilinespacing>
+            </stringcontrol>
+            <numbercontrol name="setting1">
+                <bounds>243,54,44,22</bounds>
+                <frame name="pf1mcm_dialog_button_frame" />
+                <font>pf1mcm_dialog_body</font>
+            </numbercontrol>
+            <stringcontrol name="label1">
+                <bounds>22,80,218,24</bounds>
+                <font>pf1mcm_dialog_body</font><readonly /><static text="Raw damage" /><multilinespacing>19</multilinespacing>
+            </stringcontrol>
+            <numbercontrol name="setting2">
+                <bounds>243,80,44,22</bounds>
+                <frame name="pf1mcm_dialog_button_frame" />
+                <font>pf1mcm_dialog_body</font>
+            </numbercontrol>
+            <stringcontrol name="label2">
+                <bounds>22,106,218,24</bounds>
+                <font>pf1mcm_dialog_body</font><readonly /><static text="Effective damage" /><multilinespacing>19</multilinespacing>
+            </stringcontrol>
+            <numbercontrol name="setting3">
+                <bounds>243,106,44,22</bounds>
+                <frame name="pf1mcm_dialog_button_frame" />
+                <font>pf1mcm_dialog_body</font>
+            </numbercontrol>
+            <stringcontrol name="label3">
+                <bounds>22,132,218,24</bounds>
+                <font>pf1mcm_dialog_body</font><readonly /><static text="Proximity" /><multilinespacing>19</multilinespacing>
+            </stringcontrol>
+            <numbercontrol name="setting4">
+                <bounds>243,132,44,22</bounds>
+                <frame name="pf1mcm_dialog_button_frame" />
+                <font>pf1mcm_dialog_body</font>
+            </numbercontrol>
+            <stringcontrol name="label4">
+                <bounds>22,158,218,24</bounds>
+                <font>pf1mcm_dialog_body</font><readonly /><static text="Prefer melee" /><multilinespacing>19</multilinespacing>
+            </stringcontrol>
+            <numbercontrol name="setting5">
+                <bounds>243,158,44,22</bounds>
+                <frame name="pf1mcm_dialog_button_frame" />
+                <font>pf1mcm_dialog_body</font>
+            </numbercontrol>
+            <stringcontrol name="label5">
+                <bounds>22,184,218,24</bounds>
+                <font>pf1mcm_dialog_body</font><readonly /><static text="Prefer ranged" /><multilinespacing>19</multilinespacing>
+            </stringcontrol>
+            <numbercontrol name="setting6">
+                <bounds>243,184,44,22</bounds>
+                <frame name="pf1mcm_dialog_button_frame" />
+                <font>pf1mcm_dialog_body</font>
+            </numbercontrol>
+            <stringcontrol name="label6">
+                <bounds>22,210,218,24</bounds>
+                <font>pf1mcm_dialog_body</font><readonly /><static text="Seek flank" /><multilinespacing>19</multilinespacing>
+            </stringcontrol>
+            <pf1mcm_choice_checkbox name="setting7"><bounds>248,210,20,20</bounds></pf1mcm_choice_checkbox>
+            <stringcontrol name="label7">
+                <bounds>22,236,218,24</bounds>
+                <font>pf1mcm_dialog_body</font><readonly /><static text="Seek precision" /><multilinespacing>19</multilinespacing>
+            </stringcontrol>
+            <pf1mcm_choice_checkbox name="setting8"><bounds>248,236,20,20</bounds></pf1mcm_choice_checkbox>
+            <stringcontrol name="label8">
+                <bounds>22,262,218,24</bounds>
+                <font>pf1mcm_dialog_body</font><readonly /><static text="Avoid cover" /><multilinespacing>19</multilinespacing>
+            </stringcontrol>
+            <numbercontrol name="setting9">
+                <bounds>243,262,44,22</bounds>
+                <frame name="pf1mcm_dialog_button_frame" />
+                <font>pf1mcm_dialog_body</font>
+            </numbercontrol>
+            <stringcontrol name="label9">
+                <bounds>22,288,218,24</bounds>
+                <font>pf1mcm_dialog_body</font><readonly /><static text="Avoid exposure" /><multilinespacing>19</multilinespacing>
+            </stringcontrol>
+            <numbercontrol name="setting10">
+                <bounds>243,288,44,22</bounds>
+                <frame name="pf1mcm_dialog_button_frame" />
+                <font>pf1mcm_dialog_body</font>
+            </numbercontrol>
+            <stringcontrol name="label10">
+                <bounds>22,314,218,24</bounds>
+                <font>pf1mcm_dialog_body</font><readonly /><static text="Preferred ft" /><multilinespacing>19</multilinespacing>
+            </stringcontrol>
+            <numbercontrol name="setting11">
+                <bounds>243,314,44,22</bounds>
+                <frame name="pf1mcm_dialog_button_frame" />
+                <font>pf1mcm_dialog_body</font>
+            </numbercontrol>
+            <stringcontrol name="label11">
+                <bounds>22,340,218,24</bounds>
+                <font>pf1mcm_dialog_body</font><readonly /><static text="Min skill %" /><multilinespacing>19</multilinespacing>
+            </stringcontrol>
+            <numbercontrol name="setting12">
+                <bounds>243,340,44,22</bounds>
+                <frame name="pf1mcm_dialog_button_frame" />
+                <font>pf1mcm_dialog_body</font>
+            </numbercontrol>
+            <stringcontrol name="label12">
+                <bounds>22,366,218,24</bounds>
+                <font>pf1mcm_dialog_body</font><readonly /><static text="Single attacks" /><multilinespacing>19</multilinespacing>
+            </stringcontrol>
+            <pf1mcm_choice_checkbox name="setting13"><bounds>248,366,20,20</bounds></pf1mcm_choice_checkbox>
+            <stringcontrol name="label13">
+                <bounds>312,54,218,24</bounds>
+                <font>pf1mcm_dialog_body</font><readonly /><static text="Full attacks" /><multilinespacing>19</multilinespacing>
+            </stringcontrol>
+            <pf1mcm_choice_checkbox name="setting14"><bounds>538,54,20,20</bounds></pf1mcm_choice_checkbox>
+            <stringcontrol name="label14">
+                <bounds>312,80,218,24</bounds>
+                <font>pf1mcm_dialog_body</font><readonly /><static text="Five-foot steps" /><multilinespacing>19</multilinespacing>
+            </stringcontrol>
+            <pf1mcm_choice_checkbox name="setting15"><bounds>538,80,20,20</bounds></pf1mcm_choice_checkbox>
+            <stringcontrol name="label15">
+                <bounds>312,106,218,24</bounds>
+                <font>pf1mcm_dialog_body</font><readonly /><static text="Move and attack" /><multilinespacing>19</multilinespacing>
+            </stringcontrol>
+            <pf1mcm_choice_checkbox name="setting16"><bounds>538,106,20,20</bounds></pf1mcm_choice_checkbox>
+            <stringcontrol name="label16">
+                <bounds>312,132,218,24</bounds>
+                <font>pf1mcm_dialog_body</font><readonly /><static text="Approach" /><multilinespacing>19</multilinespacing>
+            </stringcontrol>
+            <pf1mcm_choice_checkbox name="setting17"><bounds>538,132,20,20</bounds></pf1mcm_choice_checkbox>
+            <stringcontrol name="label17">
+                <bounds>312,158,218,24</bounds>
+                <font>pf1mcm_dialog_body</font><readonly /><static text="Move away" /><multilinespacing>19</multilinespacing>
+            </stringcontrol>
+            <pf1mcm_choice_checkbox name="setting18"><bounds>538,158,20,20</bounds></pf1mcm_choice_checkbox>
+            <stringcontrol name="label18">
+                <bounds>312,184,218,24</bounds>
+                <font>pf1mcm_dialog_body</font><readonly /><static text="Allow exposure" /><multilinespacing>19</multilinespacing>
+            </stringcontrol>
+            <pf1mcm_choice_checkbox name="setting19"><bounds>538,184,20,20</bounds></pf1mcm_choice_checkbox>
+            <stringcontrol name="label19">
+                <bounds>312,210,218,24</bounds>
+                <font>pf1mcm_dialog_body</font><readonly /><static text="Acrobatics" /><multilinespacing>19</multilinespacing>
+            </stringcontrol>
+            <pf1mcm_choice_checkbox name="setting20"><bounds>538,210,20,20</bounds></pf1mcm_choice_checkbox>
+            <stringcontrol name="label20">
+                <bounds>312,236,218,24</bounds>
+                <font>pf1mcm_dialog_body</font><readonly /><static text="Full speed" /><multilinespacing>19</multilinespacing>
+            </stringcontrol>
+            <pf1mcm_choice_checkbox name="setting21"><bounds>538,236,20,20</bounds></pf1mcm_choice_checkbox>
+            <stringcontrol name="label21">
+                <bounds>312,262,218,24</bounds>
+                <font>pf1mcm_dialog_body</font><readonly /><static text="Allow melee" /><multilinespacing>19</multilinespacing>
+            </stringcontrol>
+            <pf1mcm_choice_checkbox name="setting22"><bounds>538,262,20,20</bounds></pf1mcm_choice_checkbox>
+            <stringcontrol name="label22">
+                <bounds>312,288,218,24</bounds>
+                <font>pf1mcm_dialog_body</font><readonly /><static text="Allow ranged" /><multilinespacing>19</multilinespacing>
+            </stringcontrol>
+            <pf1mcm_choice_checkbox name="setting23"><bounds>538,288,20,20</bounds></pf1mcm_choice_checkbox>
+            <stringcontrol name="label23">
+                <bounds>312,314,218,24</bounds>
+                <font>pf1mcm_dialog_body</font><readonly /><static text="Choices" /><multilinespacing>19</multilinespacing>
+            </stringcontrol>
+            <numbercontrol name="setting24">
+                <bounds>533,314,44,22</bounds>
+                <frame name="pf1mcm_dialog_button_frame" />
+                <font>pf1mcm_dialog_body</font>
+            </numbercontrol>
+            <stringcontrol name="label24">
+                <bounds>312,340,218,24</bounds>
+                <font>pf1mcm_dialog_body</font><readonly /><static text="Charge preview only" /><multilinespacing>19</multilinespacing>
+            </stringcontrol>
+            <pf1mcm_choice_checkbox name="setting25"><bounds>538,340,20,20</bounds></pf1mcm_choice_checkbox>
+            <stringcontrol name="label25">
+                <bounds>312,366,218,24</bounds>
+                <font>pf1mcm_dialog_body</font><readonly /><static text="Nearest priority" /><multilinespacing>19</multilinespacing>
+            </stringcontrol>
+            <pf1mcm_choice_checkbox name="setting26"><bounds>538,366,20,20</bounds></pf1mcm_choice_checkbox>
+            <stringcontrol name="message">
+                <bounds>22,397,570,44</bounds>
+                <font>pf1mcm_dialog_body</font><readonly /><multilinespacing>19</multilinespacing>
+            </stringcontrol>
+            <stringcontrol name="custom">
+                <bounds>22,445,360,26</bounds>
+                <frame name="pf1mcm_dialog_button_frame" />
+                <font>pf1mcm_dialog_body</font>
+                <empty text="Custom template name" />
+            </stringcontrol>
+            <pf1mcm_dialog_button name="save">
+                <bounds>395,445,197,26</bounds>
+                <state text="Save custom template" />
+                <script>function onButtonPress() MCMUI.settings("save") end</script>
+            </pf1mcm_dialog_button>
+            <pf1mcm_dialog_primary name="apply">
+                <bounds>22,484,186,26</bounds>
+                <state text="Use this turn" />
+                <script>function onButtonPress() MCMUI.settings("apply") end</script>
+            </pf1mcm_dialog_primary>
+            <pf1mcm_dialog_button name="npc">
+                <bounds>214,484,186,26</bounds>
+                <state text="Remember NPC" />
+                <script>function onButtonPress() MCMUI.settings("npc") end</script>
+            </pf1mcm_dialog_button>
+            <pf1mcm_dialog_button name="type">
+                <bounds>406,484,186,26</bounds>
+                <state text="Remember type" />
+                <script>function onButtonPress() MCMUI.settings("type") end</script>
+            </pf1mcm_dialog_button>
+            <pf1mcm_dialog_button name="auto">
+                <bounds>22,516,186,26</bounds>
+                <state text="Auto next turns" />
+                <script>function onButtonPress() MCMUI.settings("auto") end</script>
+            </pf1mcm_dialog_button>
+            <pf1mcm_dialog_button name="reset">
+                <bounds>214,516,186,26</bounds>
+                <state text="Reset NPC" />
+                <script>function onButtonPress() MCMUI.settings("reset") end</script>
+            </pf1mcm_dialog_button>
+            <pf1mcm_dialog_button name="resetType">
+                <bounds>406,516,186,26</bounds>
+                <state text="Reset type" />
+                <script>function onButtonPress() MCMUI.settings("resetType") end</script>
+            </pf1mcm_dialog_button>
+            <pf1mcm_dialog_button name="closeeditor">
+                <bounds>454,551,138,26</bounds>
+                <state text="Close" />
+                <script>function onButtonPress() window.close() end</script>
             </pf1mcm_dialog_button>
         </sheetdata>
     </windowclass>
