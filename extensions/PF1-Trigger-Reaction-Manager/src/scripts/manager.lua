@@ -10,7 +10,8 @@ function report(msg)
 end
 function capabilities()
     return {host=Session.IsHost,links=PF1AutoDamage and PF1AutoDamage.executeLink and PF1AutoDamage.enabled() or false,
-        checks=PF1AttackChecks~=nil,geometry=TRSpace.service()~=nil}
+        checks=PF1AttackChecks~=nil,geometry=TRSpace.service()~=nil,
+        powerWords=TRConditions and TRConditions.hasPowerWords() or false}
 end
 function parentFor(roll)
     if not next(parents) then return end

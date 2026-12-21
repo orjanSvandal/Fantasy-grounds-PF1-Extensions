@@ -1,5 +1,11 @@
 # Trigger & Reaction Manager changelog
 
+## 0.1.4
+
+- Add Native Condition for read-only IF and IFT tests on Owner, Source or Target. Use the ruleset registry and prevent unknown negated predicates from granting a reaction.
+- Add Power Words Condition through optional API v1. Keep saved expressions visible when the provider is unavailable and hide the new-row option until it returns.
+- Evaluate both conditions on the host alongside existing filters. Report evaluation errors separately from false comparisons. Suppress expiration during legacy effect presence checks too.
+
 ## 0.1.3
 
 - Describe trigger timings in play order and show how the original action proceeds in a separate column. Preserve existing phase keys and search terms.

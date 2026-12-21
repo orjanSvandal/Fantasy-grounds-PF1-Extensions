@@ -113,6 +113,7 @@ local function hp(actor)
     return GameManager.getRecordFieldValue(actor,"hptotal",0)-GameManager.getRecordFieldValue(actor,"wounds",0)
 end
 function conditions(a)
+    if TRConditions then TRConditions.register(a) end
     local attack={attack=true,cmb=true,confirmation=true}
     for key,events in pairs({attack=attack,critical={attack=true,confirmation=true},skill={skill=true},save={save=true},level={spell=true},
         damage={damage=true},status={health=true}}) do
@@ -137,7 +138,7 @@ function conditions(a)
             local actor=path and ActorManager.resolveActor(path)
             if not actor or c.value=="" then return nil end
             if field=="actor" then return path==c.value or owner(path)==c.value end
-            if field=="condition" then return EffectManager.hasCondition(actor,c.value)==true end
+            if field=="condition" then return EffectManager.hasCondition(actor,c.value,{bIgnoreExpire=true})==true end
             if field=="hp" then return tonumber(c.value) and hp(actor)<=tonumber(c.value) end
             if field=="ranks" then
                 local name,n=c.value:match("^(.-)%s*>=%s*(%d+)$")
@@ -145,7 +146,8 @@ function conditions(a)
                 if not value or value<0 then return nil end
                 return value>=tonumber(n)
             end
-            local present=EffectManager.hasEffect(actor,c.value) or EffectManager.hasCondition(actor,c.value)
+            local present=EffectManager.hasText(actor,c.value,{bIgnoreExpire=true})
+                or EffectManager.hasCondition(actor,c.value,{bIgnoreExpire=true})
             return (not not present)==(field=="required")
         end})
     end

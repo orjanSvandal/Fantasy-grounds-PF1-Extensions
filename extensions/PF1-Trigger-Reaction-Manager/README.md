@@ -1,12 +1,12 @@
 # PF1 Trigger & Reaction Manager
 
-Current version: 0.1.3
+Current version: 0.1.4
 
 Preview for Fantasy Grounds Unity with PFRPG and 3.5E. The automated checks use Lua, native source references and simulated tabletop services. Live host/client testing is outstanding. Start with a disposable campaign. [Public API and architecture](API.md) · [Verification and tabletop test plan](TESTING.md)
 
 ## Install and try it
 
-Build with `python3 tools/build.py build PF1-Trigger-Reaction-Manager` or use the matching release asset. Put the single .ext in the Fantasy Grounds data folder under extensions. Remove older copies. Enable **PF1 Trigger & Reaction Manager** when loading the campaign. Check for the 0.1.3 announcement.
+Build with `python3 tools/build.py build PF1-Trigger-Reaction-Manager` or use the matching release asset. Put the single .ext in the Fantasy Grounds data folder under extensions. Remove older copies. Enable **PF1 Trigger & Reaction Manager** when loading the campaign. Check for the 0.1.4 announcement.
 
 1. Put the character in the Combat Tracker (CT). Open the character sheet's **Combat → Reactions** window. The GM can also activate an NPC and use `/trmanage`. NPC entries belong to that CT instance. PC definitions persist on the character.
 2. Add a reaction, name it and leave Automatic unchecked for Ask. Choose **manual / test**, **All** for both relationships and no link. Set a round limit of one. Choose Conditional, success → miss, failure → unchanged. Enable it.
@@ -19,8 +19,9 @@ Build with `python3 tools/build.py build PF1-Trigger-Reaction-Manager` or use th
 | --- | --- |
 | Auto Damage 1.5.0 | Required for automated links. Enable its Ask or Always setting. Off or absent leaves manual resolution. Its own prompts govern subsequent links. |
 | Skill Checks 1.4.11 | Supplies Attack Check and opposed comparisons. Configured checks require this provider. Ordinary links and manual decisions work separately. |
-| Map & Geometry Manager v1 | Tested with the merged 0.2.0 scripts on a simulated map. Needed for movement, distance, sight, effect and reach. Missing, pending and invalid geometry never pass a required test. |
-| Spell Targeting, Power Words | No dependency. Normal Cast processing stays with their existing hooks. |
+| Map & Geometry Manager v1 | Tested with the 0.5.0 scripts on a simulated map. Needed for movement, distance, sight, effect and reach. Missing, pending and invalid geometry never pass a required test. |
+| [Power Words 2.1.0, API v1](../PF1-Power-Words/API.md) | Enables **Power Words Condition**. Other conditions work independently. |
+| Spell Targeting | Optional. Cast processing stays with the existing hooks. |
 
 ## Trigger catalogue
 
@@ -65,6 +66,38 @@ Conditions are ANDed. Add condition lists applicable keys. Enter text without qu
 | hp, ranks | Current HP at or below a number, or a rank requirement such as Ride>=5. NPC bonuses are not ranks. |
 | required, forbidden, condition | Effect text present, effect text absent, or a native condition present on the selected actor. |
 | actor, status | Exact CT or PC record path, or native health status string for a health event. |
+| Native Condition | A native conditional expression such as `IF: prone; IFT: TYPE(undead)`. |
+| Power Words Condition | A comparison such as `[SOURCE.RANKS:Ride] > 5`. Actors are named inside the expression. |
+
+### Native Condition
+
+Use **Add condition → Native Condition** on any trigger. Choose the subject and type a predicate or an uppercase `IF:` or `IFT:` clause. A bare predicate implies `IF:`. Separate clauses with a semicolon to require all of them. Inside a clause, use native uppercase `AND` and `OR`, comma alternatives and `!` negation. For example, `IF: prone OR CUSTOM(Sentinel); IFT: TYPE(undead)` requires the subject to be prone or have the Sentinel effect text, and the opposing actor to be undead. Keep effect actions, bonuses, dice and ELSE branches out of this field.
+
+| Subject | IF tests | IFT tests |
+| --- | --- | --- |
+| Owner | Reaction owner | Event source. If absent or the owner, use the event target. |
+| Source | Event source | Event target |
+| Target | Event target | Event source |
+
+IFT also swaps the actor used for comparisons by the predicate. Subject selection never changes the reaction action's target. An event can have no target. Only use clauses that have the actors they need. An absent IFT actor fails even for `IFT: !prone`.
+
+The current ruleset provides predicate names, descriptors and comparisons. For example, try `IF: SIZE(>=large) AND !prone` or `IF: ALIGN(chaotic evil)`. Use `CUSTOM(...)` for arbitrary effect text. `RANGE` follows native token rules and `TAG` uses the event's native action tags when supplied. These queries read the current state without installing effects or expiring uses. The older **condition** row still accepts a single condition name.
+
+### Power Words Condition
+
+With Power Words API v1 loaded, choose **Add condition → Power Words Condition** on any trigger. Type one comparison into the value field. The expression names its own roles. `OWNER` is the reaction owner, `SOURCE` is the event source and `TARGET` is the current event target. Only reference actors present at this phase. The [Power Words API](../PF1-Power-Words/API.md) defines the expression language, statistics and missing-value behaviour.
+
+| Expression | Test |
+| --- | --- |
+| `[SOURCE.HD] > [OWNER.HD] - 5` | Compare source Hit Dice to a threshold based on the owner. |
+| `[SOURCE.RANKS:Ride] > 5` | Require more than five actual ranks. |
+| `[SOURCE.BAB] > [OWNER.BAB]` | Compare base attack bonuses. |
+| `[OWNER.HP] < [OWNER.HPMAX] * 0.5` | Require the owner to be below half HP. |
+| `[SOURCE.HD] >= [TARGET.HD] * 2` | Require at least twice the target's Hit Dice. |
+
+For **damage received by the owner**, choose Damage, **Before applying to HP**, Target **Self** and Source **All**. Add Native Condition on Owner with `IFT: TYPE(undead)` and the first Power Words example. Both must pass for the same incoming damage event. HP comparisons here see pre-damage HP. Use **After resolution** to check updated HP.
+
+The host evaluates each reached row when offering and rechecking reactions. A false result simply skips the reaction. Missing actors, unknown native predicates, invalid expressions, unavailable values and provider errors block the reaction and generate a local GM diagnostic. Repeated identical errors on a row are suppressed until a successful evaluation or edit. Use `/trdebug on` for individual skips. With the API absent or incompatible, the picker omits the new Power Words option. Existing rows show **Needs API v1**, retain their text and block execution until corrected or the provider returns.
 
 ## Range and resources
 

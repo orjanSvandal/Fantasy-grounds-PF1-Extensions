@@ -510,6 +510,7 @@
         <sizelimits>
             <minimum height="32" />
         </sizelimits>
+        <script file="campaign/condition.lua" />
         <sheetdata>
             <pf1tr_cycler name="who">
                 <bounds>8,5,105,20</bounds>
@@ -519,11 +520,16 @@
                     <values>source|target</values>
                 </parameters>
             </pf1tr_cycler>
-            <simplestring name="kind">
-                <bounds>133,5,154,20</bounds>
+            <stringcontrol name="roles">
+                <bounds>8,5,110,20</bounds>
                 <readonly />
-                <font mergerule="replace">pf1tr_dialog_body</font>
-            </simplestring>
+                <font>pf1tr_dialog_hint</font>
+            </stringcontrol>
+            <stringcontrol name="kindlabel">
+                <bounds>122,5,174,20</bounds>
+                <readonly />
+                <font>pf1tr_dialog_body</font>
+            </stringcontrol>
             <pf1tr_string name="value">
                 <bounds>297,5,270,20</bounds>
             </pf1tr_string>

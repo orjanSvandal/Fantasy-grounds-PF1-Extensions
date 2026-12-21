@@ -46,9 +46,26 @@ Publish only on the host. Use canonical CT path strings for roles, with characte
 | usage(r[,e]), reserve(r,e), consume(token), release(token) | Check boolean and availability description. Pass the indexed entry. Reserve returns a token or nil. Consume commits once. Release unspent tokens on failed launch. |
 | reset(kind[,owner,id,source]) | Reset matching counter pools. An omitted filter means all. Native AoO has no independent reset. |
 | registerResource(kind,provider) | Register a positive limit key before use. count(r,e) returns used and optional maximum, or nil and reason. spend(r,e) commits one. Optional reset(r,source) clears it. Use refreshOwner(path) after external changes. |
-| capabilities() | host, links, checks, geometry booleans for the current session. |
+| capabilities() | host, links, checks, geometry and powerWords booleans for the current session. |
 
 A definition needs id, owner (sheet or NPC CT path), event, phase and enabled=true. Optional keys include name, description, priority, order, auto, source and target (self, ally, enemy, all), outcome, original boolean, conditions array of {kind,who,value}, costs keyed by day, round, turn, once or aoo, and pool. For geometry use range (unlimited, static, bab, level, ranks, ability, caster, reach), endpoint, base, minimum, rate, stat, sight and effect. For `range="ability"`, pass a lowercase ruleset ability key such as `stat="dexterity"`. The ruleset supplies the current signed modifier. Missing selections and scores fail the range check. Editor records use stat_ranks, stat_ability and stat_caster internally and still read legacy skill or class values from stat. For execution use link and producer (relative Auto Damage values), executor path, destination (source, target, owner, original, none, manual), mode (none, replace, conditional), pass and fail. Omit link for manual resolution. Supply a stable ID in your own namespace.
+
+### Condition adapters
+
+Both built-ins are registered for every event. Use the same condition array for DB-backed and session entries. For example, on a damage/apply definition with `target="self"`, set
+
+```lua
+conditions = {
+    {kind="native", who="owner", value="IF: prone; IFT: TYPE(undead)"},
+    {kind="powerwords", value="[SOURCE.HD] > [OWNER.HD] - 5"}
+}
+```
+
+The [subject mapping and syntax](README.md#native-condition) also apply to API registrations. The host resolves actor paths through ActorManager. The native adapter parses IF/IFT components and checks every predicate against the live CoreRPG conditional registry, including negated and alternative terms. It invokes EffectQueryManager.checkConditionalProcess with temporary query data and expiration suppressed. The owner node is only an exclusion marker. No effect record is created. Supply native action tags via `e.metadata.tActionTags` if available. Custom registered predicates must themselves be read-only. This integration depends on the shared CoreRPG query and D20 parameter helpers used by PFRPG and 3.5E.
+
+The Power Words adapter ignores `who` and passes the original string and `{OWNER=ownerActor, SOURCE=sourceActor, TARGET=targetActor}` directly to `PF1StatEffects.evaluateCondition`. Absent roles are nil. Compatibility requires API_VERSION 1 and a callable evaluator. No actor statistics or expression results are cached by Trigger Manager. Client decisions carry selections only. A provided roll verdict cannot satisfy a condition.
+
+Both tests return true for a match, false for a comparison that did not match, or nil and a diagnostic on failure. Only true passes. The optional condition definition field `available()` controls new picker entries only. A saved condition must check availability inside its test. Set `reportErrors=true` with a label to send a nil result's diagnostic to the GM once per repeated error per row. A normal false result stays quiet unless debugging is enabled.
 
 ## Queue operations
 

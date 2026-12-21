@@ -1,4 +1,4 @@
-PF1 Trigger & Reaction Manager 0.1.3
+PF1 Trigger & Reaction Manager 0.1.4
 
 Preview for PFRPG and 3.5E. Place this .ext in the Fantasy Grounds extensions
 folder, enable it and add the reaction owner to the Combat Tracker. Open Combat
@@ -14,6 +14,12 @@ Attack / before pauses a host roll after dice land and before chat and Auto
 Damage. Choose preliminary to react to a hit or miss. Attacks already resolved
 on a client are notification-only on the host.
 Optional providers include Auto Damage 1.5.0, Skill Checks and PF1MapGeometry v1.
+
+Add Native Condition for read-only IF and IFT predicates. The subject selects
+the IF actor. Source and Target face each other. Owner faces Source, falling
+back to Target when Source is absent or the owner. Power Words API v1 adds
+Power Words Condition, for example [SOURCE.HD] > [OWNER.HD] - 5. The host
+checks every required row. Saved expressions require a compatible provider.
 
 Full guide, API, limitations and test plan
 https://github.com/orjanSvandal/Fantasy-grounds-PF1-Extensions/tree/main/extensions/PF1-Trigger-Reaction-Manager
