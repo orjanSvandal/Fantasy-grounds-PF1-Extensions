@@ -1,5 +1,11 @@
-PF1 Map & Geometry Manager 0.5.0
+PF1 Map & Geometry Manager 0.6.1
 PFRPG and 3.5E tabletop test build
+
+GM campaign options under Map & Geometry Manager
+Automatic Cover and Automatic Flanking default to None. Filter by attacker faction.
+Creature screens use native partial or regular cover according to clear rays. Total warns the GM.
+Flanke +2 applies to eligible melee rolls. Avoid duplicate numeric bonuses from other controllers.
+On timerless clients /mgattackresume releases one unanswered attack without automation.
 
 Load on a disposable campaign. Open a square-grid combat map with linked CT tokens.
 GM teleport test: select CT tokens, then /mgteleport list.
@@ -22,7 +28,7 @@ Movement AoO uses the same threatened cells up to max reach above and below.
 Use /mgmovementdebug on for general reactions and Movement AoO separately.
 The reaction consumer must subscribe before each step to pause a move.
 Select an attacker and target one CT token. Try /mgcover and /mgcover ranged.
-Hover a token for mint uncovered and blue-violet covered attacks. Total cover is blank.
+Hover a token for mint uncovered, sky blue partial and blue-violet regular cover. Total cover is blank.
 Only uncovered cells count as threats. /mgoverlay off restores native hover.
 Long reach updates one second after manual movement on hosts with timers.
 Timerless hosts and short reach on a single square update immediately.

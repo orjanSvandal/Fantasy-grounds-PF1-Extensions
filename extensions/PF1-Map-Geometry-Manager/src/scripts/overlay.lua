@@ -8,7 +8,7 @@ function hover(id,key,over)
     if mode=="hover" then changed(id) else draw() end
 end
 function enabled() return mode~="off" end
-local colors={covered="8297ACFF",raw="86FFBB39",geometric="7549F1BC",active="8BD39BFF",
+local colors={partial="8563D8FF",covered="8297ACFF",raw="86FFBB39",geometric="7549F1BC",active="8BD39BFF",
     overlap="808CC6FF",path="9073BCFF",goal="BEFFDE63",range="775AA7FF",estimate="85FFA642",saved="9324D8FF"}
 function clear(id)
     MGRays.clear(id)
@@ -44,11 +44,12 @@ local function paint(id,m,image)
     if v.signature==sig then return end
     v.signature=sig
     local layer={}
+    if v.epoch~=m.epoch or not v.shades then v.epoch,v.shades=m.epoch,{} end
     local function add(p,color,replace,actor)
         local k=MGGrid.key(p.x,p.y)
         if layer[k] and not replace then
-            if color=="covered" then return end
-            if layer[k].color~="covered" then color="overlap" end
+            if color=="covered" or (color=="partial" and layer[k].color~="covered") then return end
+            if layer[k].color~="covered" and layer[k].color~="partial" then color="overlap" end
         end
         layer[k]={x=p.x,y=p.y,color=color,actor=actor}
     end
@@ -89,7 +90,18 @@ local function paint(id,m,image)
                 end
                 if kind=="active" and not MGRegistry.active(m,a) then cells=nil end
                 if kind=="geometric" or kind=="saved" then
-                    for _,p in ipairs(covered or {}) do add(p,"covered",false,a) end
+                    -- Grade only displayed covered cells. Reuse shades during zoom and pan.
+                    local map=saved or m
+                    local cache=v.shades[a.id]
+                    if not cache or cache.cells~=covered or cache.map~=map then
+                        cache={cells=covered,map=map}
+                        v.shades[a.id]=cache
+                        for i,p in ipairs(covered or {}) do
+                            local result=MGCover.test(map,a,p,{limit=a.effective,shadeOnly=true})
+                            cache[i]=result and result.kind=="partial" and "partial" or "covered"
+                        end
+                    end
+                    for i,p in ipairs(covered or {}) do add(p,cache[i],false,a) end
                 end
                 for _,p in ipairs(cells or {}) do add(p,kind,false,a) end
             end

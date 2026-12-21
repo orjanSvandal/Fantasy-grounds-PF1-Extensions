@@ -1,10 +1,18 @@
 # Map & Geometry Manager
 
-Current version: 0.5.0
+Current version: 0.6.1
 
 A standalone **PFRPG and 3.5E** extension for Fantasy Grounds Unity. Test candidate for square-grid play. It provides a host geometry service, PC reach settings, local map highlights and movement previews. The GM can explicitly execute a previewed route. Host extensions can also supply a route. The controller handles actions, attack rolls and reaction eligibility.
 
 [Public API](API.md) · [Teleportation](TELEPORT.md) · [Design and measurements](DESIGN.md) · [Tabletop test plan](TESTING.md) · [Changes](CHANGELOG.md)
+
+## Automatic attack modifiers
+
+In campaign options under **Map & Geometry Manager**, the GM can independently set **Automatic Cover** and **Automatic Flanking** to **None** (default), **All**, **Enemy Only** (foe) or **Ally Only** (friend). The attacker's Combat Tracker faction selects the rule, regardless of PC or NPC. Neutral attackers qualify only under All.
+
+Use a linked attacker and a visible target on the same open GM map. Refresh Map Geometry after wall or door edits. Partial cover uses the native partial button. Ordinary cover uses the native Cover button. Creature screens use the same two grades as walls. A different manual cover choice takes priority. Total cover warns the GM and leaves the attack running. Eligible melee attacks show **[Flanke +2]**. Neither ruleset has a native flanking preset. Avoid adding another numerical +2 manually.
+
+Player rolls wait for one private host response. On a timerless client with a lost reply, use `/mgattackresume` to continue the oldest waiting attack without automation. Leave the relevant faction off for controllers already baking bonuses into their rolls, including current Minion plans. See [attack integration](API.md#attack-eligibility-and-automatic-modifiers) and [live tests](TESTING.md).
 
 ## Teleport a group
 
@@ -12,10 +20,10 @@ Select linked tokens on one map and run `/mgteleport list`. Try `/mgteleport che
 
 ## First session
 
-1. Download the Map & Geometry Manager artifact from the **Validate and build** run on main. Extract the outer ZIP. Put **PF1-Map-Geometry-Manager-v0.5.0.ext** in the Fantasy Grounds data folder under **extensions**. Leave the extension itself compressed. Remove duplicate versions.
+1. Download the Map & Geometry Manager artifact from the **Validate and build** run for this revision. Extract the outer ZIP. Put **PF1-Map-Geometry-Manager-v0.6.1.ext** in the Fantasy Grounds data folder under **extensions**. Leave the extension itself compressed. Remove duplicate versions.
 2. In a disposable PFRPG or 3.5E campaign, enable **PF1 Map & Geometry Manager**. No other extension is required. Check the startup version in chat.
 3. Open a square-grid map as GM. Place a friendly PC and an enemy from the Combat Tracker (CT). Run `/mgstatus`. Verify scale, counts and wall source. Use `/mgrefresh` after changing doors, walls or LoS.
-4. On the host, hover over an enabled CT token. **Mint** marks uncovered reach. **Blue-violet** marks squares you can attack through cover. Total cover stays blank. Cyan replaces mint for estimates from saved walls. Gold is raw distance only. In group views light blue indicates overlap. Use `/mgoverlay hover` to return to the default view and `/mgoverlay off` to restore native hover.
+4. On the host, hover over an enabled CT token. **Mint** marks uncovered reach. **Sky blue** marks partial cover and **blue-violet** marks regular cover. Total cover stays blank. Cyan replaces mint for estimates from saved walls. Gold is raw distance only. In group views light blue indicates overlap. Use `/mgoverlay hover` to return to the default view and `/mgoverlay off` to restore native hover.
    On a five-foot grid, a one-square creature with five feet of reach updates immediately. For larger footprints or longer reach, hosts with timers show gold until one second after the last manual move. Without timers the host calculates immediately. Hostile reach is calculated on hover. Try `/mgoverlay selected` and `/mgreach` to inspect the selected ally.
 5. Run `/mgactive on`, then `/mgoverlay active` for purple test threats. Select the enemy, enable `/mgmovementdebug on` and walk through the area one square at a time. Compare `/mgreachable 30` and `/mgreachable 30 safe`.
 
@@ -39,12 +47,12 @@ Click a mode to cycle through **Default**, **Base + value** and **Static**. Defa
 
 ## Threats and cover
 
-Select the attacker, target one CT token and run `/mgcover`. Only uncovered squares in the active band count as threatened for attacks of opportunity. The extra blue-violet squares allow ordinary attacks with cover. Active mode excludes them. Use `/mgloe` for line of effect or `/mgcover ranged` to inspect a shot. The cover command checks geometry independently of weapon range.
+Select the attacker, target one CT token and run `/mgcover`. Only uncovered squares in the active band count as threatened for attacks of opportunity. The sky blue and blue-violet squares allow ordinary attacks with cover. Active mode excludes them. Use `/mgloe` for line of effect or `/mgcover ranged` to inspect a shot. The cover command checks geometry independently of weapon range.
 
 - For reach and ranged attacks, a single eligible source corner must see all four target corners for no hard cover. Three clear corners suggest partial cover (+2 AC, +1 Reflex) at the GM's discretion. One or two suggest cover (+4 AC, +2 Reflex). An opening exposing only part of an edge allows a covered attack. Total cover prevents the attack.
 - Adjacent melee checks every eligible corner line for walls. With large creatures, the attacker can use a better occupied square on either end. Lines through the attacker's own footprint are excluded.
-- Intervening CT creatures can grant soft cover (+4 AC, no Reflex bonus). **Ignore soft cover from allies** in the Reach window applies to both profiles and defaults off. Enable it for a relevant feat. It leaves enemies, neutral creatures and walls in place. Feats are not detected automatically.
-- Bonuses are informational. The extension does not change rolls or determine other reaction requirements.
+- Intervening CT creatures give partial soft cover (+2 AC) when three of four rays are clear, or regular soft cover (+4 AC) when two or fewer are clear. A ray blocked by both a creature and a wall counts once. Only walls affect Reflex and can block line of effect. **Ignore soft cover from allies** in the Reach window applies to both profiles and defaults off. Enable it for a relevant feat. It leaves enemies, neutral creatures and walls in place. Feats are not detected automatically.
+- Cover changes attack rolls only when Automatic Cover applies. Reflex bonuses are informational.
 
 ### Movement and elevation
 
