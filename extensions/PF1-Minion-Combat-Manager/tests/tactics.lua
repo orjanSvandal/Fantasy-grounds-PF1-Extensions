@@ -16,6 +16,8 @@ for _,package in ipairs({"Map-Geometry-Manager","Minion-Combat-Manager"}) do
 end
 loadScript("PF1AutoDamageRecords","extensions/PF1-Auto-Damage/src/scripts/manager_auto_damage_records.lua")
 local function approx(a,b) assert(math.abs(a-b)<1e-8,tostring(a).." vs "..tostring(b)) end
+Session={IsHost=true}
+DataCommon={isPFRPG=function() return true end}
 local W=MCMWeapons
 local function weapon(name,r)
     return W.classify({reach=10},{label=name,range=r},name)
@@ -95,18 +97,18 @@ CombatManager2={parseAttackLine=function(_,line)
     local a,d,choices={},{},{}
     for name in line:gsub(" or "," "):gmatch("%w+") do
         local i=#a+1
-        a[i]={label=name,count=name=="claws" and 2 or 1,range=name=="longbow" and "R" or "M",modifier="+8"}
+        a[i]={label=name,count=name=="claws" and 2 or 1,range=(name=="longbow" or name=="pistol" or name=="revolver") and "R" or "M",modifier="+8"}
         d[i]={clauses={{dice={"d8"},modifier=4,mult=2}}}
         choices[i]={i}
     end
     return a,d,choices
 end}
 local map=MGRegistry.register({id="arena",bounds={left=0,top=0,right=32,bottom=24}})
-local function put(id,x,y)
+local function put(id,x,y,z)
     local r=node(id)
     r.friendfoe=id=="m" and "foe" or "friend"
     r.hp,r.cmd,r.ac_final,r.ac_flatfooted,r.ac_touch=24,15,16,14,12
-    MGRegistry.put({map=map.id,id=id,token=id,x=x,y=y,size=1,base=5,faction=r.friendfoe},0,nil,true)
+    MGRegistry.put({map=map.id,id=id,token=id,x=x,y=y,z=z or 0,record=r,size=1,base=5,faction=r.friendfoe},0,nil,true)
     return r
 end
 local mover=put("m",5,5)
@@ -366,6 +368,7 @@ assert(MCMFeats.multiplier(offhand,1)==1)
 -- Exercise real selector, expansion and row-to-action mapping with mock controls.
 local window=setmetatable({close=function() end},{__index=function(w,k)
     local c={}
+    c.setItems=function(items) c.items=items end
     c.setValue=function(v) c.value=v end
     c.getValue=function() return c.value or 0 end
     c.setStateText=function(_,v) c.text=v end
@@ -376,9 +379,14 @@ local window=setmetatable({close=function() end},{__index=function(w,k)
 end})
 Interface={openWindow=function() return window end}
 MCMUI.configure(mover,false,true)
-local originalName=window.tactics.text
-MCMUI.cycle()
-assert(originalName~=window.tactics.text)
+assert(window.tactics.items[8]=="Acrobat")
+window.tactics.setValue("Ranged")
+MCMUI.pickTemplate("Ranged")
+MCMUI.edit()
+assert(window.template.value=="Ranged")
+MCMUI.editTemplate("Acrobat")
+MCMUI.settings("apply")
+assert(window.tactics.value=="Acrobat")
 MCMUI.closeConfig()
 realSelect({id=201,npc=attacker,plan=grouped})
 assert(window.expand1.visible)
@@ -420,6 +428,71 @@ MCMTurn.apply("m","semi",true,true,false,false,activeTemplate)
 assert(templates.resolve({id="second"}).name=="Defensive" and templates.resolve(attacker).name=="Defensive")
 print("Feat priorities, mixed natural bonuses, duration, grouping, Geo handoff and group templates passed")
 
+-- Run real Geo queries with simulated actors and native attack dispatch.
+do
+    for _,id in ipairs({"guard1","guard2","extra1","extra2","extra3","extra4","extra5"}) do
+        MGRegistry.remove(id)
+    end
+    put("m",5,5)
+    local saved=mover.attacks
+    mover.specialattacks,mover.feats,target.effects="","Far Shot",{}
+    local function shoot(name,x,z)
+        put("victim",x,5,z)
+        target.ac_final,target.ac_touch=26,10
+        mover.attacks={{id="a",value=name}}
+        local stationary,step
+        local live,query=0,g.rangedAttack
+        g.rangedAttack=function(a,b,w,opt)
+            if not opt.position then live=live+1 end
+            return query(a,b,w,opt)
+        end
+        local plan=MCMPlan.generate(MCMActor.read("m"),{id=301,auto=false},templates.get("Mindless"))
+        g.rangedAttack=query
+        assert(live==1)
+        for _,a in ipairs(plan.actions) do
+            if a.kind=="single" and not stationary then stationary=a end
+            if a.kind=="stepSingle" and a.scenarios[1].touch then step=a end
+        end
+        return stationary,step
+    end
+    local a,b=shoot("pistol",10)
+    assert(a.penalty==-1 and not a.scenarios[1].touch and b and b.penalty==0)
+    approx(a.outcome.components[1].hit,.1)
+    approx(b.outcome.components[1].hit,.95)
+    local function dispatch(action,range,firearm)
+        OptionsManager={getOption=function(key)
+            if key=="PF1MG_RANGE" then return range end
+            if key=="PF1MG_FIREARM" then return firearm end
+            return "none"
+        end}
+        local _,step=MCMPlan.dispatchStep(MCMActor.read("m"),action,1)
+        OptionsManager=nil
+        assert(step.damage.clauses[1].modifier==4)
+        return step.attack
+    end
+    assert(dispatch(a,"none","all").modifier==7 and dispatch(a,"foe","none").modifier==8)
+    put("m",b.destination.x,b.destination.y)
+    assert(dispatch(b,"foe","friend").touch and not dispatch(b,"none","foe").touch)
+    put("m",5,5)
+    mover.feats,mover.babgrp="Deadly Aim","+8/+12"
+    EffectManager={addEffectByTable=function(_,effect)
+        assert(effect.sName=="Deadly Aim; ATK: -3 ranged; DMG: 6 ranged")
+        return effect
+    end}
+    local firearm=shoot("pistol",9)
+    assert(firearm.feat.ranged==2 and dispatch(firearm,"none","none").touch)
+    assert(firearm.attack.steps[1].damage.clauses[1].modifier==4)
+    EffectManager=nil
+    mover.feats,mover.babgrp="",""
+    assert(shoot("pistol",10).penalty==-2)
+    assert(not shoot("pistol",26))
+    assert(shoot("revolver",25).scenarios[1].touch and not shoot("revolver",26).scenarios[1].touch)
+    assert(not shoot("pistol",9,25).scenarios[1].touch)
+    put("victim",9,5)
+    mover.attacks,mover.specialattacks=saved,"sneak attack +2d6"
+    print("Geo firearm bands, elevation, Far Shot, cache and native modifier ownership passed")
+end
+
 local root=os.getenv("FG_NATIVE")
 if root then
     for key,file in pairs({StringManager="string",DiceManager="dice",ActionCore="action_core"}) do
@@ -427,7 +500,7 @@ if root then
     end
     loadScript("CombatManager2",root.."/3.5E/scripts/manager_combat2.lua")
     OptionsManager={getOption=function() return "off" end}
-    DataCommon={naturaldmgtypes={},weapondmgtypes={}}
+    DataCommon={isPFRPG=function() return true end,naturaldmgtypes={},weapondmgtypes={}}
     ActorManager35E={getAbilityBonus=function() return 3 end}
     ActionDamageCore={getDamageTypeArray=function() return {} end}
     mover.attacks[1].value="+1 longspear +10 melee (1d8+4/x3) or mwk composite longbow +9 ranged (1d8+2/x3)"

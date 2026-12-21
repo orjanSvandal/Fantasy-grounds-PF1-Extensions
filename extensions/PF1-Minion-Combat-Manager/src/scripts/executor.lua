@@ -348,6 +348,7 @@ function start(actor,auto,template)
     live=e
     guard(e,function()
         assert(PF1MapGeometry and PF1MapGeometry.version==1 and PF1MapGeometry.executeMovement
+            and PF1MapGeometry.rangedWeapon and PF1MapGeometry.rangedAttack
             and PF1MapGeometry.attackEligibility and PF1MapGeometry.tacticalSearch and PF1MapGeometry.continueTactical and PF1MapGeometry.hypothetical and PF1MapGeometry.isCurrent
             and PF1MapGeometry.validatePath and PF1MapGeometry.cancelMovement and PF1MapGeometry.getMovementStatus
             and PF1AutoDamageRecords and PF1AutoDamageRecords.npcChoices and PF1TR and PF1TR.version==1 and PF1TR.api

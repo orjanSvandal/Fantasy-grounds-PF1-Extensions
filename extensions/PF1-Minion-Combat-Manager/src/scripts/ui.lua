@@ -4,7 +4,21 @@ local function open(name)
     return assert(Interface.openWindow("mcm_"..name,""),"Cannot open "..name)
 end
 
+local function closeEditor()
+    if editor then
+        local w=editor.window
+        editor=nil
+        w.close()
+    end
+end
+
+local function populate(control,t)
+    control.setItems(MCMTemplates.names())
+    control.setValue(t.name)
+end
+
 function closeConfig()
+    closeEditor()
     if config then config.window.close(); config=nil end
 end
 
@@ -13,8 +27,9 @@ function configure(node,warn,initial)
     local w=open("config")
     config={window=w,id=DB.getPath(node),warn=warn,initial=initial}
     local ok,n=pcall(MCMActor.read,config.id)
-    config.initialTemplate=MCMTemplates.resolve(ok and n or {id=config.id})
-    w.tactics.setStateText(0,"Template   /   "..config.initialTemplate.name.."   >")
+    config.npc=ok and n or {id=config.id}
+    config.initialTemplate=MCMTemplates.resolve(config.npc)
+    populate(w.tactics,config.initialTemplate)
     local mode=MCMTurn.mode(node)
     w.heading.setValue(DB.getValue(node,"name","").."   /   "..(mode~="" and mode or "Unconfigured"))
     w.remember.setValue(DB.getValue(node,"mcm.mode","")~="" and 1 or 0)
@@ -22,17 +37,12 @@ function configure(node,warn,initial)
         or (initial and "Choose control for this turn." or "Changes take effect next turn. Current automation will stop."))
 end
 
-function cycle()
-    if not config then return end
-    local names=MCMTemplates.names()
-    local previous=config.template or config.initialTemplate
-    for i,name in ipairs(names) do
-        if name==previous.name then
-            config.template=MCMTemplates.get(names[i%#names+1])
-            config.window.tactics.setStateText(0,"Template   /   "..config.template.name.."   >")
-            return
-        end
-    end
+function pickTemplate(value)
+    if not config or not value or value=="" then return end
+    local selected=config.template or config.initialTemplate
+    if selected.name==value then return end
+    closeEditor()
+    config.template=value~=config.initialTemplate.name and MCMTemplates.get(value) or nil
 end
 
 function save(choice)
@@ -84,6 +94,15 @@ function detail(a)
             parts[#parts+1]=string.format("Damage %.1f / %.1f effective   Defeat %s",out.expected,out.effective,percent(out.kill))
         end
         if out.partial then parts[#parts+1]="Incomplete" end
+        local seen={}
+        for _,scenario in ipairs(a.scenarios or {}) do
+            local shot=scenario.shot
+            if shot and not seen[shot] then
+                seen[shot]=true
+                parts[#parts+1]=string.format("%s %.1f ft, band %d%s%s",shot.weapon.name,shot.distance,
+                    shot.band,scenario.touch and ", Touch AC" or "",shot.farShot and ", Far Shot" or "")
+            end
+        end
         parts[#parts+1]="Cover "..a.cover.kind
         parts[#parts+1]=a.flank and "Flanking" or "No flank"
         parts[#parts+1]=out.sneak and "Sneak Attack" or out.ambiguous and "Precision uncertain" or "No sneak"
@@ -179,14 +198,6 @@ function select(e)
     page(0)
 end
 
-local function closeEditor()
-    if editor then
-        local w=editor.window
-        editor=nil
-        w.close()
-    end
-end
-
 function refresh(old)
     if not selection then return end
     selection.expanded={}
@@ -203,7 +214,6 @@ function pick(i)
     if not s then return end
     clearPreview(s)
     selection=nil
-    closeEditor()
     s.window.close()
     MCMRun.choose(s.e.id,i and s.rows[s.offset+i])
 end
@@ -220,12 +230,11 @@ end
 
 function closed(kind)
     if kind=="editor" then editor=nil
-    elseif kind=="config" then config=nil
+    elseif kind=="config" then config=nil; closeEditor()
     elseif kind=="select" and selection then
         local s=selection
         clearPreview(s)
         selection=nil
-        closeEditor()
         MCMRun.choose(s.e.id,nil)
     elseif kind=="control" and control then
         control=nil
@@ -237,7 +246,6 @@ function closeExecution()
     local s,w=selection,control
     clearPreview(s)
     selection,control=nil,nil
-    closeEditor()
     if s then s.window.close() end
     if w then w.close() end
 end
@@ -245,7 +253,7 @@ end
 local function showTemplate(t)
     local w=editor.window
     editor.name=t.name
-    w.template.setStateText(0,t.name.."   >")
+    populate(w.template,t)
     for i,f in ipairs(MCMTemplates.fields) do
         local c=w["setting"..i]
         c.setValue(t[f[1]])
@@ -254,24 +262,23 @@ local function showTemplate(t)
     w.message.setValue("Higher weights give higher priority. Nearest priority uses Mindless ordering.")
 end
 
+function editTemplate(value)
+    if editor and value and value~="" and value~=editor.name then
+        local t=MCMTemplates.get(value)
+        if t then showTemplate(t) end
+    end
+end
+
 function edit()
-    if not selection or not Session.IsHost then return end
-    clearPreview(selection)
+    if not config or not Session.IsHost or editor then return end
     editor={window=open("editor")}
-    showTemplate(selection.e.plan.template)
+    showTemplate(config.template or config.initialTemplate)
 end
 
 function settings(command)
-    if not editor or not selection or not Session.IsHost then return end
-    local w,e=editor.window,selection.e
+    if not editor or not config or not Session.IsHost then return end
+    local w,e=editor.window,config
     local function apply()
-        if command=="next" then
-            local names=MCMTemplates.names()
-            for i,value in ipairs(names) do
-                if value==editor.name then return showTemplate(MCMTemplates.get(names[i%#names+1])) end
-            end
-            return
-        end
         local t={name=editor.name}
         for i,f in ipairs(MCMTemplates.fields) do
             local value=w["setting"..i].getValue()
@@ -280,6 +287,7 @@ function settings(command)
         end
         if command=="save" then
             local saved=MCMTemplates.save(w.custom.getValue(),t)
+            populate(e.window.tactics,e.template or e.initialTemplate)
             showTemplate(saved)
             w.message.setValue("Saved "..saved.name..". Apply to use this template.")
             return
@@ -288,10 +296,16 @@ function settings(command)
             t=MCMTemplates.resolve(e.npc)
         elseif command~="apply" then
             MCMTemplates.remember(e.npc,t,command=="type")
-            if command=="auto" then DB.setValue(DB.findNode(e.actor),"mcm.mode","string","auto") end
+            if command=="auto" then
+                closeEditor()
+                closeConfig()
+                MCMTurn.apply(e.id,"auto",true,false,e.warn,e.initial,t)
+                return
+            end
         end
         closeEditor()
-        MCMRun.update(e.id,t)
+        e.template=t
+        populate(e.window.tactics,t)
     end
     local ok,err=pcall(apply)
     if not ok and editor then w.message.setValue(tostring(err)) end

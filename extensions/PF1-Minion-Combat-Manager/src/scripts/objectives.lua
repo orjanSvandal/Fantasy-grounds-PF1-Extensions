@@ -36,39 +36,45 @@ local function record(plan,t,ref,m,goal,score,rank,cover,flank,limit,out)
     plan.meta[id]={index=index,target=t,attack=ref,fast=m.fast,rank=rank,score=score,outcome=out}
 end
 
-local function assumptions(ref,t,d,cover,flank)
+-- Prior to search only the live shot has a real anchor. Use its Geo
+-- verdict as the baseline. Returned destinations are priced independently.
+local function baseline(plan,t,ref)
+    local live={distance=t.distance,valid=true,bounds={}}
+    if ref.melee then return live end
+    for i,p in ipairs(ref.profiles) do
+        if p.weapon then
+            local shot=MCMWeapons.shot(plan.cache,plan.npc,t,p)
+            live.distance=shot.distance
+            live.bounds[shot.increment]=true
+            if MCMWeapons.usable(shot) then live[i]=shot else live.valid=false end
+        end
+    end
+    live.bounds[plan.template.distance]=true
+    if plan.npc.sneak then live.bounds[30]=true end
+    return live
+end
+
+local function assumptions(live,ref,t,cover,flank)
     local s={}
     for i,p in ipairs(ref.profiles) do
-        local inc=p.increment and math.max(1,math.ceil(d/p.increment))
-        s[i]={distance=d,cover=cover,flank=flank,denied=t.denied,
-            penalty=inc and (2-2*inc) or 0}
+        local shot=live[i]
+        s[i]={distance=p.weapon and live.distance or t.distance,cover=cover,flank=flank,denied=t.denied,
+            touch=shot and shot.touch,penalty=shot and shot.penalty or 0}
     end
     return s
 end
 
--- Range bands are upper bounds. Re-evaluate actual increments and every
--- component at the returned destination before presenting an estimate.
-local function bands(plan,t,ref,m)
-    if m.kind=="stationary" then return {t.distance} end
-    local low=math.max(0,t.distance-2*m.budget)
-    local high=math.min(ref.max,t.distance+2*m.budget)
-    local bounds={[high]=true}
-    if not ref.melee then
-        for _,p in ipairs(ref.profiles) do
-            if p.increment then
-                for i=1,p.increments do
-                    local d=i*p.increment
-                    if d>=low and d<high then bounds[d]=true end
-                end
-            end
-        end
-        for _,d in ipairs({plan.template.distance,plan.npc.sneak and 30 or 0}) do
-            if d>0 and d>=low and d<high then bounds[d]=true end
-        end
-    end
+local function distances(live,ref,m)
+    local distance=live.distance
+    if m.kind=="stationary" then return live.valid and {distance} or {} end
+    if ref.melee then return {distance} end
+    -- Request only distinct tactical goals, never reconstruct Geo's bands.
     local result={}
-    for d in pairs(bounds) do result[#result+1]=d end
+    for d in pairs(live.bounds) do
+        if d>0 and d<ref.max and d>=distance-2*m.budget and d<distance+2*m.budget then result[#result+1]=d end
+    end
     table.sort(result)
+    result[#result+1]=ref.max
     return result
 end
 
@@ -90,32 +96,32 @@ function variants(plan,t,ref,scenario)
 end
 
 local grades={{"none",0},{"partial",2},{"any",4}}
-local function attacks(plan,t,ref,m)
+local function attacks(plan,t,ref,m,live)
     local f,n=plan.template,plan.npc
     local stationary=m.kind=="stationary"
     local step=m.kind=="step"
     if m.kind=="double" or (m.kind=="normal" and (ref.full or f.move==0))
-        or t.distance>ref.max+2*m.budget+(ref.hasMelee and 5 or 0) then return end
+        or live.distance>ref.max+2*m.budget+(ref.hasMelee and 5 or 0) then return end
     local seek=ref.hasMelee and #plan.partners>0 and not t.noFlank and
         (f.flank==1 or (f.sneak==1 and n.sneak))
-    for _,d in ipairs(bands(plan,t,ref,m)) do
+    for _,d in ipairs(distances(live,ref,m)) do
         for mask=seek and 1 or 0,0,-1 do
             local flank=mask==1
             for _,grade in ipairs(f.cover>0 and grades or {{"any",0}}) do
-                local key=table.concat({t.id,ref.key,d,grade[2],mask},"/")
+                local key=table.concat({t.id,ref.key,grade[2],mask},"/")
                 local best=plan.prices[key]
                 if not best then
-                    best=variants(plan,t,ref,assumptions(ref,t,d,grade[2],flank))[1]
+                    best=variants(plan,t,ref,assumptions(live,ref,t,grade[2],flank))[1]
                     plan.prices[key]=best
                 end
                 local out=best.outcome
                 local score=best.value
-                    -f.near*t.distance/5+(ref.melee and f.melee or f.ranged)-f.cover*grade[2]
-                if not out.unknown and not ref.melee and f.distance>0 then score=score-math.abs(d-f.distance)/5 end
+                    -f.near*live.distance/5+(ref.melee and f.melee or f.ranged)-f.cover*grade[2]
+                if not out.unknown and not ref.melee and f.distance>0 then score=score-math.abs(math.min(d,live.distance+2*m.budget)-f.distance)/5 end
                 if m.kind=="normal" then
                     local risk=m.policy=="safe" and 0 or (m.fast~=nil and .5 or 1)
                     score=score-f.risk*risk
-                    if t.distance<=ref.max and t.distance>=ref.profile.min then score=score-f.risk*2 end
+                    if live.distance<=ref.max and live.distance>=ref.profile.min then score=score-f.risk*2 end
                 end
                 -- Ties prefer no movement. Without usable stats keep a native
                 -- stationary routine, or a normal single before an unpriced step.
@@ -141,18 +147,19 @@ function build(plan)
     for i,t in ipairs(plan.targets) do
         for _,ref in ipairs(n.attacks) do
             if allowed(f,ref) then
+                local live=baseline(plan,t,ref)
                 local hypothetical={}
                 plan.estimates[t.id.."/"..ref.key]=hypothetical
-                for _,kind in ipairs({"normal","denied","touch","flank"}) do
-                    local scenario={distance=t.distance}
-                    scenario[kind]=true
+                for _,kind in ipairs(live.valid and {"normal","denied","touch","flank"} or {}) do
+                    local scenario=assumptions(live,ref,t,0,false)
+                    for _,component in ipairs(scenario) do component[kind]=true end
                     hypothetical[kind]=MCMStats.compare(plan.cache,n,ref,t,scenario)
                 end
                 if f.charge==1 and ref.melee and not ref.full then
                     hypothetical.charge=MCMStats.compare(plan.cache,n,ref,t,{charge=true,denied=t.denied})
                 end
                 for _,m in ipairs(movement) do
-                    attacks(plan,t,ref,m)
+                    attacks(plan,t,ref,m,live)
                     if f.approach==1 and (m.kind=="double" or (f.nearest==0 and m.kind=="normal")) then
                         local rank=m.kind=="double" and 7 or 8
                         record(plan,t,ref,m,"approach",-t.distance,rank)

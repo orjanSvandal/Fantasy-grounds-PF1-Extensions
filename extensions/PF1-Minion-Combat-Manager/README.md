@@ -1,12 +1,12 @@
 # PF1 Minion Combat Manager
 
-Current version: 0.3.0
+Current version: 0.3.1
 
 Host automation for hostile PFRPG NPCs. This is a test build. Back up the campaign and run the [live checks](TESTING.md) before using it in play.
 
 ## Getting started
 
-Copy the compressed extensions from `dist/` to the Fantasy Grounds data folder under `extensions/`. Remove older copies. Enable PF1 Minion Combat Manager, Map & Geometry Manager 0.7.0, Auto Damage 1.5.1 and Trigger & Reaction Manager 0.1.4. Enable Skill Checks 1.5.0 for Acrobatics. See [dependencies and integration contracts](DEPENDENCIES.md).
+Copy the compressed extensions from `dist/` to the Fantasy Grounds data folder under `extensions/`. Remove older copies. Enable PF1 Minion Combat Manager, Map & Geometry Manager 0.8.1, Auto Damage 1.5.1 and Trigger & Reaction Manager 0.1.4. Enable Skill Checks 1.5.0 for Acrobatics. See [dependencies and integration contracts](DEPENDENCIES.md).
 
 Set Auto Damage on Hit to **Always** for unattended turns. **Ask** waits for decisions. **Off** disables automation. Open the square-grid map on the host, use feet and check geometry with `/mgstatus`. Refresh with `/mgrefresh` after door or toggleable wall edits. Use Trigger & Reaction Manager to configure actual reactions.
 
@@ -14,7 +14,7 @@ Choose Manual, Semi-automatic or Fully automatic when a hostile NPC first become
 
 ## Selecting tactics
 
-Click the template name in Minion Control to cycle through presets and saved templates. An unchanged selection preserves each creature’s own default. A changed template follows Remember and the identical-NPC checkbox. Unchecked Remember uses a temporary selection. Use Tactics in the picker for detailed editing.
+Choose a preset or saved custom template from the Minion Control dropdown. An unchanged selection preserves each creature’s own default. A changed template follows Remember and the identical-NPC checkbox. Unchecked Remember uses a temporary selection. Open **Tactics** beside the dropdown before choosing a control mode. The semi-automatic picker only displays actions.
 
 Each recommendation groups the same target and native routine by action type. Stationary and five-foot-step full attacks share a group. Ordinary move-and-attack remains distinct. Click **+N** to show the N other discovered choices or **−N** to collapse. More choices continues the search and can add alternatives to earlier groups. A named feat on an action indicates activation. An already active feat stays in force.
 
@@ -28,7 +28,7 @@ Choose an action to lock it. **Manual control** and closing the picker leave ini
 
 ## Tactics and storage
 
-Use **Tactics** and click the template name to cycle presets and saved templates. Change weights and switches, then use the settings for this turn, remember the NPC, remember its type, or select **Auto next turns** to remember this NPC's tactics and change future control. The current choice remains with the GM. **Save custom template** writes a reusable named copy. Reusing a custom name updates that copy. Saved NPC settings are independent snapshots. Reset individual and type overrides separately. Remembering a type removes the current NPC's individual override and leaves other individual overrides intact.
+In **Tactics**, choose a template from the dropdown and edit its weights and switches. **Apply** returns the edited settings to Minion Control. You can also remember the NPC or its type. **Use automatic** saves the settings for this NPC and starts automatic play immediately at a turn-start prompt. **Save custom template** writes a reusable named copy. Reusing a custom name updates that copy. Saved NPC settings are independent snapshots. Reset individual and type overrides separately. Remembering a type removes the current NPC's individual override and leaves other individual overrides intact.
 
 The host resolves `mcm.tactics` on the CT entry before `pf1mcm.types` by source link or normalized name, then the default. Custom presets live in `pf1mcm.custom`. Control mode and spell acknowledgement stay in `mcm.mode` and `mcm.ack`. Execution IDs and temporary choices are session-local.
 
@@ -46,7 +46,8 @@ Intelligence at most 2 selects Mindless. Otherwise recognized Sneak Attack selec
 
 ## Estimation and execution
 
-- `actor.lua` and `weapons.lua` preserve native alternatives, counts, iterative bonuses and component-specific bands. The catalogue uses the Pathfinder RPG Core Rulebook equipment table, Ultimate Equipment weapon tables and Ultimate Combat firearm tables. It covers projectile, thrown, dual-mode, reach and special weapons. Name normalization removes enhancements, common materials and descriptive prefixes. Native mode and numeric metadata take priority. An unknown melee weapon uses ordinary reach. An unknown ranged weapon requires an increment. Without a known category only the first explicit increment is used. Put range information after damage, for example `Javelin +6 ranged (1d6+3) range increment 30 ft.`.
+- `actor.lua` and `weapons.lua` preserve native alternatives, counts, iterative bonuses and component-specific bands. Geo identifies ranged weapons and resolves native weapon records, explicit increments and maximum ranges. Minion retains melee reach and natural attack traits. Unknown melee weapons use ordinary reach. Unknown ranged increments exclude the routine. If Geo cannot establish a maximum, only the first known increment is considered. Put range information after damage, for example `Javelin +6 ranged (1d6+3) range increment 30 ft.`.
+- Geo evaluates the live shot for initial priorities. The planner requests bounded tactical positions and prices each returned destination with Geo’s elevation-aware distance, Far Shot penalty, firearm Touch AC verdict and effective cover and flanking. The hover details show distance and range band. Position results are shared within a plan. Every dispatched component gets a fresh check.
 - `stats.lua` convolves discrete dice and attack distributions. Natural 1 and 20, threat and confirmation, native critical multipliers, misses, concealment, unconditional DR, simple typed resistance, temporary HP and the entire routine contribute to the estimate. Hypothetical flat-footed, touch, flanking and ordinary defenses remain separate. Unknown inputs are flagged. Dice and outcome caches expire with the plan.
 - For clear Sneak Attack dice, a qualifying melee flank or supported flat-footed state allows one added precision clause per hit, limited to 30 ft for ranged attacks. Precision does not multiply on a critical. The clause is attached only to a freshly parsed step delivered to Auto Damage. Concealment, supported immunities, ambiguous native extra dice, existing precision or a linked Sneak Attack effect prevent automatic additions. No global effect, independent roll or HP write is used.
 - `templates.lua`, `objectives.lua` and `plan.lua` order plausible scenarios, ask Geometry for legal results and price the returned component distances, penalties, cover and flanks again. A five-foot step can precede a native full routine or single. Ordinary movement permits a single. A double move only positions. Approach uses a bounded future attack position. Away considers all opponents.
@@ -57,7 +58,7 @@ Intelligence at most 2 selects Mindless. Otherwise recognized Sneak Attack selec
 
 The host queries CoreRPG effects with expiration disabled, passing the other actor and native attack filters. It combines ATK, DMG, AC, confirmation, typed bonuses, common conditions, concealment, immunities and simple DR or resistance with the printed attack. Queries and probability distributions are cached only for this plan. Live components get fresh eligibility checks. An unrelated DMG bonus no longer disables Sneak Attack.
 
-Cover reduces hit probability. For each category enabled for this attacker, Geo 0.7.0 owns native application. Native partial or ordinary cover subtracts 2 or 4 from attack. The defender only adds any excess effect cover beyond the roll tag. When automatic cover is disabled, Minion supplies the missing penalty unless a manual cover key is selected. Flanking follows the separate Geo option.
+Cover reduces hit probability. For each category enabled for this attacker, Geo 0.8.1 owns native application. Native partial or ordinary cover subtracts 2 or 4 from attack. The defender only adds any excess effect cover beyond the roll tag. When automatic cover is disabled, Minion supplies the missing penalty unless a manual cover key is selected. Flanking, range penalties and firearm Touch AC each follow their own Geo option. Minion supplies only disabled categories on the freshly parsed step. Firearm Touch AC preserves Deadly Aim eligibility.
 
 Power Attack and Deadly Aim require a recognized feat and positive BAB. The optional Power Words 2.1.0 expression is `1 + [SOURCE.BAB] // 4`. The same calculation works from the NPC BAB field alone. Every legal combination is scored before search and again at the returned position. Mindless enables applicable feats. The first native attack applies named one-round effects at the actor’s initiative. A mixed routine receives its common damage bonus through the effect and the component-specific remainder through fresh native damage clauses. The effects remain active on abort once an attack has started.
 

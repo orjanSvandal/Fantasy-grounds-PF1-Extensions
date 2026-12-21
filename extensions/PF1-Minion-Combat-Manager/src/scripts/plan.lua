@@ -9,10 +9,15 @@ end
 
 local function collect(n,template,e)
     local plan={npc=n,template=template,owner=e,partners=partners(n),targets={},byID={},ids={},cache={},
-        profiles={},objectives={},meta={},estimates={},actions={},seen={},cursor=0,groups={},groupIndex={},eligibility={}}
+        profiles={},objectives={},meta={},estimates={},actions={},seen={},cursor=0,groups={},groupIndex={}}
     local parts={n.id,n.effectKey,tostring(n.hp),n.feats,tostring(n.power),tostring(n.speed),tostring(n.acrobatics),tostring(n.restricted),
         tostring(n.intelligence),n.sneak and n.sneak.count.."d"..n.sneak.sides or "",table.concat(plan.partners,",")}
     for _,r in ipairs(n.entries) do parts[#parts+1]=r.key..r.line end
+    for _,ref in ipairs(n.attacks) do
+        for _,p in ipairs(ref.profiles) do
+            if p.weapon then parts[#parts+1]=table.concat({p.category,p.increment,p.maxRange},"/") end
+        end
+    end
     for id in pairs(assert(PF1MapGeometry.getMap(n.map)).actors) do
         if MCMActor.opponent(id,n.map) then
             local t=MCMActor.target(id,n)
@@ -37,25 +42,35 @@ function current(plan,n)
         and collect(n,plan.template,plan.owner).signature==plan.signature
 end
 
-local function details(n,ref,t,destination,allies,cache)
+local function details(n,ref,t,destination,allies,cache,candidate)
     cache=cache or {}
-    local row,why=PF1MapGeometry.hypothetical(n.id,destination,{targets={t.id},profiles=ref.profiles,partners=allies})
-    assert(row and row.freshness=="valid",why or "Invalid attack geometry")
-    local info=row.targets[t.id]
-    if not info then return end
+    -- The tactical row already certifies a single component. Mixed routines
+    -- and execution rechecks still require fresh per-component legality.
+    local info
+    if candidate and #ref.profiles==1 then
+        info={distance=candidate.targetDistance,profiles={[ref.profiles[1].id]=candidate}}
+    else
+        local row,why=PF1MapGeometry.hypothetical(n.id,destination,{targets={t.id},profiles=ref.profiles,partners=allies})
+        assert(row and row.freshness=="valid",why or "Invalid attack geometry")
+        info=row.targets[t.id]
+        if not info then return end
+    end
     local scenarios,risks={},{}
     local worst,flank,penalty=nil,false,0
     for i,p in ipairs(ref.profiles) do
         local r=info.profiles[p.id]
-        if not r or not r.valid or r.cover.kind=="total" then return end
+        if not r or (r~=candidate and not r.valid) or r.cover.kind=="total" then return end
+        local shot=p.weapon and MCMWeapons.shot(cache,n,t,p,destination)
+        if shot and not MCMWeapons.usable(shot) then return end
         local attack=ref.steps[i].attack
+        local touch=attack.touch or (shot and shot.touch) or false
         local key=table.concat({t.id,ref.key,p.type,p.min or 0,p.max or 0,destination.x,destination.y,
-            attack.label or "",attack.touch and 1 or 0},"/")
+            attack.label or "",touch and 1 or 0},"/")
         local effective=cache[key]
         if not effective then
             local opt={type=p.type,min=p.min,max=p.max,partners=allies,
                 properties={range=attack.range or (p.type=="melee" and "M" or "R"),description=attack.label or "",
-                    full=ref.full,touch=attack.touch or false}}
+                    full=ref.full,touch=touch,weapon=shot and p.weapon.name or nil}}
             if destination.x~=n.x or destination.y~=n.y then opt.position=destination end
             local result=assert(PF1MapGeometry.attackEligibility(n.id,t.id,opt))
             effective=result.effective
@@ -64,11 +79,11 @@ local function details(n,ref,t,destination,allies,cache)
         if effective.cover=="total" then return end
         local f=effective.flanking and not t.noFlank or false
         local cover={kind=effective.cover,ac=effective.cover=="none" and 0 or effective.cover=="partial" and 2 or 4}
-        scenarios[i]={distance=info.distance,cover=cover.ac,flank=f,denied=t.denied,
-            penalty=r.penalty or 0,increment=r.increment}
+        scenarios[i]={distance=shot and shot.distance or info.distance,cover=cover.ac,flank=f,denied=t.denied,
+            penalty=shot and shot.penalty or 0,increment=shot and shot.band,touch=touch,shot=shot}
         if not worst or worst.ac<cover.ac then worst=cover end
         flank=flank or f
-        penalty=math.min(penalty,r.penalty or 0)
+        penalty=math.min(penalty,scenarios[i].penalty)
         for key,data in pairs(r.attackExposure or {}) do risks[key]=data end
     end
     return scenarios,worst,flank,penalty,risks
@@ -104,7 +119,8 @@ function dispatchStep(n,a,index)
         cover=0
     end
     local flank=s.flank and not fx.noFlank and not automatic("PF1MG_FLANK",n)
-    step.attack.modifier=step.attack.modifier+s.penalty-cover+(flank and 2 or 0)
+    local penalty=automatic("PF1MG_RANGE",n) and 0 or s.penalty
+    step.attack.modifier=step.attack.modifier+penalty-cover+(flank and 2 or 0)
     MCMFeats.apply(n,a,ref,index)
     if MCMStats.precision(n,ref,index,t,s,fx) then
         local clauses=step.damage.clauses
@@ -113,6 +129,8 @@ function dispatchStep(n,a,index)
         local base=clauses[1].dmgtype or ""
         clauses[#clauses+1]={dice=dice,modifier=0,mult=1,dmgtype=(base~="" and base.."," or "").."precision"}
     end
+    -- A firearm targeting touch AC remains a weapon for Deadly Aim.
+    if s.shot and s.shot.touch and not automatic("PF1MG_FIREARM",n) then step.attack.touch=true end
     return ref,step
 end
 
@@ -138,7 +156,7 @@ local function materialize(plan,r)
     end
     if ref then
         local s
-        s,a.cover,a.flank,a.penalty,a.attackRisk=details(n,ref,t,r.destination,plan.partners,plan.eligibility)
+        s,a.cover,a.flank,a.penalty,a.attackRisk=details(n,ref,t,r.destination,plan.partners,plan.cache,r)
         if not s then return end
         a.variants=MCMObjectives.variants(plan,t,ref,s)
         a.scenarios=s

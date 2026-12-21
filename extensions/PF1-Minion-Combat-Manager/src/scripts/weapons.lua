@@ -1,5 +1,5 @@
--- PF1 CRB equipment, Ultimate Equipment arms and Ultimate Combat firearms.
--- Distances in feet. The index is static. An override is supplied per lookup.
+-- Adapt native CT components to Geo profiles. Geo owns all ranged data.
+-- Its ranged catalogue does not describe melee reach or natural attacks.
 local catalog={}
 local function names(list)
     return list:gmatch("[^|]+")
@@ -11,58 +11,16 @@ local function register(list,values)
         catalog[name]=data
     end
 end
-local function missiles(kind,count,groups)
-    for distance,list in pairs(groups) do
-        register(list,{kind=kind,increment=distance,increments=count})
-    end
-end
-local aliases={
-    ["long bow"]="longbow",["short bow"]="shortbow",["long spear"]="longspear",["short spear"]="shortspear",
-    ["comp longbow"]="composite longbow",["comp shortbow"]="composite shortbow",
-    ["composite long bow"]="composite longbow",["composite short bow"]="composite shortbow",
-    ["longbow composite"]="composite longbow",["shortbow composite"]="composite shortbow",
-    ["axe throwing"]="throwing axe",["hammer light"]="light hammer",["sling staff halfling"]="halfling sling staff",
-    ["sling staff"]="halfling sling staff",["bola"]="bolas",["star knife"]="starknife",
-    ["crossbow light"]="light crossbow",["crossbow heavy"]="heavy crossbow",["crossbow hand"]="hand crossbow",
-    ["longspear mwk"]="longspear",["hammer lucerne"]="lucerne hammer",["axe dwarven long"]="dwarven longaxe",
-    ["crossbow repeating heavy"]="repeating heavy crossbow",["crossbow repeating light"]="repeating light crossbow",
-    ["crossbow repeating hand"]="repeating hand crossbow",["staff sling"]="halfling sling staff",
-    ["musket double barreled"]="double barreled musket",["rifle pepperbox"]="pepperbox rifle",
-    ["pistol coat"]="coat pistol",["pistol dagger"]="dagger pistol",["pistol double barreled"]="double barreled pistol"
-}
+local aliases={["long spear"]="longspear",["short spear"]="shortspear",
+    ["hammer lucerne"]="lucerne hammer",["axe dwarven long"]="dwarven longaxe"}
 local modifiers={}
 local initialized=false
 
 -- FGU may not expose Lua globals until after script loading.
 local function initializeCatalog()
-    missiles("projectile",10,{
-        [20]="blowgun",[30]="hand crossbow|repeating hand crossbow",
-        [40]="tube arrow shooter",[50]="sling|atlatl|kestros",
-        [60]="shortbow",[70]="composite shortbow",
-        [80]="light crossbow|repeating light crossbow|double crossbow|underwater light crossbow|halfling sling staff",
-        [100]="longbow",[110]="composite longbow",
-        [120]="heavy crossbow|repeating heavy crossbow|underwater heavy crossbow"
-    })
-    missiles("thrown",5,{
-        [5]="keros oil|star candle firework",
-        [10]="dagger|club|throwing axe|trident|bolas|shuriken|starknife|dan bong|harpoon|iron brush|lungchuan tamo|sibat|throwing shield|wahaika|wooden stake|wushu dart|acid|alchemist s fire|holy water|tanglefoot bag|alkali flask|burst jar|flash powder|fuse grenade|ghast retch flask|itching powder|liquid ice|pellet grenade|shard gel|sneezing powder|tangleburn bag",
-        [15]="hunga munga",
-        [20]="spear|shortspear|dart|light hammer|pilum|aklys|kyoketsu shoge|rope dart|thunderstone|bottled lightning",
-        [30]="javelin|chakram|boomerang",[50]="amentum"
-    })
-    missiles("thrown",1,{[10]="net|snag net"})
-    missiles("early firearm",5,{
-        [10]="buckler gun|coat pistol|dagger pistol|fire lance|sword cane pistol",
-        [20]="pistol|double barreled pistol|pepperbox|dragon pistol",
-        [30]="axe musket|culverin|warhammer musket",[40]="musket|double barreled musket",[50]="double hackbut"
-    })
-    missiles("advanced firearm",10,{[20]="revolver|shotgun|double barreled shotgun",[80]="rifle|pepperbox rifle"})
     register("glaive|longspear|guisarme|lance|ranseur|bardiche|bec de corbin|bill|double chained kama|flying blade|glaive guisarme|hooked lance|horsechopper|kusarigama|kyoketsu shoge|lucerne hammer|mancatcher|meteor hammer|naginata|rhomphaia|tepoztopilli|tri point double edged sword|fauchard|dwarven longhammer|dwarven longaxe|branched spear|boarding pike|longaxe|longhammer|elven branched spear|gill hook|dwarven giant sticker",{reach=true})
     register("whip|scorpion whip",{reach=true,adjacent=true,fixed=15,provokes=true})
-    register("spiked chain|chain spiked",{reach=false})
-    register("meteor hammer|kusarigama|double chained kama|kyoketsu shoge",{alternateHead=true})
     register("bite|claw|claws|gore|slam|slams|sting|stings|talon|talons|tentacle|tentacles|tail slap|wing|wings|hoof|hooves|pincer|pincers|tendril|tongue|tail spike|vine|quills|rake|rakes|unarmed strike",{natural=true})
-    register("dagger|club|spear|shortspear|light hammer|throwing axe|trident|starknife|dan bong|iron brush|lungchuan tamo|kyoketsu shoge|sibat|wahaika|wooden stake|aklys|throwing shield|chakram|hunga munga|dagger pistol|axe musket|warhammer musket|sword cane pistol",{dual=true})
     for key in ("mwk masterwork mastercrafted adamantine mithral silver silvered alchemical darkwood cold iron steel magical magic flaming frost shocking corrosive holy unholy keen returning seeking distance ghost touch bane vicious agile brilliant energy burst thundering oversized large medium small tiny huge colossal gargantuan melee ranged thrown projectile"):gmatch("%S+") do
         modifiers[key]=true
     end
@@ -81,28 +39,55 @@ function normalize(label)
     local raw=table.concat(words," ")
     local key=table.concat(out," ")
     if catalog[raw] then return raw end
-    if key=="brush" and raw:find("iron brush") then key="iron brush" end
     return aliases[key] or key
 end
 
-function classify(npc,attack,line,override)
-    local name=normalize(attack.label or "")
-    local w=override or catalog[name] or {}
-    local text=line:sub(attack.startpos or 1,(attack.endpos or #line+1)-1):lower()
+local function ranged(npc,attack,line)
+    local label=attack.label or ""
+    -- Preserve the exact label for native weaponlist matching. The shared
+    -- parser can leave an explicit increment outside the attack span.
     local tail=line:sub(attack.endpos or #line+1):lower()
-    text=text.." "..(tail:match("^%s*[,;]?%s*(range[%w%s%.:]+)") or "")
-    if attack.range=="M" and (attack.label or ""):lower():find("%f[%a]ranged%f[%A]") then return nil,"ambiguous native bonus" end
-    local ranged=attack.range=="R" or (attack.range~="M" and (text:find("%f[%a]ranged%f[%A]")
-        or (not w.dual and w.increment and not text:find("%f[%a]melee%f[%A]"))))
-    if ranged then
-        local explicit=text:match("range%s+increment%s*:?%s*(%d+)%s*ft")
-        local maximum=text:match("range%s*:?%s*(%d+)%s*ft")
-        local increment=tonumber(attack.rangeincrement or attack.rangeIncrement or explicit or maximum or w.increment)
-        if not increment or increment<=0 then return nil,"unknown ranged increment" end
-        local count=tonumber(attack.increments) or w.increments or (text:find("thrown") and 5 or text:find("projectile") and 10 or 1)
-        return {name=name,category=w.kind or "ranged",type="ranged",increment=increment,increments=count,
-            maxRange=tonumber(maximum),provokes=true}
+    local increment=attack.rangeincrement or attack.rangeIncrement or
+        tail:match("^%s*[,;]?%s*range%s+increment%s*:?%s*(%d+)%s*ft")
+    local input={name=label,increment=tonumber(increment),increments=tonumber(attack.increments),kind=attack.kind}
+    local key=table.concat({label,tostring(input.increment),tostring(input.increments),input.kind or ""},"/")
+    npc.weapons=npc.weapons or {}
+    local w=npc.weapons[key]
+    if not w then
+        local why
+        w,why=PF1MapGeometry.rangedWeapon(input,npc.id)
+        if not w then return nil,why end
+        npc.weapons[key]=w
     end
+    -- An explicit increment with no documented maximum proves only one band.
+    return {name=w.name,category=w.kind,type="ranged",increment=w.increment,
+        increments=w.increments or 1,maxRange=w.maxRange or w.increment,provokes=true,
+        weapon=input,weaponKey=key}
+end
+
+function shot(cache,n,t,p,pos)
+    local moved=pos and (pos.x~=n.x or pos.y~=n.y)
+    local key=table.concat({t.id,p.weaponKey,moved and pos.x or n.x,moved and pos.y or n.y},"/")
+    cache.shots=cache.shots or {}
+    if not cache.shots[key] then
+        local opt=moved and {position=pos} or {}
+        cache.shots[key]=assert(PF1MapGeometry.rangedAttack(n.id,t.id,p.weapon,opt))
+    end
+    return cache.shots[key]
+end
+
+function usable(shot)
+    return shot.inRange==true or (shot.inRange==nil and shot.band==1)
+end
+
+function classify(npc,attack,line)
+    local label=(attack.label or ""):lower()
+    if attack.range=="M" and label:find("%f[%a]ranged%f[%A]") then return nil,"ambiguous native bonus" end
+    if attack.range=="R" or (not attack.range and label:find("%f[%a]ranged%f[%A]")) then
+        return ranged(npc,attack,line)
+    end
+    local name=normalize(label)
+    local w=catalog[name] or {}
     local base=npc.baseReach or npc.reach
     local reach=tonumber(attack.reach)
     if not reach and not base then return nil,"missing reach" end
@@ -130,7 +115,7 @@ function routine(npc,choice,line,key)
         ref.profiles[i]=p
         if p.type=="ranged" then
             ref.melee=false
-            hi=math.min(hi,p.increment*p.increments,p.maxRange or math.huge)
+            hi=math.min(hi,p.maxRange)
         else
             lo=math.max(lo,p.min)
             hi=math.min(hi,p.max)

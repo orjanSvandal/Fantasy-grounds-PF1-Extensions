@@ -1,5 +1,11 @@
 # Minion Combat Manager changelog
 
+## 0.3.1
+
+- Require Map & Geometry Manager 0.8.1. Use its shared ranged catalogue, elevation-aware distance, maximum range, Far Shot and firearm Touch AC verdicts.
+- Cache repeated shots per plan, reuse tactical results and revalidate native attacks. Respect automatic range, firearm, cover and flanking options independently.
+- Select built-in and saved templates from a dropdown. Move Tactics beside it in Minion Control and remove it from the action picker.
+
 ## 0.3.0
 
 - Use non-expiring native effect queries for targeted and conditional modifiers, typed stacking, mitigation, critical confirmation, concealment and precision eligibility.

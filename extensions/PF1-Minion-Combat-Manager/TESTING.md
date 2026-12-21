@@ -8,18 +8,28 @@ From the repository root with Lua 5.1 and Python 3.10 or newer run
 lua5.1 tests/smoke.lua
 lua5.1 tests/map_geometry_perf.lua
 lua5.1 tests/reactions.lua
-lua5.1 tests/minion.lua
+env -u FG_NATIVE lua5.1 -e 'DataCommon={isPFRPG=function() return true end}' tests/minion.lua
 lua5.1 extensions/PF1-Minion-Combat-Manager/tests/tactics.lua
 python3 tools/build.py validate PF1-Minion-Combat-Manager
 python3 tools/build.py build PF1-Minion-Combat-Manager
 python3 tools/build.py verify PF1-Minion-Combat-Manager
 ```
 
+The shared five-orc fixture predates Geo 0.8.1. The command above supplies its missing PFRPG ruleset flag and skips the legacy private parser stub that replaces DataCommon. The extension’s own tactical fixture includes the updated native parser setup. With FG_NATIVE set, also run `lua5.1 extensions/PF1-Map-Geometry-Manager/tests/attack.lua "$FG_NATIVE"`.
+
+## Geo 0.8.1 acceptance checks for 0.3.1
+
+The tactical fixture uses real Geo queries with simulated actors and dispatch inputs. It checks one live lookup per weapon and target, stepped positions, height, maximum range, both firearm types, Far Shot, Deadly Aim and independent option ownership. Perform these additional checks in a live PFRPG campaign.
+
+1. Put a target with AC 26 and touch AC 10 at 25 ft from a pistol user. Compare the stationary shot and a step to 20 ft. Expect normal AC at 25 ft and touch AC at 20 ft. Raise the target and compare the hover prediction with Geo. Check a revolver at 100 and 105 ft. Reject a stationary pistol shot at 105 ft.
+2. Compare the second increment with and without Far Shot. Expect a penalty of 1 and 2 respectively. Switch automatic range and firearm options independently between None, Enemy Only, Ally Only and All. Check exactly one adjustment, correct defense and one linked damage roll. Repeat with cover, Deadly Aim and an iterative routine.
+3. Save a custom template through Tactics beside the initial dropdown. Select it for identical NPCs, reopen the configuration and verify persistence. Confirm the action picker has no Tactics button. Expand alternatives, hover paths and select a step and shot.
+
 Set FG_NATIVE to a private directory containing CoreRPG and 3.5E subdirectories to additionally exercise the shared CT parser and native comparisons. Reference announcements inspected for CoreRPG, 3.5E and PFRPG were dated 2026-10-06. Keep native files outside the repository. The five-orc fixture exercises the real geometry service, controller and Auto Damage contexts in both modes. It simulates CT, token writes, native results including a critical confirmation, and delayed HP application. A separate integration fixture exercises the Auto Damage and reaction wrappers with a delayed health application.
 
 ## Startup regression
 
-The tactical fixture loads Minion scripts without Lua globals and restores them before the first weapon lookup. In FGU, remove older copies, start a PFRPG campaign with 0.3.0 and confirm the startup announcement appears without an MCMWeapons error. Check a longbow and a longspear on successive NPC turns.
+The tactical fixture loads Minion scripts without Lua globals and restores them before the first weapon lookup. In FGU, remove older copies, start a PFRPG campaign with 0.3.1 and confirm the startup announcement appears without an MCMWeapons error. Check a longbow and a longspear on successive NPC turns.
 
 ## Dialog and route regression checks
 
@@ -64,4 +74,4 @@ Live checks still required in FGU:
 2. Compare partial and ordinary cover with automatic cover and flank set separately to none, foe and all. Inspect native rolls for exactly one penalty or bonus. Test manual keys and defender COVER effects.
 3. Compare low and high AC with BAB +8, a greataxe, one-handed and off-hand attacks, primary and secondary natural weapons and a longbow. Confirm the chosen effect expires next turn. Test pre-existing effects, mixed routines, Mindless and touch exclusions.
 4. Check flanking and denied Dexterity with Sneak Attack, unrelated DMG, existing precision, Uncanny Dodge, Improved Uncanny Dodge and ranged distance. Verify one precision contribution per eligible hit even on a critical.
-5. Cycle a saved template on the initial dialog, use Remember and group settings, then repeat for a single turn. Expand the first full-attack group, hover alternative routes, select a non-primary choice and test pause, resume and abort.
+5. Select a saved template from the dropdown on the initial dialog, use Remember and group settings, then repeat for a single turn. Expand the first full-attack group, hover alternative routes, select a non-primary choice and test pause, resume and abort.
