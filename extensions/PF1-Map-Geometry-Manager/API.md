@@ -82,11 +82,35 @@ end
 
 `cover(map,from,to,opts)` accepts the same endpoints as measure. Prefer actor IDs for correct factions and body exclusions. Options are optional. Use `ranged=true` to apply the ranged rule even when adjacent. Pass `ignoreAllies=true` or `false` to override the attacker's sheet setting. An optional nonnegative `limit` restricts eligible square pairs by range. Check distance separately before using a limit. If there is no eligible pair the call returns nil and `out of range`.
 
-The best square pair has `kind` (none, partial, cover or total), `hard` (wall classification alone), `softAlly`, `softOther`, `ignoreAllies`, `adjacent`, `visible` and `rays` (wall-clear and tested lines), `combinedVisible` (rays clear of both walls and non-ignored creatures), and suggested `ac` and `reflex` bonuses when attackable. The optional `origin` is a grid corner. `source` and `target` identify the chosen cells. Partial cover is a GM judgment. For ranged and nonadjacent melee, each ray counts once even when both walls and creatures obstruct it. Four clear rays give no cover, three give partial (+2 AC), and zero to two give regular (+4 AC) if line of effect exists. Only hard geometry determines total cover and Reflex. Adjacent melee ignores creatures. Only none permits an opportunity attack on cover grounds. Other eligibility is external.
+The selected result has `kind` (none, partial, cover or total), `hard` (wall classification alone), `softAlly`, `softOther`, `ignoreAllies`, `adjacent`, `visible` and `rays` (wall-clear and tested lines), `combinedVisible` (rays clear of both walls and non-ignored creatures), and suggested `ac` and `reflex` bonuses when attackable. The optional `origin` is a grid corner. `source` identifies the chosen source cell. `target` is a chosen melee cell or the complete ranged footprint. Partial cover is a GM judgment. For nonadjacent melee, each ray counts once even when both walls and creatures obstruct it. Four clear rays give no cover, three give partial (+2 AC), and zero to two give regular (+4 AC) if line of effect exists. Only hard geometry determines total cover and Reflex. Adjacent melee ignores creatures. Only none permits an opportunity attack on cover grounds. Other eligibility is external.
 
-### Independent cover filters (0.6.2)
+### Ranged area estimates (0.7.0)
 
-`hard`, `soft` and `kind` describe walls alone, applicable creatures alone and the effective union **at the same chosen origin and square pair**. They are not three independently optimized firing positions. All use the same thresholds. A positive clear count above half gives partial unless all are clear. At most half gives regular, except that zero wall-clear rays can give total when no edge gap exists. An edge gap retains the existing synthetic 0/4 count. For adjacent melee the soft grade is always none.
+`PF1MapGeometry.cover(map,from,to,{ranged=true})` estimates exposure at one origin across every occupied target square. For normal ranged samples the following fields supplement the existing immutable result.
+
+| Field | Meaning |
+| --- | --- |
+| `samples` | Equal-area sample count for the selected origin at the final level, one, four or sixteen per cell |
+| `exposed` | Samples clear after applying all requested filters |
+| `hardExposed` | Samples clear of walls |
+| `softExposed` | Samples clear of applicable creatures |
+| `visible`, `combinedVisible`, `softVisible`, `rays`, `softRays` | Corner diagnostics across the footprint. Shared cell corners can appear multiple times. |
+
+Read `kind` for the actual grade. A clear final grid can still have partial cover if earlier rays hit an obstacle. When any obstruction exists, more than half exposed gives partial cover and at most half gives regular cover. Hard-only exposure determines Reflex. Total and gap-only results may omit area counts. A range limit still gates the attack but cannot crop a large target into a smaller one. Ranged traces cover corner checks only. Boolean effect queries, threat lanes and melee never run the area sampler.
+
+```lua
+local r = PF1MapGeometry.cover(mapId, attackerId, targetId, {ranged=true})
+if r and r.samples then
+    local fraction = r.exposed / r.samples
+    -- Use r.kind for eligibility. The fraction is an estimate.
+end
+```
+
+The same result feeds ranged profiles, owner previews through host validation, actual native modifier selection and hypothetical `attackEligibility` calls. Existing integrations need no new parameter. Results are read-only. Combined cache keys include both identities and footprints, source faction, range and filters. Hypothetical endpoint IDs exclude their real bodies. Visibility-filtered occupancy views have separate result caches. `areaHits` and `areaSamples` count combined cache hits and area points tested.
+
+### Independent cover filters
+
+`hard`, `soft` and `kind` describe walls alone, applicable creatures alone and the effective union **at the same chosen origin and target**. They are not three independently optimized firing positions. All use the same thresholds. A positive clear count above half gives partial unless all are clear. At most half gives regular, except that zero wall-clear rays can give total when no edge gap exists. An adjacent melee edge gap retains the existing synthetic 0/4 count. For adjacent melee the soft grade is always none.
 
 - `visible/rays` and `combinedVisible/rays` retain the existing wall and effective counts. `softVisible/softRays` counts eligible outward rays clear of applicable creatures, even behind walls. A restricted origin can have fewer eligible soft rays than the four required target corners. `softAlly` and `softOther` report raw intersections even on ignored or wall-blocked rays.
 - `ignoreAllies=true` filters only allies from soft and combined grades. `ignoreSoft=true` selects wall-only cover for the effective result and origin selection while still reporting independent creature information. Both options also work on `attackEligibility` queries. To suppress all creature cover at the chosen origin an eligibility handler can return `{cover=ctx.geometry.cover.hard}`. Do not add the separate bonuses or obstruction counts.
@@ -103,7 +127,7 @@ if r then
 end
 ```
 
-Only static geometry, validated origins and wall-only line-of-effect results use the wall cache. The creature walk reads current occupied cells or the hypothetical occupancy view. Moving a creature updates occupancy and the map epoch without discarding static walls. Discard prior results after an epoch change. Tactical caches and preview shades are scoped to current state.
+The wall cache stores static geometry, validated origins, hard ranged samples and wall-only line-of-effect results. The creature walk reads current occupied cells or the hypothetical occupancy view. Moving a creature updates occupancy and the map epoch without discarding static walls. Discard prior results after an epoch change. Tactical caches and preview shades are scoped to current state.
 
 A closed door, toggleable wall or window blocks effect and movement. Windows permit sight. Illusions permit effect and movement, and pits block them only with an explicit triggered, trapped or sprung flag. Point placement is strict. A path may start with a pre-existing wall graze on the receding outer edge of the mover. It must clear the wall on its first step.
 

@@ -1,5 +1,11 @@
 # Map & Geometry Manager changelog
 
+## 0.7.0
+
+- Estimate ranged cover over the complete target footprint from a single firing corner. Rank origins with corner rays, then sample cell centres and refine uncertain results.
+- Keep independent wall and creature counts, native modifier keys, melee rules and hard-only line of effect. Show exposed area samples with `/mgcover ranged`.
+- Cache wall samples across movement and combined results within a single occupancy view. Add tests and benchmarks for repeated shots and hypothetical positions.
+
 ## 0.6.2
 
 - Derive wall, creature and combined cover from independent obstruction flags on the same rays. Preserve the attack origin, wall-only Reflex bonus and gap rules.

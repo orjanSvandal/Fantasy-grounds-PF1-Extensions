@@ -44,9 +44,9 @@ local function clear(m,s,t,x,y,u,v,ray)
     return not next(m.index) or not MGGrid.blocked(m,ax,ay,bx,by,"effect",nil,ray and ray.hits)
 end
 
--- Walk the interiors crossed by an integer corner ray. Ties advance both
+-- Walk from a grid corner to a corner or fractional sample. Ties advance both
 -- axes. A grid-edge ray never enters a creature on either side.
-local function creatures(m,a,target,x,y,u,v,exclude)
+local function creatures(m,a,target,x,y,u,v,exclude,cells)
     local dx,dy=math.abs(u-x),math.abs(v-y)
     if dx==0 or dy==0 then return false,false end
     local sx,sy=u>x and 1 or -1,v>y and 1 or -1
@@ -54,8 +54,21 @@ local function creatures(m,a,target,x,y,u,v,exclude)
     if sx<0 then x=x-1 end
     if sy<0 then y=y-1 end
     local ally,other=false,false
-    while i<=dx and j<=dy do
-        local row=m.occupied[MGGrid.key(x,y)]
+    local nx,ny=dx,dy
+    if cells then nx,ny=math.ceil(dx),math.ceil(dy) end
+    while i<=nx and j<=ny do
+        local row
+        if cells then
+            -- Lazily memoize only crossed cells in this occupancy snapshot.
+            local col=cells[x]
+            if not col then col={}; cells[x]=col end
+            row=col[y]
+            if row==nil then
+                row=m.occupied[MGGrid.key(x,y)] or false
+                col[y]=row
+                cells.count=cells.count+1
+            end
+        else row=m.occupied[MGGrid.key(x,y)] end
         if row then
             for id,who in pairs(row) do
                 if id~=a.id and id~=target and not (exclude and exclude[id]) then
@@ -284,11 +297,211 @@ local function evaluate(m,a,b,opt)
     return best or classify({visible=0,rays=4,softAlly=false,softOther=false,ignoreAllies=ignore})
 end
 
--- Only the existence of a wall-clear ray ignores creature positions.
--- Share the bounded geometry cache, invalidated by MGGrid.replace.
+-- Ranged attacks keep one origin for the entire footprint. Wall samples
+-- survive movement. The occupancy memo belongs to one map view and epoch.
+local function areaCache(m)
+    local cache=m.areaCache
+    if not cache or cache.index~=m.index then
+        cache={index=m.index,hard={size=0}}
+        m.areaCache=cache
+    end
+    if cache.epoch~=m.epoch or cache.occupied~=m.occupied then
+        -- A sparse hypothetical or visibility-filtered view may copy m's fields.
+        cache={index=m.index,hard=cache.hard,epoch=m.epoch,
+            occupied=m.occupied,cells={count=0},results={},count=0}
+        m.areaCache=cache
+    end
+    if cache.cells.count>8192 then cache.cells={count=0} end
+    if cache.hard.size>=32768 then cache.hard={size=0} end
+    if cache.count>=2048 then cache.results,cache.count={},0 end
+    return cache
+end
+
+-- Level zero uses the original inset corner rays. Levels 1, 2 and 4
+-- use the centres of equal-area tiles. Each pass replaces the previous
+-- estimate, so coarse samples never receive extra weight.
+local function sample(m,a,b,r,opt,cache,level)
+    local s,x,y=r.source,r.origin.x,r.origin.y
+    local hard,soft,both,n=0,0,0,0
+    local walls=r.walls
+    local trace=level==0 and opt.trace
+    local offset=level==0 and 0 or level==1 and 4 or level==2 and 5 or 9
+    local width=b.size*b.size
+    local step=level==0 and 4 or level*level
+    for ty=b.y,b.y+b.size-1 do
+        for tx=b.x,b.x+b.size-1 do
+            local t=level==0 and MGGrid.point(tx,ty)
+            for j=1,step do
+                local u,v
+                if level==0 then u,v=tx+corners[j][1],ty+corners[j][2]
+                else u,v=tx+((j-1)%level+.5)/level,ty+(math.floor((j-1)/level)+.5)/level end
+                n=n+1
+                local allowed=outward(a,x,y,u,v)
+                local ray
+                if trace then
+                    ray={source=r.corner,target=j,sourceCell=s,targetCell=t,x=x,y=y,u=u,v=v,eligible=allowed}
+                    trace[#trace+1]=ray
+                    ray.direct=clear(m,s,t,x,y,u,v,ray)
+                    ray.reason=not allowed and "inward" or (ray.direct and "clear" or "wall")
+                end
+                local blocked=not allowed
+                if allowed and walls then
+                    local index=offset*width+n
+                    blocked=walls[index]
+                    if ray then blocked=not ray.direct
+                    elseif blocked==nil then
+                        if level==0 then blocked=not clear(m,s,t,x,y,u,v)
+                        else blocked=MGGrid.blocked(m,x+(s.x+.5-x)*inset,y+(s.y+.5-y)*inset,u,v,"effect") end
+                        walls[index]=blocked
+                        cache.hard.size=cache.hard.size+1
+                    end
+                end
+                local f,o=false,false
+                if allowed then f,o=creatures(m,a,b.id,x,y,u,v,nil,cache.cells) end
+                r.softAlly,r.softOther=r.softAlly or f,r.softOther or o
+                local screened=o or (f and not r.ignoreAllies)
+                local covered=blocked or (screened and not opt.ignoreSoft)
+                if not blocked then hard=hard+1 end
+                if not screened then soft=soft+1 end
+                if not covered then both=both+1 end
+                if ray and allowed then
+                    ray.hardBlocked,ray.softAllyBlocked,ray.softOtherBlocked,ray.blocked=blocked,f,o,covered
+                end
+            end
+        end
+    end
+    -- A finer grid can miss a narrow obstruction hit on the coarser grid.
+    -- Retain evidence of coverage, without counting the same area twice.
+    r.hardSeen=r.hardSeen or hard<n
+    r.softSeen=r.softSeen or soft<n
+    r.coverSeen=r.coverSeen or both<n
+    if level==0 then
+        r.visible,r.softVisible,r.combinedVisible,r.rays,r.softRays=hard,soft,both,n,n
+    else
+        MGGrid.count("areaSamples",n)
+        r.hardExposed,r.softExposed,r.exposed,r.samples=hard,soft,both,n
+    end
+end
+
+local function areaGrade(visible,n,obstruction)
+    if visible==n and obstruction then return "partial" end
+    return grade(visible,n)
+end
+local function finishArea(r)
+    r.hard=areaGrade(r.hardExposed,r.samples,r.hardSeen)
+    r.soft=areaGrade(r.softExposed,r.samples,r.softSeen)
+    r.kind=areaGrade(r.exposed,r.samples,r.coverSeen)
+    r.ac=r.kind=="none" and 0 or r.kind=="partial" and 2 or 4
+    r.reflex=r.hard=="none" and 0 or r.hard=="partial" and 1 or 2
+    return r
+end
+local function byCorners(a,b)
+    if a.combinedVisible~=b.combinedVisible then return a.combinedVisible>b.combinedVisible end
+    if a.visible~=b.visible then return a.visible>b.visible end
+    return a.order<b.order
+end
+local function byExposure(a,b)
+    if a.exposed~=b.exposed then return a.exposed>b.exposed end
+    return byCorners(a,b)
+end
+
+local function ranged(m,a,b,opt,ignore,cache,key)
+    local candidates={}
+    local source=opt.sourceCell or a
+    local hasWalls=next(m.index)~=nil
+    -- A range limit determines whether an attack exists, never which
+    -- fraction of an otherwise legal target contributes to its area.
+    if opt.limit and b.size>1 and hasWalls and
+        not test(m,a,b,{any=true,ranged=true,limit=opt.limit,sourceCell=opt.sourceCell}) then
+        return classify({visible=0,rays=4,softAlly=false,softOther=false,ignoreAllies=ignore})
+    end
+    local firstHidden
+    for sy=source.y,source.y+source.size-1 do
+        for sx=source.x,source.x+source.size-1 do
+            local s=MGGrid.point(sx,sy)
+            if not opt.limit or MGGrid.distance(m,s,b)<=opt.limit then
+                local denied=origins(m,s)
+                for i,c in ipairs(corners) do
+                    local x,y=sx+c[1],sy+c[2]
+                    if not (denied and denied[i]) and outward(a,x,y,b.x+b.size*.5,b.y+b.size*.5) then
+                        local r={source=s,target=MGGrid.point(b.x,b.y,b.size),origin={x=x,y=y},corner=i,
+                            order=#candidates+1,softAlly=false,softOther=false,ignoreAllies=ignore,adjacent=false}
+                        if hasWalls then
+                            local k=key.."/"..sx.."/"..sy.."/"..i
+                            r.walls=cache.hard[k]
+                            if not r.walls then r.walls={}; cache.hard[k]=r.walls end
+                        end
+                        sample(m,a,b,r,opt,cache,0)
+                        if r.combinedVisible==r.rays then
+                            sample(m,a,b,r,opt,cache,1)
+                            if r.exposed==r.samples then return finishArea(r) end
+                        end
+                        if r.visible>0 then candidates[#candidates+1]=r
+                        else firstHidden=firstHidden or r end
+                    end
+                end
+            end
+        end
+    end
+    if #candidates==0 then
+        -- Preserve the exact old corner/edge gap verdict, even for a slit
+        -- too small to hit any of the area samples.
+        local effect=test(m,a,b,{any=true,ranged=true,limit=opt.limit,sourceCell=opt.sourceCell})
+        return classify(firstHidden or {visible=0,rays=4,softAlly=false,softOther=false,ignoreAllies=ignore},effect)
+    end
+    table.sort(candidates,byCorners)
+    for _,r in ipairs(candidates) do
+        if not r.samples then sample(m,a,b,r,opt,cache,1) end
+    end
+    table.sort(candidates,byExposure)
+    local best
+    for _,r in ipairs(candidates) do
+        -- A partial result with no wall bonus can only be improved by
+        -- an entirely clear origin. All such origins were checked above.
+        if best and best.kind=="partial" and best.hard=="none" then break end
+        -- A blocked wall corner rules out improving partial hard cover
+        -- to no hard cover. Never drop a Medium origin on its centre alone.
+        local inferior=best and best.kind=="partial" and best.hard=="partial" and r.visible<r.rays
+        if not inferior then
+            local n=r.samples
+            local obscured=r.exposed==0 and r.combinedVisible==0 and
+                (r.visible==r.rays or r.visible==0)
+            if not obscured and (r.exposed*2<=n or (n==1 and r.combinedVisible<=2)) then
+                sample(m,a,b,r,opt,cache,2)
+                if r.exposed*2==r.samples or r.hardExposed*2==r.samples then
+                    sample(m,a,b,r,opt,cache,4)
+                end
+            end
+            finishArea(r)
+            if better(r,best) then best=r end
+            if best.kind=="none" then break end
+        end
+    end
+    return best
+end
+
+local function area(m,a,b,opt)
+    if opt.limit and MGGrid.distance(m,opt.sourceCell or a,b)>opt.limit then return nil,"out of range" end
+    local ignore=opt.ignoreAllies
+    if ignore==nil then ignore=a.config and a.config.ignoreAllies or false end
+    local cache=areaCache(m)
+    local key=table.concat({a.x,a.y,a.size,b.x,b.y,b.size},"/")
+    local k=table.concat({key,a.id or "",b.id or "",a.faction or "",ignore and 1 or 0,
+        opt.ignoreSoft and 1 or 0,opt.limit or "*"},"/")
+    local reusable=not opt.trace and not opt.sourceCell
+    if reusable and cache.results[k] then MGGrid.count("areaHits"); return cache.results[k] end
+    local r=ranged(m,a,b,opt,ignore,cache,key)
+    r.walls,r.order,r.corner=nil,nil,nil
+    r.hardSeen,r.softSeen,r.coverSeen=nil,nil,nil
+    if reusable then cache.results[k]=r; cache.count=cache.count+1 end
+    return r
+end
+
+
 function test(m,a,b,opt)
     MGGrid.count("coverEvaluations")
     if m.problem then return nil,m.problem end
+    if opt and opt.ranged and not opt.any then return area(m,a,b,opt) end
     if not opt or not opt.any or opt.sourceCell then return evaluate(m,a,b,opt) end
     local k=table.concat({"effect/",a.x,a.y,a.size,b.x,b.y,b.size,opt.limit or "*",
         opt.ranged and "r" or "m"},"/")

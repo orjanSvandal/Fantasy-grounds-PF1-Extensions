@@ -1,6 +1,6 @@
 # Map & Geometry Manager
 
-Current version: 0.6.2
+Current version: 0.7.0
 
 A standalone **PFRPG and 3.5E** extension for Fantasy Grounds Unity. Test candidate for square-grid play. It provides a host geometry service, PC reach settings, local map highlights and movement previews. The GM can explicitly execute a previewed route. Host extensions can also supply a route. The controller handles actions, attack rolls and reaction eligibility.
 
@@ -20,7 +20,7 @@ Select linked tokens on one map and run `/mgteleport list`. Try `/mgteleport che
 
 ## First session
 
-1. Download the Map & Geometry Manager artifact from the **Validate and build** run for this revision. Extract the outer ZIP. Put **PF1-Map-Geometry-Manager-v0.6.2.ext** in the Fantasy Grounds data folder under **extensions**. Leave the extension itself compressed. Remove duplicate versions.
+1. Download the Map & Geometry Manager artifact from the **Validate and build** run for this revision. Extract the outer ZIP. Put **PF1-Map-Geometry-Manager-v0.7.0.ext** in the Fantasy Grounds data folder under **extensions**. Leave the extension itself compressed. Remove duplicate versions.
 2. In a disposable PFRPG or 3.5E campaign, enable **PF1 Map & Geometry Manager**. No other extension is required. Check the startup version in chat.
 3. Open a square-grid map as GM. Place a friendly PC and an enemy from the Combat Tracker (CT). Run `/mgstatus`. Verify scale, counts and wall source. Use `/mgrefresh` after changing doors, walls or LoS.
 4. On the host, hover over an enabled CT token. **Mint** marks uncovered reach. **Sky blue** marks partial cover and **blue-violet** marks regular cover. Total cover stays blank. Cyan replaces mint for estimates from saved walls. Gold is raw distance only. In group views light blue indicates overlap. Use `/mgoverlay hover` to return to the default view and `/mgoverlay off` to restore native hover.
@@ -49,9 +49,10 @@ Click a mode to cycle through **Default**, **Base + value** and **Static**. Defa
 
 Select the attacker, target one CT token and run `/mgcover`. Only uncovered squares in the active band count as threatened for attacks of opportunity. The sky blue and blue-violet squares allow ordinary attacks with cover. Active mode excludes them. Use `/mgloe` for line of effect or `/mgcover ranged` to inspect a shot. The cover command checks geometry independently of weapon range.
 
-- For reach and ranged attacks, a single eligible source corner must see all four target corners for no hard cover. Three clear corners suggest partial cover (+2 AC, +1 Reflex) at the GM's discretion. One or two suggest cover (+4 AC, +2 Reflex). An opening exposing only part of an edge allows a covered attack. Total cover prevents the attack.
+- Ranged attacks estimate how much of the **whole target** one firing corner can see. Clear corners and clear samples give no cover. With obstruction, more than half exposed gives partial cover (+2 AC), and half or less gives regular cover (+4 AC). Only hard geometry can deny line of effect. A narrow opening may still permit an attack. The GM can check `/mgcover ranged` for the final sample count. A small obstacle between samples may go undetected.
+- For reach attacks, a single eligible source corner must see all four target corners for no hard cover. Three clear corners suggest partial cover (+2 AC, +1 Reflex) at the GM's discretion. One or two suggest cover (+4 AC, +2 Reflex). An opening exposing only part of an edge allows a covered attack. Total cover prevents the attack.
 - Adjacent melee checks every eligible corner line for walls. With large creatures, the attacker can use a better occupied square on either end. Lines through the attacker's own footprint are excluded.
-- Intervening CT creatures give partial soft cover (+2 AC) when three of four rays are clear, or regular soft cover (+4 AC) when two or fewer are clear. A ray blocked by both a creature and a wall counts once. Only walls affect Reflex and can block line of effect. **Ignore soft cover from allies** in the Reach window applies to both profiles and defaults off. Enable it for a relevant feat. It leaves enemies, neutral creatures and walls in place. Feats are not detected automatically.
+- For reach, intervening CT creatures give partial soft cover (+2 AC) when three of four rays are clear, or regular soft cover (+4 AC) when two or fewer are clear. A ray blocked by both a creature and a wall counts once. Only walls affect Reflex and can block line of effect. **Ignore soft cover from allies** in the Reach window applies to both profiles and defaults off. Enable it for a relevant feat. It leaves enemies, neutral creatures and walls in place. Feats are not detected automatically.
 - A ray can cross an ally, an enemy and a wall. Ignoring the ally leaves both other obstructions in place. The GM can compare wall-clear, creature-clear and combined counts with `/mgcover ranged`. The count is for the selected firing corner. A full screen of creatures still allows a normal attack.
 - Cover changes attack rolls only when Automatic Cover applies. Reflex bonuses are informational.
 
@@ -87,7 +88,7 @@ Select exactly one CT token across open maps. For a measurement, select two CT t
 | `/mgbarriers` | Show the export failure detail or up to six nearby groups of cached barrier flags, including open doors. |
 | `/mgwatch probe`, `/mgwatch check` | Start and finish a one-map event test. |
 | `/mgwatch on` or `off` | Generic image editing diagnostics. Leave off during play (default). |
-| `/mgcover [melee or ranged] [ignoreallies]` | Reports cover, wall-clear lines and suggested bonuses. Use `/mgcover melee ignoreallies` to preview the feat for one check. |
+| `/mgcover [melee or ranged] [ignoreallies]` | Reports cover, wall-clear lines, available ranged area samples and suggested bonuses. Use `/mgcover melee ignoreallies` to preview the feat for one check. |
 | `/mgdebug on` or `off` | Extra actor, position and map details. Default off. |
 | `/mgreach` | Size, coordinates, active profile, limits, cell counts, status and reaction count. |
 | `/mgoverlay hover`, `off`, `selected`, `all` | Follow the hovered token, clear, follow selected allies or follow every enabled ally. |

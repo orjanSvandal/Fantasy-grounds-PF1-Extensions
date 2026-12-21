@@ -155,6 +155,9 @@ local function coverText(r)
         soft=soft.." | "..r.combinedVisible.."/"..r.rays.." clear ("..r.kind..")"
     end
     local hard=r.hard=="none" and "no wall cover" or r.hard=="partial" and "partial cover (GM call)" or "cover"
+    if r.samples then
+        soft=soft.." | "..r.exposed.."/"..r.samples.." area samples clear ("..r.kind..")"
+    end
     return hard..soft.." | AC +"..r.ac.." Reflex +"..r.reflex
 end
 local function display(i,r)

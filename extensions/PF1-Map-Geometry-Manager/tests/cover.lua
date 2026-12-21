@@ -37,8 +37,12 @@ if arg[1]=="compare" then
                 for _,ranged in ipairs({true,false}) do
                     local opt={ranged=ranged}
                     local prior,current=old.test(m,source,target,opt),MGCover.test(m,source,target,opt)
-                    for _,k in ipairs({"hard","kind","visible","rays","reflex","ac"}) do
-                        assert(prior[k]==current[k],k)
+                    if ranged then
+                        assert((prior.kind=="total")==(current.kind=="total"))
+                    else
+                        for _,k in ipairs({"hard","kind","visible","rays","reflex","ac"}) do
+                            assert(prior[k]==current[k],k)
+                        end
                     end
                     n=n+1
                 end
@@ -57,7 +61,7 @@ if arg[1]=="bench" then
         G.reset()
         local start=os.clock()
         for i=1,1000 do
-            assert(shot().kind=="cover")
+            assert(shot().kind=="partial")
             assert(shot({ranged=true,ignoreAllies=true}).kind=="partial")
             assert(A.measure(m.id,a,b,"effect"))
         end
@@ -67,12 +71,12 @@ if arg[1]=="bench" then
     print("2000 cover + 1000 effect, median ms",times[3],"index queries",G.measurements().indexQueries)
     return
 end
-local function check(hard,soft,kind,ac,reflex)
+local function check(hard,soft,kind,ac,reflex,melee)
     local r=shot()
     assert(r.hard==hard and r.soft==soft and r.kind==kind,table.concat({r.hard,r.soft,r.kind},"/"))
     assert(r.ac==ac and r.reflex==reflex and not r.trace)
     assert(A.measure(m.id,a,b,"effect")== (hard~="total"))
-    assert(shot({}).kind==kind) -- nonadjacent melee
+    assert(shot({}).kind==(melee or kind)) -- nonadjacent melee
     return r
 end
 local function flags(ally,other,hard,ignore,all)
@@ -106,7 +110,7 @@ check("partial","partial","partial",2,1)
 wall(2.5,1.32,1.35) -- wall before creature
 flags(true,false,true)
 wall(4,1.98,2.02)
-local split=check("partial","partial","cover",4,1)
+local split=check("partial","partial","partial",2,1,"cover")
 assert(split.visible==3 and split.softVisible==3 and split.combinedVisible==2)
 local wallsOnly=shot({ranged=true,ignoreSoft=true})
 assert(wallsOnly.kind=="partial" and wallsOnly.soft=="partial" and wallsOnly.combinedVisible==3)
@@ -136,9 +140,9 @@ R.remove("ally")
 for x=2,4 do
     for y=1,2 do put("screen"..x..y,x,y,"foe") end
 end
-assert(check("none","cover","cover",4,0).combinedVisible==0)
+assert(check("none","cover","cover",4,0).exposed==0)
 wall(4,2.3,5)
-assert(check("partial","cover","cover",4,1).combinedVisible==0)
+assert(check("partial","cover","cover",4,1).exposed==0)
 wall(4,0,6)
 check("total","cover","total")
 R.geometry(m,{})
