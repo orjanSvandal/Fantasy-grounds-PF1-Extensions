@@ -1,6 +1,6 @@
 # Wall Draw
 
-Current version: 1.8.8
+Current version: 1.8.9
 
 Copy the .ext to the Fantasy Grounds data folder under `extensions/`. Replace any earlier copy before enabling it. See [installation](../../README.md#installation).
 
@@ -30,4 +30,4 @@ Wall Draw 1.8.8 sends the host-only CoreRPG event `onPF1WallDrawSightChanged(ima
 
 For an invisible barrier, check the host console for retained layer IDs. Compare native token movement before and after reopening the map. This version does not search for or remove untracked barriers left by earlier versions.
 
-The 1.8.8 removal checks simulate PFRPG and 3.5E host callbacks. Native cache invalidation and player visibility still need testing in Fantasy Grounds Unity. The 1.8.7 tests use simulated APIs and include a reproduction based on a PFRPG campaign saved with Fantasy Grounds 5.1.18, Wall Draw 1.8.6 and Spell Targeting 1.28.0. Native asset placement, live image updates and player visibility still need testing in Fantasy Grounds Unity with PFRPG and 3.5E. Test in a copy of your campaign first. 5E compatibility remains experimental.
+With PF1 Wall Art available, 1.8.9 tries to refresh the open map after clearing the last wall segment by briefly adding and removing a one-pixel image without occluders. If movement or sight stays blocked, close and reopen the map. The 1.8.9 removal checks simulate PFRPG and 3.5E host callbacks. Native cache invalidation and player visibility still need testing in Fantasy Grounds Unity. The 1.8.7 tests use simulated APIs and include a reproduction based on a PFRPG campaign saved with Fantasy Grounds 5.1.18, Wall Draw 1.8.6 and Spell Targeting 1.28.0. Native asset placement, live image updates and player visibility still need testing in Fantasy Grounds Unity with PFRPG and 3.5E. Test in a copy of your campaign first. 5E compatibility remains experimental.

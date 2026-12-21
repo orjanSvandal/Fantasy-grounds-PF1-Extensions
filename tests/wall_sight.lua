@@ -78,7 +78,7 @@ end
 manager.onTabletopInit()
 
 local offset, missing = 0, false
-local previousLayers
+local previousLayers, lastImageInsert
 function env.Image.addLayer(_, kind, data)
     nextId = nextId + 1
     local body = ""
@@ -91,6 +91,10 @@ function env.Image.addLayer(_, kind, data)
         local xml = assert(io.open(base .. "modules/PF1-Wall-Art/src/" .. asset:gsub("%.png$", ".xml")))
         local metadata = xml:read("*a"):match("<occluders>.-</occluders>")
         xml:close()
+        if not metadata then
+            assert(asset == "images/walls/stone_wall_v2.png" and data.w * wall.grid == 1)
+            metadata = ""
+        end
         if missing then metadata = "" end
         local r, scale = math.rad(data.angle), data.w * wall.grid / 128
         local c, s = math.cos(r), math.sin(r)
@@ -98,6 +102,8 @@ function env.Image.addLayer(_, kind, data)
             c * scale, s * scale, -s, c, data.x + offset, -data.y) .. metadata
     end
     layers[nextId] = string.format("<layer><id>%d</id><type>%s</type>%s</layer>", nextId, kind, body)
+    -- Record the geometry at image insertion, independently of later deletes.
+    if kind == "image" then lastImageInsert = #movementBarriers() end
     return nextId
 end
 
@@ -210,6 +216,7 @@ assert(count == 48 and #movementBarriers() == 49)
 for i = 1, 3 do wall["columns.c" .. i]["panels.p1"].hp = 0 end
 assert(manager.redrawWall(path))
 check("Clear", 0)
+assert(lastImageInsert == 1)
 assert(manager.changePanel(path, true))
 check("Native", 1)
 -- Module names qualify database paths but never XML field names.
@@ -354,6 +361,7 @@ local function setup(manual)
     assert(#notices == 2 and notices[2][3] == 3)
 end
 local function cleared()
+    assert(lastImageInsert == 1)
     assert(not maps[path] and not maps[ctPath] and deleted)
     assert(next(layers) == 0 and next(layers, 0) == nil and layers[0] == original)
     local last = notices[#notices]
@@ -362,6 +370,12 @@ end
 for _, ruleset in ipairs({ "PFRPG", "3.5E" }) do
     env.Session.RulesetName = ruleset
     setup(false)
+    assert(lastImageInsert == 3)
+    assert(manager.removeWall(path))
+    cleared()
+    setup(false)
+    assert(manager.changePanel(path, true))
+    assert(lastImageInsert == 2)
     assert(manager.removeWall(path))
     cleared()
     setup(false)
@@ -381,8 +395,8 @@ for _, ruleset in ipairs({ "PFRPG", "3.5E" }) do
     deleted = true
     cleared()
     setup(false)
-    local lastId = nextId
     events.preDelete(ct)
+    local lastId = nextId
     ct.wounds = 0
     events.wounds({parent = ct})
     assert(nextId == lastId and maps[ctPath] == ct)
@@ -391,6 +405,18 @@ for _, ruleset in ipairs({ "PFRPG", "3.5E" }) do
     cleared()
     setup(true)
     token.delete()
+    cleared()
+    setup(true)
+    -- A failed temporary layer cleanup stays owned until the next attempt.
+    local normalDelete = env.Image.deleteLayer
+    local refreshId = nextId + 1
+    env.Image.deleteLayer = function(container, id)
+        if id ~= refreshId then return normalDelete(container, id) end
+    end
+    assert(not manager.removeWall(path))
+    assert(layers[refreshId] and wall.sight_layers == tostring(refreshId) and not deleted)
+    env.Image.deleteLayer = normalDelete
+    assert(manager.removeWall(path))
     cleared()
     setup(true)
     -- Simulate a successful native delete call which leaves an invisible layer.

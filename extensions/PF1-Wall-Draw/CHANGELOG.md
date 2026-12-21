@@ -1,5 +1,9 @@
 # Wall Draw changelog
 
+## 1.8.9
+
+- Try to refresh live sight and movement after wall removal, a full breach or switching LoS off. Use an existing PF1 Wall Art image without barriers and check that the temporary layer is removed. Needs live testing in Fantasy Grounds 5.1.18.
+
 ## 1.8.8
 
 - Remove old LoS layers before placing replacements on breach, restore or redraw. Check for leftover layer IDs when a live snapshot is available and keep failed IDs for retry.

@@ -272,6 +272,23 @@ function eraseSight(map, ids)
     return remaining
 end
 
+-- Deletion can leave the open image blocking movement even after the
+-- exported layers are clean. Try the image insertion step of a redraw,
+-- using one pixel of ordinary artwork with no occluders.
+function refreshClearedSight(map, point, grid)
+    local asset = availableArt("stone_wall_v2.png")
+    if not asset or not point or grid <= 0 then return {} end
+    local ok, id = pcall(Image.addLayer, map, "image", {
+        name = "Wall Draw - refresh", asset = asset, x = point.x, y = point.y,
+        w = 1/grid, h = 1/grid, angle = 0, color = "00FFFFFF",
+    })
+    if not ok or type(id) ~= "number" or id < 0 then
+        if Debug and Debug.console then Debug.console("Wall Draw LoS - refresh layer unavailable", id) end
+        return {}
+    end
+    return eraseSight(map, { id })
+end
+
 local sightArt = { Wall = "los_wall.png", ["Sight only"] = "los_sight.png", ["Transparent barrier"] = "los_window.png" }
 
 function nativeSight(map, name, runs, grid, mode)

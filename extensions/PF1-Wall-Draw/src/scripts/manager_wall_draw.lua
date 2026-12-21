@@ -60,8 +60,18 @@ local function sightChanged(map)
     end
 end
 
-local function clearSight(wall, map)
+local function clearSight(wall, map, replacing)
+    local hadNative = DB.getValue(wall, "sight_layers", "") ~= ""
     local remaining = PF1WallDrawRender.eraseSight(map, sightLayers(wall))
+    if hadNative and not replacing and #remaining == 0 then
+        local first = section(wall, 1, 1)
+        if first then
+            local points = PF1WallDrawGeometry.decodePath(DB.getValue(first, "path", ""))
+            remaining = PF1WallDrawRender.refreshClearedSight(map, points and points[1] or {
+                x = number(first, "x"), y = number(first, "y"),
+            }, number(wall, "grid"))
+        end
+    end
     DB.setValue(wall, "sight_layers", "string", table.concat(remaining, " "))
     DB.setValue(wall, "sight_guide", "number", -1)
     if #remaining == 0 then return true end
@@ -73,12 +83,12 @@ end
 
 local function updateSight(wall, map, name, rows, size, grid, mode)
     -- A replacement snapshot must never include the previous blockers.
-    local cleared, reason = clearSight(wall, map)
-    if not cleared then return nil, reason end
     local render = PF1WallDrawRender
+    local runs = mode ~= "Off" and render.sightRuns(rows, size) or {}
+    local cleared, reason = clearSight(wall, map, #runs > 0)
+    if not cleared then return nil, reason end
     local ids, points, status, detail = {}, -1, "Off", ""
     if mode ~= "Off" then
-        local runs = render.sightRuns(rows, size)
         if #runs == 0 then
             status = "Clear"
         else
