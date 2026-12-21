@@ -35,13 +35,68 @@ function difference(a,b)
     return out
 end
 
-function distance(m,a,b,metric)
+local function separation(a,b)
     local dx = math.max(0, a.x-b.x-(b.size or 1)+1, b.x-a.x-(a.size or 1)+1)
     local dy = math.max(0, a.y-b.y-(b.size or 1)+1, b.y-a.y-(a.size or 1)+1)
+    return dx,dy
+end
+
+function distance(m,a,b,metric)
+    local dx,dy=separation(a,b)
     if metric == "direct" or m.diagonal == "*" then return math.sqrt(dx*dx+dy*dy)*m.units end
     local d = math.max(dx,dy)
     if m.diagonal ~= 1 then d = d + math.floor(math.min(dx,dy)/2) end
     return d*m.units
+end
+
+-- CoreRPG ActorManager.getDistanceBetween delegates to this engine call.
+function nativeDistance(a,b)
+    if a.instance and b.instance and Token and Token.getDistanceBetween then
+        local ok,d=pcall(Token.getDistanceBetween,a.instance,b.instance)
+        if ok and type(d)=="number" and d>=0 and d<math.huge then return d end
+    end
+    return nil,"native distance unavailable"
+end
+
+function validHeight(p)
+    if p.elevation~=nil and p.z~=nil then return false end
+    local h=p.elevation
+    if h==nil then h=p.z end
+    return h==nil or (type(h)=="number" and math.abs(h)<math.huge)
+end
+
+local function height(m,a,p)
+    if p.elevation~=nil then return p.elevation end
+    if p~=a and p.z~=nil then return MGRegistry.elevation(m,p) end
+    if a.instance and a.instance.getHeight then
+        local ok,z=pcall(a.instance.getHeight)
+        if ok and type(z)=="number" then return MGRegistry.elevation(m,{z=z}) end
+    end
+    return MGRegistry.elevation(m,a)
+end
+
+local function current(a,p)
+    return p==a or (p.x==a.x and p.y==a.y and p.elevation==nil and p.z==nil)
+end
+
+-- Keep the movement metric planar. Positions are top-left anchors, with
+-- optional elevation in map units or raw token z in image units.
+function rangedDistance(m,a,b,from,to)
+    from,to=from or a,to or b
+    if current(a,from) and current(b,to) then
+        local d=nativeDistance(a,b)
+        if d then return d,"native" end
+    end
+    local dz=math.abs(height(m,a,from)-height(m,b,to))/m.units
+    local dx,dy=separation(from,to)
+    if m.diagonal=="*" then return math.sqrt(dx*dx+dy*dy+dz*dz)*m.units,"estimated" end
+    -- A step can advance along all three axes. The second-longest axis
+    -- gives the number of diagonal steps (including three-axis steps).
+    if dx<dy then dx,dy=dy,dx end
+    local longest=math.max(dx,dz)
+    local diagonal=math.max(dy,math.min(dx,dz))
+    local extra=m.diagonal==1 and 0 or math.floor(diagonal/2)
+    return (longest+extra)*m.units,"estimated"
 end
 
 -- A 10-foot reach includes the second diagonal on a standard d20 grid.

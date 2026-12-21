@@ -76,6 +76,7 @@ local function request(a,opt)
     for _,raw in ipairs(opt.profiles or {}) do
         local f=profile(raw)
         if not f or c.ids[f.id] then return nil,"invalid or duplicate profile" end
+        if f.type=="melee" then c.hasMelee=true end
         c.profiles[#c.profiles+1]=f
         c.ids[f.id]=f
     end
@@ -182,8 +183,15 @@ local function location(c,p)
     c.locations[k]=loc
     return loc
 end
+local function profileDistance(c,p,t,row,f)
+    if not f or f.type~="ranged" then return row.distance end
+    if not row.rangedDistance then
+        row.rangedDistance,row.distanceSource=MGGrid.rangedDistance(c.m,c.a,t,p)
+    end
+    return row.rangedDistance
+end
 local function attacks(c,loc,t,row,profiles)
-    local m,q,d=c.m,loc.actor,row.distance
+    local m,q=c.m,loc.actor
     if row.sight==nil then
         row.sight=MGGrid.clear(m,q,t,"sight")
         row.effect=MGCover.test(m,q,t,{any=true})
@@ -191,7 +199,9 @@ local function attacks(c,loc,t,row,profiles)
     end
     local flanks=row.flankCache
     for _,f in ipairs(profiles) do
+        local d=profileDistance(c,q,t,row,f)
         local r={id=f.id,type=f.type,valid=false,distance=d,provokes=f.provokes or false}
+        if f.type=="ranged" then r.distanceSource=row.distanceSource end
         row.profiles[f.id]=r
         if not inRange(m,q,t,f,d) then r.reason="range"
         elseif f.requireSight and not row.sight then r.reason="sight"
@@ -201,7 +211,9 @@ local function attacks(c,loc,t,row,profiles)
             local ck=table.concat({f.type,f.max,tostring(f.ignoreAllies)},"/")
             local cover=row.covers[ck]
             if not cover then
-                cover=MGCover.test(m,q,t,{ranged=ranged,limit=f.max,ignoreAllies=f.ignoreAllies})
+                -- A shorter native shot must survive the planar cover precheck.
+                local limit=ranged and math.max(f.max,row.distance) or f.max
+                cover=MGCover.test(m,q,t,{ranged=ranged,limit=limit,ignoreAllies=f.ignoreAllies})
                 row.covers[ck]=cover
                 MGGrid.count("coverChecks")
             else MGGrid.count("coverHits") end
@@ -232,7 +244,7 @@ function tacticalContext(a,opt)
     local c,why=request(a,opt)
     if not c then return nil,why end
     c.locate=function(p) return location(c,p) end
-    c.distance=function(p,t)
+    c.distance=function(p,t,f)
         local k=key(p)
         c.cache[k]=c.cache[k] or {}
         local row=c.cache[k][t.id]
@@ -241,10 +253,10 @@ function tacticalContext(a,opt)
             c.cache[k][t.id]=row
             MGGrid.count("distances")
         end
-        return row.distance,row
+        return profileDistance(c,p,t,row,f),row
     end
     c.attack=function(p,t,f)
-        local d,row=c.distance(p,t)
+        local d,row=c.distance(p,t,f)
         if not inRange(c.m,p,t,f,d) then return end
         if not row.profiles[f.id] then attacks(c,location(c,p),t,row,{f}) end
         return row.profiles[f.id]
@@ -264,10 +276,11 @@ local function inspect(c,loc,t,includeInvalid)
     local row={target=t.id,distance=d,profiles={},valid={},combinations={},flanking={},flankCache={},covers={}}
     local possible=false
     for _,f in ipairs(c.profiles) do
-        if inRange(m,q,t,f,d) then possible=true; break end
+        if inRange(m,q,t,f,profileDistance(c,q,t,row,f)) then possible=true; break end
     end
     if not possible and not includeInvalid then return nil end
     attacks(c,loc,t,row,c.profiles)
+    if row.rangedDistance and not c.hasMelee then row.distance=row.rangedDistance end
     for _,group in ipairs(c.opt.combinations or {}) do
         local combo={valid={},all=true,components={}}
         for i,id in ipairs(group.components) do
@@ -453,7 +466,9 @@ end
 function hypothetical(a,p,opt)
     local c,err=request(a,opt)
     if not c then return nil,err end
+    if not MGGrid.validHeight(p) then return nil,"invalid elevation" end
     local loc=location(c,p)
+    loc.actor.elevation,loc.actor.z=p.elevation,p.z
     if not loc.occupiable then return nil,"invalid destination" end
     if opt.requireTerrain and loc.terrainStatus~="known" then return nil,"terrain unknown" end
     local r=candidate(c,p,"hypothetical",0,0,0,true)

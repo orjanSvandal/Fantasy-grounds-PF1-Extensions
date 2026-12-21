@@ -1,4 +1,4 @@
-# Generic teleportation in PF1 Map & Geometry Manager 0.7.0
+# Generic teleportation in PF1 Map & Geometry Manager 0.8.1
 
 Use the dot functions on `PF1MapGeometry` at tabletop initialization or later. Check `PF1MapGeometry and PF1MapGeometry.teleportVersion == 2` before using compass bearings or individual destinations. Version 0.4.0 lacks that field. Each function takes the same request table. Do not pass a preview back as authorization.
 

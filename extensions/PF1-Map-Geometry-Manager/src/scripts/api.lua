@@ -85,13 +85,7 @@ end
 
 local function query(m,a,b,kind,limit)
     MGGrid.count("queries")
-    if kind=="native" then
-        if a.instance and b.instance and Token and Token.getDistanceBetween then
-            local ok,d=pcall(Token.getDistanceBetween,a.instance,b.instance)
-            if ok and number(d) then return d end
-        end
-        return nil,"native distance unavailable"
-    end
+    if kind=="native" then return MGGrid.nativeDistance(a,b) end
     if kind=="distance" or kind=="direct" then return MGGrid.distance(m,a,b,kind) end
     if m.problem then return nil,m.problem end
     if kind=="sight" then return MGGrid.clear(m,a,b,kind) end
@@ -476,6 +470,22 @@ end
 
 function requestTeleport(request,callback)
     return MGTeleportRequest.request(request,callback)
+end
+
+-- Pure queries. Avoid getActor's live event pump while planning.
+local function rangeActor(ref)
+    local id=type(ref)=="string" and ref or MGNative.resolve(ref)
+    return MGRegistry.actors[id]
+end
+function rangedWeapon(weapon,source)
+    if not Session.IsHost then return nil,"host only" end
+    local a=source and rangeActor(source)
+    if source and not a then return nil,"unknown actor" end
+    return MGWeapons.identify(a,weapon)
+end
+function rangedAttack(source,target,weapon,opt)
+    if not Session.IsHost then return nil,"host only" end
+    return MGWeapons.evaluate(rangeActor(source),rangeActor(target),weapon,opt or {})
 end
 
 function attackEligibility(source,target,opt)

@@ -1,5 +1,17 @@
 # Map & Geometry Manager changelog
 
+## 0.8.1
+
+- Use native token distance for live ranged penalties, maximum range and firearm Touch AC. Reject stale owner advice after a height change.
+- Use elevation-aware footprint estimates for projected shots and ranged planning. Expose the distance source and optional endpoint heights. Keep planar movement, reach, threats and cover unchanged.
+
+## 0.8.0
+
+- Add independent GM settings for automatic range penalties and firearm Touch AC. Both default to None and use the attacker's CT faction.
+- Resolve native weapon increments, common PF1 attack names, thrown and projectile limits, Far Shot and early or advanced firearms per target. Warn on shots beyond maximum range.
+- Add read-only rangedWeapon and rangedAttack host queries for actual and hypothetical positions. Share weapon classification with clear-shot previews.
+- Exercise native attack, defence and confirmation scripts with simulated sheets, rolls and networking. Live FGU testing remains outstanding.
+
 ## 0.7.0
 
 - Estimate ranged cover over the complete target footprint from a single firing corner. Rank origins with corner rays, then sample cell centres and refine uncertain results.

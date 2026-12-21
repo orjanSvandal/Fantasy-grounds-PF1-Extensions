@@ -10,17 +10,7 @@ function limit(node)
     local increment=DB.getValue(node,"rangeincrement",0)
     if increment<=0 then return end
     local steps=DB.getValue(node,"mg_range_steps",0)
-    if steps<=0 then
-        local props=DB.getValue(node,"properties",""):lower()
-        local _,path=DB.getValue(node,"shortcut","","")
-        local item=path and path~="" and DB.findNode(path)
-        local subtype=item and DB.getValue(item,"subtype",""):lower() or ""
-        -- CharManager creates a second ranged entry for melee weapons
-        -- which also have a range increment.
-        local thrown=props:match("%f[%a]thrown%f[%A]") or subtype:find("melee",1,true)
-            or subtype:find("thrown",1,true)
-        steps=thrown and 5 or 10
-    end
+    if steps<=0 then steps=MGWeapons.previewSteps(node) end
     return math.min(previewCap,increment*steps)
 end
 
