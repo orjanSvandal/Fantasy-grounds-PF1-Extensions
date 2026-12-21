@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+    <windowclass name="pf1at_direction">
+        <frame>pf1at_dialog_panel_frame</frame>
+        <placement><size width="340" height="398" /><nosave /></placement>
+        <script file="campaign/teleport_direction.lua" />
+        <sheetdata>
+            <pf1at_dialog_close name="exit" />
+            <stringcontrol name="title"><bounds>20,12,280,26</bounds><font>pf1at_dialog_title</font><static text="Direction &amp; Distance" /></stringcontrol>
+            <genericcontrol name="compass">
+                <bounds>80,40,180,180</bounds>
+                <script>
+                    function onClickDown(button,x,y) window.point(x,y) return true end
+                    function onDragStart(button,x,y) return true end
+                    function onDrag(button,x,y) window.point(x,y) return true end
+                </script>
+            </genericcontrol>
+            <pf1at_form_label name="north"><bounds>165,38,22,19</bounds><static text="N" /></pf1at_form_label>
+            <pf1at_form_label name="south"><bounds>165,203,22,19</bounds><static text="S" /></pf1at_form_label>
+            <pf1at_form_label name="east"><bounds>245,120,22,19</bounds><static text="E" /></pf1at_form_label>
+            <pf1at_form_label name="west"><bounds>80,120,22,19</bounds><static text="W" /></pf1at_form_label>
+            <pf1at_form_label name="angleLabel"><bounds>20,226,145,22</bounds><static text="Degrees from north" /></pf1at_form_label>
+            <pf1at_form_label name="feetLabel"><bounds>178,226,140,22</bounds><static text="Distance (ft)" /></pf1at_form_label>
+            <pf1at_form_amount name="degrees"><bounds>20,250,140,26</bounds><script>function onValueChanged() window.update() end</script></pf1at_form_amount>
+            <pf1at_form_amount name="distance"><bounds>178,250,140,26</bounds><script>function onValueChanged() window.update() end</script></pf1at_form_amount>
+            <genericcontrol name="slider">
+                <bounds>20,286,300,24</bounds>
+                <script>
+                    function onClickDown(button,x,y) window.slide(x) return true end
+                    function onDragStart(button,x,y) return true end
+                    function onDrag(button,x,y) window.slide(x) return true end
+                </script>
+            </genericcontrol>
+            <pf1at_form_label name="hint"><bounds>20,316,300,22</bounds></pf1at_form_label>
+            <pf1at_dialog_button name="cancel"><bounds>20,348,140,30</bounds><text>Cancel</text><script>function onButtonPress() window.close() end</script></pf1at_dialog_button>
+            <pf1at_dialog_primary name="accept"><bounds>178,348,140,30</bounds><text>Confirm</text><script>function onButtonPress() window.confirm() end</script></pf1at_dialog_primary>
+        </sheetdata>
+    </windowclass>
+</root>
