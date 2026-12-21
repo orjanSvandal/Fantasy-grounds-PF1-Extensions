@@ -12,11 +12,11 @@ local function tokenInfo(id,client)
     local rendered,setting=t.isVisible()
     if setting==false or (client and not rendered) then return end
     local x,y=t.getPosition()
-    return {id=id,token=tostring(t.getId()),x=x,y=y}
+    return {id=id,token=tostring(t.getId()),x=x,y=y,z=t.getHeight and t.getHeight() or 0}
 end
 local function matches(p,client)
     local v=tokenInfo(p.id,client)
-    return v and v.x==p.x and v.y==p.y and v.token==p.token
+    return v and v.x==p.x and v.y==p.y and v.z==p.z and v.token==p.token
 end
 local function decisions(q,sheet)
     if #q.attacks*#q.targets>512 then return end
@@ -76,7 +76,11 @@ function take(source,target,r,kind)
     for _,p in ipairs(q.targets) do
         if p.id==target and matches(p,true) then
             return {key=(d.key=="DEF_COVER" or d.key=="DEF_PCOVER") and d.key or nil,
-                flank=kind=="melee" and d.flank==true}
+                flank=kind=="melee" and d.flank==true,
+                touch=kind=="ranged" and d.touch==true,
+                outside=kind=="ranged" and d.outside==true,
+                penalty=kind=="ranged" and type(d.penalty)=="number" and d.penalty<0
+                    and d.penalty%1==0 and d.penalty or nil}
         end
     end
 end

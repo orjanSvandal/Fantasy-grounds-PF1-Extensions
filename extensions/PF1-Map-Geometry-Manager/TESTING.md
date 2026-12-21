@@ -4,7 +4,7 @@ Run the entire checklist separately in disposable **PFRPG** and **3.5E** campaig
 
 ## Setup and first ten minutes
 
-1. Enable only **PF1 Map & Geometry Manager**. Check that `PF1 Map & Geometry Manager v0.7.0 loaded.` appears once and there is no MGGrid initialization error. Repeat with all eight PF1 extensions selected. Open a 30 by 30 square grid, five feet per square. Make a second map with a different offset. Put two friendly PCs and one hostile NPC on the first from the CT. Check /mgstatus and /mghelp.
+1. Enable only **PF1 Map & Geometry Manager**. Check that `PF1 Map & Geometry Manager v0.8.1 loaded.` appears once and there is no MGGrid initialization error. Repeat with all eight PF1 extensions selected. Open a 30 by 30 square grid, five feet per square. Make a second map with a different offset. Put two friendly PCs and one hostile NPC on the first from the CT. Check /mgstatus and /mghelp.
 2. Give a player ownership of one PC. Connect a second observer without ownership. Compare the Combat tab with an unmodified sheet, looking for clipping, overlap or broken attack fields. Try narrow and expanded windows, alternate themes and UI scaling. Check the Reach editor opens and closes, Enable Reach starts checked, and profile 1 defaults to CT reach.
 3. Hover a Medium PC on open ground before selecting an overlay. Expect eight mint squares at 5 feet and no second native reach ring. Drag one square and check immediate geometry. With 20 feet of reach or a Large PC, a timer host should show gold until one second after the last move. Repeat moves less than a second apart. Expect immediate geometry on timerless hosts. Without live walls expect cyan for saved walls or gold if neither source works. Check independent updates with /mgoverlay all.
 4. Set profile 2 to Base + value, value 5, minimum 10. Toggle on the sheet and check a 10-foot band without adjacent cells. Try Static 15, then minimum 20 for a valid empty result. Change native CT reach and space. Check default and modified profiles follow CT reach while static stays fixed. Disable reach and verify /mgdistance still works. Save, restart and reconnect to verify persistence and synchronization.
@@ -95,6 +95,24 @@ From the repository root run `lua5.1 extensions/PF1-Map-Geometry-Manager/tests/t
 ## 0.6.0 automatic modifiers
 
 Run `lua5.1 extensions/PF1-Map-Geometry-Manager/tests/attack.lua /tmp/fg-native-rulesets/current` from the repository root with private reference files outside the repository. It exercises the 3.5E attack script inherited by PFRPG, CoreRPG modifier manager and roll helper. The engine, options, effects, defence value, network, targeting, dice and UI are simulated. The tests compare identical native keys, both ruleset branches, critical confirmation construction, option filters, independent targets, hypothetical positions, policy order and removal, bad handlers, stale and duplicate replies.
+
+### 0.8.1 elevation checks in FGU
+
+1. On a 5-foot grid enable range and firearm automation for all. Stack two CT tokens at the same X/Y, one at −5 feet and one at +15. Compare the targeting arrow with the native value in `/mgdistance`. A 20-foot pistol at 20 feet should use Touch AC without penalty. Raise the target five feet. At 25 feet expect normal AC and −2. Reverse the shot.
+2. Repeat at 100 and 105 feet. Check the pistol maximum-range warning and the revolver Touch AC boundary. Try a Large attacker and target on a diagonal under each campaign distance setting. Compare host and owner attacks against the arrow.
+3. Compare rangedAttack with the same positions and explicit elevations to the live result. Record any differences in the estimate, especially on three-axis diagonals. Verify changing height leaves movement costs and planar cover unchanged.
+
+### 0.8.0 range and firearm checks
+
+The package attack test above also loads native CoreRPG label decoding, 3.5E defence, attack modifier, hit and confirmation code. Sheet records, CT access, effects, network and dice are simulated.
+
+Live tests still required on PFRPG with GM, owner and observer.
+
+1. Leave both new options at None. Fire a 20-foot pistol and a revolver at targets with AC 21 and Touch AC 12. Repeat with each setting independently at All, Enemy Only and Ally Only. Change the attacker's faction while keeping its sheet type.
+2. Fire a full attack at 20 and 25 feet together. Expect pistol touch at 20 only and −2 at 25. Try a manual Touch key and a weapon with Touch in its properties beyond the first band. Verify unrelated modifiers and the permanent weapon bonus.
+3. Repeat at 100 and 105 feet. The pistol warns at 105. The revolver changes from Touch AC to normal AC. With Feat05 Far Shot Gratis on the CT or sheet expect −4 and −5 for the revolver. Remove the feat and expect −8 and −10.
+4. Check a thrown dagger at 50 and 55 feet, a custom sheet increment, an enhanced NPC bow and an unknown label. A warning must leave the attack in progress. Compare against a Large target at the same nearest-cell distance.
+5. Combine with cover, critical confirmation, Trigger & Reaction pauses and Auto Damage. Verify one penalty per attack, one resolved AC and no duplicate damage. Test a lost owner response. In 3.5E verify explicit increments only and no PF1 firearm or feat rule.
 
 ### 0.7.0 ranged area
 

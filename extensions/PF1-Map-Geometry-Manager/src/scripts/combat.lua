@@ -11,7 +11,7 @@ local function result(m,a,t,i,n,d,budget,opt,reason,freshness)
     r.active = MGRegistry.lookup(m,cells,true)
     if i<=4 then
         local origin={x=n.x,y=n.y,size=a.size,id=a.id,faction=a.faction,config=a.config}
-        r.cover=MGCover.test(m,origin,t,{ranged=i~=1,limit=i==1 and opt.meleeMax or opt.range,
+        r.cover=MGCover.test(m,origin,t,{ranged=i~=1,limit=i==1 and opt.meleeMax or math.max(opt.range,MGGrid.distance(m,n,t)),
             ignoreAllies=opt.ignoreAllies})
     end
     if i>=2 and i<=4 then
@@ -22,12 +22,13 @@ local function result(m,a,t,i,n,d,budget,opt,reason,freshness)
     return r
 end
 
-local function candidate(m,t,n,cache,opt)
+local function candidate(m,a,t,n,cache,opt)
     local c = cache[n.pos.key]
     if not c then
         local d = MGGrid.distance(m,n,t)
-        c = {d=d,melee=opt.meleeMax>0 and MGGrid.inRange(m,n,t,opt.meleeMin,opt.meleeMax),
-            ranged=d<=opt.range and opt.range>0}
+        local shot=opt.range>0 and MGGrid.rangedDistance(m,a,t,n) or d
+        c = {d=d,shotDistance=shot,melee=opt.meleeMax>0 and MGGrid.inRange(m,n,t,opt.meleeMin,opt.meleeMax),
+            ranged=shot<=opt.range and opt.range>0}
         cache[n.pos.key] = c
     end
     return c
@@ -35,7 +36,7 @@ end
 local function valid(m,t,n,c,limit,melee)
     local field = melee and "strike" or "shot"
     if c[field]==nil then
-        c[field] = MGCover.test(m,n,t,{any=true,limit=limit,ranged=not melee})
+        c[field] = MGCover.test(m,n,t,{any=true,limit=melee and limit or math.max(limit,c.d),ranged=not melee})
         MGGrid.count("validations")
     end
     return c[field]
@@ -54,7 +55,7 @@ local function score(m,a,t,opt,search,cache,output,offset)
     local speed = opt.speed
     local function choose(i,n,d) best[i] = {node=n,d=d} end
     for _,n in ipairs(search.order) do
-        local c = candidate(m,t,n,cache,opt)
+        local c = candidate(m,a,t,n,cache,opt)
         local d = c.d
         if n.cost<=speed*2 and (not best[6] or d>best[6].d) then choose(6,n,d) end
         if not best[5] and contact(m,t,n,c) then
@@ -65,6 +66,7 @@ local function score(m,a,t,opt,search,cache,output,offset)
         if not best[1] and not more[1] and c.melee and valid(m,t,n,c,opt.meleeMax,true) then
             if n.cost<=speed then choose(1,n,d) else more[1]=true end
         end
+        d=c.shotDistance
         if c.ranged and not more[2] and (not best[2] or (n.cost<=speed and
             (d<best[3].d or d>best[4].d))) and valid(m,t,n,c,opt.range,false) then
             if n.cost<=speed then
@@ -126,7 +128,7 @@ function evaluate(m,a,opt,targets)
             for _,t in ipairs(targets) do
                 local req = need[t.id]
                 if req then
-                    local c = candidate(m,t,n,cache[t.id],opt)
+                    local c = candidate(m,a,t,n,cache[t.id],opt)
                     if req.contact and contact(m,t,n,c) then req.contact=false; remaining=remaining-1 end
                     if req.melee and c.melee and valid(m,t,n,c,opt.meleeMax,true) then
                         req.melee=false; remaining=remaining-1

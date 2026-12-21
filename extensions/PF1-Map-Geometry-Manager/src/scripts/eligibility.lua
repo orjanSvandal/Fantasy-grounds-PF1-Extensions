@@ -14,7 +14,8 @@ function register(key,priority,fn)
     handlers[key]={key=key,priority=priority,fn=fn}
     return true
 end
-local function position(a,p,m)
+-- Shared validation for hypothetical attack and range queries.
+function position(a,p,m)
     if not p then return MGGrid.point(a.x,a.y,a.size) end
     if type(p)~="table" or (p.map and p.map~=m.id) or (p.size and p.size~=a.size)
         or (p.epoch and (p.epoch~=m.epoch or p.mapRef~=m)) or (p.id and p.id~=a.id)
