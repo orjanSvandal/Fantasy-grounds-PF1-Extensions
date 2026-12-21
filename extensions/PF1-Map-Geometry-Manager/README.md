@@ -1,6 +1,6 @@
 # Map & Geometry Manager
 
-Current version: 0.4.0
+Current version: 0.5.0
 
 A standalone **PFRPG and 3.5E** extension for Fantasy Grounds Unity. Test candidate for square-grid play. It provides a host geometry service, PC reach settings, local map highlights and movement previews. The GM can explicitly execute a previewed route. Host extensions can also supply a route. The controller handles actions, attack rolls and reaction eligibility.
 
@@ -8,11 +8,11 @@ A standalone **PFRPG and 3.5E** extension for Fantasy Grounds Unity. Test candid
 
 ## Teleport a group
 
-Select linked tokens on one map and run `/mgteleport list`. Try `/mgteleport check 1 xy 12 8` before `/mgteleport go 1 xy 12 8`. Anchor numbers follow CT path order. For 30 feet east use `/mgteleport go 1 dir 30 0`. A valid group moves immediately without movement reactions. If blocked, the GM can accept a complete nearest placement, explicitly force the requested squares within map bounds or cancel. Use Refresh Map Geometry after edits. The [integration guide](TELEPORT.md) covers privacy, search limits, placement and callbacks.
+Select linked tokens on one map and run `/mgteleport list`. Try `/mgteleport check 1 xy 12 8` before `/mgteleport go 1 xy 12 8`. Anchor numbers follow CT path order. For 30 feet east use `/mgteleport go 1 dir 30 90`. Bearings now start at north and increase clockwise. With two selected tokens, try `/mgteleport check 1 each 12 8 4 15` for separate destinations in list order. A valid group moves immediately without movement reactions. If blocked, the GM can accept a complete nearest placement, explicitly force the requested squares within map bounds or cancel. Use Refresh Map Geometry after edits. The [integration guide](TELEPORT.md) covers privacy, search limits, placement and callbacks.
 
 ## First session
 
-1. Download the Map & Geometry Manager artifact from the **Validate and build** run on main. Extract the outer ZIP. Put **PF1-Map-Geometry-Manager-v0.4.0.ext** in the Fantasy Grounds data folder under **extensions**. Leave the extension itself compressed. Remove duplicate versions.
+1. Download the Map & Geometry Manager artifact from the **Validate and build** run on main. Extract the outer ZIP. Put **PF1-Map-Geometry-Manager-v0.5.0.ext** in the Fantasy Grounds data folder under **extensions**. Leave the extension itself compressed. Remove duplicate versions.
 2. In a disposable PFRPG or 3.5E campaign, enable **PF1 Map & Geometry Manager**. No other extension is required. Check the startup version in chat.
 3. Open a square-grid map as GM. Place a friendly PC and an enemy from the Combat Tracker (CT). Run `/mgstatus`. Verify scale, counts and wall source. Use `/mgrefresh` after changing doors, walls or LoS.
 4. On the host, hover over an enabled CT token. **Mint** marks uncovered reach. **Blue-violet** marks squares you can attack through cover. Total cover stays blank. Cyan replaces mint for estimates from saved walls. Gold is raw distance only. In group views light blue indicates overlap. Use `/mgoverlay hover` to return to the default view and `/mgoverlay off` to restore native hover.

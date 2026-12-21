@@ -10,6 +10,7 @@ for name,file in assert(io.open(dir.."extension.xml")):read("*a"):gmatch('<scrip
 end
 Session={IsHost=true}
 local G,R,A=MGGrid,MGRegistry,PF1MapGeometry
+assert(A.version==1 and A.teleportVersion==2)
 local image={path="image.test.image"}
 local m=R.register({id=image.path,grid=50,ox=7,oy=11,bounds={left=0,right=24,top=0,bottom=24}})
 local calls,events,callbacks,ct={},0,{},{}
@@ -31,6 +32,8 @@ MGNative.onTabletopInit()
 local function add(id,x,y,n)
     local t={id=id,getId=function() return id end,getContainerNode=function() return image end,
         px=m.ox+(x+n/2)*m.grid,py=m.oy+(y+n/2)*m.grid}
+    t.height,t.facing=n*10,n*45
+    t.getHeight=function() return t.height end
     t.getPosition=function() return t.px,t.py end
     t.setPosition=function(u,v)
         calls[#calls+1]=id
@@ -48,9 +51,37 @@ local q={anchor="a",tokens={"a","b"},position={x=5.5,y=6}}
 local r=assert(A.calculateTeleport(q))
 assert(r.dx==5 and r.dy==5 and r.tokens[2].requested.x==7 and #r.tokens[2].footprint==4)
 local function polar(d,angle) return {anchor="a",tokens={"a"},distance=d,direction=angle} end
-assert(A.calculateTeleport(polar(15,90)).dy==3)
-assert(A.calculateTeleport(polar(10,-45)).dy==-1)
-assert(A.calculateTeleport(polar(10,-45)).dx==1)
+for _,case in ipairs({
+    {0,0,-2},{45,1,-1},{90,2,0},{135,1,1},{180,0,2},
+    {225,-1,1},{270,-2,0},{315,-1,-1},{-45,-1,-1},{450,2,0}
+}) do
+    local req=polar(10,case[1])
+    req.tokens={"a","b"}
+    local result=assert(A.calculateTeleport(req))
+    assert(result.dx==case[2] and result.dy==case[3],case[1])
+    assert(result.tokens[2].requested.x==2+case[2] and result.tokens[2].requested.y==2+case[3])
+end
+local function reject(req)
+    for _,fn in ipairs({A.calculateTeleport,A.validateTeleport,A.executeTeleport,A.requestTeleport}) do
+        local value,why=fn(req)
+        assert(value==nil and type(why)=="string")
+    end
+end
+local xy={x=2,y=4}
+for _,bad in ipairs({{}, {a=xy,c=xy}, {a=xy,b=xy,c=xy}, {a=xy,b=xy,[a.instance]=xy},
+    {a=xy,b={x=4}}, {a=xy,b={x=0/0,y=1}}, {a=xy,b={x=1,y=math.huge}}, false}) do
+    reject({anchor=a,tokens={a,b},destinations=bad})
+end
+for _,mixed in ipairs({{position=xy},{direction=45},{distance=10},{direction=0,distance=5}}) do
+    mixed.anchor,mixed.tokens,mixed.destinations="a",{"a"},{a=xy}
+    reject(mixed)
+end
+reject({anchor=a,tokens={a},position=xy,direction=0,distance=10})
+reject({anchor=a,tokens={a},direction=0})
+reject({anchor=a,tokens={a},distance=10})
+local single=assert(A.calculateTeleport({anchor=b,tokens={a},destinations={[a.instance]={x=2.5,y=5.49}}}))
+assert(single.tokens[1].requested.x==3 and single.tokens[1].requested.y==5)
+assert(not single.destination and not single.dx and not single.dy)
 assert(not A.calculateTeleport({tokens={"a","a"},anchor="a",position=q.position}))
 assert(#calls==0)
 local function observe() events=events+1 end
@@ -270,6 +301,22 @@ request.position={x=1,y=10}
 assert(client.request(request,done))
 reply()
 assert(last.status=="completed" and answers==old+3 and last.tokens[1].actual.x==1)
+-- Send references as keys, round-trip normalized IDs through the client inbox.
+local independent={anchor="a",tokens={"c","a"},destinations={[c]={x=15,y=15},[a.instance]={x=1,y=12}}}
+assert(A.calculateTeleport(independent).tokens[1].requested.size==3)
+assert(client.request(independent,done))
+reply()
+assert(last.status=="failed" and #last.tokens==0 and a.y==10 and c.x==9)
+sheet2.owner="Alice"
+assert(client.request(independent,done))
+reply()
+assert(last.status=="completed" and last.tokens[1].actual.x==15 and last.tokens[2].actual.y==12)
+assert(not last.tokens[1].conflicts and not last.tokens[1].name and not last.map)
+independent.destinations={a={x=1,y=10},c={x=15,y=15}}
+assert(client.request(independent,done))
+reply()
+assert(last.status=="completed" and a.y==10 and answers==old+6)
+sheet2.owner="Bob"
 assert(events==10)
 print("Simulated owner projection, authorization, private results and duplicate replies passed")
 
@@ -283,7 +330,7 @@ assert(A.beforeMovement("aoo",function(e)
     if e.movementExposure.guard then departure=departure+1 end
 end))
 local tree=assert(A.reachable("a",10))
-assert(A.requestTeleport(polar(10,0),done))
+assert(A.requestTeleport(polar(10,90),done))
 assert(last.status=="completed" and not A.isCurrent(tree) and events==10 and departure==0)
 move(1,10,"teleport")
 assert(events==10 and departure==0)
@@ -300,9 +347,75 @@ Comm.addChatMessage=function(v) commandLines[#commandLines+1]=v.text end
 MGNative.controls()[m.id]={getSelectedTokens=function() return {guard.instance,R.actors.a.instance} end}
 MGDebug.run("teleport","list")
 assert(commandLines[1]:match("1 | a"))
-MGDebug.run("teleport","check 1 dir 5 90")
-assert(commandLines[3]:match("valid"))
+MGDebug.run("teleport","check 1 dir 5 180")
+assert(commandLines[3]:match("valid") and commandLines[4]:match("to %(2,11%)"))
 MGDebug.run("teleport","go 1 xy 2 11")
 assert(R.actors.a.y==11 and R.actors.guard.y==19 and departure==1 and events==15)
+MGDebug.run("teleport","go 2 each 6 19 2 11 0")
+assert(R.actors.a.x==6 and R.actors.a.y==19 and R.actors.guard.x==2 and R.actors.guard.y==11)
+MGDebug.run("teleport","go 1 each 6 12")
+assert(R.actors.a.y==19 and events==15)
 MGNative.controls()[m.id]=nil
 print("Active AoO, path freshness, registration migration and /mgteleport passed")
+
+-- The anchor can stay behind. Each endpoint uses the moving body's own size.
+local first,second,third=add("first",5,3,1),add("second",10,3,2),add("third",15,3,3)
+local function point(t) return {x=t.x,y=t.y} end
+local function checkBody(t,x,y)
+    assert(t.x==x and t.y==y and #t.cells==t.size*t.size)
+    assert(t.z==10*t.size and t.instance.facing==45*t.size)
+    for _,p in ipairs(t.cells) do assert(m.occupied[G.key(p.x,p.y)][t.id]==t) end
+end
+local swap={anchor="a",tokens={second,first},destinations={[first]=point(second),[second]=point(first)}}
+local landing=assert(A.validateTeleport(swap))
+assert(landing.valid and #landing.tokens[1].footprint==4 and #landing.tokens[2].footprint==1)
+local start=#calls
+assert(A.executeTeleport(swap).status=="completed" and #calls==start+2)
+checkBody(first,10,3)
+checkBody(second,5,3)
+assert(not m.occupied["11,4"] and R.actors.a.y==19)
+local cycle={anchor=second,tokens={third,first,second},destinations={
+    first=point(second),second=point(third),third=point(first)}}
+assert(A.requestTeleport(cycle,done))
+assert(last.status=="completed" and last.tokens[1].actual.size==3)
+checkBody(first,5,3)
+checkBody(second,15,3)
+checkBody(third,10,3)
+local individual={anchor=first,tokens={first,second,third},destinations={
+    first={x=1,y=15},second={x=14,y=1},third={x=19,y=7}}}
+third.instance.fail=true
+assert(A.executeTeleport(individual).status=="failed")
+checkBody(first,5,3)
+checkBody(second,15,3)
+checkBody(third,10,3)
+third.instance.fail=nil
+assert(A.executeTeleport(individual).status=="completed")
+checkBody(first,1,15)
+checkBody(second,14,1)
+checkBody(third,19,7)
+individual.destinations={first=point(guard),second={x=3,y=1},third={x=22,y=19}}
+local blocked=assert(A.validateTeleport(individual))
+assert(blocked.tokens[1].conflicts[1]=="occupied" and blocked.tokens[2].conflicts[1]=="wall")
+assert(blocked.tokens[3].conflicts[1]=="outside map" and not blocked.canForce)
+individual.destinations={first={x=9,y=1},second={x=9,y=8},third={x=10,y=9}}
+local conflict=assert(A.validateTeleport(individual))
+assert(not conflict.valid and conflict.canPlace and conflict.tokens[1].valid)
+-- d still occupies (9,9), while both requested footprints share (10,9).
+assert(conflict.tokens[2].conflicts[1]=="occupied" and conflict.tokens[2].conflicts[2]=="group overlap")
+assert(conflict.tokens[3].conflicts[1]=="group overlap")
+start=#calls
+assert(A.requestTeleport(individual,done))
+window.choose("cancel")
+assert(last.status=="cancelled" and #calls==start)
+assert(A.requestTeleport(individual,done))
+-- Changes to caller data must not alter the operation under review.
+individual.destinations.first.x=17
+window.choose("nearest")
+assert(last.status=="completed" and (last.tokens[2].usedAlternative or last.tokens[3].usedAlternative))
+checkBody(first,9,1)
+for _,cell in ipairs(third.cells) do assert(not G.covers(second,cell.x,cell.y)) end
+assert(events==15 and departure==1)
+local solo={anchor=first,tokens={first},destinations={[first]={x=8,y=2}}}
+assert(A.executeTeleport(solo).status=="completed")
+checkBody(first,8,2)
+print("Individual swaps, three-way cycle, mixed sizes, rollback, alternatives and cancellation passed")

@@ -1,5 +1,6 @@
 -- Public facade. Treat returned records and search trees as read-only.
 version = 1
+teleportVersion = 2 -- Individual destinations and clockwise compass bearings.
 local function host()
     if not Session or not Session.IsHost then return false end
     if MGNative and MGNative.ready then MGNative.pump() end

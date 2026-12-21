@@ -1,9 +1,11 @@
-PF1 Map & Geometry Manager 0.4.0
+PF1 Map & Geometry Manager 0.5.0
 PFRPG and 3.5E tabletop test build
 
 Load on a disposable campaign. Open a square-grid combat map with linked CT tokens.
 GM teleport test: select CT tokens, then /mgteleport list.
 Preview /mgteleport check 1 xy 12 8 or /mgteleport calc 1 dir 30 90.
+Teleport bearings changed in 0.5.0. North 0, east 90, south 180, west 270.
+For two selected tokens try /mgteleport check 1 each 12 8 4 15 in list order.
 Replace check or calc with go to execute. Valid requests move immediately.
 Conflicts require GM review. Only Force ignores walls and occupied squares.
 Host commands start with /mghelp, /mgstatus and /mgoverlay hover.
