@@ -76,7 +76,11 @@ function cover(map,from,to,opt)
     if not b then return nil,f end
     opt=opt or {}
     if type(opt)~="table" or (opt.limit~=nil and not number(opt.limit)) then return nil,"invalid cover options" end
-    return MGCover.test(m,a,b,{ranged=opt.ranged,ignoreAllies=opt.ignoreAllies,limit=opt.limit})
+    local trace=opt.trace==true and {} or nil
+    local result,reason=MGCover.test(m,a,b,{ranged=opt.ranged,ignoreAllies=opt.ignoreAllies,
+        ignoreSoft=opt.ignoreSoft==true,limit=opt.limit,trace=trace})
+    if result and trace then result.trace=trace end
+    return result,reason
 end
 
 local function query(m,a,b,kind,limit)
