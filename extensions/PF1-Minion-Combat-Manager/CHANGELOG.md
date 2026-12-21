@@ -1,5 +1,13 @@
 # Minion Combat Manager changelog
 
+## 0.3.0
+
+- Use non-expiring native effect queries for targeted and conditional modifiers, typed stacking, mitigation, critical confirmation, concealment and precision eligibility.
+- Use Geometry attack eligibility and delegate live cover and flanking independently according to the attacker options.
+- Rank Power Attack and Deadly Aim alternatives across complete routines. Apply one-round named effects only at attack execution.
+- Group recommendations before applying the choice limit and add a template selector to Minion Control.
+- Reuse effect snapshots, dice distributions and routine estimates within a plan. Correct the benchmark's mock alternative parser.
+
 ## 0.2.1
 
 - Build the weapon catalogue on first use so startup succeeds when FGU loads scripts before exposing Lua globals.

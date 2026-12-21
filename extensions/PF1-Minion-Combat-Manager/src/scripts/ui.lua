@@ -12,6 +12,9 @@ function configure(node,warn,initial)
     closeConfig()
     local w=open("config")
     config={window=w,id=DB.getPath(node),warn=warn,initial=initial}
+    local ok,n=pcall(MCMActor.read,config.id)
+    config.initialTemplate=MCMTemplates.resolve(ok and n or {id=config.id})
+    w.tactics.setStateText(0,"Template   /   "..config.initialTemplate.name.."   >")
     local mode=MCMTurn.mode(node)
     w.heading.setValue(DB.getValue(node,"name","").."   /   "..(mode~="" and mode or "Unconfigured"))
     w.remember.setValue(DB.getValue(node,"mcm.mode","")~="" and 1 or 0)
@@ -19,12 +22,25 @@ function configure(node,warn,initial)
         or (initial and "Choose control for this turn." or "Changes take effect next turn. Current automation will stop."))
 end
 
+function cycle()
+    if not config then return end
+    local names=MCMTemplates.names()
+    local previous=config.template or config.initialTemplate
+    for i,name in ipairs(names) do
+        if name==previous.name then
+            config.template=MCMTemplates.get(names[i%#names+1])
+            config.window.tactics.setStateText(0,"Template   /   "..config.template.name.."   >")
+            return
+        end
+    end
+end
+
 function save(choice)
     local c=config
     if not c then return end
     local remember,group=c.window.remember.getValue()==1,c.window.group.getValue()==1
     closeConfig()
-    MCMTurn.apply(c.id,choice,remember,group,c.warn and choice~="",c.initial)
+    MCMTurn.apply(c.id,choice,remember,group,c.warn and choice~="",c.initial,choice~="" and c.template or nil)
 end
 
 local function name(id)
@@ -44,6 +60,7 @@ function describe(a)
         text=text..name(a.target).." with "..a.attack.label
     elseif a.kind=="away" then text=text.."away from opponents"
     else text=text.."towards "..name(a.target) end
+    if a.feat and a.feat.key~="" then text=text.." | "..a.feat.key end
     if a.unknownRisk then text=text.." | Incomplete threats" end
     if a.movementRisk and next(a.movementRisk) then text=text.." | Unsafe - movement AoO" end
     if a.attackRisk and next(a.attackRisk) then text=text.." | Attack AoO" end
@@ -95,7 +112,7 @@ function hover(i,inside)
     if not s or (not inside and s.hovered~=i) then return end
     clearPreview(s)
     if not inside then return end
-    local a=s.e.plan.actions[s.offset+i]
+    local a=s.e.plan.actions[s.rows[s.offset+i]]
     local g=PF1MapGeometry
     if a then s.window.details.setValue(detail(a)) end
     if not a or not a.path or not g or not g.previewPath then return end
@@ -107,7 +124,20 @@ end
 function page(delta)
     local s=selection
     clearPreview(s)
-    local actions=s.e.plan.actions
+    local plan=s.e.plan
+    local actions={}
+    s.rows,s.expandable={},{}
+    for _,group in ipairs(plan.groups) do
+        for j,index in ipairs(group.indices) do
+            if j==1 or s.expanded[group.key] then
+                actions[#actions+1]=plan.actions[index]
+                s.rows[#actions]=index
+                if j==1 and #group.indices>1 then s.expandable[#actions]=group end
+            end
+        end
+    end
+    actions[#actions+1]=plan.actions[#plan.actions]
+    s.rows[#actions]=#plan.actions
     s.offset=math.max(0,math.min(s.offset+delta*6,math.floor((#actions-1)/6)*6))
     s.window.heading.setValue(s.e.npc.name.."   /   "..s.e.plan.template.name.."   /   "..(s.offset/6+1).." of "..math.ceil(#actions/6))
     s.window.more.setVisible(s.e.plan.more or false)
@@ -115,6 +145,13 @@ function page(delta)
     for i=1,6 do
         local button=s.window["choice"..i]
         local a=actions[s.offset+i]
+        local toggle=s.window["expand"..i]
+        local group=s.expandable[s.offset+i]
+        toggle.setVisible(group~=nil)
+        if group then
+            toggle.setStateText(0,(s.expanded[group.key] and "-" or "+")..(#group.indices-1))
+            toggle.setTooltipText("Show or hide alternatives")
+        end
         button.setVisible(a~=nil)
         if a then
             button.setStateText(0,describe(a))
@@ -128,8 +165,17 @@ function page(delta)
     end
 end
 
+function expand(i)
+    local s=selection
+    local group=s and s.expandable[s.offset+i]
+    if group then
+        s.expanded[group.key]=not s.expanded[group.key]
+        page(0)
+    end
+end
+
 function select(e)
-    selection={window=open("select"),e=e,offset=0}
+    selection={window=open("select"),e=e,offset=0,expanded={}}
     page(0)
 end
 
@@ -143,6 +189,7 @@ end
 
 function refresh(old)
     if not selection then return end
+    selection.expanded={}
     selection.offset=math.floor(old/6)*6
     page(0)
 end
@@ -158,7 +205,7 @@ function pick(i)
     selection=nil
     closeEditor()
     s.window.close()
-    MCMRun.choose(s.e.id,i and s.offset+i)
+    MCMRun.choose(s.e.id,i and s.rows[s.offset+i])
 end
 
 function status(e)

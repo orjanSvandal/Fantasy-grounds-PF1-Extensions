@@ -72,6 +72,23 @@ local function bands(plan,t,ref,m)
     return result
 end
 
+-- Feats share geometry. Price every legal combination across the entire
+-- routine before ordering objectives, then repeat with effective modifiers.
+function variants(plan,t,ref,scenario)
+    local f=plan.template
+    local list={}
+    for i,feat in ipairs(plan.choices[ref.key]) do
+        local out=MCMStats.compare(plan.cache,plan.npc,ref,t,scenario,feat)
+        local priced=(f.sneak==0 and out.base) or out
+        local value=f.damage*priced.expected+f.effective*(priced.effective or 0)+f.kill*(priced.kill or 0)
+        list[i]={outcome=out,feat=feat,index=i,value=f.nearest==1 and i or value}
+    end
+    if #list>1 then
+        table.sort(list,function(a,b) return a.value>b.value or a.value==b.value and a.index<b.index end)
+    end
+    return list
+end
+
 local grades={{"none",0},{"partial",2},{"any",4}}
 local function attacks(plan,t,ref,m)
     local f,n=plan.template,plan.npc
@@ -85,10 +102,14 @@ local function attacks(plan,t,ref,m)
         for mask=seek and 1 or 0,0,-1 do
             local flank=mask==1
             for _,grade in ipairs(f.cover>0 and grades or {{"any",0}}) do
-                local scenario=assumptions(ref,t,d,grade[2],flank)
-                local out=MCMStats.compare(plan.cache,n,ref,t,scenario)
-                local priced=(f.sneak==0 and out.base) or out
-                local score=f.damage*priced.expected+f.effective*(priced.effective or 0)+f.kill*(priced.kill or 0)
+                local key=table.concat({t.id,ref.key,d,grade[2],mask},"/")
+                local best=plan.prices[key]
+                if not best then
+                    best=variants(plan,t,ref,assumptions(ref,t,d,grade[2],flank))[1]
+                    plan.prices[key]=best
+                end
+                local out=best.outcome
+                local score=best.value
                     -f.near*t.distance/5+(ref.melee and f.melee or f.ranged)-f.cover*grade[2]
                 if not out.unknown and not ref.melee and f.distance>0 then score=score-math.abs(d-f.distance)/5 end
                 if m.kind=="normal" then
@@ -109,10 +130,12 @@ end
 
 function build(plan)
     local f,n=plan.template,plan.npc
+    plan.choices,plan.prices={},{}
     plan.slow=MCMAcrobatics.policy(plan,false)
     if f.fast==1 then plan.fast=MCMAcrobatics.policy(plan,true) end
     local movement=modes(plan)
     for _,ref in ipairs(n.attacks) do
+        plan.choices[ref.key]=MCMFeats.alternatives(n,ref)
         if allowed(f,ref) then plan.profiles[#plan.profiles+1]=ref.profile end
     end
     for i,t in ipairs(plan.targets) do

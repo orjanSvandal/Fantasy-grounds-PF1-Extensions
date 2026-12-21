@@ -93,7 +93,7 @@ ActorHealthManager={getHealthStatus=function() return "Healthy" end,isDyingOrDea
     isDyingOrDead=function() return false end}
 CombatManager2={parseAttackLine=function(_,line)
     local a,d,choices={},{},{}
-    for name in line:gmatch("%w+") do
+    for name in line:gsub(" or "," "):gmatch("%w+") do
         local i=#a+1
         a[i]={label=name,count=name=="claws" and 2 or 1,range=name=="longbow" and "R" or "M",modifier="+8"}
         d[i]={clauses={{dice={"d8"},modifier=4,mult=2}}}
@@ -206,6 +206,7 @@ g.beforeMovement("test",function(tr)
 end)
 CombatManager={getActiveCT=function() return mover end,nextActor=function() advanced=advanced+1 end}
 Comm={addChatMessage=function(m) issues[#issues+1]=m.text end}
+local realSelect=MCMUI.select
 MCMUI.select=function(e) selection=e end
 MCMUI.closeExecution=function() end
 MCMUI.status=function(e) paused=e.stage=="Paused" end
@@ -311,11 +312,113 @@ local start=os.clock()
 local count=0
 for i=1,5 do
     local plan=MCMPlan.generate(MCMActor.read("m"),{id=i,auto=false},templates.get("Ranged"))
-    assert(#plan.actions==6)
+    assert(#plan.groups==5)
     count=count+#plan.objectives
 end
 print(string.format("Planning benchmark, 8 opponents, 4 routines, 5 choices: %.1f ms/plan, %d objectives/plan",
     (os.clock()-start)*200,count/5))
+
+-- Offensive alternatives share the destination, movement and group limit.
+local writes={}
+EffectManager={addEffectByTable=function(actor,effect)
+    assert(actor==mover and effect.nDuration==1)
+    writes[#writes+1]=effect
+    return effect
+end}
+mover.feats,mover.babgrp="Power Attack, Deadly Aim","+8/+12"
+mover.attacks={{id="a",value="greataxe or longbow"},{id="b",value="claws"}}
+mover.specialattacks=""
+local attacker=MCMActor.read("m")
+assert(attacker.power==3)
+local axe,bow,claws=unpack(attacker.attacks)
+local function best(r,ac,template)
+    local settings=templates.get(template or "Standard Melee")
+    local plan={npc=attacker,template=settings,choices={[r.key]=MCMFeats.alternatives(attacker,r)},cache={}}
+    return MCMObjectives.variants(plan,{id="test",ac=ac,hp=100},r,{})[1].feat.key
+end
+assert(best(axe,5)=="Power Attack" and best(axe,26)=="")
+assert(best(bow,5)=="Deadly Aim" and best(bow,26)=="")
+assert(best(bow,26,"Mindless")=="Deadly Aim" and best(axe,26,"Mindless")=="Power Attack")
+bow.steps[1].attack.touch=true
+assert(best(bow,5)=="")
+bow.steps[1].attack.touch=nil
+assert(MCMFeats.multiplier(axe,1)==3 and MCMFeats.multiplier(claws,1)==2)
+claws.steps[2].attack.secondary=true
+assert(MCMFeats.multiplier(claws,2)==1)
+claws.steps[1].damage.statmult=1.5
+assert(MCMFeats.multiplier(claws,1)==3)
+local mixed={feat=MCMFeats.alternatives(attacker,claws)[2],power=3}
+assert(#writes==0)
+MCMFeats.apply(attacker,mixed,claws,1)
+assert(writes[1].sName=="Power Attack; ATK: -3 melee; DMG: 3 melee")
+assert(claws.steps[1].damage.clauses[1].modifier==10)
+attacker.effects="power attack; atk: -3 melee; dmg: 3 melee"
+MCMFeats.apply(attacker,mixed,claws,2)
+assert(#writes==1 and #MCMFeats.alternatives(attacker,claws)==1)
+attacker.effects=""
+local grouped=MCMPlan.generate(attacker,{id=201,auto=false},templates.get("Mindless"))
+assert(#grouped.groups==5 and #grouped.actions>6)
+local group=grouped.groups[1]
+assert(grouped.actions[group.indices[1]].feat.key~="" and grouped.actions[group.indices[2]].feat.key=="")
+assert(#writes==1)
+local offhand={steps={{attack={offhand=true}}},profiles={{type="melee"}}}
+assert(MCMFeats.multiplier(offhand,1)==1)
+-- Exercise real selector, expansion and row-to-action mapping with mock controls.
+local window=setmetatable({close=function() end},{__index=function(w,k)
+    local c={}
+    c.setValue=function(v) c.value=v end
+    c.getValue=function() return c.value or 0 end
+    c.setStateText=function(_,v) c.text=v end
+    c.setVisible=function(v) c.visible=v end
+    c.setTooltipText=function() end
+    w[k]=c
+    return c
+end})
+Interface={openWindow=function() return window end}
+MCMUI.configure(mover,false,true)
+local originalName=window.tactics.text
+MCMUI.cycle()
+assert(originalName~=window.tactics.text)
+MCMUI.closeConfig()
+realSelect({id=201,npc=attacker,plan=grouped})
+assert(window.expand1.visible)
+MCMUI.expand(1)
+local choose=MCMRun.choose
+local picked
+MCMRun.choose=function(id,index) assert(id==201); picked=index end
+MCMUI.pick(2)
+assert(picked==group.indices[2])
+MCMRun.choose=choose
+local choice=grouped.actions[1]
+local original=g.attackEligibility
+g.attackEligibility=function(...)
+    local r=assert(original(...))
+    r.effective.cover="cover"
+    r.effective.flanking=true
+    return r
+end
+local option="none"
+OptionsManager={getOption=function() return option end}
+choice.feat=nil
+local function modifier()
+    local _,step=MCMPlan.dispatchStep(MCMActor.read("m"),choice,1)
+    return step.attack.modifier
+end
+assert(modifier()==6)
+option="foe"
+assert(modifier()==8)
+option="friend"
+assert(modifier()==6)
+g.attackEligibility=original
+OptionsManager=nil
+EffectManager=nil
+mover.feats,mover.babgrp,mover.specialattacks="","","sneak attack +2d6"
+local activeTemplate=templates.get("Defensive")
+CombatManager.getCombatantNodes=function() return {mover,db.second} end
+db.second.friendfoe="foe"
+MCMTurn.apply("m","semi",true,true,false,false,activeTemplate)
+assert(templates.resolve({id="second"}).name=="Defensive" and templates.resolve(attacker).name=="Defensive")
+print("Feat priorities, mixed natural bonuses, duration, grouping, Geo handoff and group templates passed")
 
 local root=os.getenv("FG_NATIVE")
 if root then

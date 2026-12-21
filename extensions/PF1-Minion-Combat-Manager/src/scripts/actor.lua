@@ -42,7 +42,7 @@ function canAct(node)
     if EffectManager and EffectManager.hasCondition then
         local actor=ActorManager.resolveActor(node)
         for _,condition in ipairs({"Dead","Unconscious","Paralyzed","Stunned"}) do
-            if EffectManager.hasCondition(actor,condition) then return false end
+            if EffectManager.hasCondition(actor,condition,{bIgnoreExpire=true}) then return false end
         end
     end
     return true
@@ -57,12 +57,19 @@ function opponent(id,map)
 end
 
 local function effects(node)
-    local list={}
+    local list,signature={},{}
     for _,v in ipairs(DB.getChildList(node,"effects")) do
-        if DB.getValue(v,"isactive",1)==1 then list[#list+1]=DB.getValue(v,"label",""):lower() end
+        if DB.getValue(v,"isactive",1)==1 then
+            list[#list+1]=DB.getValue(v,"label",""):lower()
+            local ids={}
+            for _,target in ipairs(DB.getChildList(v,"targets")) do ids[#ids+1]=DB.getValue(target,"noderef","") end
+            table.sort(ids)
+            signature[#signature+1]=list[#list].."@"..table.concat(ids,",")
+        end
     end
     table.sort(list)
-    return table.concat(list,"; ")
+    table.sort(signature)
+    return table.concat(list,"; "),table.concat(signature,";")
 end
 
 local function number(node,key)
@@ -80,24 +87,31 @@ function target(id,actor)
     local hp=value("hp.total","hp")
     local temp=value("hp.temporary","hptemp") or 0
     local wounds=value("hp.wounds","wounds") or 0
-    local fx=effects(n)
+    local fx,signature=effects(n)
     local traits=(field(n,"specialqualities").." "..field(n,"type")):lower()
-    local props=traits..";"..fx
+    local nativeQueries=EffectManager and EffectManager.getBonusData
+    local props=traits..";"..(nativeQueries and "" or fx)
     local t={id=id,name=DB.getValue(n,"name",id),native=native,ac=value("ac.totals.general","ac_final"),
         touch=value("ac.totals.touch","ac_touch"),flat=value("ac.totals.flatfooted","ac_flatfooted"),
         cmd=value("ac.totals.cmd","cmd"),hp=hp and math.max(0,hp-wounds+temp),temporary=temp,
-        denied=fx:find("flat%-?footed")~=nil,conceal=0,resist={},effects=fx}
+        denied=fx:find("flat%-?footed")~=nil,conceal=0,resist={},effectKey=signature,effects=fx}
     if t.cmd and t.cmd<=0 then t.cmd=nil end
     local function ability(label)
         return props:find(label:lower(),1,true) or ActorManager35E and ActorManager35E.hasSpecialAbility
             and ActorManager35E.hasSpecialAbility(native,label)
     end
-    if ability("Uncanny Dodge") or fx:find("if:") or fx:find("ift:") then t.denied=false end
+    t.blindFight=ActorManager35E and ActorManager35E.hasFeat and ActorManager35E.hasFeat(native,"Blind-Fight")
+    t.uncanny=ability("Uncanny Dodge") or ability("Improved Uncanny Dodge")
+    if t.uncanny or fx:find("if:") or fx:find("ift:") then t.denied=false end
     t.noFlank=ability("Improved Uncanny Dodge") or props:find("cannot be flanked")
     t.noPrecision=props:find("immune:%s*precision") or props:find("immune to precision") or props:find("ooze") or props:find("swarm")
     t.noCrit=props:find("immune:%s*critical") or props:find("immune to critical") or props:find("ooze") or props:find("swarm")
     local key=ModifierManager and ModifierManager.getKey
-    if fx:find("tconc") or fx:find("invisible") or fx:find("displacement") or
+    t.manualConceal=key and (key("DEF_TCONC") and .5 or key("DEF_CONC") and .2) or 0
+    if nativeQueries then
+        t.armor=ActorManager35E and ActorManager35E.getArmorComps and ActorManager35E.getArmorComps(native)
+        t.denied=false
+    elseif fx:find("tconc") or fx:find("invisible") or fx:find("displacement") or
         (actor and actor.effects:find("blinded")) or (key and key("DEF_TCONC")) then t.conceal=.5
     elseif fx:find("conceal") or fx:find("%f[%a]conc%f[%A]") or fx:find("blur") or
         (key and key("DEF_CONC")) then t.conceal=.2 end
@@ -149,7 +163,7 @@ function read(id)
     assert(a and a.map and a.token,why or "Missing token or map")
     local speed=field(node,"speed"):lower()
     local skills=field(node,"skills"):lower():gsub("−","-"):gsub("–","-")
-    local fx=effects(node)
+    local fx,signature=effects(node)
     local text={}
     for _,key in ipairs({"specialattacks","specialqualities","abilities","text","description","feats"}) do
         text[#text+1]=field(node,key)
@@ -159,13 +173,13 @@ function read(id)
             text[#text+1]=DB.getValue(v,"name","").." "..DB.getValue(v,"description","")
         end
     end
-    local traits=table.concat(text," "):lower()
+    local traits=table.concat(text," "):lower():gsub("sneak%s+attack%s*%b()","sneak attack ")
     local count,sides=traits:match("sneak%s+attack%s*:?%s*%+?%s*(%d+)[dD](%d+)")
     local npc={id=id,name=DB.getValue(node,"name",""),source=identity(node),native=ActorManager.resolveActor(node),
         map=a.map,x=a.x,y=a.y,size=a.size,token=a.token,faction=a.faction,reach=a.effective,baseReach=a.base,minimum=a.minimum,
         speed=tonumber(speed:match("^%s*(%d+)%s*ft") or speed:match("^%s*(%d+)%s*$")),
-        intelligence=tonumber(field(node,"intelligence")),health=ActorHealthManager.getHealthStatus(node),
-        acrobatics=tonumber((skills:match("acrobatics%s*([+-]%d+)"))),effects=fx,
+        intelligence=tonumber(field(node,"intelligence")),hp=DB.getValue(node,"hp",0)-DB.getValue(node,"wounds",0),health=ActorHealthManager.getHealthStatus(node),
+        acrobatics=tonumber((skills:match("acrobatics%s*([+-]%d+)"))),effectKey=signature,effects=fx,
         restricted=fx:find("prone") or fx:find("entangled") or fx:find("grappled") or fx:find("staggered")
             or fx:find("exhausted") or fx:find("pinned") or speed:find("armor") or speed:find("load")
             or traits:find("medium load") or traits:find("heavy load"),
@@ -173,6 +187,7 @@ function read(id)
     if count and tonumber(count)>0 and tonumber(count)<=50 and tonumber(sides)<=100 and tonumber(sides)>1 then
         npc.sneak={count=tonumber(count),sides=tonumber(sides)}
     end
+    MCMFeats.inspect(npc,field(node,"babgrp"),field(node,"feats"))
     entries(npc,node)
     return npc
 end

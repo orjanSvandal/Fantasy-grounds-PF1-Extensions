@@ -1,4 +1,5 @@
 local once,seen,debugging={},nil,false
+local temporary={}
 
 function tell(message)
     Comm.addChatMessage({font="systemfont",text="Minions - "..message})
@@ -28,8 +29,10 @@ local function warning(node)
 end
 
 local function launch(node,choice)
-    once[DB.getPath(node)]=nil
-    if choice=="semi" or choice=="auto" then MCMRun.start(DB.getPath(node),choice=="auto") end
+    local id=DB.getPath(node)
+    local template=temporary[id]
+    once[id],temporary[id]=nil,nil
+    if choice=="semi" or choice=="auto" then MCMRun.start(id,choice=="auto",template) end
 end
 
 function configure(node)
@@ -38,13 +41,16 @@ function configure(node)
     end)
 end
 
-function apply(id,choice,remember,group,ack,initial)
+function apply(id,choice,remember,group,ack,initial,template)
     protect(function()
         local node=DB.findNode(id)
         if not MCMActor.hostile(node) then return end
         if ack then DB.setValue(node,"mcm.ack","number",1) end
         for _,other in pairs(CombatManager.getCombatantNodes()) do
             if other==node or (group and MCMActor.hostile(other) and MCMActor.identical(node,other)) then
+                local key=DB.getPath(other)
+                temporary[key]=not remember and template or nil
+                if template and remember then MCMTemplates.remember({id=key},template) end
                 DB.setValue(other,"mcm.mode","string",remember and choice or "")
                 once[DB.getPath(other)]=not remember and choice~="" and choice or nil
             end
@@ -88,6 +94,7 @@ function onTabletopInit()
     end)
     CombatManager.setCustomPreDeleteCombatantHandler(function(node)
         MCMRun.removed(DB.getPath(node))
+        temporary[DB.getPath(node)]=nil
         once[DB.getPath(node)]=nil
         if seen==node then seen=nil; MCMRun.cancel("Actor removed"); MCMUI.closeConfig() end
     end)

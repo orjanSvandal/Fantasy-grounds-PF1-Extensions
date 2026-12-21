@@ -33,7 +33,7 @@
     </windowclass>
     <windowclass name="mcm_config">
         <frame>pf1mcm_dialog_panel_frame</frame>
-        <placement><size width="544" height="238" /><nosave /></placement>
+        <placement><size width="544" height="276" /><nosave /></placement>
         <script>function onClose() MCMUI.closed("config") end</script>
         <sheetdata>
             <stringcontrol name="heading">
@@ -54,28 +54,33 @@
                 <bounds>50,127,472,22</bounds>
                 <font>pf1mcm_dialog_body</font><readonly /><static text="Apply to identical hostile NPCs currently in the tracker" />
             </stringcontrol>
+            <pf1mcm_dialog_button name="tactics">
+                <bounds>22,158,500,28</bounds>
+                <state text="Template" />
+                <script>function onButtonPress() MCMUI.cycle() end</script>
+            </pf1mcm_dialog_button>
             <pf1mcm_dialog_button name="manual">
-                <bounds>22,160,88,26</bounds>
+                <bounds>22,198,88,26</bounds>
                 <state text="Manual" />
                 <script>function onButtonPress() MCMUI.save("manual") end</script>
             </pf1mcm_dialog_button>
             <pf1mcm_dialog_button name="semi">
-                <bounds>118,160,146,26</bounds>
+                <bounds>118,198,146,26</bounds>
                 <state text="Semi-automatic" />
                 <script>function onButtonPress() MCMUI.save("semi") end</script>
             </pf1mcm_dialog_button>
             <pf1mcm_dialog_primary name="auto">
-                <bounds>272,160,146,26</bounds>
+                <bounds>272,198,146,26</bounds>
                 <state text="Fully automatic" />
                 <script>function onButtonPress() MCMUI.save("auto") end</script>
             </pf1mcm_dialog_primary>
             <pf1mcm_dialog_button name="reset">
-                <bounds>426,160,96,26</bounds>
+                <bounds>426,198,96,26</bounds>
                 <state text="Reset" />
                 <script>function onButtonPress() MCMUI.save("") end</script>
             </pf1mcm_dialog_button>
             <pf1mcm_dialog_button name="dismiss">
-                <bounds>426,194,96,24</bounds>
+                <bounds>426,232,96,24</bounds>
                 <state text="Close" />
                 <script>function onButtonPress() window.close() end</script>
             </pf1mcm_dialog_button>
@@ -90,8 +95,13 @@
                 <bounds>22,15,786,26</bounds>
                 <font>pf1mcm_dialog_title</font><readonly /><multilinespacing>19</multilinespacing>
             </stringcontrol>
+            <pf1mcm_dialog_button name="expand1">
+                <bounds>22,48,44,28</bounds>
+                <state text="+" />
+                <script>function onButtonPress() MCMUI.expand(1) end</script>
+            </pf1mcm_dialog_button>
             <pf1mcm_dialog_button name="choice1">
-                <bounds>22,48,590,28</bounds>
+                <bounds>72,48,540,28</bounds>
                 <state text="Action" />
                 <script>
                     function onHover(inside) MCMUI.hover(1,inside) end
@@ -102,8 +112,13 @@
                 <bounds>623,51,190,24</bounds>
                 <font>pf1mcm_dialog_body</font><readonly /><multilinespacing>19</multilinespacing>
             </stringcontrol>
+            <pf1mcm_dialog_button name="expand2">
+                <bounds>22,80,44,28</bounds>
+                <state text="+" />
+                <script>function onButtonPress() MCMUI.expand(2) end</script>
+            </pf1mcm_dialog_button>
             <pf1mcm_dialog_button name="choice2">
-                <bounds>22,80,590,28</bounds>
+                <bounds>72,80,540,28</bounds>
                 <state text="Action" />
                 <script>
                     function onHover(inside) MCMUI.hover(2,inside) end
@@ -114,8 +129,13 @@
                 <bounds>623,83,190,24</bounds>
                 <font>pf1mcm_dialog_body</font><readonly /><multilinespacing>19</multilinespacing>
             </stringcontrol>
+            <pf1mcm_dialog_button name="expand3">
+                <bounds>22,112,44,28</bounds>
+                <state text="+" />
+                <script>function onButtonPress() MCMUI.expand(3) end</script>
+            </pf1mcm_dialog_button>
             <pf1mcm_dialog_button name="choice3">
-                <bounds>22,112,590,28</bounds>
+                <bounds>72,112,540,28</bounds>
                 <state text="Action" />
                 <script>
                     function onHover(inside) MCMUI.hover(3,inside) end
@@ -126,8 +146,13 @@
                 <bounds>623,115,190,24</bounds>
                 <font>pf1mcm_dialog_body</font><readonly /><multilinespacing>19</multilinespacing>
             </stringcontrol>
+            <pf1mcm_dialog_button name="expand4">
+                <bounds>22,144,44,28</bounds>
+                <state text="+" />
+                <script>function onButtonPress() MCMUI.expand(4) end</script>
+            </pf1mcm_dialog_button>
             <pf1mcm_dialog_button name="choice4">
-                <bounds>22,144,590,28</bounds>
+                <bounds>72,144,540,28</bounds>
                 <state text="Action" />
                 <script>
                     function onHover(inside) MCMUI.hover(4,inside) end
@@ -138,8 +163,13 @@
                 <bounds>623,147,190,24</bounds>
                 <font>pf1mcm_dialog_body</font><readonly /><multilinespacing>19</multilinespacing>
             </stringcontrol>
+            <pf1mcm_dialog_button name="expand5">
+                <bounds>22,176,44,28</bounds>
+                <state text="+" />
+                <script>function onButtonPress() MCMUI.expand(5) end</script>
+            </pf1mcm_dialog_button>
             <pf1mcm_dialog_button name="choice5">
-                <bounds>22,176,590,28</bounds>
+                <bounds>72,176,540,28</bounds>
                 <state text="Action" />
                 <script>
                     function onHover(inside) MCMUI.hover(5,inside) end
@@ -150,8 +180,13 @@
                 <bounds>623,179,190,24</bounds>
                 <font>pf1mcm_dialog_body</font><readonly /><multilinespacing>19</multilinespacing>
             </stringcontrol>
+            <pf1mcm_dialog_button name="expand6">
+                <bounds>22,208,44,28</bounds>
+                <state text="+" />
+                <script>function onButtonPress() MCMUI.expand(6) end</script>
+            </pf1mcm_dialog_button>
             <pf1mcm_dialog_button name="choice6">
-                <bounds>22,208,590,28</bounds>
+                <bounds>72,208,540,28</bounds>
                 <state text="Action" />
                 <script>
                     function onHover(inside) MCMUI.hover(6,inside) end

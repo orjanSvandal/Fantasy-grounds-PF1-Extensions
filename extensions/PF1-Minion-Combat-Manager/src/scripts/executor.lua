@@ -329,7 +329,7 @@ function update(id,template,more)
     if not e or e.id~=id or e.stage~="GM selection" or not Session.IsHost then return end
     guard(e,function()
         local n=fresh(e)
-        local old=#e.plan.actions-1
+        local old=#e.plan.groups
         if more and MCMPlan.current(e.plan,n) then
             MCMPlan.more(e.plan)
         else
@@ -341,14 +341,14 @@ function update(id,template,more)
     end)
 end
 
-function start(actor,auto)
+function start(actor,auto,template)
     if live or not Session.IsHost then return end
     serial=serial+1
     local e={id=serial,actor=actor,auto=auto,stage="Planning",elapsed=0}
     live=e
     guard(e,function()
         assert(PF1MapGeometry and PF1MapGeometry.version==1 and PF1MapGeometry.executeMovement
-            and PF1MapGeometry.tacticalSearch and PF1MapGeometry.continueTactical and PF1MapGeometry.hypothetical and PF1MapGeometry.isCurrent
+            and PF1MapGeometry.attackEligibility and PF1MapGeometry.tacticalSearch and PF1MapGeometry.continueTactical and PF1MapGeometry.hypothetical and PF1MapGeometry.isCurrent
             and PF1MapGeometry.validatePath and PF1MapGeometry.cancelMovement and PF1MapGeometry.getMovementStatus
             and PF1AutoDamageRecords and PF1AutoDamageRecords.npcChoices and PF1TR and PF1TR.version==1 and PF1TR.api
             and PF1AutoDamage and PF1AutoDamage.executeNPCStep and PF1AutoDamage.awaitingChoice and PF1AutoDamage.npcReady and PF1AutoDamage.npcReady(),
@@ -364,7 +364,7 @@ function start(actor,auto)
                 MCMTurn.log(e,"NPC",table.concat({n.name,n.source,n.map,n.x,n.y,n.size,n.health,
                     tostring(n.speed),tostring(n.reach),#n.entries,tostring(n.caster)},"/"))
                 local startTime=os.clock()
-                e.plan=MCMPlan.generate(n,e)
+                e.plan=MCMPlan.generate(n,e,template)
                 MCMTurn.log(e,"Planning ms",math.floor((os.clock()-startTime)*1000))
                 for _,a in ipairs(e.plan.actions) do MCMTurn.log(e,"Available",MCMUI.describe(a).." / "..MCMUI.detail(a)) end
                 if auto then execute(e,assert(e.plan.actions[1],e.plan.reason or "No supported action"))

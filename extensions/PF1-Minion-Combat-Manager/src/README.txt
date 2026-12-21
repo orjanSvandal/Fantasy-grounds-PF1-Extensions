@@ -1,8 +1,11 @@
-PF1 Minion Combat Manager 0.2.1
-Host test build for PFRPG. Enable Map & Geometry Manager 0.3.0, Auto Damage
-1.5.1 and Trigger & Reaction Manager 0.1.3. Add Skill Checks 1.5.0 for
+PF1 Minion Combat Manager 0.3.0
+Host test build for PFRPG. Enable Map & Geometry Manager 0.7.0, Auto Damage
+1.5.1 and Trigger & Reaction Manager 0.1.4. Add Skill Checks 1.5.0 for
 Acrobatics. Use Auto Damage Always for unattended turns. Open a square-grid
 map and refresh Geometry manually after door or toggleable wall changes.
+Power Words 2.1.0 is optional. Select a template directly in Minion Control.
+Use +N to expand grouped alternatives, including Power Attack and Deadly Aim.
+Geo applies automatic cover and flanking when enabled for the attacker.
 M changes hostile NPC control. Semi-automatic and automatic use the same
 tactics. Hover for estimates and route previews. An asterisk marks incomplete
 data. Tactics edits templates. More choices continues the search.

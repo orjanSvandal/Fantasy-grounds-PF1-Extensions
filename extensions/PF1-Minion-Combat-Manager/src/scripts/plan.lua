@@ -9,8 +9,8 @@ end
 
 local function collect(n,template,e)
     local plan={npc=n,template=template,owner=e,partners=partners(n),targets={},byID={},ids={},cache={},
-        profiles={},objectives={},meta={},estimates={},actions={},seen={},cursor=0}
-    local parts={n.id,n.effects,tostring(n.speed),tostring(n.acrobatics),tostring(n.restricted),
+        profiles={},objectives={},meta={},estimates={},actions={},seen={},cursor=0,groups={},groupIndex={},eligibility={}}
+    local parts={n.id,n.effectKey,tostring(n.hp),n.feats,tostring(n.power),tostring(n.speed),tostring(n.acrobatics),tostring(n.restricted),
         tostring(n.intelligence),n.sneak and n.sneak.count.."d"..n.sneak.sides or "",table.concat(plan.partners,",")}
     for _,r in ipairs(n.entries) do parts[#parts+1]=r.key..r.line end
     for id in pairs(assert(PF1MapGeometry.getMap(n.map)).actors) do
@@ -24,7 +24,7 @@ local function collect(n,template,e)
     for i,t in ipairs(plan.targets) do
         t.order=i
         plan.ids[i]=t.id
-        for _,k in ipairs({"id","distance","hp","ac","flat","touch","cmd","effects","conceal","noFlank","noPrecision","noCrit","dr","denied"}) do
+        for _,k in ipairs({"id","distance","hp","ac","flat","touch","cmd","effectKey","uncanny","blindFight","conceal","noFlank","noPrecision","noCrit","dr","denied"}) do
             parts[#parts+1]=tostring(t[k])
         end
     end
@@ -37,7 +37,8 @@ function current(plan,n)
         and collect(n,plan.template,plan.owner).signature==plan.signature
 end
 
-local function details(n,ref,t,destination,allies)
+local function details(n,ref,t,destination,allies,cache)
+    cache=cache or {}
     local row,why=PF1MapGeometry.hypothetical(n.id,destination,{targets={t.id},profiles=ref.profiles,partners=allies})
     assert(row and row.freshness=="valid",why or "Invalid attack geometry")
     local info=row.targets[t.id]
@@ -47,10 +48,25 @@ local function details(n,ref,t,destination,allies)
     for i,p in ipairs(ref.profiles) do
         local r=info.profiles[p.id]
         if not r or not r.valid or r.cover.kind=="total" then return end
-        local f=r.flanking and r.flanking.flanking and not t.noFlank or false
-        scenarios[i]={distance=info.distance,cover=r.cover.ac,flank=f,denied=t.denied,
+        local attack=ref.steps[i].attack
+        local key=table.concat({t.id,ref.key,p.type,p.min or 0,p.max or 0,destination.x,destination.y,
+            attack.label or "",attack.touch and 1 or 0},"/")
+        local effective=cache[key]
+        if not effective then
+            local opt={type=p.type,min=p.min,max=p.max,partners=allies,
+                properties={range=attack.range or (p.type=="melee" and "M" or "R"),description=attack.label or "",
+                    full=ref.full,touch=attack.touch or false}}
+            if destination.x~=n.x or destination.y~=n.y then opt.position=destination end
+            local result=assert(PF1MapGeometry.attackEligibility(n.id,t.id,opt))
+            effective=result.effective
+            cache[key]=effective
+        end
+        if effective.cover=="total" then return end
+        local f=effective.flanking and not t.noFlank or false
+        local cover={kind=effective.cover,ac=effective.cover=="none" and 0 or effective.cover=="partial" and 2 or 4}
+        scenarios[i]={distance=info.distance,cover=cover.ac,flank=f,denied=t.denied,
             penalty=r.penalty or 0,increment=r.increment}
-        if not worst or worst.ac<r.cover.ac then worst=r.cover end
+        if not worst or worst.ac<cover.ac then worst=cover end
         flank=flank or f
         penalty=math.min(penalty,r.penalty or 0)
         for key,data in pairs(r.attackExposure or {}) do risks[key]=data end
@@ -70,17 +86,27 @@ function recheck(n,a)
 end
 
 -- Only mutate the freshly parsed, single-use step passed to Auto Damage.
+local function automatic(option,n)
+    local value=OptionsManager and OptionsManager.getOption(option)
+    return value=="all" or value==n.faction and value~=nil
+end
+
 function dispatchStep(n,a,index)
     local ref,t,scenarios=recheck(n,a)
     local step=assert(ref.steps[index],"Attack component missing")
     local s=scenarios[index]
-    local cover=s.cover
-    if t.effects:find("cover") or ModifierManager and ModifierManager.getKey and
+    local fx=MCMEffects.snapshot({},n,t,ref.profiles[index])
+    -- Native cover keys subtract from attack. Defense adds only cover in
+    -- excess of the roll tag. A numeric fallback has no such tag.
+    local cover=math.max(0,s.cover-fx.cover)
+    if automatic("PF1MG_COVER",n) or ModifierManager and ModifierManager.getKey and
         (ModifierManager.getKey("DEF_COVER") or ModifierManager.getKey("DEF_PCOVER") or ModifierManager.getKey("DEF_SCOVER")) then
         cover=0
     end
-    step.attack.modifier=step.attack.modifier+s.penalty-cover+(s.flank and 2 or 0)
-    if MCMStats.precision(n,ref,index,t,s) then
+    local flank=s.flank and not fx.noFlank and not automatic("PF1MG_FLANK",n)
+    step.attack.modifier=step.attack.modifier+s.penalty-cover+(flank and 2 or 0)
+    MCMFeats.apply(n,a,ref,index)
+    if MCMStats.precision(n,ref,index,t,s,fx) then
         local clauses=step.damage.clauses
         local dice={}
         for i=1,n.sneak.count do dice[i]="d"..n.sneak.sides end
@@ -112,9 +138,9 @@ local function materialize(plan,r)
     end
     if ref then
         local s
-        s,a.cover,a.flank,a.penalty,a.attackRisk=details(n,ref,t,r.destination,plan.partners)
+        s,a.cover,a.flank,a.penalty,a.attackRisk=details(n,ref,t,r.destination,plan.partners,plan.eligibility)
         if not s then return end
-        a.outcome=MCMStats.compare(plan.cache,n,ref,t,s)
+        a.variants=MCMObjectives.variants(plan,t,ref,s)
         a.scenarios=s
         local preview=plan.estimates[t.id.."/"..ref.key].charge
         if preview and not preview.unknown then a.chargePreview=preview.expected end
@@ -127,18 +153,39 @@ local function materialize(plan,r)
     return a
 end
 
+local function append(plan,a)
+    local key=a.target.."/"..(a.attack and a.attack.key or a.kind.."/"..a.movement)
+    if a.attack and a.movement=="normal" then key=key.."/move" end
+    local group=plan.groupIndex[key]
+    if not group then
+        group={key=key,indices={}}
+        plan.groupIndex[key]=group
+        plan.groups[#plan.groups+1]=group
+    end
+    local variants=a.variants or {{}}
+    a.variants=nil
+    for _,v in ipairs(variants) do
+        local item={}
+        for k,value in pairs(a) do item[k]=value end
+        item.feat,item.outcome,item.power=v.feat,v.outcome,plan.npc.power
+        plan.actions[#plan.actions+1]=item
+        group.indices[#group.indices+1]=#plan.actions
+        if plan.owner.auto then break end
+    end
+end
+
 local function fill(plan,total)
     local report=plan.report
     while report do
-        while plan.cursor<#report.results and #plan.actions<total do
+        while plan.cursor<#report.results and #plan.groups<total do
             plan.cursor=plan.cursor+1
             local row=report.results[plan.cursor]
             local a=materialize(plan,row)
             MCMTurn.log(plan.owner,"Geometry "..row.id,a and a.kind or "incompatible or duplicate")
-            if a then plan.actions[#plan.actions+1]=a end
+            if a then append(plan,a) end
         end
-        if #plan.actions>=total or report.complete or report.status=="inconclusive" then break end
-        report=assert(PF1MapGeometry.continueTactical(report.context,#report.results+total-#plan.actions))
+        if #plan.groups>=total or report.complete or report.status=="inconclusive" then break end
+        report=assert(PF1MapGeometry.continueTactical(report.context,#report.results+total-#plan.groups))
         plan.report=report
     end
     plan.reason=report and report.reason
@@ -150,7 +197,7 @@ end
 function more(plan)
     if not plan.more then return end
     table.remove(plan.actions)
-    fill(plan,#plan.actions+plan.template.count)
+    fill(plan,#plan.groups+plan.template.count)
 end
 
 function generate(n,e,template)

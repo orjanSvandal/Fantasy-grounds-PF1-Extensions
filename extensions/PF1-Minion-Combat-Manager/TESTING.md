@@ -19,7 +19,7 @@ Set FG_NATIVE to a private directory containing CoreRPG and 3.5E subdirectories 
 
 ## Startup regression
 
-The tactical fixture loads Minion scripts without Lua globals and restores them before the first weapon lookup. In FGU, remove older copies, start a PFRPG campaign with 0.2.1 and confirm the startup announcement appears without an MCMWeapons error. Check a longbow and a longspear on successive NPC turns.
+The tactical fixture loads Minion scripts without Lua globals and restores them before the first weapon lookup. In FGU, remove older copies, start a PFRPG campaign with 0.3.0 and confirm the startup announcement appears without an MCMWeapons error. Check a longbow and a longspear on successive NPC turns.
 
 ## Dialog and route regression checks
 
@@ -39,7 +39,7 @@ Record FGU version, ruleset dates, versions of all enabled extensions, host/clie
 6. Remove a token, move a target after selection, block a route, close a map, delete a target, kill the actor during a reaction, and manually change initiative during a roll. Confirm no further automated work on the old turn. Disable each dependency separately and verify manual combat. Simulate lost and repeated notifications in Lua. Verify timeout with timers and manual recovery without them.
 7. In separate 3.5E and PFRPG campaigns check the shared providers alone and together with Trigger & Reaction Manager. Compare ordinary host and player attack clicks, dragged attacks, Full Attack, prompts and native HP changes against baseline. Minion Combat Manager should only be enabled for PFRPG.
 
-## Tactical acceptance checks for 0.2.1
+## Tactical acceptance checks for 0.3.0
 
 The package fixture runs real Geometry and Auto Damage alternative expansion against simulated records and callback providers. It prints CPU time averaged over five plans with eight opponents and four routines. This does not measure FGU rendering, networking or campaign performance.
 
@@ -51,3 +51,17 @@ The package fixture runs real Geometry and Auto Damage alternative expansion aga
 6. Pause during each check, between checks, on movement and during linked damage. Resume or abort, delete a reactor, disable timers and change initiative. Verify completed work never repeats, owned leases are released and technical failure never advances. Disable Skill Checks and verify ordinary movement still works.
 
 Live FGU results are pending. Do not treat parser fixtures, Lua mocks or archive verification as a tabletop run.
+
+## 0.3.0 modifiers and grouping
+
+Run `FG_NATIVE=/path/to/private/reference lua5.1 extensions/PF1-Minion-Combat-Manager/tests/effects.lua` for the CoreRPG query fixture. It uses the native parser, conditional evaluation and stacking with simulated actors, condition predicates and targeting. Writes and expiration are forbidden. The tactical fixture also checks feat scoring, hand-specific bonuses, group limits, template persistence and separate Geo settings.
+
+For a comparable benchmark use the same Geometry 0.7.0 and four real routines in both versions. The original mock parser counted each "or" as a weapon. Strip those separators in the old fixture too. Three interleaved five-plan runs with eight opponents and 432 objectives gave median times of 30.9 ms before and 22.9 ms after in this workspace. This synthetic fixture has no live native effect-query cost. Timing varies between runs.
+
+Live checks still required in FGU:
+
+1. Give a hostile NPC ATK: 100 and DMG: 100 separately, then give one target AC: -50. Compare normal, touch and flat-footed estimates, targeted IF/IFT, typed bonuses, single-use effects, DR, resistance, concealment and immunity. Hover and expand repeatedly. Confirm no consumption or chat until dispatch.
+2. Compare partial and ordinary cover with automatic cover and flank set separately to none, foe and all. Inspect native rolls for exactly one penalty or bonus. Test manual keys and defender COVER effects.
+3. Compare low and high AC with BAB +8, a greataxe, one-handed and off-hand attacks, primary and secondary natural weapons and a longbow. Confirm the chosen effect expires next turn. Test pre-existing effects, mixed routines, Mindless and touch exclusions.
+4. Check flanking and denied Dexterity with Sneak Attack, unrelated DMG, existing precision, Uncanny Dodge, Improved Uncanny Dodge and ranged distance. Verify one precision contribution per eligible hit even on a critical.
+5. Cycle a saved template on the initial dialog, use Remember and group settings, then repeat for a single turn. Expand the first full-attack group, hover alternative routes, select a non-primary choice and test pause, resume and abort.
