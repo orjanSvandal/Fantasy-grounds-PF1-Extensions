@@ -1,6 +1,6 @@
 # PF1 Minion Combat Manager
 
-Current version: 0.3.1
+Current version: 0.3.2
 
 Host automation for hostile PFRPG NPCs. This is a test build. Back up the campaign and run the [live checks](TESTING.md) before using it in play.
 
@@ -43,6 +43,12 @@ The host resolves `mcm.tactics` on the CT entry before `pf1mcm.types` by source 
 | Skirmisher | Favors distance, lower exposure, Acrobatics and repositioning. |
 
 Intelligence at most 2 selects Mindless. Otherwise recognized Sneak Attack selects Rogue, ranged-only selects Ranged and other NPCs default to Standard Melee. Nearest priority bypasses statistical ranking. Other templates weight raw damage, HP-capped damage and defeat probability, add the weapon preference, and subtract proximity cost per five feet, cover AC cost, distance deviation and movement risk. Safe routes win equivalent ties. Extra movement when already in range incurs a repositioning cost. Positioning follows attack opportunities. Allowed attack types, movement modes, exposure and minimum check probability constrain candidates. Full routines and precision benefit through damage distributions.
+
+## Checking Acrobatics
+
+Rogue and Skirmisher enable Acrobatics by default. In Tactics, check **Acrobatics**, **Min skill %** and **Full speed**. Nearest priority ignores exposure. An eligible enemy needs a ready Trigger & Reaction Manager movement / leave reaction with a native AoO cost. Geometric reach alone cannot identify a check to suppress. A safe path, a step or an attack without movement may rank ahead of a conditional route.
+
+Use `/mcm acro on` for focused host console diagnostics and `/mcm acro off` to stop. General debugging includes these events. Both start disabled. Check the extracted modifier, template, DC estimates, conditional objective count, grouped position, selected route, verdicts and lease cleanup. See [the one-guard reproduction](TESTING.md#acrobatics-and-template-reproduction-for-032).
 
 ## Estimation and execution
 

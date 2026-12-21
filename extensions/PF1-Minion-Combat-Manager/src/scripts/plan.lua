@@ -166,7 +166,10 @@ local function materialize(plan,r)
     local key={t.id,kind,r.kind,ref and ref.key or "",tostring(a.fast)}
     for _,p in ipairs(r.path) do key[#key+1]=p.x..","..p.y end
     local signature=table.concat(key,"/")
-    if plan.seen[signature] then return end
+    if plan.seen[signature] then
+        if a.checks then MCMTurn.acro(plan.owner,"Duplicate route",r.id) end
+        return
+    end
     plan.seen[signature]=true
     return a
 end
@@ -179,6 +182,9 @@ local function append(plan,a)
         group={key=key,indices={}}
         plan.groupIndex[key]=group
         plan.groups[#plan.groups+1]=group
+    end
+    if a.checks and MCMTurn.traceAcro() then
+        MCMTurn.acro(plan.owner,"Recommendation",key.." position="..(#group.indices+1).." checks="..#a.checks)
     end
     local variants=a.variants or {{}}
     a.variants=nil
@@ -205,6 +211,16 @@ local function fill(plan,total)
         if #plan.groups>=total or report.complete or report.status=="inconclusive" then break end
         report=assert(PF1MapGeometry.continueTactical(report.context,#report.results+total-#plan.groups))
         plan.report=report
+    end
+    if MCMTurn.traceAcro() and plan.slow then
+        local requested,shown=0,0
+        for _,o in ipairs(plan.objectives) do
+            if type(o.threatPolicy)=="function" then requested=requested+1 end
+        end
+        for _,a in ipairs(plan.actions) do if a.checks then shown=shown+1 end end
+        local stop=not report and "no objectives" or report.reason or
+            (#plan.groups>=total and "recommendation limit" or "search exhausted")
+        MCMTurn.acro(plan.owner,"Search",string.format("conditional objectives=%d recommendations=%d %s",requested,shown,stop))
     end
     plan.reason=report and report.reason
     plan.more=report and not report.complete and not report.reason

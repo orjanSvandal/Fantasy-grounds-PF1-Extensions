@@ -156,6 +156,21 @@ local function entries(npc,node)
     end
 end
 
+-- A condition mentioned in an IFT filter or an effect title is not a
+-- condition on the mover. Only query native conditions that occur in the CT.
+local function restriction(native,fx,speed,traits)
+    for _,condition in ipairs({"Prone","Entangled","Grappled","Staggered","Exhausted","Pinned"}) do
+        local term=condition:lower()
+        if fx:find(term,1,true) then
+            if EffectManager and EffectManager.hasCondition then
+                if EffectManager.hasCondition(native,condition,{bIgnoreExpire=true}) then return condition end
+            elseif ("; "..fx..";"):find(";%s*"..term.."%s*;") then return condition end
+        end
+    end
+    if speed:find("armor") then return "armor in speed" end
+    if speed:find("load") or traits:find("medium load") or traits:find("heavy load") then return "load" end
+end
+
 function read(id)
     local node=DB.findNode(id)
     assert(canAct(node),"NPC unavailable or unable to act")
@@ -163,6 +178,7 @@ function read(id)
     assert(a and a.map and a.token,why or "Missing token or map")
     local speed=field(node,"speed"):lower()
     local skills=field(node,"skills"):lower():gsub("−","-"):gsub("–","-")
+    local acro=skills:match("%f[%a]acrobatics%s*([+-]%s*%d+)")
     local fx,signature=effects(node)
     local text={}
     for _,key in ipairs({"specialattacks","specialqualities","abilities","text","description","feats"}) do
@@ -179,11 +195,9 @@ function read(id)
         map=a.map,x=a.x,y=a.y,size=a.size,token=a.token,faction=a.faction,reach=a.effective,baseReach=a.base,minimum=a.minimum,
         speed=tonumber(speed:match("^%s*(%d+)%s*ft") or speed:match("^%s*(%d+)%s*$")),
         intelligence=tonumber(field(node,"intelligence")),hp=DB.getValue(node,"hp",0)-DB.getValue(node,"wounds",0),health=ActorHealthManager.getHealthStatus(node),
-        acrobatics=tonumber((skills:match("acrobatics%s*([+-]%d+)"))),effectKey=signature,effects=fx,
-        restricted=fx:find("prone") or fx:find("entangled") or fx:find("grappled") or fx:find("staggered")
-            or fx:find("exhausted") or fx:find("pinned") or speed:find("armor") or speed:find("load")
-            or traits:find("medium load") or traits:find("heavy load"),
+        acrobatics=acro and tonumber((acro:gsub("%s",""))),effectKey=signature,effects=fx,
         caster=caster(node),entries={},attacks={}}
+    npc.restricted=restriction(npc.native,fx,speed,traits)
     if count and tonumber(count)>0 and tonumber(count)<=50 and tonumber(sides)<=100 and tonumber(sides)>1 then
         npc.sneak={count=tonumber(count),sides=tonumber(sides)}
     end

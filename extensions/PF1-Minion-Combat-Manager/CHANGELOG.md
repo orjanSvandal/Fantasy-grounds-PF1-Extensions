@@ -1,5 +1,13 @@
 # Minion Combat Manager changelog
 
+## 0.3.2
+
+- Keep eligible Acrobatics routes when the same guard also registers unrelated triggers. Restrict successful suppression to verified departure AoOs.
+- Read spaced skill modifiers and distinguish actual conditions from mentions in effect filters.
+- Add optional host Acrobatics diagnostics and a one-guard regression covering successful and failed checks.
+- Set and refresh the initial template selection explicitly. Open the list upward with six visible rows and native scrolling.
+- Supply the PFRPG ruleset flag in the Minion turn fixture for Geo 0.8.1.
+
 ## 0.3.1
 
 - Require Map & Geometry Manager 0.8.1. Use its shared ranged catalogue, elevation-aware distance, maximum range, Far Shot and firearm Touch AC verdicts.

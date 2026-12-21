@@ -13,8 +13,15 @@ local function closeEditor()
 end
 
 local function populate(control,t)
-    control.setItems(MCMTemplates.names())
-    control.setValue(t.name)
+    local names=MCMTemplates.names()
+    local index
+    for i,name in ipairs(names) do if name==t.name then index=i end end
+    -- A remembered snapshot can outlive the custom preset it came from.
+    if not index then index=#names+1; names[index]=t.name end
+    control.setItems(names)
+    control.setDefaultIndex(index)
+    control.setIndex(index)
+    control.refreshDisplay()
 end
 
 function closeConfig()

@@ -8,14 +8,24 @@ From the repository root with Lua 5.1 and Python 3.10 or newer run
 lua5.1 tests/smoke.lua
 lua5.1 tests/map_geometry_perf.lua
 lua5.1 tests/reactions.lua
-env -u FG_NATIVE lua5.1 -e 'DataCommon={isPFRPG=function() return true end}' tests/minion.lua
+lua5.1 tests/minion.lua
 lua5.1 extensions/PF1-Minion-Combat-Manager/tests/tactics.lua
 python3 tools/build.py validate PF1-Minion-Combat-Manager
 python3 tools/build.py build PF1-Minion-Combat-Manager
 python3 tools/build.py verify PF1-Minion-Combat-Manager
 ```
 
-The shared five-orc fixture predates Geo 0.8.1. The command above supplies its missing PFRPG ruleset flag and skips the legacy private parser stub that replaces DataCommon. The extension’s own tactical fixture includes the updated native parser setup. With FG_NATIVE set, also run `lua5.1 extensions/PF1-Map-Geometry-Manager/tests/attack.lua "$FG_NATIVE"`.
+With FG_NATIVE set, also run `lua5.1 extensions/PF1-Map-Geometry-Manager/tests/attack.lua "$FG_NATIVE"`.
+
+## Acrobatics and template reproduction for 0.3.2
+
+Run the tactical fixture above. It loads the real TRM registry and reach adapter, Geo movement and suppression, and Skill Checks public execution and completion. The skill roll, CT, token writes and attack results are simulated. With FG_NATIVE set, it also exercises the CoreRPG combo box and selection scripts using a simulated widget.
+
+1. In a PFRPG test campaign put a hostile NPC at (5,5), a friendly guard at (4,5) and a second friendly target at (9,5) on clear five-foot squares. Use a speed of 30 ft, a melee single attack, Acrobatics +12 and guard CMD 15. Give the guard high AC and the second target low AC.
+2. Enable a TRM movement / leave reaction on the guard with source Enemy, target All, Active reach against source, one native AoO cost and an available CT AoO. Also enable an unrelated movement / enter trigger. Run `/mcm acro on` and open the host console.
+3. Check the selected template is visible before clicking. Open the list, scroll to Skirmisher and the last saved template, then select Rogue. In Tactics set Acrobatics to 1, minimum to 70, full speed and nearest priority to 0. Apply and choose Semi-automatic. Expand alternatives or request more if needed. Pick the 15 ft conditional move and attack against the second target. Expect 90% before selection and no skill roll until selection.
+4. Restore the original state between attempts. With unmodified rolls a 3 or higher succeeds. Verify suppression of only the guard’s leave AoO on departure 1, original route execution and release. A 1 or 2 fails. Verify the normal AoO opportunity remains, resolve it and check the same route continues if legal. Try Automatic with the same settings. If Automatic prefers another action, inspect the priority log with `/mcm debug on`.
+5. Remove the leave reaction, exhaust AoOs, remove the modifier or raise the minimum to 95 separately. Check rejection reasons and no check. Restore the initial setup and try `Acrobatics + 12` and a target-only Prone filter. Verify no false restriction. Turn off logging with `/mcm acro off` and `/mcm debug off`.
 
 ## Geo 0.8.1 acceptance checks for 0.3.1
 
@@ -29,7 +39,7 @@ Set FG_NATIVE to a private directory containing CoreRPG and 3.5E subdirectories 
 
 ## Startup regression
 
-The tactical fixture loads Minion scripts without Lua globals and restores them before the first weapon lookup. In FGU, remove older copies, start a PFRPG campaign with 0.3.1 and confirm the startup announcement appears without an MCMWeapons error. Check a longbow and a longspear on successive NPC turns.
+The tactical fixture loads Minion scripts without Lua globals and restores them before the first weapon lookup. In FGU, remove older copies, start a PFRPG campaign with 0.3.2 and confirm the startup announcement appears without an MCMWeapons error. Check a longbow and a longspear on successive NPC turns.
 
 ## Dialog and route regression checks
 

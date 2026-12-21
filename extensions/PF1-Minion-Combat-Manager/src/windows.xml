@@ -63,8 +63,9 @@
                 <bounds>110,158,271,28</bounds>
                 <font>pf1mcm_dialog_body</font>
                 <frame name="pf1mcm_dialog_button_frame" offset="3,1,3,1" />
-                <listdirection>down</listdirection>
-                <listmaxsize>9</listmaxsize>
+                <color>#F1F5F9</color>
+                <listdirection>up</listdirection>
+                <listmaxsize>6</listmaxsize>
                 <script>function onSelect(value) MCMUI.pickTemplate(value) end</script>
             </combobox>
             <pf1mcm_dialog_primary name="edit">
@@ -250,6 +251,7 @@
                 <bounds>295,15,296,26</bounds>
                 <font>pf1mcm_dialog_body</font>
                 <frame name="pf1mcm_dialog_button_frame" offset="3,1,3,1" />
+                <color>#F1F5F9</color>
                 <listdirection>down</listdirection>
                 <listmaxsize>9</listmaxsize>
                 <script>function onSelect(value) MCMUI.editTemplate(value) end</script>

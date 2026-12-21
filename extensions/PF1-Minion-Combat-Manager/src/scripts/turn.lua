@@ -1,5 +1,14 @@
 local once,seen,debugging={},nil,false
 local temporary={}
+local acroDebug=false
+
+function traceAcro() return debugging or acroDebug end
+
+function acro(e,event,detail)
+    if traceAcro() then
+        Debug.console("MCM Acrobatics",e.id,e.actor,event,tostring(detail or ""))
+    end
+end
 
 function tell(message)
     Comm.addChatMessage({font="systemfont",text="Minions - "..message})
@@ -101,7 +110,8 @@ function onTabletopInit()
     Comm.registerSlashHandler("mcm",function(_,value)
         if value=="stop" then MCMRun.cancel("GM stop")
         elseif value=="debug on" or value=="debug off" then debugging=value=="debug on"; tell(value)
-        else tell("/mcm debug on | debug off | stop") end
+        elseif value=="acro on" or value=="acro off" then acroDebug=value=="acro on"; tell(value)
+        else tell("/mcm debug on | debug off | acro on | acro off | stop") end
     end,"Minion Combat Manager")
 end
 

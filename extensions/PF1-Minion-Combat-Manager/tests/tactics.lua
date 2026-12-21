@@ -306,6 +306,98 @@ for _,command in ipairs({"resume","abort"}) do
     checkReleased()
 end
 print("Persistence, search continuation, scoped leases, verdicts, callbacks, interruption and pauses passed")
+-- A single guard has both an AoO and an unrelated reach trigger. Use TRM's
+-- real query/geometry and Skill Checks' public callback, simulating the roll.
+do
+    local oldSkill,oldQuery=PF1SkillChecks,PF1TR.api.query
+    local command,events=nil,{}
+    Debug={console=function(tag,_,_,event,detail)
+        assert(tag=="MCM Acrobatics")
+        events[event]=detail
+    end}
+    Comm.registerSlashHandler=function(_,handler) command=handler end
+    for _,key in ipairs({"setCustomTurnStart","setCustomTurnEnd","addAllCombatantFieldChangeHandler",
+        "setCustomPreDeleteCombatantHandler"}) do CombatManager[key]=function() end end
+    MCMTurn.onTabletopInit()
+    assert(not MCMTurn.traceAcro())
+    command("mcm","acro on")
+    assert(MCMTurn.traceAcro() and not MCMTurn.debugEnabled())
+    local tr="extensions/PF1-Trigger-Reaction-Manager/src/scripts/"
+    loadScript("TRRegistry",tr.."registry.lua")
+    loadScript("TRSpace",tr.."space.lua")
+    TRRecords={ct=function(id) return id end}
+    local registry=TRRegistry.new({aoo=function() return 0,1 end,live=function() return true end,
+        error=error,geometry=TRSpace.geometry,reach=TRSpace.reach,relation=function() return "enemy" end})
+    registry.registerEvent("movement",{leave=true,enter=true})
+    PF1TR.api.query=registry.query
+    g.unregisterReaction("guard2","pf1tr.guard2")
+    registry.register({owner="guard1",id="guard1",enabled=true,event="movement",phase="leave",
+        range="reach",source="enemy",costs={aoo=1}})
+    local function recommendation()
+        local plan=MCMPlan.generate(MCMActor.read("m"),{id=111,auto=true})
+        return plan.actions[1] and plan.actions[1].checks
+    end
+    begin()
+    assert(recommendation(),"single guard")
+    assert(events.Planning:find("bonus=12") and events["Leave AoO"]:find("chance=90%%"))
+    local guard=db.guard1
+    guard.cmd=nil
+    assert(not recommendation() and events["Half speed"])
+    guard.cmd=25
+    assert(not recommendation())
+    guard.cmd=15
+    mover.skills=""
+    assert(not recommendation() and events.Rejected=="missing Acrobatics modifier")
+    mover.skills="Acrobatics +12"
+    mover.effects={{label="IFT: Prone; ATK: 2"}}
+    assert(recommendation(),"target filter is not a movement restriction")
+    mover.effects={{label="Prone"}}
+    assert(not recommendation())
+    mover.effects={}
+    PF1SkillChecks=nil
+    assert(not recommendation() and events.Providers:find("unavailable"))
+    PF1SkillChecks=oldSkill
+    registry.enable("guard1",false)
+    assert(not recommendation())
+    registry.enable("guard1",true)
+    registry.register({owner="guard1",id="notice",enabled=true,event="movement",phase="enter",range="reach"})
+    assert(recommendation(),"unrelated registration hid eligible AoO")
+    mover.skills="Acrobatics + 12"
+    assert(recommendation(),"spaced modifier")
+    loadScript("PF1SkillChecks","extensions/PF1-Skill-Checks/src/scripts/manager_pf1_skill_checks.lua")
+    ActorManager.getCTNode=function(a) return a end
+    ActorManager.getDisplayName=function(a) return a.id end
+    PF1FG={logIssue=error}
+    loadScript("PF1SkillRolls","extensions/PF1-Skill-Checks/src/scripts/manager_pf1_skill_rolls.lua")
+    pauseStep=nil
+    for _,success in ipairs({true,false}) do
+        begin()
+        local count=0
+        PF1AttackChecks={runPublicCheck=function(check,req)
+            count=count+1
+            assert(req.skill=="Acrobatics" and req.defense=="CMD" and req.source==mover and req.target==db.guard1)
+            assert(req.defenseModifier==0 and req.modifier==0 and req.opposed==false and moved==0)
+            check.config={effects={}}
+            check.label=req.skill
+            check.verdict(success,success and 25 or 13,15,"CMD")
+        end}
+        MCMRun.start("m",true)
+        assert(advanced==1 and moved==3 and count==1,table.concat(issues," / "))
+        assert(before.guard1["pf1tr.notice"] and (before.guard1["pf1tr.guard1"]~=nil)==not success)
+        assert((next(acquired)~=nil)==success)
+        checkReleased()
+    end
+    assert(events["Locked route"] and events["Skill Checks request"] and events["Result guard1"]:find("success=false"))
+    assert(events["Suppress guard1"] and events.Released and events["Executing locked path"])
+    assert(events.Search and events.Recommendation and events["No eligible leave AoO"])
+    command("mcm","acro off")
+    assert(not MCMTurn.traceAcro())
+    g.unregisterReaction("guard1","pf1tr.notice")
+    g.registerReaction("guard2","pf1tr.guard2","guard2")
+    PF1SkillChecks,PF1TR.api.query=oldSkill,oldQuery
+    mover.skills="Acrobatics +12"
+    print("Single guard, overlapping registrations, public check success and failure passed")
+end
 begin()
 mover.attacks[1].value="dagger or longbow"
 mover.attacks[2].value="claws or longbow"
@@ -369,6 +461,9 @@ assert(MCMFeats.multiplier(offhand,1)==1)
 local window=setmetatable({close=function() end},{__index=function(w,k)
     local c={}
     c.setItems=function(items) c.items=items end
+    c.setDefaultIndex=function(i) c.default=i end
+    c.setIndex=function(i) c.value=c.items[i] end
+    c.refreshDisplay=function() c.display=c.value end
     c.setValue=function(v) c.value=v end
     c.getValue=function() return c.value or 0 end
     c.setStateText=function(_,v) c.text=v end
@@ -379,7 +474,7 @@ local window=setmetatable({close=function() end},{__index=function(w,k)
 end})
 Interface={openWindow=function() return window end}
 MCMUI.configure(mover,false,true)
-assert(window.tactics.items[8]=="Acrobat")
+assert(window.tactics.items[8]=="Acrobat" and window.tactics.display=="Acrobat" and window.tactics.default==8)
 window.tactics.setValue("Ranged")
 MCMUI.pickTemplate("Ranged")
 MCMUI.edit()
@@ -498,6 +593,31 @@ if root then
     for key,file in pairs({StringManager="string",DiceManager="dice",ActionCore="action_core"}) do
         loadScript(key,root.."/CoreRPG/scripts/manager_"..file..".lua")
     end
+    -- Exercise CoreRPG selection and refresh using a simulated text widget.
+    local displayed
+    local noop=function() end
+    local c=setmetatable({sourceless={},unsorted={},listdirection={"up"},listmaxsize={"6"},
+        getSize=function() return 271,28 end,addTextWidget=function(data)
+            displayed=data.text
+            return {setFont=noop,setText=function(text) displayed=text end,setColor=noop,
+                setMaxWidth=noop,getSize=function() return 80,14 end,setPosition=noop}
+        end},{__index=_G})
+    c.self=c
+    for _,file in ipairs({"control_select_base","combobox"}) do
+        setfenv(assert(loadfile(root.."/CoreRPG/common/scripts/"..file..".lua")),c)()
+    end
+    c.performDisplayParamInit()
+    c.performSourceInit()
+    c.onSelect=MCMUI.pickTemplate
+    window.tactics=c
+    MCMUI.configure(mover,false,true)
+    assert(displayed=="Defensive" and c.getValue()=="Defensive")
+    c.setIndex(8)
+    assert(displayed=="Acrobat")
+    MCMUI.edit()
+    assert(window.template.display=="Acrobat")
+    MCMUI.closeConfig()
+    print("CoreRPG template default and custom text refresh passed")
     loadScript("CombatManager2",root.."/3.5E/scripts/manager_combat2.lua")
     OptionsManager={getOption=function() return "off" end}
     DataCommon={isPFRPG=function() return true end,naturaldmgtypes={},weapondmgtypes={}}

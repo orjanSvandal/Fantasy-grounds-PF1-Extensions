@@ -248,7 +248,8 @@ local function move(e,npc)
     stage(e,"Movement")
     local anchors={}
     for _,p in ipairs(a.path) do anchors[#anchors+1]=p.x..","..p.y end
-    MCMTurn.log(e,"Path",table.concat(anchors," "))
+    if a.checks then MCMTurn.acro(e,"Executing locked path",table.concat(anchors," "))
+    else MCMTurn.log(e,"Path",table.concat(anchors," ")) end
     local done=false
     local id,why=PF1MapGeometry.executeMovement(e.actor,a.path,opt,function(result)
         if done or live~=e then return end
@@ -287,13 +288,14 @@ local function checks(e,index)
         if done or live~=e then return end
         done,e.cancelCheck=true,nil
         deferred(e,function()
+            MCMTurn.acro(e,"Result "..check.id,tostring(result.status).." success="..tostring(result.success).." "..tostring(result.message or ""))
             assert(result.status~="cancelled","Acrobatics cancelled")
             assert(result.status=="resolved" and type(result.success)=="boolean",result.message or "Acrobatics error")
             check.success=result.success
-            MCMTurn.log(e,"Acrobatics "..check.id,check.chance.." -> "..tostring(check.success))
             boundary(e,function() checks(e,index+1) end)
         end)
     end
+    MCMTurn.acro(e,"Skill Checks request",check.id.." Acrobatics vs CMD modifier=0 defenseModifier="..check.adjust.." opposed=false")
     local stop,why=MCMAcrobatics.dispatch(n,check,resolved)
     if not done then
         assert(type(stop)=="function",why or "Skill provider unavailable")
@@ -304,6 +306,7 @@ end
 local function execute(e,a)
     e.action=a
     stage(e,"Action selected")
+    if a.checks then MCMTurn.acro(e,"Locked route",a.options.execution.." cost="..a.cost.." checks="..#a.checks) end
     MCMTurn.log(e,"Selected",MCMUI.describe(a).." / "..MCMUI.detail(a))
     boundary(e,function()
         local npc=fresh(e)
@@ -347,6 +350,10 @@ function start(actor,auto,template)
     local e={id=serial,actor=actor,auto=auto,stage="Planning",elapsed=0}
     live=e
     guard(e,function()
+        if MCMTurn.traceAcro() then
+            local ok,why=MCMAcrobatics.available()
+            if not ok then MCMTurn.acro(e,"Unavailable",why) end
+        end
         assert(PF1MapGeometry and PF1MapGeometry.version==1 and PF1MapGeometry.executeMovement
             and PF1MapGeometry.rangedWeapon and PF1MapGeometry.rangedAttack
             and PF1MapGeometry.attackEligibility and PF1MapGeometry.tacticalSearch and PF1MapGeometry.continueTactical and PF1MapGeometry.hypothetical and PF1MapGeometry.isCurrent

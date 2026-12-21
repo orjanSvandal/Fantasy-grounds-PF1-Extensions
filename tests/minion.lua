@@ -12,6 +12,7 @@ for _,package in ipairs({"Map-Geometry-Manager","Minion-Combat-Manager"}) do
 end
 load("PF1AutoDamageRecords","extensions/PF1-Auto-Damage/src/scripts/manager_auto_damage_records.lua")
 Session={IsHost=true}
+DataCommon={isPFRPG=function() return true end}
 local nodes,active,begin,ending,changed,advance,config,selected,state={},nil,nil,nil,nil,0
 local errors,attacks,moves,pending,listener,manual={}, {},0,{}
 local function node(id,faction,kind)
@@ -320,7 +321,7 @@ if root then
     end
     load("CombatManager2",root.."/3.5E/scripts/manager_combat2.lua")
     OptionsManager={getOption=function() return "off" end}
-    DataCommon={naturaldmgtypes={},weapondmgtypes={}}
+    DataCommon.naturaldmgtypes,DataCommon.weapondmgtypes={},{}
     ActorManager35E={getAbilityBonus=function() return 3 end}
     ActionDamageCore={getDamageTypeArray=function() return {} end}
     local line="2 claws +8 melee (1d6+3) and bite +6 melee (1d4+1) or axe +9/+4 melee (1d8+4)"

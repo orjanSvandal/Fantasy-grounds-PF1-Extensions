@@ -1,4 +1,4 @@
-# Host integration contracts for 0.3.1
+# Host integration contracts for 0.3.2
 
 Minion Combat Manager loads at 1250. No provider changes or client requests are required.
 
@@ -12,7 +12,7 @@ Minion Combat Manager loads at 1250. No provider changes or client requests are 
 
 Each execution has a single movement key. A successful Acrobatics verdict scopes suppression to the reactor, exact registration, mover, key and matching one-based departures. Other triggers retain normal operation. Leases are released individually when movement finishes or execution is abandoned. The original Geometry snapshot is checked before suppression. Updated execution options preserve movement type, budget, key and route. Ordinary validation then allows unsuppressed reactions.
 
-TRM 0.1.4 has no documented reverse lookup from Geometry registrations to AoO definitions. The adapter only accepts the observed `pf1tr.<id>` convention with matching payload and a public query result confirming owner, leave eligibility and AoO cost. A changed convention disables those checks. No provider-private functions or data stores are called. Neither Geometry nor Auto Damage provides a complete charge action with attack bonus and a scoped AC penalty through the next turn. No native guarantee exists for arbitrary conditional Sneak Attack effects. The executor only supplies verified precision dice through the native linked damage clauses.
+TRM 0.1.4 has no documented reverse lookup from Geometry registrations to AoO definitions. The adapter only accepts the observed `pf1tr.<id>` convention with matching payload and a public query result confirming owner, leave eligibility and AoO cost. The adapter filters individual registrations before counting opponents. Coexisting enter, through or other reach registrations remain active. A changed convention disables those checks. No provider-private functions or data stores are called. Neither Geometry nor Auto Damage provides a complete charge action with attack bonus and a scoped AC penalty through the next turn. No native guarantee exists for arbitrary conditional Sneak Attack effects. The executor only supplies verified precision dice through the native linked damage clauses.
 
 ## Native evaluation and modifiers
 
