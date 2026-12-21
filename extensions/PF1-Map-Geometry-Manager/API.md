@@ -86,7 +86,9 @@ The best square pair has `kind` (none, partial, cover or total), `hard` (wall cl
 
 A closed door, toggleable wall or window blocks effect and movement. Windows permit sight. Illusions permit effect and movement, and pits block them only with an explicit triggered, trapped or sprung flag. Point placement is strict. A path may start with a pre-existing wall graze on the receding outer edge of the mover. It must clear the wall on its first step.
 
-Freshness refers to the last capture. After door or wall changes the GM must click Refresh Map Geometry for that image or run /mgrefresh for all images before planning or executing a route. Recheck isCurrent and discard stale previews. Hovering does not refresh geometry.
+Since 0.5.1 the host listens to the optional CoreRPG event `onPF1WallDrawSightChanged(imagePath)` from Wall Draw 1.8.8. It recaptures obstacles for that open image only, using the full module-qualified image field path. Listeners receive no persistent object. Recheck previews after a change.
+
+Freshness refers to the last capture. After manual door or wall changes the GM must click Refresh Map Geometry for that image or run /mgrefresh for all images before planning or executing a route. Recheck isCurrent and discard stale previews. Hovering does not refresh geometry.
 
 ## Reach and reactions
 

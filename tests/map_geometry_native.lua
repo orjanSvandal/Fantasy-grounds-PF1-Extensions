@@ -144,6 +144,18 @@ timers[.4][2]()
 commands.mgwatch("","off")
 assert(MGGrid.measurements().exports==exports+1)
 assert(api.measure(img.path,t,other,"effect")==false)
+-- A managed wall edit invalidates stale rays even with image watch off.
+do
+    local saved = wall
+    wall = ""
+    events.onPF1WallDrawSightChanged("other.map")
+    assert(api.measure(img.path,t,other,"effect")==false)
+    events.onPF1WallDrawSightChanged(img.path)
+    assert(api.measure(img.path,t,other,"effect") and api.measure(img.path,t,other,"sight"))
+    wall = saved
+    events.onPF1WallDrawSightChanged(img.path)
+    assert(api.measure(img.path,t,other,"effect")==false and MGGrid.measurements().exports==exports+3)
+end
 -- The optional event probe samples once at each end, with no listener
 -- exports. Count even coalesced DB events and preserve the CoreRPG handler.
 local originalState=function(x) return x,42 end

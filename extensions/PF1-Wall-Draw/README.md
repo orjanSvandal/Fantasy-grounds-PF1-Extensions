@@ -1,6 +1,6 @@
 # Wall Draw
 
-Current version: 1.8.7
+Current version: 1.8.8
 
 Copy the .ext to the Fantasy Grounds data folder under `extensions/`. Replace any earlier copy before enabling it. See [installation](../../README.md#installation).
 
@@ -22,4 +22,12 @@ For a module map, Wall Draw keeps the module name on the database path and looks
 
 For troubleshooting, open `/console`, draw a new wall and check the lines beginning with `Wall Draw LoS`. The wall manager shows the failure reason even when the points guide fails. A module map's saved layer changes can be in `campaigns/<campaign>/moduledb/<module>.xml`. The campaign's `db.xml` stores the wall status under `pf1walldraw.walls`.
 
-The 1.8.7 tests use simulated APIs and include a reproduction based on a PFRPG campaign saved with Fantasy Grounds 5.1.18, Wall Draw 1.8.6 and Spell Targeting 1.28.0. Native asset placement, live image updates and player visibility still need testing in Fantasy Grounds Unity with PFRPG and 3.5E. Test in a copy of your campaign first. 5E compatibility remains experimental.
+## Removing a wall
+
+Use **Walls → Remove wall**. Deleting the linked map marker or removing its managed combatant in the Combat Tracker also removes the wall. Before a breach or restore replaces LoS, Wall Draw clears the old layers. If cleanup fails, reopen the wall manager and retry **Remove wall** or **Redraw**. Open the original module first if the map is unavailable.
+
+Wall Draw 1.8.8 sends the host-only CoreRPG event `onPF1WallDrawSightChanged(imagePath)` after an LoS update or removal attempt, including partial cleanup. The argument is the full image field path with its module suffix. Handlers run synchronously and should only refresh their own state. No return value is used. Map & Geometry Manager 0.5.1 listens when installed. With earlier versions, use `/mgrefresh` after changing walls.
+
+For an invisible barrier, check the host console for retained layer IDs. Compare native token movement before and after reopening the map. This version does not search for or remove untracked barriers left by earlier versions.
+
+The 1.8.8 removal checks simulate PFRPG and 3.5E host callbacks. Native cache invalidation and player visibility still need testing in Fantasy Grounds Unity. The 1.8.7 tests use simulated APIs and include a reproduction based on a PFRPG campaign saved with Fantasy Grounds 5.1.18, Wall Draw 1.8.6 and Spell Targeting 1.28.0. Native asset placement, live image updates and player visibility still need testing in Fantasy Grounds Unity with PFRPG and 3.5E. Test in a copy of your campaign first. 5E compatibility remains experimental.

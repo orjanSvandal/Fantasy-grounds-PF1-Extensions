@@ -2,7 +2,7 @@
 <root version="3.0">
     <properties>
         <name>Feature: PF1 Wall Draw</name>
-        <version>1.8.7</version>
+        <version>1.8.8</version>
         <description>Draw and manage walls from the map or from a Pathfinder or 3.5E Cast action.</description>
         <loadorder>1209</loadorder>
         <dependency><name>PF1-Spell-Targeting</name></dependency>

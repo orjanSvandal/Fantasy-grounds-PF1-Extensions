@@ -1,5 +1,11 @@
 # Wall Draw changelog
 
+## 1.8.8
+
+- Remove old LoS layers before placing replacements on breach, restore or redraw. Check for leftover layer IDs when a live snapshot is available and keep failed IDs for retry.
+- Clean up the wall when its linked marker or Combat Tracker proxy is deleted. Ignore wound resets during removal.
+- Notify optional map geometry listeners once after a batch of LoS edits.
+
 ## 1.8.7
 
 - Handle module-qualified map paths, retry exports using a live record and check native barriers on a temporary copy if direct module export fails.

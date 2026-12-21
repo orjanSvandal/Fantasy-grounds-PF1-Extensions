@@ -44,7 +44,9 @@ end
 
 function erase(map, layer)
     if layer < 0 then return true end
-    local ok, result = pcall(Image.deleteLayer, map, layer)
+    -- Use the full image path just like CoreRPG's death marker cleanup.
+    local ok, result = pcall(Image.deleteLayer, DB.getPath(map), layer)
+    if not ok then ok, result = pcall(Image.deleteLayer, map, layer) end
     return ok and result ~= false
 end
 
@@ -245,9 +247,27 @@ function wallPointsLayer(map, name, runs)
 end
 
 function eraseSight(map, ids)
-    local remaining = {}
-    for _, id in ipairs(ids) do
-        if not erase(map, id) then remaining[#remaining + 1] = id end
+    if #ids == 0 then return {} end
+    local remaining, removed = {}, {}
+    for i = #ids, 1, -1 do
+        local id = ids[i]
+        if removed[id] == nil then
+            removed[id] = erase(map, id)
+            if not removed[id] then remaining[#remaining + 1] = id end
+        end
+    end
+    -- A successful call alone does not guarantee an empty layer list.
+    -- Never drop a failed ID on the strength of a partial module copy.
+    local ok, present, reason = pcall(PF1WallDrawSight.remaining, map, ids)
+    if ok and present then
+        for _, id in ipairs(present) do
+            if removed[id] then
+                remaining[#remaining + 1] = id
+                removed[id] = false
+            end
+        end
+    elseif Debug and Debug.console then
+        Debug.console("Wall Draw LoS - cleanup check unavailable", reason or present)
     end
     return remaining
 end
@@ -285,7 +305,7 @@ function nativeSight(map, name, runs, grid, mode)
         local first = table.remove(ids, 1)
         local remaining = eraseSight(map, ids)
         if #remaining > 0 then
-            if not erase(map, first) then remaining[#remaining + 1] = first end
+            if #eraseSight(map, { first }) > 0 then remaining[#remaining + 1] = first end
             return nil, remaining, "LoS cleanup failed"
         end
         ids = { first }

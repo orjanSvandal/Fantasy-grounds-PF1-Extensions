@@ -1,5 +1,6 @@
 local wallRoot = "pf1walldraw.walls"
 local pick, ready, writingProxy
+local removing, proxyTokens = {}, {}
 
 local function tell(message)
     Comm.addChatMessage({ font = "systemfont", text = "Wall Draw — " .. message })
@@ -52,7 +53,28 @@ local function sightLayers(wall)
     return layers
 end
 
+local function sightChanged(map)
+    if Session.IsHost and GameManager and GameManager.callEventFunctions then
+        local ok, err = pcall(GameManager.callEventFunctions, "onPF1WallDrawSightChanged", DB.getPath(map))
+        if not ok and Debug and Debug.console then Debug.console("Wall Draw LoS - refresh", err) end
+    end
+end
+
+local function clearSight(wall, map)
+    local remaining = PF1WallDrawRender.eraseSight(map, sightLayers(wall))
+    DB.setValue(wall, "sight_layers", "string", table.concat(remaining, " "))
+    DB.setValue(wall, "sight_guide", "number", -1)
+    if #remaining == 0 then return true end
+    DB.setValue(wall, "sight_status", "string", "Retry")
+    DB.setValue(wall, "sight_detail", "string", "LoS cleanup incomplete")
+    if Debug and Debug.console then Debug.console("Wall Draw LoS - retained layer IDs", table.concat(remaining, " ")) end
+    return nil, "Could not clear the old LoS. Retry Redraw or Remove wall."
+end
+
 local function updateSight(wall, map, name, rows, size, grid, mode)
+    -- A replacement snapshot must never include the previous blockers.
+    local cleared, reason = clearSight(wall, map)
+    if not cleared then return nil, reason end
     local render = PF1WallDrawRender
     local ids, points, status, detail = {}, -1, "Off", ""
     if mode ~= "Off" then
@@ -74,13 +96,12 @@ local function updateSight(wall, map, name, rows, size, grid, mode)
             end
         end
     end
-    local remaining = render.eraseSight(map, sightLayers(wall))
-    for _, id in ipairs(remaining) do ids[#ids + 1] = id end
-    if #remaining > 0 or (status ~= "Native" and #ids > 0) then status = "Retry" end
+    if status ~= "Native" and #ids > 0 then status = "Retry" end
     DB.setValue(wall, "sight_layers", "string", table.concat(ids, " "))
     DB.setValue(wall, "sight_guide", "number", points)
     DB.setValue(wall, "sight_status", "string", status)
     DB.setValue(wall, "sight_detail", "string", detail)
+    return true
 end
 
 local function redraw(wall)
@@ -97,8 +118,10 @@ local function redraw(wall)
         rows, size, grid, number(wall, "thickness"), style, manualWall(wall))
     if not layer then return nil, reason end
     DB.setValue(wall, "layer", "number", layer)
-    updateSight(wall, map, name, rows, size, grid, mode)
-    return true
+    local notify = mode ~= "Off" or #sightLayers(wall) > 0
+    local ok, detail = updateSight(wall, map, name, rows, size, grid, mode)
+    if notify then sightChanged(map) end
+    return ok, detail
 end
 
 local function proxyOf(wall)
@@ -224,11 +247,15 @@ function setHardness(path, value)
     return true
 end
 
-local function removeProxy(wall)
+local function removeProxy(wall, deletingToken)
     local ct = proxyOf(wall)
     if not ct then return end
     local token = CombatManager.getTokenFromCT(ct)
-    if token then token.delete() end
+    if token and deletingToken then
+        TokenManager.linkToken(ct, nil)
+    elseif token then
+        token.delete()
+    end
     DB.deleteNode(ct)
 end
 
@@ -271,6 +298,7 @@ local function ensureProxy(wall, map, x, y)
         if token.setPublicEdit then token.setPublicEdit(false) end
         if TokenManager.updateVisibility then TokenManager.updateVisibility(ct) end
     end
+    proxyTokens[DB.getPath(wall)] = token.getId()
     return ct, token, created
 end
 
@@ -349,7 +377,8 @@ end
 local function onWounds(field)
     if writingProxy or not Session.IsHost then return end
     local ct = DB.getParent(field)
-    local wall = ct and findWall(DB.getValue(ct, "pf1wd_wall", ""))
+    local path = ct and DB.getValue(ct, "pf1wd_wall", "")
+    local wall = path and not removing[path] and findWall(path)
     if not wall or DB.getValue(wall, "proxy", "") ~= DB.getPath(ct) or number(wall, "manual_damage") == 1 then return end
     local _, panel = section(wall, number(wall, "selected_column"), number(wall, "selected_level"))
     if not panel then return end
@@ -404,23 +433,41 @@ function redrawWall(path)
     end
 end
 
-function removeWall(path)
-    local wall = ready and Session.IsHost and findWall(path)
-    if not wall then return end
+local function removeOwned(wall, source)
     local map = DB.findNode(DB.getValue(wall, "map", ""))
-    if map then
-        local remaining = PF1WallDrawRender.eraseSight(map, sightLayers(wall))
-        DB.setValue(wall, "sight_layers", "string", table.concat(remaining, " "))
-        DB.setValue(wall, "sight_guide", "number", -1)
-        if #remaining > 0 then return nil, "Could not remove the wall's LoS layers. Try again." end
-        if not PF1WallDrawRender.erase(map, number(wall, "layer", -1)) then return nil, "Could not remove the wall graphics." end
-    end
+    if not map then return nil, "Open the wall's map before removing it." end
+    local cleared, reason = clearSight(wall, map)
+    local erased = cleared and PF1WallDrawRender.erase(map, number(wall, "layer", -1))
+    sightChanged(map)
+    if not cleared then return nil, reason end
+    if not erased then return nil, "Could not remove the wall graphics." end
+    DB.setValue(wall, "layer", "number", -1)
     if manualWall(wall) then
-        local token = mapMarker(wall)
+        local token = not source and mapMarker(wall)
         if token then token.delete() end
-    else removeProxy(wall) end
+    elseif source ~= "tracker" then
+        removeProxy(wall, source == "token")
+    end
     DB.deleteNode(wall)
     return true
+end
+
+local function removeManaged(path, source)
+    local wall = ready and Session.IsHost and findWall(path)
+    if not wall or removing[path] then return end
+    removing[path] = true
+    local ok, removed, reason = pcall(removeOwned, wall, source)
+    removing[path] = nil
+    if source or (ok and removed) then proxyTokens[path] = nil end
+    if not ok then
+        if Debug and Debug.console then Debug.console("Wall Draw removal", removed) end
+        return nil, "Could not finish wall cleanup. Retry Remove wall."
+    end
+    return removed, reason
+end
+
+function removeWall(path)
+    return removeManaged(path)
 end
 
 function wallsOnMap(mapPath)
@@ -650,6 +697,55 @@ local function onDoubleClick(token)
     end
 end
 
+local function removeFromEvent(path, source)
+    local _, reason = removeManaged(path, source)
+    if reason then tell(reason) end
+    local dialog = Interface and Interface.findWindow and Interface.findWindow("pf1wd_manage", "")
+    if dialog and dialog.refresh then dialog.refresh() end
+end
+
+-- CoreRPG unlinks the token from its CT record during onDelete. The cached
+-- id is only a hint: require the original map and reciprocal CT link too.
+local function onTokenDelete(token)
+    if not Session.IsHost or PF1WallDrawSight.isBusy() then return end
+    local map = token.getContainerNode()
+    if not map then return end
+    local mapPath, id = DB.getPath(map), tonumber(token.getId())
+    if not id or id < 0 then return end
+    for _, path in ipairs(wallsOnMap(mapPath)) do
+        local wall = not removing[path] and findWall(path)
+        if wall and manualWall(wall) then
+            if number(wall, "map_marker", -1) == id and token.getName
+                and token.getName() == DB.getValue(wall, "name", "") then
+                DB.setValue(wall, "map_marker", "number", -1)
+                return removeFromEvent(path, "token")
+            end
+        elseif wall and proxyTokens[path] == id then
+            local ct = proxyOf(wall)
+            if ct then
+                local linked = DB.getValue(ct, "tokenrefnode", "")
+                local ref = DB.getValue(ct, "tokenrefid", "")
+                local unlinked = linked == "" and ref == "" and token.getName
+                    and token.getName() == DB.getValue(wall, "name", "")
+                if unlinked or (linked == mapPath and tonumber(ref) == id) then
+                    return removeFromEvent(path, "token")
+                end
+            end
+        end
+    end
+end
+
+-- CoreRPG clears wounds before deleting a combatant. Detach the wall first
+-- so the reset cannot restore a breached section during tracker cleanup.
+local function onPreDeleteCombatant(ct)
+    local path = DB.getValue(ct, "pf1wd_wall", "")
+    local wall = Session.IsHost and not removing[path] and findWall(path)
+    if wall and not manualWall(wall) and DB.getValue(wall, "proxy", "") == DB.getPath(ct) then
+        DB.setValue(wall, "proxy", "string", "")
+        removeFromEvent(path, "tracker")
+    end
+end
+
 function isReady()
     return ready
 end
@@ -663,16 +759,27 @@ function onTabletopInit()
     end
     ready = PF1SpellTargeting.registerWallPlacementProvider(offerPlacement, PF1WallDrawProfiles.matchesSpell)
     if ready and Session.IsHost then
-        if Token and Token.addEventHandler then Token.addEventHandler("onDoubleClick", onDoubleClick) end
+        if Token and Token.addEventHandler then
+            Token.addEventHandler("onDoubleClick", onDoubleClick)
+            Token.addEventHandler("onDelete", onTokenDelete)
+        end
         if not PF1SpellTargeting.hasNativeCasting() then return end
+        if CombatManager and CombatManager.setCustomPreDeleteCombatantHandler then
+            CombatManager.setCustomPreDeleteCombatantHandler(onPreDeleteCombatant)
+        end
         DB.addHandler("combattracker.list.*.wounds", "onUpdate", onWounds)
         local root = DB.findNode(wallRoot)
-        if root and EffectManager and EffectManager.addEffectByTable then
+        if root then
             for _, wall in ipairs(DB.getChildList(root)) do
                 local ct = proxyOf(wall)
                 if ct then
-                    ensureSkipTurn(ct)
-                    sizeProxy(wall, ct, CombatManager.getTokenFromCT(ct))
+                    if DB.getValue(ct, "tokenrefnode", "") == DB.getValue(wall, "map", "") then
+                        proxyTokens[DB.getPath(wall)] = tonumber(DB.getValue(ct, "tokenrefid", ""))
+                    end
+                    if EffectManager and EffectManager.addEffectByTable then
+                        ensureSkipTurn(ct)
+                        sizeProxy(wall, ct, CombatManager.getTokenFromCT(ct))
+                    end
                 end
             end
         end

@@ -187,11 +187,14 @@ function available()
         and File and File.getCampaignFolder and File.saveTextFile and File.openTextFile
 end
 
--- Several IDs mean one asset per straight run. A single layer can also
--- hold the entire wall when the engine omits or misaligns asset metadata.
-function write(map, ids, runs, mode)
-    if not available() or not modes[mode] then return false, "LoS API unavailable" end
-    if type(ids) == "number" then ids = { ids } end
+function isBusy()
+    return busy == true
+end
+
+-- Both placement and removal need the live image, including module overrides.
+-- With no runs this is a read-only check of a single batch of deleted IDs.
+local function inspect(map, ids, runs, mode)
+    if not available() then return false, "LoS API unavailable" end
     local folder, record = File.getCampaignFolder(), DB.getParent(map)
     -- image.id-00010.image@Module has an <image> field in the export.
     local path = DB.getPath(map)
@@ -218,12 +221,20 @@ function write(map, ids, runs, mode)
             if not snapshot then return false end
         end
         original = snapshot
+        local layers = indexLayers(original.value)
+        if not runs then
+            if not next(layers) then reason = "No layers in export"; return false end
+            local remaining = {}
+            for _, id in ipairs(ids) do
+                if layers[id] then remaining[#remaining + 1] = id end
+            end
+            return remaining
+        end
         reason = "Unknown map format"
         local major, minor = original.root:match("%f[%w]version%s*=%s*['\"](%d+)%.(%d+)")
         -- Before 4.6, FG exported occluders in world coordinates. We can
         -- verify these assets, but only rewrite known layer-local formats.
         local legacy = major and (tonumber(major) < 4 or (tonumber(major) == 4 and tonumber(minor) < 6))
-        local layers = indexLayers(original.value)
         if #ids == #runs then
             local verified = true
             for i, layerId in ipairs(ids) do
@@ -288,7 +299,19 @@ function write(map, ids, runs, mode)
     if copy then pcall(DB.deleteNode, copy) end
     pcall(File.saveTextFile, filename, "")
     busy = nil
-    if ok and applied then return true end
+    if ok and applied then return applied end
     if not ok and Debug and Debug.console then Debug.console("Wall Draw LoS - " .. reason, applied) end
     return false, reason, retrySingle
+end
+
+function remaining(map, ids)
+    return inspect(map, ids)
+end
+
+-- Several IDs mean one asset per straight run. A single layer can also
+-- hold the entire wall when the engine omits or misaligns asset metadata.
+function write(map, ids, runs, mode)
+    if not runs or not modes[mode] then return false, "LoS API unavailable" end
+    if type(ids) == "number" then ids = { ids } end
+    return inspect(map, ids, runs, mode)
 end
