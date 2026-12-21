@@ -1,6 +1,6 @@
 # Implementation and verification report
 
-PF1 Map & Geometry Manager 0.4.0 is a standalone host service with an owner-editable PC configuration. It leaves native callback chains, movement approval, targeting and CT action resolution intact. No native source or reference archives ship with the extension. The single-color widget texture was generated for this package. Dialog frames, controls and Open Sans fonts are local copies from Spell Targeting with the included font license.
+PF1 Map & Geometry Manager 0.5.0 is a standalone host service with an owner-editable PC configuration. It leaves native callback chains, movement approval, targeting and CT action resolution intact. No native source or reference archives ship with the extension. The single-color widget texture was generated for this package. Dialog frames, controls and Open Sans fonts are local copies from Spell Targeting with the included font license.
 
 ## Integration evidence
 
@@ -161,9 +161,11 @@ An initial run took 67.26 ms median for combat. Skipping exposure allocation at 
 
 The automated suite covers the pure geometry, synthetic XML, host and client mocks, timers, widget calls, command dispatch, workload and archive contents. FGU rendering, supported timer signatures, callback order, ownership changes, drag sampling, exact map origin, rotated image layers, module maps, masked areas and co-loaded extensions still require the [tabletop plan](TESTING.md). This build assumes regular square grids with a positive image size, complete grid cells, CT footprints of at most 32 cells per side, automatic reach up to 64 grid steps and exported wall spans up to 4096 cells. Extreme or unsupported data should be checked with the GM.
 
-## Teleportation in 0.4.0
+## Teleportation in 0.5.0
 
 CoreRPG's TokenManager handles native onMove and TokenMoveManager listens for planned paths. Neither is replaced. The existing travel executor routes its teleport type to the same batch as the standalone API. The participant guard spans synchronous writes and rollback. Late onMove reads the already reconciled cell. The registry migrates occupancy before any reach rebuild, reuses wall geometry and refreshes unmoved soft-cover screens near either endpoint. The map epoch invalidates path and tactical snapshots.
+
+Teleport requests normalize CT references to paths before transport. Formation requests translate every token by a common offset. Individual requests project one snapped top-left cell per CT path and join the same pipeline at the requested footprint. Compass bearings apply only to teleport direction inputs.
 
 Landing uses MGGrid.placement with a set of departing CT IDs. Competing endpoints are resolved in one bounded minimum-total-distance assignment. In addition to the cell work budget, the solver stops at 65,536 stored options. It never sweeps the path between endpoints. Automatic LOS updates remain on hold.
 

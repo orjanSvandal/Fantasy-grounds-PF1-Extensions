@@ -209,6 +209,10 @@ local function barriers(m,a,saved)
     end
 end
 
+local function teleportHelp()
+    say("/mgteleport list | calc|check|go INDEX xy X Y [radius] or dir FEET BEARING [radius]")
+    say("Use 0 north, 90 east, 180 south, 270 west. For individual positions use each X1 Y1 X2 Y2 ... [radius] in list order.")
+end
 local function teleport(words)
     local group=selectedActors(true)
     if #group==0 then return say("Select one or more CT tokens on the same map.") end
@@ -218,14 +222,23 @@ local function teleport(words)
         for i,a in ipairs(group) do say(i.." | "..a.name.." "..coords(a).." "..a.id) end
         return
     end
-    local x,y,radius=tonumber(words[4]),tonumber(words[5]),tonumber(words[6])
-    if not group[index] or (mode~="calc" and mode~="check" and mode~="go") or not x or not y
-        or (kind~="xy" and kind~="dir") or (words[6] and not radius) or words[7] then
-        return say("/mgteleport list | calc|check|go INDEX xy X Y [radius] or dir FEET DEGREES [radius]")
+    local count=kind=="each" and #group or 1
+    local last=3+2*count
+    if not group[index] or (mode~="calc" and mode~="check" and mode~="go")
+        or (kind~="xy" and kind~="dir" and kind~="each") or #words<last or #words>last+1 then
+        return teleportHelp()
     end
-    local q={anchor=group[index].id,tokens={},radius=radius}
+    local q={anchor=group[index].id,tokens={},radius=tonumber(words[last+1])}
+    if words[last+1] and not q.radius then return teleportHelp() end
     for i,a in ipairs(group) do q.tokens[i]=a.id end
-    if kind=="xy" then q.position={x=x,y=y} else q.distance,q.direction=x,y end
+    if kind=="each" then q.destinations={} end
+    for i=1,count do
+        local x,y=tonumber(words[2*i+2]),tonumber(words[2*i+3])
+        if not x or not y then return teleportHelp() end
+        if kind=="each" then q.destinations[q.tokens[i]]={x=x,y=y}
+        elseif kind=="xy" then q.position={x=x,y=y}
+        else q.distance,q.direction=x,y end
+    end
     local function report(r)
         say("Teleport "..(r.status or "projection").." "..(r.reason or r.search or ""))
         for _,t in ipairs(r.tokens) do
@@ -260,7 +273,7 @@ function run(cmd,args)
     end
     if cmd=="teleport" then return teleport(words) end
     if cmd=="help" then
-        say("/mgteleport list | calc|check|go INDEX xy X Y [radius] or dir FEET DEGREES [radius]")
+        teleportHelp()
         say("/mgcoverdebug on|off|1-16 for adjacent melee. Select attacker and target.")
         say("/mgstep, /mgcharge, /mgprofiles, /mgpositions, /mgflank, /mgvalidate, /mgmove speed 100|0, /mgmove, /mgcancelmove")
         say("/mgstatus, /mgrefresh, /mgwatch on|off|probe|check, /mgdebug on|off, /mgstats [reset], /mgmovementdebug on|off")

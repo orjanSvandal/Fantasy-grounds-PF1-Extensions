@@ -4,6 +4,9 @@ local function identify(ref)
     if type(ref)=="string" then return ref end
     if ref then return MGNative.resolve(ref) end
 end
+local function copyPosition(p)
+    if type(p)=="table" and finite(p.x) and finite(p.y) then return {x=p.x,y=p.y} end
+end
 function normalize(q)
     if type(q)~="table" or type(q.tokens)~="table" or #q.tokens==0 then return nil,"missing participants" end
     local r={anchor=identify(q.anchor),tokens={},radius=q.radius}
@@ -18,15 +21,30 @@ function normalize(q)
     end
     if #r.tokens~=#q.tokens then return nil,"invalid participant list" end
     for i=1,#q.tokens do if not r.tokens[i] then return nil,"sparse participant list" end end
-    if q.position~=nil then
-        local p=q.position
-        if type(p)~="table" or not finite(p.x) or not finite(p.y) or q.distance~=nil or q.direction~=nil then
-            return nil,"expected position or distance and direction"
+    local polar=q.distance~=nil or q.direction~=nil
+    if (q.position~=nil and polar) or (q.destinations~=nil and (q.position~=nil or polar)) then
+        return nil,"choose only one teleport destination method"
+    end
+    if q.destinations~=nil then
+        if type(q.destinations)~="table" then return nil,"invalid destinations" end
+        -- Resolve aliases before checking uniqueness and before client JSON encoding.
+        r.destinations={}
+        for ref,p in pairs(q.destinations) do
+            local id=identify(ref)
+            if not seen[id] then return nil,"destination for nonparticipant" end
+            if r.destinations[id] then return nil,"duplicate destination" end
+            r.destinations[id]=copyPosition(p)
+            if not r.destinations[id] then return nil,"invalid individual destination" end
         end
-        r.position={x=p.x,y=p.y}
+        for _,id in ipairs(r.tokens) do
+            if not r.destinations[id] then return nil,"missing individual destination" end
+        end
+    elseif q.position~=nil then
+        r.position=copyPosition(q.position)
+        if not r.position then return nil,"invalid anchor position" end
     elseif finite(q.distance) and q.distance>=0 and finite(q.direction) then
         r.distance,r.direction=q.distance,q.direction%360
-    else return nil,"invalid distance or direction" end
+    else return nil,"expected position, distance and direction, or destinations" end
     if r.radius~=nil and (not finite(r.radius) or r.radius<0) then return nil,"invalid alternative radius" end
     return r
 end
@@ -45,21 +63,31 @@ end
 function calculate(q)
     local a,m=resolve(q.anchor)
     if not m then return nil,"anchor unavailable" end
-    local x,y
-    if q.position then x,y=q.position.x,q.position.y
-    else
-        local angle=q.direction*math.pi/180
-        x,y=a.x+q.distance/m.units*math.cos(angle),a.y+q.distance/m.units*math.sin(angle)
+    local r={map=m.id,type="teleport",cost=0,anchor=a.id,tokens={}}
+    if not q.destinations then
+        local x,y
+        if q.position then x,y=q.position.x,q.position.y
+        else
+            -- Compass bearings clockwise from north. Map Y increases south.
+            local angle=q.direction*math.pi/180
+            local cells=q.distance/m.units
+            x,y=a.x+cells*math.sin(angle),a.y-cells*math.cos(angle)
+        end
+        x,y=MGGrid.snap(x),MGGrid.snap(y)
+        if math.abs(x)>=1000000 or math.abs(y)>=1000000 then return nil,"destination out of supported range" end
+        r.destination=MGGrid.point(x,y,a.size)
+        r.dx,r.dy=x-a.x,y-a.y
     end
-    x,y=MGGrid.snap(x),MGGrid.snap(y)
-    if math.abs(x)>=1000000 or math.abs(y)>=1000000 then return nil,"destination out of supported range" end
-    local dx,dy=x-a.x,y-a.y
-    local r={map=m.id,type="teleport",cost=0,anchor=a.id,destination=MGGrid.point(x,y,a.size),
-        dx=dx,dy=dy,tokens={}}
     for i,id in ipairs(q.tokens) do
         local body=resolve(id)
         if not body or body.map~=m.id then return nil,"participant unavailable or on another map" end
-        local p=MGGrid.point(body.x+dx,body.y+dy,body.size)
+        local x,y
+        if q.destinations then
+            local target=q.destinations[id]
+            x,y=MGGrid.snap(target.x),MGGrid.snap(target.y)
+        else x,y=body.x+r.dx,body.y+r.dy end
+        if math.abs(x)>=1000000 or math.abs(y)>=1000000 then return nil,"destination out of supported range" end
+        local p=MGGrid.point(x,y,body.size)
         r.tokens[i]={id=id,original=MGGrid.point(body.x,body.y,body.size),requested=p,footprint=MGGrid.cells(p)}
     end
     return r

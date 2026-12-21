@@ -2,9 +2,43 @@
 
 Check `PF1MapGeometry and PF1MapGeometry.version == 1` at tabletop initialization or later. Call functions with a dot. The namespace and version can be checked on either side. **Host only**, except for the two client entry points in the [teleportation API](TELEPORT.md). Host-only calls return `nil, "host only"` on clients. Keep spatial records and debug output private. Owner ranged previews and teleport results use private OOB messages.
 
-## Teleportation in 0.4.0
+## Teleportation in 0.5.0
 
 See [request schema, results, working examples and commands](TELEPORT.md). Both sides can project visible footprints with `calculateTeleport(request)` and submit `requestTeleport(request,callback)`. The host also provides `validateTeleport(request)` and strict `executeTeleport(request)`. The high-level request handles GM review internally. Only the host validates, resolves collisions and moves tokens.
+
+Check `PF1MapGeometry.teleportVersion == 2` for individual destinations and compass bearings. In 0.4.0 this field was absent. The shared API stays at v1.
+
+Every teleport call takes `{anchor=ctRef, tokens={ctRef,...}, radius=optionalMapDistance, ...}`. Choose exactly one destination method.
+
+| Method | Fields | Effect |
+| --- | --- | --- |
+| Anchor position | `position={x=12,y=8}` | Translate the formation to the anchor's top-left cell. |
+| Compass bearing | `distance=30, direction=90` | Translate the formation 30 map units east before snapping. |
+| Individual | `destinations={[a]={x=12,y=8}, [b]={x=4,y=15}}` | Snap each participant's own top-left cell independently. |
+
+**Teleport direction changed in 0.5.0.** Use clockwise bearings with north 0°, east 90°, south 180°, west 270°. To preserve a 0.4.0 direction use `(oldDirection + 90) % 360`. Other geometry and movement angles are unchanged.
+
+Use exactly one destination key per participating CT actor. The anchor is required and moves only if listed. Keys can be CT paths, nodes, actors or linked token references. Missing, extra or duplicate resolved IDs and mixed methods return `nil,reason`. Individual results use `tokens[i].requested` and `tokens[i].footprint` in input order. There is no shared `destination,dx,dy` for this method. Host validation treats original participant cells as vacated and checks all final footprints together.
+
+```lua
+-- Host example. Replace CT paths with the actors on your map.
+local geo = PF1MapGeometry
+local caster = "combattracker.list.id-00001"
+local a, b = "combattracker.list.id-00002", "combattracker.list.id-00003"
+local request = {
+    anchor=caster, tokens={a,b}, radius=15,
+    destinations={[a]={x=12,y=8}, [b]={x=4,y=15}}
+}
+local preview = assert(geo.calculateTeleport(request))
+local check = assert(geo.validateTeleport(request))
+Debug.console(preview.tokens[1].requested.x,check.valid)
+local id,why = geo.requestTeleport(request,function(result)
+    Debug.console(result.operationID,result.status)
+end)
+if not id then Debug.console(why) end
+```
+
+Use `executeTeleport(request)` for strict host execution without GM review. Client submissions retain the [owned-PC and visibility restrictions](TELEPORT.md#authority-and-transport).
 
 ## Values and lifetime
 

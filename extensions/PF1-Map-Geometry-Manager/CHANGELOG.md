@@ -1,5 +1,11 @@
 # Map & Geometry Manager changelog
 
+## 0.5.0
+
+- Accept one explicit destination per participant in all four teleport calls and the GM command's `each` mode. Resolve CT aliases and reject missing, duplicate, extra and mixed destination inputs before movement.
+- **Breaking change for teleport direction**. Bearings now run clockwise from north (0°), through east (90°), south (180°) and west (270°). Migrate 0.4.0 inputs with `(oldDirection + 90) % 360`. Other angle conventions are unchanged.
+- Extend Lua coverage for swaps, cycles, mixed footprints, GM decisions, rollback, ownership and compass bearings. Live FGU checks remain outstanding.
+
 ## 0.4.0
 
 - Add formation projection, landing checks, bounded joint alternative placement and direct group teleportation to API v1.
