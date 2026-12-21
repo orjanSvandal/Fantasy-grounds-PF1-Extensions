@@ -9,7 +9,7 @@ local function loadScript(name,path)
     return env
 end
 for name,file in pairs({TRRegistry="registry",PF1TR="engine",TRNative="native",TRSpace="space",
-    TRManager="manager",TRRecords="records",TRPrompt="prompt"}) do loadScript(name,root.."scripts/"..file) end
+    TRManager="manager",TRConditions="conditions",TRRecords="records",TRPrompt="prompt"}) do loadScript(name,root.."scripts/"..file) end
 local source={id="combattracker.list.enemy"}
 local defender={id="combattracker.list.guard",aoo=0,aoomax=1}
 local blade={id=source.id..".weaponlist.blade",name="Blade",pf1ad_damage_link=""}
@@ -103,6 +103,16 @@ end
 PF1AutoDamage.onTabletopInit()
 assert(PF1AutoDamage.enabled())
 TRRecords.install=noop
+local applied=0
+ActionHealthD20={apply=function() applied=applied+1 end}
+local function incoming(msg)
+    ActionHealthD20.apply(source,defender,msg.roll)
+end
+if native then
+    local damageCore=loadScript("testIncoming",native.."/CoreRPG/scripts/manager_action_damage_d20")
+    UtilityManager={decodeRollFromOOB=function(msg) return msg.roll end}
+    incoming=damageCore.handleApplyDamage
+end
 TRManager.onTabletopInit()
 local api=PF1TR.api
 local guard={id="guard",owner=defender.id,event="attack",phase="before",enabled=true,
@@ -124,6 +134,30 @@ end
 for _,name in ipairs({"PFRPG","3.5E"}) do
     Session.RulesetName=name
     defender.aoo=0
+    -- Simulate a player sending damage to the host. Only the local
+    -- evaluator can grant a prompt, even if the roll claims the opposite.
+    local allow=false
+    PF1StatEffects={API_VERSION=1,evaluateCondition=function(s,ctx)
+        assert(Session.IsHost and s=="[SOURCE.HD] > [OWNER.HD]" and ctx.OWNER==defender
+            and ctx.SOURCE==source and ctx.TARGET==defender)
+        return allow
+    end}
+    api.register({id="shield",name="Shield",event="damage",phase="apply",owner=defender.id,
+        enabled=true,target="self",conditions={{kind="powerwords",value="[SOURCE.HD] > [OWNER.HD]"}}})
+    local function damageMessage()
+        incoming({sSourceNode=source.id,sTargetNode=defender.id,
+            roll={sType="damage",nTotal=8,conditionResults={powerwords=not allow}}})
+    end
+    local initial=applied
+    damageMessage()
+    assert(applied==initial+1 and not next(dialogs))
+    allow=true
+    damageMessage()
+    assert(applied==initial+1)
+    answer("shield",false)
+    assert(applied==initial+2 and not next(api.pending()))
+    api.remove("shield")
+    PF1StatEffects=nil
     api.register(guard)
     local c,m,d,n,h=chat,comparisons,damage,completed,throws
     local roll=attack()
@@ -219,10 +253,16 @@ p=assert(dialogs.pf1tr_prompt).data
 assert(TRPrompt.choose(p,{},false) and defender.aoo==0)
 put(source,11,2,"foe")
 assert(not next(dialogs))
-print("Geometry 0.2.0 departure, large footprint, active reach, AoO, reset and decline passed")
+print("Geometry departure, large footprint, active reach, AoO, reset and decline passed")
 
 -- Movement driven by the Geometry executor pauses before the write.
 MGNative={commitStep=function(a,to) put(source,to.x,a.size,"foe"); return true end}
+-- Geometry 0.4+ relocates teleports outside the physical step path.
+function MGNative.teleportBatch(m,rows)
+    assert(#rows==1 and rows[1].id==source.id)
+    MGRegistry.relocate(m,{[source.id]=rows[1].requested})
+    return true
+end
 local function travel(kind)
     put(source,6,2,"foe")
     local id,state=PF1MapGeometry.executeMovement(source.id,{MGGrid.point(6,8,2),MGGrid.point(7,8,2)},{type=kind})
@@ -235,6 +275,7 @@ answer("leave",false)
 assert(state.status=="completed" and not next(dialogs) and defender.aoo==0)
 assert(travel("step").status=="completed" and not next(dialogs))
 assert(travel("teleport").status=="completed" and not next(dialogs))
+assert(PF1MapGeometry.getActor(source.id).x==7)
 state=travel("normal")
 assert(PF1MapGeometry.cancelMovement(state.movementID) and not next(dialogs) and not next(api.pending()))
 state=travel("normal")

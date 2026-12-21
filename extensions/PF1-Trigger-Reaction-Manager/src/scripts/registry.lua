@@ -115,6 +115,7 @@ function new(env)
         for k,v in pairs(r) do copy[k]=v end
         r=copy
         r.ready=nil
+        r.conditionErrors=nil
         r.costs=r.costs or {}
         index(r,true)
         return r
@@ -197,6 +198,15 @@ function new(env)
             local def=a.conditions[c.kind]
             if not def or (def.events and not def.events[e.event]) then return false,"unsupported "..c.kind end
             local pass,detail=def.test(c,r,e)
+            if def.reportErrors then
+                if pass==nil and detail then
+                    r.conditionErrors=r.conditionErrors or {}
+                    if r.conditionErrors[c]~=detail then
+                        env.error((r.name or r.id).." / "..def.label..": "..detail)
+                        r.conditionErrors[c]=detail
+                    end
+                elseif r.conditionErrors then r.conditionErrors[c]=nil end
+            end
             if not pass then return false,detail or (pass==nil and "missing "..c.kind or "failed "..c.kind) end
         end
         if env.geometry then return env.geometry(r,e,token) end

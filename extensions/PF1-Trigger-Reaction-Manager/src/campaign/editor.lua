@@ -153,11 +153,16 @@ function addCondition()
     for k,def in pairs(PF1TR.conditions) do
         local outcomeField=k=="result" or k=="originalResult"
         if (not def.events or def.events[r.event]) and (not outcomeField or outcome.isVisible())
+            and (not def.available or def.available())
             and not (k=="critical" and beforeResult(r.phase)) then
             rows[#rows+1]={label=def.label or k,value=k}
         end
     end
     choose("Add condition",rows,function(item)
+        local def=PF1TR.conditions[item.value]
+        if not def or (def.available and not def.available()) then
+            return TRManager.report(item.label.." unavailable")
+        end
         local node=DB.createChild(DB.createChild(getDatabaseNode(),"conditions"))
         DB.setValue(node,"kind","string",item.value)
     end)
