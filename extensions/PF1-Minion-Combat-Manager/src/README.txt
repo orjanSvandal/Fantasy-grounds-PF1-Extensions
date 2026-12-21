@@ -1,4 +1,4 @@
-PF1 Minion Combat Manager 0.2.0
+PF1 Minion Combat Manager 0.2.1
 Host test build for PFRPG. Enable Map & Geometry Manager 0.3.0, Auto Damage
 1.5.1 and Trigger & Reaction Manager 0.1.3. Add Skill Checks 1.5.0 for
 Acrobatics. Use Auto Damage Always for unattended turns. Open a square-grid

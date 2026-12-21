@@ -17,6 +17,10 @@ python3 tools/build.py verify PF1-Minion-Combat-Manager
 
 Set FG_NATIVE to a private directory containing CoreRPG and 3.5E subdirectories to additionally exercise the shared CT parser and native comparisons. Reference announcements inspected for CoreRPG, 3.5E and PFRPG were dated 2026-10-06. Keep native files outside the repository. The five-orc fixture exercises the real geometry service, controller and Auto Damage contexts in both modes. It simulates CT, token writes, native results including a critical confirmation, and delayed HP application. A separate integration fixture exercises the Auto Damage and reaction wrappers with a delayed health application.
 
+## Startup regression
+
+The tactical fixture loads Minion scripts without Lua globals and restores them before the first weapon lookup. In FGU, remove older copies, start a PFRPG campaign with 0.2.1 and confirm the startup announcement appears without an MCMWeapons error. Check a longbow and a longspear on successive NPC turns.
+
 ## Dialog and route regression checks
 
 - Confirm the launcher shows PF1 Minion Combat Manager. Try light and dark themes. Check all dialogs, both checkbox states and hovered, pressed and idle buttons. Verify the host-only CT button remains readable.
@@ -35,7 +39,7 @@ Record FGU version, ruleset dates, versions of all enabled extensions, host/clie
 6. Remove a token, move a target after selection, block a route, close a map, delete a target, kill the actor during a reaction, and manually change initiative during a roll. Confirm no further automated work on the old turn. Disable each dependency separately and verify manual combat. Simulate lost and repeated notifications in Lua. Verify timeout with timers and manual recovery without them.
 7. In separate 3.5E and PFRPG campaigns check the shared providers alone and together with Trigger & Reaction Manager. Compare ordinary host and player attack clicks, dragged attacks, Full Attack, prompts and native HP changes against baseline. Minion Combat Manager should only be enabled for PFRPG.
 
-## Tactical acceptance checks for 0.2.0
+## Tactical acceptance checks for 0.2.1
 
 The package fixture runs real Geometry and Auto Damage alternative expansion against simulated records and callback providers. It prints CPU time averaged over five plans with eight opponents and four routines. This does not measure FGU rendering, networking or campaign performance.
 

@@ -16,35 +16,6 @@ local function missiles(kind,count,groups)
         register(list,{kind=kind,increment=distance,increments=count})
     end
 end
-missiles("projectile",10,{
-    [20]="blowgun",[30]="hand crossbow|repeating hand crossbow",
-    [40]="tube arrow shooter",[50]="sling|atlatl|kestros",
-    [60]="shortbow",[70]="composite shortbow",
-    [80]="light crossbow|repeating light crossbow|double crossbow|underwater light crossbow|halfling sling staff",
-    [100]="longbow",[110]="composite longbow",
-    [120]="heavy crossbow|repeating heavy crossbow|underwater heavy crossbow"
-})
-missiles("thrown",5,{
-    [5]="keros oil|star candle firework",
-    [10]="dagger|club|throwing axe|trident|bolas|shuriken|starknife|dan bong|harpoon|iron brush|lungchuan tamo|sibat|throwing shield|wahaika|wooden stake|wushu dart|acid|alchemist s fire|holy water|tanglefoot bag|alkali flask|burst jar|flash powder|fuse grenade|ghast retch flask|itching powder|liquid ice|pellet grenade|shard gel|sneezing powder|tangleburn bag",
-    [15]="hunga munga",
-    [20]="spear|shortspear|dart|light hammer|pilum|aklys|kyoketsu shoge|rope dart|thunderstone|bottled lightning",
-    [30]="javelin|chakram|boomerang",[50]="amentum"
-})
-missiles("thrown",1,{[10]="net|snag net"})
-missiles("early firearm",5,{
-    [10]="buckler gun|coat pistol|dagger pistol|fire lance|sword cane pistol",
-    [20]="pistol|double barreled pistol|pepperbox|dragon pistol",
-    [30]="axe musket|culverin|warhammer musket",[40]="musket|double barreled musket",[50]="double hackbut"
-})
-missiles("advanced firearm",10,{[20]="revolver|shotgun|double barreled shotgun",[80]="rifle|pepperbox rifle"})
-register("glaive|longspear|guisarme|lance|ranseur|bardiche|bec de corbin|bill|double chained kama|flying blade|glaive guisarme|hooked lance|horsechopper|kusarigama|kyoketsu shoge|lucerne hammer|mancatcher|meteor hammer|naginata|rhomphaia|tepoztopilli|tri point double edged sword|fauchard|dwarven longhammer|dwarven longaxe|branched spear|boarding pike|longaxe|longhammer|elven branched spear|gill hook|dwarven giant sticker",{reach=true})
-register("whip|scorpion whip",{reach=true,adjacent=true,fixed=15,provokes=true})
-register("spiked chain|chain spiked",{reach=false})
-register("meteor hammer|kusarigama|double chained kama|kyoketsu shoge",{alternateHead=true})
-register("bite|claw|claws|gore|slam|slams|sting|stings|talon|talons|tentacle|tentacles|tail slap|wing|wings|hoof|hooves|pincer|pincers|tendril|tongue|tail spike|vine|quills|rake|rakes|unarmed strike",{natural=true})
-register("dagger|club|spear|shortspear|light hammer|throwing axe|trident|starknife|dan bong|iron brush|lungchuan tamo|kyoketsu shoge|sibat|wahaika|wooden stake|aklys|throwing shield|chakram|hunga munga|dagger pistol|axe musket|warhammer musket|sword cane pistol",{dual=true})
-
 local aliases={
     ["long bow"]="longbow",["short bow"]="shortbow",["long spear"]="longspear",["short spear"]="shortspear",
     ["comp longbow"]="composite longbow",["comp shortbow"]="composite shortbow",
@@ -60,10 +31,46 @@ local aliases={
     ["pistol coat"]="coat pistol",["pistol dagger"]="dagger pistol",["pistol double barreled"]="double barreled pistol"
 }
 local modifiers={}
-for key in ("mwk masterwork mastercrafted adamantine mithral silver silvered alchemical darkwood cold iron steel magical magic flaming frost shocking corrosive holy unholy keen returning seeking distance ghost touch bane vicious agile brilliant energy burst thundering oversized large medium small tiny huge colossal gargantuan melee ranged thrown projectile"):gmatch("%S+") do
-    modifiers[key]=true
+local initialized=false
+
+-- FGU may not expose Lua globals until after script loading.
+local function initializeCatalog()
+    missiles("projectile",10,{
+        [20]="blowgun",[30]="hand crossbow|repeating hand crossbow",
+        [40]="tube arrow shooter",[50]="sling|atlatl|kestros",
+        [60]="shortbow",[70]="composite shortbow",
+        [80]="light crossbow|repeating light crossbow|double crossbow|underwater light crossbow|halfling sling staff",
+        [100]="longbow",[110]="composite longbow",
+        [120]="heavy crossbow|repeating heavy crossbow|underwater heavy crossbow"
+    })
+    missiles("thrown",5,{
+        [5]="keros oil|star candle firework",
+        [10]="dagger|club|throwing axe|trident|bolas|shuriken|starknife|dan bong|harpoon|iron brush|lungchuan tamo|sibat|throwing shield|wahaika|wooden stake|wushu dart|acid|alchemist s fire|holy water|tanglefoot bag|alkali flask|burst jar|flash powder|fuse grenade|ghast retch flask|itching powder|liquid ice|pellet grenade|shard gel|sneezing powder|tangleburn bag",
+        [15]="hunga munga",
+        [20]="spear|shortspear|dart|light hammer|pilum|aklys|kyoketsu shoge|rope dart|thunderstone|bottled lightning",
+        [30]="javelin|chakram|boomerang",[50]="amentum"
+    })
+    missiles("thrown",1,{[10]="net|snag net"})
+    missiles("early firearm",5,{
+        [10]="buckler gun|coat pistol|dagger pistol|fire lance|sword cane pistol",
+        [20]="pistol|double barreled pistol|pepperbox|dragon pistol",
+        [30]="axe musket|culverin|warhammer musket",[40]="musket|double barreled musket",[50]="double hackbut"
+    })
+    missiles("advanced firearm",10,{[20]="revolver|shotgun|double barreled shotgun",[80]="rifle|pepperbox rifle"})
+    register("glaive|longspear|guisarme|lance|ranseur|bardiche|bec de corbin|bill|double chained kama|flying blade|glaive guisarme|hooked lance|horsechopper|kusarigama|kyoketsu shoge|lucerne hammer|mancatcher|meteor hammer|naginata|rhomphaia|tepoztopilli|tri point double edged sword|fauchard|dwarven longhammer|dwarven longaxe|branched spear|boarding pike|longaxe|longhammer|elven branched spear|gill hook|dwarven giant sticker",{reach=true})
+    register("whip|scorpion whip",{reach=true,adjacent=true,fixed=15,provokes=true})
+    register("spiked chain|chain spiked",{reach=false})
+    register("meteor hammer|kusarigama|double chained kama|kyoketsu shoge",{alternateHead=true})
+    register("bite|claw|claws|gore|slam|slams|sting|stings|talon|talons|tentacle|tentacles|tail slap|wing|wings|hoof|hooves|pincer|pincers|tendril|tongue|tail spike|vine|quills|rake|rakes|unarmed strike",{natural=true})
+    register("dagger|club|spear|shortspear|light hammer|throwing axe|trident|starknife|dan bong|iron brush|lungchuan tamo|kyoketsu shoge|sibat|wahaika|wooden stake|aklys|throwing shield|chakram|hunga munga|dagger pistol|axe musket|warhammer musket|sword cane pistol",{dual=true})
+    for key in ("mwk masterwork mastercrafted adamantine mithral silver silvered alchemical darkwood cold iron steel magical magic flaming frost shocking corrosive holy unholy keen returning seeking distance ghost touch bane vicious agile brilliant energy burst thundering oversized large medium small tiny huge colossal gargantuan melee ranged thrown projectile"):gmatch("%S+") do
+        modifiers[key]=true
+    end
+    initialized=true
 end
+
 function normalize(label)
+    if not initialized then initializeCatalog() end
     local text=label:lower():gsub("%b()"," "):gsub("%b[]"," "):gsub("[%+%-]%d+"," "):gsub("[^%a]+"," ")
     local words={}
     for w in text:gmatch("%a+") do words[#words+1]=w end

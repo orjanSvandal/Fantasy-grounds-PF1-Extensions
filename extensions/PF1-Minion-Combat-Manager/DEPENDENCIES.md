@@ -1,4 +1,4 @@
-# Host integration contracts for 0.2.0
+# Host integration contracts for 0.2.1
 
 Minion Combat Manager loads at 1250. No provider changes or client requests are required.
 

@@ -1,9 +1,12 @@
 -- Run from repository root, Lua 5.1. Real Geometry and NPC alternatives,
 -- simulated native record parser, tracker, map commits and provider callbacks.
 local function loadScript(name,path)
-    local env=setmetatable({},{__index=_G})
+    -- FGU can load script bodies before exposing Lua globals such as pairs.
+    local env={}
     _G[name]=env
+    if not name:match("^MCM") then setmetatable(env,{__index=_G}) end
     setfenv(assert(loadfile(path)),env)()
+    setmetatable(env,{__index=_G})
 end
 for _,package in ipairs({"Map-Geometry-Manager","Minion-Combat-Manager"}) do
     local dir="extensions/PF1-"..package.."/src/"

@@ -1,6 +1,6 @@
 # PF1 Minion Combat Manager
 
-Current version: 0.2.0
+Current version: 0.2.1
 
 Host automation for hostile PFRPG NPCs. This is a test build. Back up the campaign and run the [live checks](TESTING.md) before using it in play.
 

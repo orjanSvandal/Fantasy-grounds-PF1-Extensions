@@ -1,5 +1,10 @@
 # Minion Combat Manager changelog
 
+## 0.2.1
+
+- Build the weapon catalogue on first use so startup succeeds when FGU loads scripts before exposing Lua globals.
+- Test Minion script loading with globals unavailable and verify subsequent weapon lookups.
+
 ## 0.2.0
 
 - Share template-driven tactical search and continuation between both automated modes. Add seven editable defaults, custom presets and NPC or type overrides.
