@@ -76,7 +76,11 @@ function take(source,target,r,kind)
     for _,p in ipairs(q.targets) do
         if p.id==target and matches(p,true) then
             return {key=(d.key=="DEF_COVER" or d.key=="DEF_PCOVER") and d.key or nil,
-                flank=kind=="melee" and d.flank==true}
+                flank=kind=="melee" and d.flank==true,
+                touch=kind=="ranged" and d.touch==true,
+                outside=kind=="ranged" and d.outside==true,
+                penalty=kind=="ranged" and type(d.penalty)=="number" and d.penalty<0
+                    and d.penalty%1==0 and d.penalty or nil}
         end
     end
 end

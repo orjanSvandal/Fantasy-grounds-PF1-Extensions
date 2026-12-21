@@ -1,8 +1,12 @@
-PF1 Map & Geometry Manager 0.7.0
+PF1 Map & Geometry Manager 0.8.0
 PFRPG and 3.5E tabletop test build
 
 GM campaign options under Map & Geometry Manager
-Automatic Cover and Automatic Flanking default to None. Filter by attacker faction.
+Automatic Cover, Automatic Flanking, Automatic Range Penalties and Automatic
+Firearm Touch Attacks default to None. Filter by attacker faction.
+PF1 range costs 2 per extra increment or 1 with Far Shot. Early firearms use
+Touch AC for one increment and advanced firearms for five. Check range warnings.
+Leave range penalties off for controllers that already include them.
 Ranged attacks estimate exposed area across the whole target. Reach uses corner rays.
 Both use native partial and regular cover. Total cover warns the GM.
 Flanke +2 applies to eligible melee rolls. Avoid duplicate numeric bonuses from other controllers.

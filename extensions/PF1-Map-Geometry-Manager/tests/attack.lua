@@ -280,7 +280,7 @@ Comm.deliverOOBMessage=function(msg,user)
 end
 local resume
 Comm.registerSlashHandler=function(_,fn) resume=fn end
-local results={}
+local results,descriptions={},{}
 ActionsManager.actionRoll=function(s,groups,rolls)
     for _,group in ipairs(groups) do
         ModifierManager.lock()
@@ -288,6 +288,7 @@ ActionsManager.actionRoll=function(s,groups,rolls)
             mod(s,group[1],r)
             assert(not r.nMGRequest)
             results[#results+1]=r.nMod
+            descriptions[#results]=r.sDesc
         end
         ModifierManager.unlock(true)
     end
@@ -325,3 +326,121 @@ config("none","none")
 dispatch()
 assert(#results==16 and results[13]==10)
 print("Private owner advice, full attacks, stale targets, duplicate and late replies passed")
+
+-- Native label decoder, attack modifier, defense calculation and confirmation.
+Session.IsHost=true
+Session.RulesetName="PFRPG"
+Interface={getString=function(k) return k=="action_attack_tag" and "ATTACK" or "" end}
+StringManager.trim=function(s) return s:match("^%s*(.-)%s*$") end
+ActionCore.decodeLabelText=native("CoreRPG","action_core").decodeLabelText
+ActionAttackCore.decodeLabelText=native("CoreRPG","action_attack").decodeLabelText
+ActorManager35E.getDefenseValue=native("3.5E","actor_35E").getDefenseValue
+ActorManager35E.getSizeEffectsBonusForDefender=zero
+ActorManager35E.getAbilityBonus=zero
+ActorManager.hasCT=no
+ActorManager.isPC=function(v) return v==a or v==t or v==far end
+EffectManager.getMaxMod=zero
+DB.getValue=function(node,key,fallback) return node[key] or fallback end
+DB.getChildList=function(node,key) return node[key] or {} end
+sheet["ac.totals.general"],sheet["ac.totals.touch"]=21,12
+sheet.weaponlist={{type=1,name="Pistol",rangeincrement=20},{type=1,name="Custom",rangeincrement=15,properties="thrown"}}
+sheet.featlist={{name="Dodge",description="Far Shot"}}
+local npc=put("gunner",1,5,"foe")
+npc.record={path="combattracker.list.id-00010",feats="Dodge, Feat05 Far Shot Gratis",notes="not a weapon"}
+local function shot(s,b,name,extra)
+    local r=roll("R")
+    r.sDesc="[ATTACK #2 (R)] "..name.." [FULL]"
+    for k,v in pairs(extra or {}) do r[k]=v end
+    ModifierManager.lock()
+    mod(s,b,r)
+    ModifierManager.unlock(true)
+    return r
+end
+local function resolve(r,b,die)
+    r.aDice={{result=die}}
+    r.nTotal=r.nMod+die
+    ActionAttack.onAttack(a,b,r)
+    return r
+end
+assert(opts.PF1MG_RANGE=="none" and opts.PF1MG_FIREARM=="none")
+assert(shot(a,far,"Pistol").nMod==10 and not shot(a,t,"Pistol").sDesc:find("TOUCH"))
+assert(A.rangedWeapon("+2 mwk composite longbow +13/+8 ranged (1d8+5)").increment==110)
+assert(A.rangedWeapon("Crossbow, Heavy").increment==120)
+assert(A.rangedWeapon("masterwork dagger pistol").kind=="early")
+assert(A.rangedWeapon("2 throwing axes").increment==10)
+assert(MGRanged.limit(sheet.weaponlist[1])==100 and MGRanged.limit(sheet.weaponlist[2])==75)
+assert(not A.rangedWeapon("unknown magic ray") and not A.rangedWeapon("pistol or rifle"))
+assert(A.rangedWeapon("Custom",a).maxRange==75)
+assert(A.rangedWeapon("net").maxRange==10)
+assert(A.rangedWeapon("Longbow (composite)").increment==110)
+assert(A.rangedWeapon({label="Custom thrown",rangeIncrement=20}).maxRange==100)
+assert(A.rangedWeapon({name="Custom",kind="advanced",increment=40}).touchIncrements==5)
+local copy=A.rangedWeapon("Pistol")
+copy.increment=1
+assert(A.rangedWeapon("Pistol").increment==20)
+assert(A.rangedWeapon("Arc (range increment 30 ft.)").increment==30)
+local function at(name,d)
+    return assert(A.rangedAttack(a,far,name,{position={x=0,y=0},targetPosition={x=d/5,y=0}}))
+end
+assert(at("Pistol",20).band==1 and at("Pistol",20).touch)
+assert(at("Pistol",25).band==2 and not at("Pistol",25).touch and at("Pistol",25).penalty==-2)
+assert(at("Pistol",100).inRange and not at("Pistol",105).inRange)
+assert(at("revolver",100).touch and not at("revolver",105).touch)
+assert(at("revolver",105).penalty==-10 and at("revolver",105).inRange)
+assert(at("dagger",50).inRange and not at("dagger",55).inRange)
+assert(at("longbow",100).maxRange==1000)
+assert(A.rangedAttack(big,largeTarget,"pistol").distance==10)
+assert(not A.rangedAttack(a,t,"pistol",{position={x=-1,y=1}}))
+assert(a.x==3 and far.x==8 and m.occupied["3,5"].a==a)
+for _,name in ipairs({"Far Shot","Feat05 Far Shot","Feat05 FAR SHOT Gratis"}) do
+    sheet.featlist[1].name=name
+    assert(at("Pistol",45).farShot and at("Pistol",45).penalty==-2)
+end
+sheet.featlist[1].name="Dodge"
+assert(not at("Pistol",45).farShot and at("Pistol",45).penalty==-4)
+sheet.weaponlist[1].rangeincrement=30
+assert(at("Pistol",25).touch and at("Pistol",25).penalty==0)
+sheet.weaponlist[1].rangeincrement=20
+assert(A.rangedAttack(npc,far,"+1 Pistol +12/+7 ranged").penalty==-1)
+opts.PF1MG_RANGE,opts.PF1MG_FIREARM="foe","friend"
+assert(shot(npc,far,"Pistol").nMod==9 and shot(a,far,"Pistol").nMod==10)
+assert(not shot(npc,t,"Pistol").sDesc:find("TOUCH") and shot(a,t,"Pistol").sDesc:find("TOUCH"))
+opts.PF1MG_RANGE,opts.PF1MG_FIREARM="all","all"
+assert(shot(a,far,"Unknown").nMod==10 and shot(a,far,"Pistol",{bSpell=true}).nMod==10)
+assert(shot(npc,far,"Unknown",{rangeincrement=20}).nMod==9)
+assert(shot(a,far,"Pistol",{nRangePenalty=-2,nMod=8}).nMod==8)
+assert(shot(a,far,"Pistol [RANGE -2]",{nMod=8}).nMod==8)
+assert(shot(a,far,"Pistol [TOUCH]").sDesc:find("TOUCH"))
+config("all","none")
+local mixed=shot(a,far,"Revolver")
+assert(mixed.nMod==4 and mixed.sDesc:find("TOUCH") and mixed.sDesc:find("COVER"))
+config("none","none")
+assert(shot(a,far,"Net").sDesc:find("Beyond maximum range"))
+ModifierManager.setKey("ATT_TCH",true)
+local manual=shot(a,t,"Pistol")
+assert(select(2,manual.sDesc:gsub("%[TOUCH%]",""))==1)
+local near=resolve(shot(a,t,"Pistol"),t,5)
+assert(near.nDefenseVal==12 and near.sResult=="hit")
+local distant=resolve(shot(a,far,"Pistol"),far,12)
+assert(distant.nMod==8 and distant.nDefenseVal==21 and distant.sResult=="miss")
+local advanced=shot(a,far,"Revolver")
+mod(a,far,advanced)
+assert(advanced.nMod==8)
+resolve(advanced,far,20)
+assert(confirmation.nMod==8 and confirmation.sDesc:find("[AC 12]",1,true))
+Session.RulesetName="3.5E"
+assert(not A.rangedWeapon("Pistol") and not shot(a,t,"Pistol").sDesc:find("TOUCH"))
+assert(shot(a,far,"Custom").nMod==8)
+sheet.featlist[1].name="Far Shot"
+assert(shot(a,far,"Custom").nMod==10)
+sheet.featlist[1].name="Dodge"
+Session.RulesetName="PFRPG"
+Session.IsHost=false
+assert(not A.rangedAttack(a,t,"Pistol"))
+local p=roll("R")
+p.sDesc="[ATTACK (R)] Pistol [FULL]"
+ActionsManager.actionRoll(a,{{t},{far}},{sDragType="attack",p,deep(p)})
+deliver()
+assert(#results==20 and results[17]==10 and results[18]==10 and results[19]==8 and results[20]==8)
+assert(descriptions[17]:find("TOUCH") and not descriptions[19]:find("TOUCH"))
+print("Weapon matching, feats, bands, native defense, confirmation and multi-target owner rolls passed")

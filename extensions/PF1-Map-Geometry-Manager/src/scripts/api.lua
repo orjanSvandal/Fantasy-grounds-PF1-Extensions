@@ -478,6 +478,22 @@ function requestTeleport(request,callback)
     return MGTeleportRequest.request(request,callback)
 end
 
+-- Pure queries. Avoid getActor's live event pump while planning.
+local function rangeActor(ref)
+    local id=type(ref)=="string" and ref or MGNative.resolve(ref)
+    return MGRegistry.actors[id]
+end
+function rangedWeapon(weapon,source)
+    if not Session.IsHost then return nil,"host only" end
+    local a=source and rangeActor(source)
+    if source and not a then return nil,"unknown actor" end
+    return MGWeapons.identify(a,weapon)
+end
+function rangedAttack(source,target,weapon,opt)
+    if not Session.IsHost then return nil,"host only" end
+    return MGWeapons.evaluate(rangeActor(source),rangeActor(target),weapon,opt or {})
+end
+
 function attackEligibility(source,target,opt)
     return MGEligibility.evaluate(source,target,opt)
 end

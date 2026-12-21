@@ -437,9 +437,56 @@ local route = PF1MapGeometry.path(mover,destination,30,{
 -- The controller can inspect route.conditionalExposure before committing.
 ```
 
+## Ranged weapons and attacks
+
+Available on the host from 0.8.0. Both functions return a snapshot or `nil,reason`. They work with all campaign options disabled. They never change actors, query effects, roll dice, plan paths or move tokens.
+
+### PF1MapGeometry.rangedWeapon(weapon, source)
+
+`weapon` is a required attack label string or a table with `name` (or `label`). Optional table fields are a positive `increment` in feet (also `rangeincrement` or `rangeIncrement`), `kind` and positive integer `increments` for a custom maximum. `source` is an optional registered CT path, actor or record with an id. With a source, an exact case-insensitive name match on a unique ranged `weaponlist` entry takes priority. Duplicate matching entries return an error. Native `rangeincrement` wins over supplied values, explicit “range increment 30 ft” label text and catalogue values. Native properties and linked item subtypes can specify the kind.
+
+The result contains `name`, `kind`, `increment`, `increments`, `maxRange`, `firearm` and `touchIncrements`. Unknown increments fail. A custom native increment without a reliable type can still yield a penalty. In that case kind is `unknown` and maximum fields are absent unless supplied. Never assume an absent maximum means unlimited range.
+
+| PF1 kind | Standard maximum increments | Touch increments | Examples in feet |
+| --- | ---: | ---: | --- |
+| thrown | 5 | 0 | dagger 10, spear 20, javelin 30. Nets have a one-increment limit |
+| projectile | 10 | 0 | shortbow 60, light crossbow 80, longbow 100, composite longbow 110 |
+| early | 5 | 1 | coat pistol 10, pistol 20, musket 40 |
+| advanced | 10 | 5 | revolver 20, shotgun 20, rifle 80 |
+
+`src/scripts/weapons.lua` is Geo's single catalogue. Entries group names by kind and increment with slash-separated aliases. It matches complete normalized names, including common masterwork, enhancement, material, size, iterative bonus and ranged prefixes or suffixes. It does not infer unknown names from arbitrary fragments. Standard single shots only. Scatter templates, ammunition, misfires, weapon enchantments that change range and other special rules require explicit data or GM adjudication. The clear-shot preview retains its own manual increment count, 110-foot cap and legacy ten-increment fallback for unclassified entries.
+
+### PF1MapGeometry.rangedAttack(source, target, weapon, opt)
+
+Both actors are required registered CT references on one map. Weapon input is as above. Optional `opt.position` and `opt.targetPosition` use integer top-left grid coordinates and the corresponding actor's real footprint. An incompatible, stale or out-of-bounds hypothetical position fails. The function checks range only. Check placement, sight, effect and cover separately.
+
+The result has `weapon` (the record above), `distance` (closest footprint cells using map units and diagonal rules), `increment` (feet), `band` (one-based), `penalty` (signed), `farShot`, `maxRange`, `inRange` and `touch` (firearm qualification only). Use maps scaled in feet. `inRange` is nil when maximum range is unknown. Reject `inRange == false` before scoring a candidate. The mathematical penalty is returned even beyond maximum, where live automation only warns. A manual touch property can independently qualify an attack.
+
+```lua
+local geo = PF1MapGeometry
+local source, target = "combattracker.list.id-00001", "combattracker.list.id-00002"
+local weapon = assert(geo.rangedWeapon("+1 mwk composite longbow +12/+7 ranged"))
+local actual = assert(geo.rangedAttack(source, target, "Pistol"))
+local candidate = assert(geo.rangedAttack(source, target,
+    {label="Revolver", rangeincrement=20},
+    {position={x=2,y=3}, targetPosition={x=9,y=3}}))
+if candidate.inRange then
+    local attackAdjustment = candidate.penalty
+    local useTouchAC = candidate.touch
+end
+```
+
+The ordinary cost is −2 per extra band. PF1 uses −1 for a case-insensitive literal “far shot” substring in PC `featlist.*.name` or NPC CT `feats`. Descriptions and effects are ignored. Two bounded caches store normalized weapon matches and feat-name matches by input string. Current sheet values are read on each request so edits take effect immediately. In 3.5E only explicit increments are used. A Far Shot record or explicitly classified firearm returns an unsupported-rules error rather than applying PF1 rules.
+
+### Range integration
+
+The host decodes a ranged weapon label from the attack roll. An explicit host roll `rangeincrement` or `rangeIncrement` can supply a missing increment. The client supplies the label, never a database path. Identified spells and melee rolls bypass these rules. An eligible gun receives the same roll-local `[TOUCH]` marker as the native weapon touch property before modAttack. Native ATT_TCH checks that marker and native defence reads it. Beyond the threshold Geo adds nothing and never strips manual touch. After modAttack, Geo uses CoreRPG's addRollEffectDiceMod and appends `[RANGE -2]` or the relevant amount before rolling. Native confirmation reuses that modifier and the resolved AC.
+
+The inspected PFRPG and 3.5E attack scripts do not calculate a distance penalty. An existing numeric [RANGE] tag, `nRangePenalty` or `sMGRangeApplied` on the roll prevents Geo adding a second penalty. An external controller should use the query for planning and dispatch the unadjusted attack, or set `roll.sMGRangeApplied="1"` if already adjusted. An unmarked numeric change to the attack bonus cannot be detected. Current Minion plans have a separate legacy catalogue and pre-adjusted attacks. Leave automatic penalties off for those attackers until that extension migrates to the shared API. Existing tactical profiles still use their own increment and penalty fields.
+
 ## Attack eligibility and automatic modifiers
 
-The following v1 additions are host-only. Check for `PF1MapGeometry.attackEligibility` before use. Both campaign options can be None during every query. The settings gate automatic application only.
+The following v1 additions are host-only. Check for `PF1MapGeometry.attackEligibility` before use. All four campaign options can be None during every query. The settings gate automatic application only.
 
 ### Query
 
@@ -485,12 +532,12 @@ assert(geo.unregisterAttackEligibility(key))
 
 ### Resolution and stacking
 
-1. The GM controls `PF1MG_COVER` and `PF1MG_FLANK` under Map & Geometry Manager. Values none, all, foe and friend refer to the attacker. Only all includes neutral. Both default to none.
-2. CoreRPG normally targets attacks individually. For an owned PC the client requests host decisions for visible CT pairs before the original actionRoll locks modifiers. The host checks current source record, ownership for reply routing, visibility and supplied token positions. A private reply carries only a cover key and flank flag per pair. No maps, partners, blocker identities or raw evaluations are returned. A bonus or penalty can itself imply that a circumstance exists. OOB lacks an authenticated sender parameter. Replies go only to the sheet owner. The rolling client rechecks token positions. Manual controls are read at native dispatch time, so leave them unchanged while waiting.
+1. The GM controls `PF1MG_COVER`, `PF1MG_FLANK`, `PF1MG_RANGE` and `PF1MG_FIREARM` under Map & Geometry Manager. Values none, all, foe and friend refer to the attacker. Only all includes neutral. All default to none.
+2. CoreRPG normally targets attacks individually. For an owned PC the client requests host decisions for visible CT pairs before the original actionRoll locks modifiers. The host checks current source record, ownership for reply routing, visibility and supplied token positions. A private reply carries only the cover key, flank flag, range penalty, out-of-range flag and touch decision per pair. No maps, partners, blocker identities or raw evaluations are returned. A bonus or penalty can itself imply that a circumstance exists. OOB lacks an authenticated sender parameter. Replies go only to the sheet owner. The rolling client rechecks token positions. Manual controls are read at native dispatch time, so leave them unchanged while waiting.
 3. Geo wraps the registered attack **modifier** callback. It calls the previous handler once with the appropriate native boolean key, releasing only a key Geo added. Identical manual selections use that same boolean. A different manual cover selection wins to preserve mutual exclusion. The native 3.5E handler inherited by PFRPG uses DEF_PCOVER for partial and DEF_COVER for ordinary cover, including the respective soft grades. DEF_SCOVER means superior cover. No soft-only button exists. The ruleset emits its own cover tag and adjusts the roll by −2 or −4. Native defender cover effects account for that tag. Geo adds [Auto Cover] for its own selection. Total cover only warns in GM chat.
 4. Neither reference has a flanking key. ATT_CA is combat advantage and changes defence. Geo uses CoreRPG's roll modifier helper for the approved [Flanke +2] melee bonus. It never edits the actor's base bonus or writes temporary effects. Arbitrary numeric modifiers and ATK effects cannot be identified as flanking and can stack.
 5. Dice, preliminary comparison, reaction pauses and outcome changes follow the original chain. Trigger & Reaction Manager can call native onAttack for its preliminary comparison and replay delivery. Auto Damage observes results. Geo never replaces either result path. Confirmation copies the modified native roll and bypasses this attack hook. Geo does not transfer client-side results to host-only reaction hooks or add new reaction phases.
 
-Only normal independently targeted attack rolls passing the modifier callback are supported. Unknown range, missing tokens, unavailable geometry, stale snapshots, bypassed callbacks and shared target groups without an individual target fall back to native behaviour. Refresh manually after LOS edits. An attack uses the snapshot at modifier time, including across pauses. The client preflight supports up to 512 roll/target pairs and 64 KiB queries. Timer-capable clients fall back after three seconds. Without a timer, use `/mgattackresume` if a reply is lost. Duplicate and late replies are ignored.
+Only normal independently targeted attack rolls passing the modifier callback are supported. Missing tokens, stale positions, bypassed callbacks and shared groups without an individual target fall back to native behaviour. Distance uses the grid even if wall data is unavailable. Unknown weapon increments affect only range and firearm automation. Refresh manually after LOS edits. An attack uses the snapshot at modifier time, including across pauses. The client preflight supports up to 512 roll/target pairs and 64 KiB queries. Timer-capable clients fall back after three seconds. Without a timer, use `/mgattackresume` if a reply is lost. Duplicate and late replies are ignored.
 
 Existing tactical queries remain geometric. Future controllers can call the eligibility query per candidate with the same attack properties and use the effective result for planning. Supply unadjusted rolls when using automatic resolution. Current Minion plans may already include numeric cover and flanking. Keep automation off for those attackers until that controller delegates resolution. No other extension is required.
