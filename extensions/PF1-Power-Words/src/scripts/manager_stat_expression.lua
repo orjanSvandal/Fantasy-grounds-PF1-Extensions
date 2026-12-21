@@ -67,6 +67,7 @@ local function compute(text, resolve, roll)
         local number = consume("%d+%.?%d*") or consume("%.%d+")
         if number then return bounded(tonumber(number)) end
         local bracket = consume("%[[+%-]?[%a_][%w_%.]*%]")
+            or consume("%[[+%-]?[%a_][%w_%.]*:[^%[%];]+%]")
         local name = bracket and bracket:sub(2, -2) or consume("[%a_][%w_%.]*")
         if name then
             local sign, stat = name:match("^([+%-]?)(.+)$")
