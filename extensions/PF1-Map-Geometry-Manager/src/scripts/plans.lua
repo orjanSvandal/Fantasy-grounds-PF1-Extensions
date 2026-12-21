@@ -475,3 +475,33 @@ function flanking(a,t,opt)
 end
 
 function chargeStop(c,t,f) return stopFor(c.m,c.a,c.a,t,f) end
+
+-- Evaluate one attack without candidate generation. Both hypothetical bodies
+-- share the same sparse occupancy overlay, including partner sight lines.
+function attackGeometry(a,b,opt)
+    local m=MGRegistry.maps[a.map]
+    local q,t=actorAt(a,opt.position or a),actorAt(b,opt.targetPosition or b)
+    local map=view(view(m,a,q),b,t)
+    if MGGrid.distance(map,q,t)==0 then return nil,"overlapping actors" end
+    local ranged=opt.type=="ranged"
+    local raw={flanking={flanking=false,partners={}}}
+    raw.cover=MGCover.test(map,q,t,{ranged=ranged,ignoreAllies=opt.ignoreAllies})
+    if not raw.cover then return nil,"cover unavailable" end
+    if not ranged then
+        local c,err=request(a,{targets={b.id},partners=opt.partners,partnerRanges=opt.partnerRanges})
+        if not c then return nil,err end
+        -- Check actual partner availability only for plausible geometrical partners.
+        for id,v in pairs(c.partners) do
+            if not v.actor.config.enabled then c.partners[id]=nil
+            elseif ActorHealthManager and ActorHealthManager.getHealthStatus and ActorHealthManager.isDyingOrDeadStatus
+                and MGGrid.inRange(map,v.actor,t,v.min,v.max) then
+                local status=ActorHealthManager.getHealthStatus(id)
+                if status and (ActorHealthManager.isDyingOrDeadStatus(status)
+                    or status==ActorHealthManager.STATUS_UNCONSCIOUS) then c.partners[id]=nil end
+            end
+        end
+        c.m,c.a=map,q
+        raw.flanking=flank(c,q,t,opt.min or a.minimum,opt.max or a.effective)
+    end
+    return raw
+end

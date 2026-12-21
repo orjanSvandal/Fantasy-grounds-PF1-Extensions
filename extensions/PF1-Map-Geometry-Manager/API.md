@@ -391,3 +391,61 @@ local route = PF1MapGeometry.path(mover,destination,30,{
 })
 -- The controller can inspect route.conditionalExposure before committing.
 ```
+
+## Attack eligibility and automatic modifiers
+
+The following v1 additions are host-only. Check for `PF1MapGeometry.attackEligibility` before use. Both campaign options can be None during every query. The settings gate automatic application only.
+
+### Query
+
+`attackEligibility(attacker,target,opt)` accepts the usual CT references on the same open map. Supply `type="melee"` or `type="ranged"`. The following fields are optional.
+
+- `position` and `targetPosition` are top-left integer grid positions for the respective actors. Omit either for its current location. Use the actor's actual footprint. Stale hypothetical records are rejected. This is an attack query, so check legal movement and occupancy separately.
+- `min,max` specify the melee reach band in map units. Defaults are the attacker's configured minimum and effective reach. `partners` and `partnerRanges` follow the existing flanking API. `ignoreAllies` controls ally soft cover, defaulting to the attacker's configured preference.
+- `properties` is a string-keyed table of scalar strings, booleans or numbers. Live attacks provide range (M or R), description, full and touch where encoded. Treat client descriptions as untrusted hints. No inferred feats or weapon abilities.
+
+The return value is a snapshot or `nil,reason` for unavailable geometry, pending reach, incompatible actors or invalid input. Snapshot fields are `attacker,target` (CT IDs), `map,type,properties,position,targetPosition,hypothetical,geometry,effective,errors`. Geometry contains the original `cover` record (including hard, softAlly and softOther) and `flanking` record with partners. Ranged attacks have no flanking. The effective fields are a category `cover` (none, partial, cover, soft or total) and boolean `flanking`. Soft denotes creature cover raising a lesser hard category to ordinary cover. Check raw hard cover before granting an exception. Errors list failed handler keys.
+
+The evaluator uses direct cover rays and the existing opposite-face and reach checks, with both hypothetical footprints overlaid on a local occupancy view. It excludes disabled partners and, where available, native unconscious, dying, dead or destroyed partners. It does no pathfinding, movement, rolls, effect consumption or modifier writes. It does not establish weapon range, attack legality or action economy.
+
+```lua
+local geo = PF1MapGeometry
+local attacker = "combattracker.list.id-00001"
+local target = "combattracker.list.id-00002"
+local live = assert(geo.attackEligibility(attacker,target,{type="melee"}))
+local future = assert(geo.attackEligibility(attacker,target,{
+    type="melee", position={x=8,y=6}, targetPosition={x=10,y=6},
+    min=10, max=15, properties={preview=true}
+}))
+Debug.console(live.geometry.cover.kind,future.effective.cover,future.effective.flanking)
+```
+
+### Policy registration
+
+`registerAttackEligibility(key,fn[,priority])` installs or replaces a session handler under a nonempty unique string. Integer priority defaults to zero. `unregisterAttackEligibility(key)` removes it. Both return true or `nil,reason`. Evaluation snapshots handlers in ascending priority, breaking ties by ascending key. Each receives a private copy of the context and current effective values. Return nil to abstain or a patch containing cover and/or flanking. Later explicit fields win independently. A true flanking value can restore only a geometric flank. Invalid patches and thrown errors are skipped. Handlers must be synchronous, deterministic and read-only. Do not mutate campaign data, consume effects, call the evaluator recursively or change registrations during evaluation. Lua cannot sandbox arbitrary external code.
+
+```lua
+local geo = PF1MapGeometry
+local key = "example.previewPolicy"
+assert(geo.registerAttackEligibility(key,function(ctx)
+    if ctx.properties.preview and ctx.effective.cover=="soft" then
+        return {cover=ctx.geometry.cover.hard,flanking=false}
+    end
+end,20))
+local preview = assert(geo.attackEligibility("combattracker.list.id-00001",
+    "combattracker.list.id-00002",{type="melee",properties={preview=true}}))
+Debug.console(preview.geometry.cover.kind,preview.effective.cover)
+assert(geo.unregisterAttackEligibility(key))
+```
+
+### Resolution and stacking
+
+1. The GM controls `PF1MG_COVER` and `PF1MG_FLANK` under Map & Geometry Manager. Values none, all, foe and friend refer to the attacker. Only all includes neutral. Both default to none.
+2. CoreRPG normally targets attacks individually. For an owned PC the client requests host decisions for visible CT pairs before the original actionRoll locks modifiers. The host checks current source record, ownership for reply routing, visibility and supplied token positions. A private reply carries only a cover key and flank flag per pair. No maps, partners, blocker identities or raw evaluations are returned. A bonus or penalty can itself imply that a circumstance exists. OOB lacks an authenticated sender parameter. Replies go only to the sheet owner. The rolling client rechecks token positions. Manual controls are read at native dispatch time, so leave them unchanged while waiting.
+3. Geo wraps the registered attack **modifier** callback. It calls the previous handler once with the appropriate native boolean key, releasing only a key Geo added. Identical manual selections use that same boolean. A different manual cover selection wins to preserve mutual exclusion. The native 3.5E handler inherited by PFRPG uses DEF_PCOVER for partial and DEF_COVER for ordinary or soft cover. DEF_SCOVER means superior cover. No soft-only button exists. The ruleset emits its own cover tag and adjusts the roll by −2 or −4. Native defender cover effects account for that tag. Geo adds [Auto Cover] for its own selection. Total cover only warns in GM chat.
+4. Neither reference has a flanking key. ATT_CA is combat advantage and changes defence. Geo uses CoreRPG's roll modifier helper for the approved [Flanke +2] melee bonus. It never edits the actor's base bonus or writes temporary effects. Arbitrary numeric modifiers and ATK effects cannot be identified as flanking and can stack.
+5. Dice, preliminary comparison, reaction pauses and outcome changes follow the original chain. Trigger & Reaction Manager can call native onAttack for its preliminary comparison and replay delivery. Auto Damage observes results. Geo never replaces either result path. Confirmation copies the modified native roll and bypasses this attack hook. Geo does not transfer client-side results to host-only reaction hooks or add new reaction phases.
+
+Only normal independently targeted attack rolls passing the modifier callback are supported. Unknown range, missing tokens, unavailable geometry, stale snapshots, bypassed callbacks and shared target groups without an individual target fall back to native behaviour. Refresh manually after LOS edits. An attack uses the snapshot at modifier time, including across pauses. The client preflight supports up to 512 roll/target pairs and 64 KiB queries. Timer-capable clients fall back after three seconds. Without a timer, use `/mgattackresume` if a reply is lost. Duplicate and late replies are ignored.
+
+Existing tactical queries remain geometric. Future controllers can call the eligibility query per candidate with the same attack properties and use the effective result for planning. Supply unadjusted rolls when using automatic resolution. Current Minion plans may already include numeric cover and flanking. Keep automation off for those attackers until that controller delegates resolution. No other extension is required.

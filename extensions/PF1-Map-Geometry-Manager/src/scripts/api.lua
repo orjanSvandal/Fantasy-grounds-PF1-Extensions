@@ -473,3 +473,16 @@ end
 function requestTeleport(request,callback)
     return MGTeleportRequest.request(request,callback)
 end
+
+function attackEligibility(source,target,opt)
+    return MGEligibility.evaluate(source,target,opt)
+end
+function registerAttackEligibility(key,fn,priority)
+    if not Session.IsHost then return nil,"host only" end
+    if type(fn)~="function" then return nil,"expected function" end
+    return MGEligibility.register(key,priority or 0,fn)
+end
+function unregisterAttackEligibility(key)
+    if not Session.IsHost then return nil,"host only" end
+    return MGEligibility.register(key)
+end

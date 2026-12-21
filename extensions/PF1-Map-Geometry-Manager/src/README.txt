@@ -1,5 +1,11 @@
-PF1 Map & Geometry Manager 0.5.0
+PF1 Map & Geometry Manager 0.6.0
 PFRPG and 3.5E tabletop test build
+
+GM campaign options under Map & Geometry Manager
+Automatic Cover and Automatic Flanking default to None. Filter by attacker faction.
+Native partial and regular cover keys include soft cover as regular. Total warns the GM.
+Flanke +2 applies to eligible melee rolls. Avoid duplicate numeric bonuses from other controllers.
+On timerless clients /mgattackresume releases one unanswered attack without automation.
 
 Load on a disposable campaign. Open a square-grid combat map with linked CT tokens.
 GM teleport test: select CT tokens, then /mgteleport list.

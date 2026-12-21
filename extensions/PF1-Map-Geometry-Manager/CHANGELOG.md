@@ -1,5 +1,12 @@
 # Map & Geometry Manager changelog
 
+## 0.6.0
+
+- Add independent host campaign settings for automatic cover and melee flanking. Both default to None and filter by attacker CT faction.
+- Use the native attack modifier handler and cover keys. Apply a labelled +2 Flanke roll bonus because neither primary ruleset has a flanking button. Warn the GM for total cover.
+- Add host attack eligibility queries and ordered exception handlers for actual and hypothetical positions. Player attacks request private host decisions before rolling.
+- Reference-script and simulated Lua tests only. Live networking and third-party attack chains require tabletop verification.
+
 ## 0.5.0
 
 - Accept one explicit destination per participant in all four teleport calls and the GM command's `each` mode. Resolve CT aliases and reject missing, duplicate, extra and mixed destination inputs before movement.
