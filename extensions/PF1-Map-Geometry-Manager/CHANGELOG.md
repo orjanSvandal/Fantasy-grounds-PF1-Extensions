@@ -1,5 +1,11 @@
 # Map & Geometry Manager changelog
 
+## 0.6.2
+
+- Derive wall, creature and combined cover from independent obstruction flags on the same rays. Preserve the attack origin, wall-only Reflex bonus and gap rules.
+- Add host-only ray diagnostics and an option to ignore all creature screens. Normal calls return compact counts and grades.
+- Test overlap in both directions, multiple creature categories, large footprints, hypothetical attacks and wall-only parity.
+
 ## 0.6.1
 
 - Count wall and creature obstruction once per ray. Three clear rays out of four now grant partial soft cover. Creature screens alone never grant Reflex bonuses or deny line of effect.

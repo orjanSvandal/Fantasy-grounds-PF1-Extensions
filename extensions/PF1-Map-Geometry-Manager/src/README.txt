@@ -1,4 +1,4 @@
-PF1 Map & Geometry Manager 0.6.1
+PF1 Map & Geometry Manager 0.6.2
 PFRPG and 3.5E tabletop test build
 
 GM campaign options under Map & Geometry Manager

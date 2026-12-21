@@ -97,23 +97,28 @@ function uncovered(m,a,t,lanes,mover)
     return false
 end
 
-local function grade(visible,total)
+local function grade(visible,total,totalAllowed)
     if visible==total then return "none" end
-    if visible==0 then return "total" end
+    if visible==0 and totalAllowed then return "total" end
     if visible*2>total then return "partial" end
     return "cover"
 end
 
-local function classify(hard,ally,other,ignore,n,total,x,y,s,t,adjacent,combined)
-    -- Only hard geometry can deny line of effect, even if no ray survives
-    -- creature screening. Keep the wall count for Reflex and API consumers.
-    combined=combined or n
-    local kind=hard
-    if combined<n then kind=combined==0 and "cover" or grade(combined,total) end
-    return {kind=kind,hard=hard,softAlly=ally,softOther=other,ignoreAllies=ignore,
-        visible=n,combinedVisible=combined,rays=total,origin=x and {x=x,y=y},source=s,target=t,adjacent=adjacent,
-        ac=kind~="total" and (kind=="none" and 0 or kind=="partial" and 2 or 4) or nil,
-        reflex=hard~="total" and (hard=="none" and 0 or hard=="partial" and 1 or 2) or nil}
+-- All counts refer to one origin (all eligible origins for adjacent melee).
+-- A slit can allow an attack even when every corner is hidden by a wall.
+local function classify(r,isGap)
+    local hard=grade(r.visible,r.rays,not isGap)
+    r.hard=hard
+    r.softRays=r.softRays or r.rays
+    r.softVisible=r.softVisible or r.softRays
+    r.soft=grade(r.softVisible,r.softRays)
+    r.combinedVisible=r.combinedVisible or r.visible
+    r.kind=hard=="total" and hard or grade(r.combinedVisible,r.rays)
+    if hard~="total" then
+        r.ac=r.kind=="none" and 0 or r.kind=="partial" and 2 or 4
+        r.reflex=hard=="none" and 0 or hard=="partial" and 1 or 2
+    end
+    return r
 end
 local rank={none=0,partial=1,cover=2,total=3}
 local function better(r,b)
@@ -143,11 +148,13 @@ local function pair(m,a,b,s,t,opt,ignore,lanes)
     local denied=origins(m,s)
     -- Match uncovered() when shading a cell occupied by a larger target.
     local occupants=opt.shadeOnly and m.occupied[MGGrid.key(t.x,t.y)]
-    local trace=adjacent and opt.trace and a.size==1 and b.size==1 and opt.trace
+    local trace=opt.trace
+    local screens=not adjacent and not lanes and not opt.any
+    local hidden
     for i,c in ipairs(corners) do
         local x,y=s.x+c[1],s.y+c[2]
         local n,count=0,0
-        local ally,other,combined=false,false,0
+        local ally,other,combined,softClear=false,false,0,0
         -- A threat needs all four corners from one origin. Eliminate
         -- inward origins and stop at the first failed ray for this test.
         if not lanes or adjacent or outward(a,x,y,t.x+.5,t.y+.5) then
@@ -157,7 +164,7 @@ local function pair(m,a,b,s,t,opt,ignore,lanes)
                 local rejected=denied and denied[i]
                 local ray
                 if trace then
-                    ray={source=i,target=j,x=x,y=y,u=u,v=v,rejected=rejected,eligible=allowed}
+                    ray={source=i,target=j,sourceCell=s,targetCell=t,x=x,y=y,u=u,v=v,rejected=rejected,eligible=allowed}
                     trace[#trace+1]=ray
                     -- Also record the direct intersection for vetoed origins.
                     ray.direct=clear(m,s,t,x,y,u,v,ray)
@@ -166,18 +173,31 @@ local function pair(m,a,b,s,t,opt,ignore,lanes)
                 end
                 if allowed then
                     count=count+1
-                    local wallClear=not rejected and ((ray and ray.direct) or (not ray and clear(m,s,t,x,y,u,v)))
-                    if wallClear then
+                    -- Keep flags in locals on the hot path. A wall hit never
+                    -- short-circuits the occupancy walk for a full query.
+                    local hardBlocked=rejected or (ray and not ray.direct) or
+                        (not ray and not clear(m,s,t,x,y,u,v))
+                    if not hardBlocked then
                         if opt.any then return true end
                         n=n+1
                     elseif lanes then
                         if adjacent then return false end
                         break
                     end
-                    if not adjacent and not lanes and not opt.any then
-                        local f,o=creatures(m,a,b.id,x,y,u,v,occupants)
-                        ally,other=ally or f,other or o
-                        if wallClear and not o and (ignore or not f) then combined=combined+1 end
+                    if screens then
+                        local softAllyBlocked,softOtherBlocked=creatures(m,a,b.id,x,y,u,v,occupants)
+                        ally,other=ally or softAllyBlocked,other or softOtherBlocked
+                        local screened=softOtherBlocked or (softAllyBlocked and not ignore)
+                        if not screened then softClear=softClear+1 end
+                        local blocked=hardBlocked or (screened and not opt.ignoreSoft)
+                        if not blocked then combined=combined+1 end
+                        if ray then
+                            ray.hardBlocked,ray.blocked=hardBlocked,blocked
+                            ray.softAllyBlocked,ray.softOtherBlocked=softAllyBlocked,softOtherBlocked
+                        end
+                    elseif ray then
+                        ray.hardBlocked,ray.blocked=hardBlocked,hardBlocked
+                        ray.softAllyBlocked,ray.softOtherBlocked=false,false
                     end
                 end
             end
@@ -188,7 +208,12 @@ local function pair(m,a,b,s,t,opt,ignore,lanes)
             if lanes then
                 if n==4 then lanes[#lanes+1]={x,y} end
             elseif not opt.any and (not opt.shadeOnly or n>0) then
-                local r=classify(grade(n,4),ally,other,ignore,n,4,x,y,s,t,false,combined)
+                local r=classify({visible=n,rays=4,softVisible=softClear,softRays=count,combinedVisible=combined,
+                    softAlly=ally,softOther=other,ignoreAllies=ignore,origin={x=x,y=y},source=s,target=t,adjacent=false})
+                if n==0 and not (denied and denied[i]) then
+                    hidden=hidden or {}
+                    hidden[i]=r
+                end
                 if r.kind=="none" then return r end
                 if better(r,best) then best=r end
             end
@@ -197,7 +222,8 @@ local function pair(m,a,b,s,t,opt,ignore,lanes)
     if lanes then return adjacent and total>0 and seen==total end
     if adjacent and total>0 and not opt.any then
         if trace then trace.seen,trace.total=seen,total end
-        best=classify(grade(seen,total),false,false,ignore,seen,total,nil,nil,s,t,true)
+        best=classify({visible=seen,rays=total,softAlly=false,softOther=false,
+            ignoreAllies=ignore,source=s,target=t,adjacent=true})
     end
     if best and best.kind~="total" then return best end
     -- A gap can expose the middle without exposing a corner. It allows
@@ -207,9 +233,9 @@ local function pair(m,a,b,s,t,opt,ignore,lanes)
         if not (denied and denied[i]) and gap(a,m,s,t,x,y) then
             if trace then trace.gap=i end
             if opt.any then return true end
-            local ally,other=false,false
-            if not adjacent and not opt.shadeOnly then ally,other=soft(m,a,{x=t.x,y=t.y,id=b.id},x,y) end
-            return classify("cover",ally,other,ignore,0,4,x,y,s,t,adjacent)
+            local r=hidden and hidden[i]
+            return classify(r or {visible=0,rays=4,softAlly=false,softOther=false,ignoreAllies=ignore,
+                origin={x=x,y=y},source=s,target=t,adjacent=adjacent},true)
         end
     end
     return best
@@ -255,7 +281,7 @@ local function evaluate(m,a,b,opt)
     end
     if opt.any then return false end
     if not eligible then return nil,"out of range" end
-    return best or classify("total",false,false,ignore,0,4)
+    return best or classify({visible=0,rays=4,softAlly=false,softOther=false,ignoreAllies=ignore})
 end
 
 -- Only the existence of a wall-clear ray ignores creature positions.

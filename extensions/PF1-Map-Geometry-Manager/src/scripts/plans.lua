@@ -485,7 +485,7 @@ function attackGeometry(a,b,opt)
     if MGGrid.distance(map,q,t)==0 then return nil,"overlapping actors" end
     local ranged=opt.type=="ranged"
     local raw={flanking={flanking=false,partners={}}}
-    raw.cover=MGCover.test(map,q,t,{ranged=ranged,ignoreAllies=opt.ignoreAllies})
+    raw.cover=MGCover.test(map,q,t,{ranged=ranged,ignoreAllies=opt.ignoreAllies,ignoreSoft=opt.ignoreSoft==true})
     if not raw.cover then return nil,"cover unavailable" end
     if not ranged then
         local c,err=request(a,{targets={b.id},partners=opt.partners,partnerRanges=opt.partnerRanges})
