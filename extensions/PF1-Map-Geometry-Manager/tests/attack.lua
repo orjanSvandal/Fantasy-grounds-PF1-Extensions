@@ -193,6 +193,68 @@ assert(run(a,t,"M").nMod==10)
 ActorHealthManager=nil
 print("Native hit comparison, confirmation and unavailable partner passed")
 
+-- A single screen intersects one of four rays from the best firing corner.
+do
+    local previous=m
+    m=R.register({id="screens",bounds={left=0,top=0,right=30,bottom=30}})
+    local from=put("archer",1,1,"friend",1,25)
+    local to=put("mark",5,2,"foe")
+    local screen=put("screen",3,2,"friend")
+    config("all","none")
+    local controls=MGNative.controls
+    local shade
+    m.grid,m.ox,m.oy=100,0,0
+    local image={getViewpoint=function() return 500,500,1 end,getSize=function() return 1000,1000 end}
+    function image.addBitmapWidget()
+        local target
+        return {setBitmap=noop,setSize=noop,destroy=noop,setVisible=noop,
+            setPosition=function(_,x,y) target=x==550 and y==250 end,
+            setColor=function(color) if target then shade=color end end}
+    end
+    MGNative.controls=function() return {[m.id]=image} end
+    MGOverlay.hover(m.id,from.token,true)
+    local function check(kind,hard,visible,combined,ac,reflex)
+        shade=nil
+        MGOverlay.changed(m.id)
+        MGOverlay.draw()
+        assert(shade==(ac==2 and "8563D8FF" or "8297ACFF"),tostring(shade))
+        local r=A.cover(m.id,from,to,{ranged=true})
+        assert(r.kind==kind and r.hard==hard and r.visible==visible and r.rays==4)
+        assert(r.combinedVisible==combined and r.ac==ac and r.reflex==reflex)
+        assert(MGCover.test(m,from,to,{shadeOnly=true,limit=25}).kind==kind)
+        assert(A.attackEligibility(from,to,{type="ranged"}).effective.cover==(ac==4 and "soft" or kind))
+        for _,system in ipairs({"3.5E","PFRPG"}) do
+            Session.RulesetName=system
+            assert(run(from,to,"R").nMod==10-ac)
+            assert(run(from,to,"M").nMod==10-ac)
+            assert(run(from,to,"R",ac==2 and "DEF_PCOVER" or "DEF_COVER").nMod==10-ac)
+        end
+        return r
+    end
+    assert(check("partial","none",4,3,2,0).softAlly)
+    local ignored=A.cover(m.id,from,to,{ranged=true,ignoreAllies=true})
+    assert(ignored.kind=="none" and ignored.combinedVisible==4 and ignored.softAlly)
+    screen.faction="foe"
+    assert(A.cover(m.id,from,to,{ranged=true,ignoreAllies=true}).kind=="partial")
+    -- Wall on the screened ray, then on a different ray.
+    R.geometry(m,{{ax=4,ay=2.3,bx=4,by=2.4}})
+    assert(check("partial","partial",3,3,2,1).softOther)
+    R.geometry(m,{{ax=4,ay=1.98,bx=4,by=2.02}})
+    check("cover","partial",3,2,4,1)
+    R.geometry(m,{})
+    for x=2,4 do
+        for y=1,2 do
+            if x~=3 or y~=2 then put("block"..x..y,x,y,"foe") end
+        end
+    end
+    check("cover","none",4,0,4,0)
+    assert(A.measure(m.id,from,to,"effect"))
+    MGOverlay.hover(m.id,from.token,false)
+    MGNative.controls=controls
+    print("Soft cover, combined rays, native keys, reach and simulated overlay shades passed")
+    m=previous
+    config("all","all")
+end
 -- Host and owner use separate transport environments. Simulate delayed OOB,
 -- each-target roll copies, duplicate responses and position changes.
 local sheet={path="charsheet.id-00001"}

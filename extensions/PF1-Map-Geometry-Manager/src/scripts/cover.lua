@@ -104,12 +104,14 @@ local function grade(visible,total)
     return "cover"
 end
 
-local function classify(hard,ally,other,ignore,n,total,x,y,s,t,adjacent)
-    local blocked=other or (ally and not ignore)
+local function classify(hard,ally,other,ignore,n,total,x,y,s,t,adjacent,combined)
+    -- Only hard geometry can deny line of effect, even if no ray survives
+    -- creature screening. Keep the wall count for Reflex and API consumers.
+    combined=combined or n
     local kind=hard
-    if blocked and hard~="total" then kind="cover" end
+    if combined<n then kind=combined==0 and "cover" or grade(combined,total) end
     return {kind=kind,hard=hard,softAlly=ally,softOther=other,ignoreAllies=ignore,
-        visible=n,rays=total,origin=x and {x=x,y=y},source=s,target=t,adjacent=adjacent,
+        visible=n,combinedVisible=combined,rays=total,origin=x and {x=x,y=y},source=s,target=t,adjacent=adjacent,
         ac=kind~="total" and (kind=="none" and 0 or kind=="partial" and 2 or 4) or nil,
         reflex=hard~="total" and (hard=="none" and 0 or hard=="partial" and 1 or 2) or nil}
 end
@@ -139,10 +141,13 @@ local function pair(m,a,b,s,t,opt,ignore,lanes)
     local adjacent=not opt.ranged and math.max(math.abs(t.x-s.x),math.abs(t.y-s.y))==1
     local best,seen,total=nil,0,0
     local denied=origins(m,s)
+    -- Match uncovered() when shading a cell occupied by a larger target.
+    local occupants=opt.shadeOnly and m.occupied[MGGrid.key(t.x,t.y)]
     local trace=adjacent and opt.trace and a.size==1 and b.size==1 and opt.trace
     for i,c in ipairs(corners) do
         local x,y=s.x+c[1],s.y+c[2]
         local n,count=0,0
+        local ally,other,combined=false,false,0
         -- A threat needs all four corners from one origin. Eliminate
         -- inward origins and stop at the first failed ray for this test.
         if not lanes or adjacent or outward(a,x,y,t.x+.5,t.y+.5) then
@@ -161,12 +166,18 @@ local function pair(m,a,b,s,t,opt,ignore,lanes)
                 end
                 if allowed then
                     count=count+1
-                    if not rejected and ((ray and ray.direct) or (not ray and clear(m,s,t,x,y,u,v))) then
+                    local wallClear=not rejected and ((ray and ray.direct) or (not ray and clear(m,s,t,x,y,u,v)))
+                    if wallClear then
                         if opt.any then return true end
                         n=n+1
                     elseif lanes then
                         if adjacent then return false end
                         break
+                    end
+                    if not adjacent and not lanes and not opt.any then
+                        local f,o=creatures(m,a,b.id,x,y,u,v,occupants)
+                        ally,other=ally or f,other or o
+                        if wallClear and not o and (ignore or not f) then combined=combined+1 end
                     end
                 end
             end
@@ -177,13 +188,7 @@ local function pair(m,a,b,s,t,opt,ignore,lanes)
             if lanes then
                 if n==4 then lanes[#lanes+1]={x,y} end
             elseif not opt.any and (not opt.shadeOnly or n>0) then
-                -- The preview needs a grade only. Soft cover cannot make
-                -- an already covered shot any darker or reveal a blocked ray.
-                local ally,other=false,false
-                if not opt.shadeOnly or n>2 then
-                    ally,other=soft(m,a,{x=t.x,y=t.y,id=b.id},x,y)
-                end
-                local r=classify(grade(n,4),ally,other,ignore,n,4,x,y,s,t,false)
+                local r=classify(grade(n,4),ally,other,ignore,n,4,x,y,s,t,false,combined)
                 if r.kind=="none" then return r end
                 if better(r,best) then best=r end
             end

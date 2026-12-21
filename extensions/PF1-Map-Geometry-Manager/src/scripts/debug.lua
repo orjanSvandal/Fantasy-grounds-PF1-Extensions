@@ -148,6 +148,9 @@ local function coverText(r)
     local soft=""
     if r.softAlly then soft=r.ignoreAllies and " | ally ignored" or " | ally soft cover" end
     if r.softOther then soft=soft.." | other creature soft cover" end
+    if r.combinedVisible and r.combinedVisible<r.visible then
+        soft=soft.." | "..r.combinedVisible.."/"..r.rays.." clear ("..r.kind..")"
+    end
     local hard=r.hard=="none" and "no wall cover" or r.hard=="partial" and "partial cover (GM call)" or "cover"
     return hard..soft.." | AC +"..r.ac.." Reflex +"..r.reflex
 end

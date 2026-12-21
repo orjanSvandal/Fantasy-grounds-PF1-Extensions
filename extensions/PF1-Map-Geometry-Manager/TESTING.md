@@ -4,7 +4,7 @@ Run the entire checklist separately in disposable **PFRPG** and **3.5E** campaig
 
 ## Setup and first ten minutes
 
-1. Enable only **PF1 Map & Geometry Manager**. Check that `PF1 Map & Geometry Manager v0.6.0 loaded.` appears once and there is no MGGrid initialization error. Repeat with all eight PF1 extensions selected. Open a 30 by 30 square grid, five feet per square. Make a second map with a different offset. Put two friendly PCs and one hostile NPC on the first from the CT. Check /mgstatus and /mghelp.
+1. Enable only **PF1 Map & Geometry Manager**. Check that `PF1 Map & Geometry Manager v0.6.1 loaded.` appears once and there is no MGGrid initialization error. Repeat with all eight PF1 extensions selected. Open a 30 by 30 square grid, five feet per square. Make a second map with a different offset. Put two friendly PCs and one hostile NPC on the first from the CT. Check /mgstatus and /mghelp.
 2. Give a player ownership of one PC. Connect a second observer without ownership. Compare the Combat tab with an unmodified sheet, looking for clipping, overlap or broken attack fields. Try narrow and expanded windows, alternate themes and UI scaling. Check the Reach editor opens and closes, Enable Reach starts checked, and profile 1 defaults to CT reach.
 3. Hover a Medium PC on open ground before selecting an overlay. Expect eight mint squares at 5 feet and no second native reach ring. Drag one square and check immediate geometry. With 20 feet of reach or a Large PC, a timer host should show gold until one second after the last move. Repeat moves less than a second apart. Expect immediate geometry on timerless hosts. Without live walls expect cyan for saved walls or gold if neither source works. Check independent updates with /mgoverlay all.
 4. Set profile 2 to Base + value, value 5, minimum 10. Toggle on the sheet and check a 10-foot band without adjacent cells. Try Static 15, then minimum 20 for a valid empty result. Change native CT reach and space. Check default and modified profiles follow CT reach while static stays fixed. Disable reach and verify /mgdistance still works. Save, restart and reconnect to verify persistence and synchronization.
@@ -50,7 +50,7 @@ Run the entire checklist separately in disposable **PFRPG** and **3.5E** campaig
 ### Hover and zoom
 
 - On the cave map try both 1×1 and 2×2 tokens. Keep the pointer over a PC while zooming in and out. Pan, resize, switch profiles, rotate the token and compare the grid at 80% and 100% auto-scale. Check all edges of the footprint, mouse input and hidden tokens with a second client. Repeat over an NPC and in /mgoverlay selected. Record any offset. The optimized view targets 2D.
-- Confirm mint, blue-violet and blank against /mgcover for clear, covered and total respectively. Check that /mgoverlay active never includes covered cells. /mgoverlay off should restore native reach. Return to /mgoverlay hover and verify that the original ring disappears. Recheck after reload.
+- Confirm mint, sky blue, blue-violet and blank against /mgcover for clear, partial, regular and total respectively. Check that /mgoverlay active never includes covered cells. /mgoverlay off should restore native reach. Return to /mgoverlay hover and verify that the original ring disappears. Recheck after reload.
 
 ## Geometry and visibility
 
@@ -96,13 +96,17 @@ From the repository root run `lua5.1 extensions/PF1-Map-Geometry-Manager/tests/t
 
 Run `lua5.1 extensions/PF1-Map-Geometry-Manager/tests/attack.lua /tmp/fg-native-rulesets/current` from the repository root with private reference files outside the repository. It exercises the 3.5E attack script inherited by PFRPG, CoreRPG modifier manager and roll helper. The engine, options, effects, defence value, network, targeting, dice and UI are simulated. The tests compare identical native keys, both ruleset branches, critical confirmation construction, option filters, independent targets, hypothetical positions, policy order and removal, bad handlers, stale and duplicate replies.
 
+### 0.6.1 creature screens
+
+On a clear five-foot grid place a Medium attacker at (1,1), a friendly screen at (3,2) and a Medium target at (5,2). Set reach to 25 feet. Expect sky blue at the target, 3/4 clear with `/mgcover ranged`, +2 AC and +0 Reflex. With Automatic Cover set to All compare the native partial button alone and together with automation. Ignore allies and expect mint. Change the screen to hostile and expect sky blue again. Fill columns 2 through 4 in rows 1 and 2 with hostile creatures. Expect blue-violet, +4 AC, +0 Reflex and a valid line of effect.
+
 ### Outstanding tabletop checks
 
 Repeat on PFRPG and 3.5E with a GM, an owning player and an observer. Record versions, load order, roll descriptions, totals, target AC, result and linked damage count. Use manual dice with a fixed noncritical result first.
 
 1. Start without other extensions. Verify both settings default to None and cannot be set by players. Compare a PC and a manually operated NPC with Geo disabled. Try melee and ranged from host and owner. Check that other preset buttons and manual stack entries behave identically.
 2. Set each option separately to None, All, Enemy Only and Ally Only, then enable both. Switch CT factions without changing actor type. Only the attacking faction should matter. Check neutral under All and under the faction filters.
-3. With a fixed target and attack, confirm cover via `/mgcover melee` or `/mgcover ranged`. Test clear, partial, wall cover, an intervening creature and a solid barrier. Refresh after edits. Compare manual-only, automatic-only and both with identical buttons. Expect 0, −2, −4, −4 and GM-only warning respectively. Repeat with PCOVER, COVER and SCOVER effects, superior manual cover and unrelated modifiers. Confirm the same native totals and no second penalty.
+3. With a fixed target and attack, confirm cover via `/mgcover melee` or `/mgcover ranged`. Test clear, partial, wall cover, an intervening creature and a solid barrier. Refresh after edits. Compare manual-only, automatic-only and both with identical buttons. Expect 0, −2, −4, −2 or −4 depending on the screen, and GM-only warning respectively. Repeat with PCOVER, COVER and SCOVER effects, superior manual cover and unrelated modifiers. Confirm the same native totals and no second penalty.
 4. Use opposite allies, a displaced partner, a wall-blocked partner and a dying partner. Repeat with a Large defender and a reach weapon with minimum reach. Compare +2 on qualified melee attacks to a manual numeric +2 baseline, then check ranged receives none. Test existing ATK effects separately. A separate numeric +2 can stack.
 5. Target two enemies with different cover and flanking. Roll a full attack, a targeted drop and an extension-initiated native action. Check one correct modifier per independent roll and target. Force a threat and confirm the adjusted modifier carries over exactly once.
 6. Add Trigger & Reaction Manager and Auto Damage. Pause before defence and on a preliminary hit. Resume unchanged, then repeat with hit changed to miss. Verify the preliminary total already includes Geo, the resumed total is unchanged and damage runs once only on the accepted outcome. Repeat with confirmation. Compare player attacks with each controller's normal client capabilities.
