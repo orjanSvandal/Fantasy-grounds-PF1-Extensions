@@ -2,7 +2,7 @@
 <root version="3.0">
     <properties>
         <name>Feature: PF1 and 3.5E Power Words</name>
-        <version>2.0.5</version>
+        <version>2.1.0</version>
         <description>Use hit points, Hit Dice, and ability scores in effect conditions, formulas, and spell triggers.</description>
         <loadorder>1160</loadorder>
         <ruleset><name>PFRPG</name></ruleset>

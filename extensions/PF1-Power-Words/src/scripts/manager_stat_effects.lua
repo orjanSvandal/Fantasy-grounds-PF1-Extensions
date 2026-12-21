@@ -46,25 +46,25 @@ local function isPFRPG()
     return Session.RulesetName ~= "3.5E"
 end
 
-local function getHealth(actor)
+local function getHealth(actor, strict)
     local creature = ActorManager.getCreatureNode(actor)
     local ct = ActorManager.getCTNode(actor)
-    local maximum, wounds, temporary, node, field
-    if ActorManager.isPC(actor) and value(creature, "hp.total", 0) > 0 then
-        -- A PC's native damage manager updates the sheet fields. They can
-        -- become current before the Combat Tracker's cross-links update.
-        maximum = value(creature, "hp.total", 0)
-        wounds = value(creature, "hp.wounds", 0)
-        temporary = value(creature, "hp.temporary", 0)
-        node, field = creature, "hp.wounds"
+    local node, field, tempField = ct, "wounds", "hptemp"
+    local maximum = ActorManager.isPC(actor) and value(creature, "hp.total", 0) or 0
+    if maximum > 0 then
+        -- Native damage can update the PC sheet before the CT cross-links.
+        node, field, tempField = creature, "hp.wounds", "hp.temporary"
     else
         maximum = value(ct, "hp", 0)
-        wounds = value(ct, "wounds", 0)
-        temporary = value(ct, "hptemp", 0)
-        node, field = ct, "wounds"
     end
     if maximum <= 0 then return end
-    return { maximum = maximum, current = maximum - math.max(wounds, 0), temporary = math.max(temporary, 0),
+    -- Preserve effect defaults while distinguishing absent fields in queries.
+    local default
+    if not strict then default = 0 end
+    local wounds = tonumber(value(node, field, default))
+    local temporary = tonumber(value(node, tempField, default))
+    return { maximum = maximum, current = wounds and maximum - math.max(wounds, 0),
+        temporary = temporary and math.max(temporary, 0),
         node = node, field = field }
 end
 
@@ -124,7 +124,7 @@ local function getAbility(actor, ability, creature, ct, linked, pc)
         score = sheetScore(ct, field) or sheetScore(creature, field) or sheetScore(linked, field)
     end
     if score ~= nil then return score end
-    score = tonumber(nativeScore(actor, ability))
+    score = tonumber(nativeScore(actor, ability) or nil)
     if score and score > 0 then return score end
 end
 
@@ -133,44 +133,144 @@ local function isLiving(actor)
         and ActorCommonManager.isCreatureTypeDnD(actor, "construct,undead"))
 end
 
-local function snapshot(actor)
-    if not actor then return {} end
-    local health = getHealth(actor)
-    local creature, ct = ActorManager.getCreatureNode(actor), ActorManager.getCTNode(actor)
-    local pc, linked = ActorManager.isPC(actor), linkedCreature(ct)
-    local hd = getHitDice(actor, creature, ct, linked, pc)
-    local stats = { HD = hd, LVL = pc and hd or nil, LIVING = isLiving(actor) and 1 or 0,
-        HP = health and health.current, HPMAX = health and health.maximum,
-        TEMPHP = health and health.temporary, HPEFFECTIVE = health and (health.current + health.temporary) }
-    for key, ability in pairs(tAbilities) do
-        stats[key] = getAbility(actor, ability, creature, ct, linked, pc)
+local function getBAB(actor, node, pc)
+    -- The native accessor returns zero for absent or unparseable fields.
+    local raw = value(node, pc and "attackbonus.base" or "babgrp", nil)
+    if not pc then raw = tostring(raw or ""):match("[+-]?%d+") end
+    if tonumber(raw) then return nativeScore(actor, "bab") or tonumber(raw) end
+end
+
+local function namedStat(node, kind, parameter)
+    local skill = kind == "RANKS"
+    if not node or (not skill and kind ~= "CL") then return end
+    local match
+    for _, row in ipairs(DB.getChildList(node, skill and "skilllist" or "spellset")) do
+        local label = value(row, "label", "")
+        local sub = skill and value(row, "sublabel", "") or ""
+        if sub ~= "" then label = label .. " (" .. sub .. ")" end
+        if label:upper() == parameter then
+            if match then return end -- ambiguous class or skill
+            match = row
+        end
     end
-    return stats
+    return tonumber(value(match, skill and "ranks" or "cl", nil))
+end
+
+-- Keep one snapshot per role for the duration of a cast or API call.
+local function snapshot(actor, strict)
+    if not actor then return end
+    local creature, ct = ActorManager.getCreatureNode(actor), ActorManager.getCTNode(actor)
+    if strict and not (creature or ct) then return end
+    local pc, linked = ActorManager.isPC(actor), linkedCreature(ct)
+    local stats = {}
+    local function read(stat)
+        if stat == "HD" or (stat == "LVL" and pc) then
+            return getHitDice(actor, creature, ct, linked, pc)
+        elseif stat == "BAB" then
+            return getBAB(actor, creature, pc)
+        elseif tAbilities[stat] then
+            return getAbility(actor, tAbilities[stat], creature, ct, linked, pc)
+        elseif stat == "LIVING" then
+            if strict and not (ActorCommonManager and ActorCommonManager.isCreatureTypeDnD
+                and GameManager and GameManager.getRecordFieldValue
+                and GameManager.getRecordFieldValue(actor, "type", ""):find("%S")) then return end
+            return isLiving(actor) and 1 or 0
+        elseif stat == "HP" or stat == "HPMAX" or stat == "TEMPHP" or stat == "HPEFFECTIVE" then
+            local health = getHealth(actor, strict)
+            if not health then return end
+            stats.HP, stats.HPMAX, stats.TEMPHP = health.current, health.maximum, health.temporary
+            if health.current and health.temporary then stats.HPEFFECTIVE = health.current + health.temporary end
+            return stats[stat]
+        end
+        local kind, parameter = stat:match("^([%a_]+):%s*(.-)%s*$")
+        if parameter and parameter ~= "" then return namedStat(creature or linked or ct, kind, parameter) end
+    end
+    return function(stat)
+        if stats[stat] == nil then stats[stat] = read(stat) end
+        return stats[stat]
+    end
 end
 
 local function context(source, target)
     local subject = snapshot(target)
     local path = actorPath(target)
     local selfTarget = source == target or (path ~= "" and actorPath(source) == path)
-    return { source = selfTarget and subject or snapshot(source),
-        target = subject, variables = {}, sourceActor = source }
+    return { stats = { S = selfTarget and subject or snapshot(source), T = subject },
+        variables = {}, sourceActor = source }
+end
+
+local function scopedValue(ctx, role, stat)
+    local read = ctx.stats[role]
+    if not read and ctx.refs then
+        local ref = ctx.refs[role]
+        local actor = ref and ActorManager.resolveActor(ref)
+        read = actor and snapshot(actor, true)
+        if not read then error("Cannot resolve actor " .. role, 0) end
+        if role == "S" then ctx.sourceActor = actor end
+        ctx.stats[role] = read
+    end
+    if read then return read(stat) end
 end
 
 local function resolveValue(ctx, name, bracketed)
-    local scope, stat = name:match("^([ST])%.([%w_]+)$")
-    if scope == "S" then return ctx.source[stat] end
-    if scope == "T" then return ctx.target[stat] end
+    local scope, stat = name:match("^([%a_][%w_]*)%.(.+)$")
+    if scope then return scopedValue(ctx, scope, stat) end
     local variable = ctx.variables[name]
     if variable then return variable.value end
-    if not bracketed or not ctx.sourceActor then return end
-    if name == "LVL" then return ctx.source.LVL end
+    if not bracketed then return end
+    if name == "LVL" then return scopedValue(ctx, "S", name) end
     local ability = tAbilities[name]
     local manager = ActorManager35E or ActorManager2
     -- Unscoped native ability tags mean modifiers. Scoped INT, STR, etc.
     -- always mean ability scores, including an NPC's recorded nonability.
-    if ability and ctx.source[name] ~= nil and manager and manager.getAbilityBonus then
+    if ability and scopedValue(ctx, "S", name) ~= nil and manager and manager.getAbilityBonus then
+        -- Native modifiers read the creature record directly. A visible
+        -- tracker score alone cannot establish the source modifier.
+        if ctx.refs then
+            local field = ActorManager.isPC(ctx.sourceActor) and ("abilities." .. ability .. ".score") or ability
+            if not tonumber(value(ActorManager.getCreatureNode(ctx.sourceActor), field, nil)) then return end
+        end
         return manager.getAbilityBonus(ctx.sourceActor, ability)
     end
+end
+
+API_VERSION = 1
+
+local function publicResolver(actors)
+    if actors == nil then actors = {} end
+    if type(actors) ~= "table" then error("Expected an actor context", 0) end
+    local refs = {}
+    for key, ref in pairs(actors) do
+        if type(key) ~= "string" or not key:match("^[%a_][%w_]*$") then error("Invalid actor name", 0) end
+        local role = key:upper()
+        if refs[role] ~= nil then error("Duplicate actor name " .. role, 0) end
+        refs[role] = ref
+    end
+    if refs.S == nil then refs.S = refs.SOURCE end
+    if refs.T == nil then refs.T = refs.TARGET end
+    local ctx = { variables = {}, stats = {}, refs = refs }
+    return function(name, bracketed) return resolveValue(ctx, name, bracketed) end
+end
+
+local function query(evaluator, text, actors)
+    if type(text) ~= "string" then return nil, "Expected an expression string" end
+    local ok, resolve = pcall(publicResolver, actors)
+    if not ok then return nil, resolve end
+    -- Never supply a roll callback or enter the effect application path.
+    return evaluator(text, resolve)
+end
+
+function evaluateNumber(text, actors)
+    return query(PF1StatExpression.number, text, actors)
+end
+
+function evaluateCondition(text, actors)
+    return query(PF1StatExpression.condition, text, actors)
+end
+
+function resolveStat(actor, stat)
+    if type(stat) ~= "string" or stat:find("[%[%]]") then return nil, "Invalid statistic" end
+    return evaluateNumber("[S." .. stat .. "]", { S = actor })
 end
 
 local function usesScopedValue(formula)

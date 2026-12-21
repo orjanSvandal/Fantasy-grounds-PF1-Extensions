@@ -1,4 +1,4 @@
-PF1 and 3.5E Power Words 2.0.4 — Stat-Based Effects
+PF1 and 3.5E Power Words 2.1.0 — Stat-Based Effects
 ==================================================
 
 Replace the older .ext in the Fantasy Grounds extensions folder. Enable
@@ -14,6 +14,9 @@ effect without a source uses the recipient for both roles.
 HD           Total Hit Dice. PCs use the sheet's total level. NPCs use
              the number of dice in the HD expression, including combined
              pools such as 5d8+4d10+59, which is 9 HD.
+BAB          Base attack bonus.
+RANKS:name   Recorded skill ranks, e.g. [S.RANKS:Knowledge (Arcana)].
+CL:name      Recorded spell class caster level, e.g. [S.CL:Wizard].
 LVL          Total character level for a PC. The native [LVL] tag also
              reads this value for the source PC inside a stat formula.
 HP           Remaining HP before temporary HP, including negative HP.
@@ -27,7 +30,7 @@ WIS, CHA     without a prefix is the source's native ability modifier.
 
 APPLYIF evaluates a comparison as the effect is applied. Put each
 required comparison in its own APPLYIF component. Use <, <=, >, >=,
-=, == or !=. A recorded ability score of 0 or a dash counts as 0.
+=, ==, != or ~=. A recorded ability score of 0 or a dash counts as 0.
 An unavailable statistic skips the effect and reports the missing value
 to the host.
 
