@@ -213,20 +213,21 @@ do
     end
     MGNative.controls=function() return {[m.id]=image} end
     MGOverlay.hover(m.id,from.token,true)
-    local function check(kind,hard,visible,combined,ac,reflex)
+    local function check(kind,hard,visible,combined,ac,reflex,meleeAC)
+        meleeAC=meleeAC or ac
         shade=nil
         MGOverlay.changed(m.id)
         MGOverlay.draw()
-        assert(shade==(ac==2 and "8563D8FF" or "8297ACFF"),tostring(shade))
+        assert(shade==(meleeAC==2 and "8563D8FF" or "8297ACFF"),tostring(shade))
         local r=A.cover(m.id,from,to,{ranged=true})
         assert(r.kind==kind and r.hard==hard and r.visible==visible and r.rays==4)
         assert(r.combinedVisible==combined and r.ac==ac and r.reflex==reflex)
-        assert(MGCover.test(m,from,to,{shadeOnly=true,limit=25}).kind==kind)
+        assert(MGCover.test(m,from,to,{shadeOnly=true,limit=25}).ac==meleeAC)
         assert(A.attackEligibility(from,to,{type="ranged"}).effective.cover==(ac==4 and "soft" or kind))
         for _,system in ipairs({"3.5E","PFRPG"}) do
             Session.RulesetName=system
             assert(run(from,to,"R").nMod==10-ac)
-            assert(run(from,to,"M").nMod==10-ac)
+            assert(run(from,to,"M").nMod==10-meleeAC)
             assert(run(from,to,"R",ac==2 and "DEF_PCOVER" or "DEF_COVER").nMod==10-ac)
         end
         return r
@@ -234,20 +235,20 @@ do
     assert(check("partial","none",4,3,2,0).softAlly)
     local ignored=A.cover(m.id,from,to,{ranged=true,ignoreAllies=true})
     assert(ignored.kind=="none" and ignored.combinedVisible==4 and ignored.softAlly)
-    screen.faction="foe"
+    screen=put("screen",3,2,"foe")
     assert(A.cover(m.id,from,to,{ranged=true,ignoreAllies=true}).kind=="partial")
     -- Wall on the screened ray, then on a different ray.
     R.geometry(m,{{ax=4,ay=2.3,bx=4,by=2.4}})
     assert(check("partial","partial",3,3,2,1).softOther)
     R.geometry(m,{{ax=4,ay=1.98,bx=4,by=2.02}})
-    check("cover","partial",3,2,4,1)
+    check("partial","partial",3,2,2,1,4)
     R.geometry(m,{})
     for x=2,4 do
         for y=1,2 do
             if x~=3 or y~=2 then put("block"..x..y,x,y,"foe") end
         end
     end
-    check("cover","none",4,0,4,0)
+    assert(check("cover","none",4,2,4,0).exposed==0)
     assert(A.measure(m.id,from,to,"effect"))
     MGOverlay.hover(m.id,from.token,false)
     MGNative.controls=controls

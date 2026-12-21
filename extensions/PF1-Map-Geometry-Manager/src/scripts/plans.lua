@@ -481,11 +481,13 @@ function chargeStop(c,t,f) return stopFor(c.m,c.a,c.a,t,f) end
 function attackGeometry(a,b,opt)
     local m=MGRegistry.maps[a.map]
     local q,t=actorAt(a,opt.position or a),actorAt(b,opt.targetPosition or b)
-    local map=view(view(m,a,q),b,t)
-    if MGGrid.distance(map,q,t)==0 then return nil,"overlapping actors" end
     local ranged=opt.type=="ranged"
+    -- Ranged rays exclude both endpoint IDs. Reuse the base occupancy
+    -- cache even for hypothetical positions. Partner rays still need a view.
+    local map=ranged and m or view(view(m,a,q),b,t)
+    if MGGrid.distance(map,q,t)==0 then return nil,"overlapping actors" end
     local raw={flanking={flanking=false,partners={}}}
-    raw.cover=MGCover.test(map,q,t,{ranged=ranged,ignoreAllies=opt.ignoreAllies})
+    raw.cover=MGCover.test(map,q,t,{ranged=ranged,ignoreAllies=opt.ignoreAllies,ignoreSoft=opt.ignoreSoft==true})
     if not raw.cover then return nil,"cover unavailable" end
     if not ranged then
         local c,err=request(a,{targets={b.id},partners=opt.partners,partnerRanges=opt.partnerRanges})

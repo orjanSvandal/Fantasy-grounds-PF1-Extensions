@@ -1,9 +1,10 @@
-PF1 Map & Geometry Manager 0.6.1
+PF1 Map & Geometry Manager 0.7.0
 PFRPG and 3.5E tabletop test build
 
 GM campaign options under Map & Geometry Manager
 Automatic Cover and Automatic Flanking default to None. Filter by attacker faction.
-Creature screens use native partial or regular cover according to clear rays. Total warns the GM.
+Ranged attacks estimate exposed area across the whole target. Reach uses corner rays.
+Both use native partial and regular cover. Total cover warns the GM.
 Flanke +2 applies to eligible melee rolls. Avoid duplicate numeric bonuses from other controllers.
 On timerless clients /mgattackresume releases one unanswered attack without automation.
 

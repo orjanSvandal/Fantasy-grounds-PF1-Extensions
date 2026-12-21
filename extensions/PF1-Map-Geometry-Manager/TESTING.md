@@ -4,7 +4,7 @@ Run the entire checklist separately in disposable **PFRPG** and **3.5E** campaig
 
 ## Setup and first ten minutes
 
-1. Enable only **PF1 Map & Geometry Manager**. Check that `PF1 Map & Geometry Manager v0.6.1 loaded.` appears once and there is no MGGrid initialization error. Repeat with all eight PF1 extensions selected. Open a 30 by 30 square grid, five feet per square. Make a second map with a different offset. Put two friendly PCs and one hostile NPC on the first from the CT. Check /mgstatus and /mghelp.
+1. Enable only **PF1 Map & Geometry Manager**. Check that `PF1 Map & Geometry Manager v0.7.0 loaded.` appears once and there is no MGGrid initialization error. Repeat with all eight PF1 extensions selected. Open a 30 by 30 square grid, five feet per square. Make a second map with a different offset. Put two friendly PCs and one hostile NPC on the first from the CT. Check /mgstatus and /mghelp.
 2. Give a player ownership of one PC. Connect a second observer without ownership. Compare the Combat tab with an unmodified sheet, looking for clipping, overlap or broken attack fields. Try narrow and expanded windows, alternate themes and UI scaling. Check the Reach editor opens and closes, Enable Reach starts checked, and profile 1 defaults to CT reach.
 3. Hover a Medium PC on open ground before selecting an overlay. Expect eight mint squares at 5 feet and no second native reach ring. Drag one square and check immediate geometry. With 20 feet of reach or a Large PC, a timer host should show gold until one second after the last move. Repeat moves less than a second apart. Expect immediate geometry on timerless hosts. Without live walls expect cyan for saved walls or gold if neither source works. Check independent updates with /mgoverlay all.
 4. Set profile 2 to Base + value, value 5, minimum 10. Toggle on the sheet and check a 10-foot band without adjacent cells. Try Static 15, then minimum 20 for a valid empty result. Change native CT reach and space. Check default and modified profiles follow CT reach while static stays fixed. Disable reach and verify /mgdistance still works. Save, restart and reconnect to verify persistence and synchronization.
@@ -95,6 +95,44 @@ From the repository root run `lua5.1 extensions/PF1-Map-Geometry-Manager/tests/t
 ## 0.6.0 automatic modifiers
 
 Run `lua5.1 extensions/PF1-Map-Geometry-Manager/tests/attack.lua /tmp/fg-native-rulesets/current` from the repository root with private reference files outside the repository. It exercises the 3.5E attack script inherited by PFRPG, CoreRPG modifier manager and roll helper. The engine, options, effects, defence value, network, targeting, dice and UI are simulated. The tests compare identical native keys, both ruleset branches, critical confirmation construction, option filters, independent targets, hypothetical positions, policy order and removal, bad handlers, stale and duplicate replies.
+
+### 0.7.0 ranged area
+
+Run `lua5.1 extensions/PF1-Map-Geometry-Manager/tests/area.lua` from the root. Pass `bench` for a cold start per repetition with 1,000 queries against one target. The comparison loaded cover.lua and plans.lua from ea0ad68 for the baseline with the same test driver. Medians of five Lua runs in milliseconds follow.
+
+| Workload | 0.6.2 | 0.7.0 | Combined hits |
+| --- | ---: | ---: | ---: |
+| One repeated position | 166.91 | 3.06 | 999 |
+| 100 hypothetical positions | 94.24 | 21.04 | 900 |
+| 1,000 distinct positions | 159.55 | 110.27 | 0 |
+| 80 objectives in tests/map_geometry_perf.lua | 147.64 | 64.85 | — |
+
+The tactical workload retained two searches, 410 states and 1,624 cover calls. The distinct-position workload used 7,616 wall index queries versus 4,984 previously. Extra samples cost wall checks even when overall time improves. These timings vary with host load and exclude rendering and networking. The comparison mode below checks all melee fields on 360 cases and the hard total verdict on 360 ranged cases. Other ranged grades intentionally differ.
+
+For live verification place a Medium shooter at (1,1), a Medium target at (7,3) and a friendly screen at (5,2). Move the screen to (6,2). Expect regular then partial ranged cover with two clear corner rays in both cases. Compare `/mgcover ranged`, host and owner attacks and the native buttons. Toggle ignore allies. Repeat with a Large target behind a barrier covering its top row and verify the unobstructed bottom row alone cannot give no cover. Refresh geometry after each wall edit.
+
+### 0.6.2 unified cover
+
+Run from the repository root with Lua 5.1.
+
+```sh
+pkg=extensions/PF1-Map-Geometry-Manager
+lua5.1 "$pkg/tests/cover.lua"
+git show "a88aaa3:$pkg/src/scripts/cover.lua" | lua5.1 "$pkg/tests/cover.lua" compare
+lua5.1 "$pkg/tests/cover.lua" bench
+lua5.1 tests/map_geometry_perf.lua
+```
+
+Two paired runs in Lua 5.1 loaded the 0.6.1 and 0.6.2 cover modules in alternating order. Each number below is a five-run median in milliseconds. The first workload used 24,000 wall index queries in both versions. The full tactical workload used five targets, four profiles, two searches, 410 states, 1,624 cover calls and eight flank checks in both versions.
+
+| Workload | 0.6.1 | 0.6.2 |
+| --- | --- | --- |
+| 2,000 cover and 1,000 line-of-effect queries | 195.95 / 186.02 | 198.83 / 154.59 |
+| 80 tactical objectives | 150.54 / 142.65 | 163.57 / 157.65 |
+
+The tactical workload took about 10% longer on average in this sample. Timings vary with the host and exclude rendering and networking. All 720 wall-only comparisons matched.
+
+Repeat the screen checks below on a live host and owner. For the same-ray case put a short wall at grid x=4 from y=2.30 to 2.40. For the separate-ray case move it to y=1.98 through 2.02. Refresh after each edit. Reach expects +2 then +4 AC, both with +1 Reflex. Ranged area evaluation in 0.7.0 expects +2 AC in both cases. Check the GM preview and compare owner attacks to the native partial and regular buttons. Exact endpoints may require an exported test map.
 
 ### 0.6.1 creature screens
 
