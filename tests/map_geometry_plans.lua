@@ -103,7 +103,16 @@ do
         assert(not next(A.validatePath("npc",route,{type="step"}).movementExposure))
         assert(not next(A.validatePath("npc",route,{type="teleport"}).movementExposure))
     end
+    local high=evaluate()
+    local projected=assert(A.hypothetical("npc",{x=3,y=4,elevation=0},o))
+    assert(projected.targets.target.profiles.r.distance==25 and projected.targets.target.profiles.r.valid)
+    assert(high.stationary.targets.target.profiles.r.distance==75 and high.stationary.targets.target.distance==30)
+    assert(high.stationary.targets.target.profiles.r.reason=="range")
+    assert(not at(high.positions,3,4,"safe"))
+    -- Use a longer range to isolate the movement exposure check at 60 ft.
+    o.profiles[3].increments=10
     local report=evaluate()
+    o.profiles[3].increments=4
     local row=assert(at(report.positions,3,4,"safe"))
     assert(row.exposure.high and not next(row.movementExposure) and row.attackExposure.high)
     assert(A.threats(id,{p(2,4)},true).low)

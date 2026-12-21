@@ -85,13 +85,7 @@ end
 
 local function query(m,a,b,kind,limit)
     MGGrid.count("queries")
-    if kind=="native" then
-        if a.instance and b.instance and Token and Token.getDistanceBetween then
-            local ok,d=pcall(Token.getDistanceBetween,a.instance,b.instance)
-            if ok and number(d) then return d end
-        end
-        return nil,"native distance unavailable"
-    end
+    if kind=="native" then return MGGrid.nativeDistance(a,b) end
     if kind=="distance" or kind=="direct" then return MGGrid.distance(m,a,b,kind) end
     if m.problem then return nil,m.problem end
     if kind=="sight" then return MGGrid.clear(m,a,b,kind) end

@@ -43,7 +43,7 @@ Use `executeTeleport(request)` for strict host execution without GM review. Clie
 ## Values and lifetime
 
 - An actor reference is a CT path, CT node, native actor table or linked token instance. Prefer the CT path. A map ID is the full image field path including module suffix. Only images open on the host participate. A token key combines map and native token ID. Reacquire records on move, transfer, grid edits, removal or closure.
-- A position is `{x=12,y=8,size=2}` with integer top-left grid coordinates and optional side length in cells (default 1, maximum 32). X increases right, Y down. A cell's pixel center is `ox + (x+.5)*grid, oy + (y+.5)*grid`. A cell list is a dense array. Budgets and ranges use the map's distance units. Queries are planar unless explicitly native.
+- A position is `{x=12,y=8,size=2}` with integer top-left grid coordinates and optional side length in cells (default 1, maximum 32). X increases right, Y down. A cell's pixel center is `ox + (x+.5)*grid, oy + (y+.5)*grid`. A cell list is a dense array. Budgets and ranges use the map's distance units. Queries are planar unless explicitly native or documented as elevation-aware.
 - Records, search trees, arrays and registration payloads are borrowed read-only. Never store them in DB. Search and combat results are snapshots. Requery after movement, edits or registration changes. A map revision covers obstacles and export health only. The GM commands can show labeled estimates from saved walls. These are isolated from the public API, movement events and reaction index.
 - A failed call returns **nil and a reason string** such as `unknown actor`, `unknown map`, `different map`, `invalid search`, `search limit` or a live export error. False is a successful negative test. A pending actor does not contribute geometric or active threats. Safe queries withhold results until pending threats resolve. Callbacks must be fast, synchronous and free of state changes during searches.
 
@@ -460,7 +460,13 @@ The result contains `name`, `kind`, `increment`, `increments`, `maxRange`, `fire
 
 Both actors are required registered CT references on one map. Weapon input is as above. Optional `opt.position` and `opt.targetPosition` use integer top-left grid coordinates and the corresponding actor's real footprint. An incompatible, stale or out-of-bounds hypothetical position fails. The function checks range only. Check placement, sight, effect and cover separately.
 
-The result has `weapon` (the record above), `distance` (closest footprint cells using map units and diagonal rules), `increment` (feet), `band` (one-based), `penalty` (signed), `farShot`, `maxRange`, `inRange` and `touch` (firearm qualification only). Use maps scaled in feet. `inRange` is nil when maximum range is unknown. Reject `inRange == false` before scoring a candidate. The mathematical penalty is returned even beyond maximum, where live automation only warns. A manual touch property can independently qualify an attack.
+Since 0.8.1, live shots use CoreRPG’s `Token.getDistanceBetween` for the two token instances. The engine handles elevation, size, diagonal rules and campaign distance settings. Range penalties, maximum range and firearm Touch AC all use this single distance.
+
+Each hypothetical endpoint inherits its token’s elevation. Supply optional signed `elevation` in feet (including zero) or raw `z` in image pixels, never both. The latter converts using map units per grid square divided by grid pixels. Overriding either height or moving either endpoint uses an estimate without moving any token. Missing or invalid engine results also use this fallback. Missing height defaults to the registered height, then zero.
+
+The estimate uses the nearest occupied cells on X and Y and the absolute elevation difference. In grid units, raw distance uses the Euclidean length, equal-cost diagonals use the longest axis and alternating diagonals add half the second-longest axis rounded down. A three-axis step counts as one diagonal. Engine rounding, nonstandard settings and vertical size handling may differ. Compare live results with the native value in `/mgdistance`.
+
+The result has `weapon` (the record above), `distance` (feet), `distanceSource` (`"native"` or `"estimated"`), `increment` (feet), `band` (one-based), `penalty` (signed), `farShot`, `maxRange`, `inRange` and `touch` (firearm qualification only). Use maps scaled in feet. `inRange` is nil when maximum range is unknown. Reject `inRange == false` before scoring a candidate. The mathematical penalty is returned even beyond maximum, where live automation only warns. A manual touch property can independently qualify an attack.
 
 ```lua
 local geo = PF1MapGeometry
@@ -469,12 +475,14 @@ local weapon = assert(geo.rangedWeapon("+1 mwk composite longbow +12/+7 ranged")
 local actual = assert(geo.rangedAttack(source, target, "Pistol"))
 local candidate = assert(geo.rangedAttack(source, target,
     {label="Revolver", rangeincrement=20},
-    {position={x=2,y=3}, targetPosition={x=9,y=3}}))
+    {position={x=2,y=3,elevation=-5}, targetPosition={x=2,y=3,elevation=20}}))
 if candidate.inRange then
     local attackAdjustment = candidate.penalty
     local useTouchAC = candidate.touch
 end
 ```
+
+Ranged profiles from `evaluateProfiles` and `hypothetical` expose their own `distance` and `distanceSource`. Read the individual profile for mixed melee/ranged plans, where the shared target row retains planar `distance` alongside `rangedDistance`. Tactical ranged objectives use the shot distance for range checks and target distance. Movement costs, reach and cover remain planar.
 
 The ordinary cost is −2 per extra band. PF1 uses −1 for a case-insensitive literal “far shot” substring in PC `featlist.*.name` or NPC CT `feats`. Descriptions and effects are ignored. Two bounded caches store normalized weapon matches and feat-name matches by input string. Current sheet values are read on each request so edits take effect immediately. In 3.5E only explicit increments are used. A Far Shot record or explicitly classified firearm returns an unsupported-rules error rather than applying PF1 rules.
 

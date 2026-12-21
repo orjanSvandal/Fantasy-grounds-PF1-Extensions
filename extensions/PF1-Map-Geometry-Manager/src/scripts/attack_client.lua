@@ -12,11 +12,11 @@ local function tokenInfo(id,client)
     local rendered,setting=t.isVisible()
     if setting==false or (client and not rendered) then return end
     local x,y=t.getPosition()
-    return {id=id,token=tostring(t.getId()),x=x,y=y}
+    return {id=id,token=tostring(t.getId()),x=x,y=y,z=t.getHeight and t.getHeight() or 0}
 end
 local function matches(p,client)
     local v=tokenInfo(p.id,client)
-    return v and v.x==p.x and v.y==p.y and v.token==p.token
+    return v and v.x==p.x and v.y==p.y and v.z==p.z and v.token==p.token
 end
 local function decisions(q,sheet)
     if #q.attacks*#q.targets>512 then return end

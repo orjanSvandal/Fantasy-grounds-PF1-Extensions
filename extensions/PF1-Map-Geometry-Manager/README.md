@@ -1,6 +1,6 @@
 # Map & Geometry Manager
 
-Current version: 0.8.0
+Current version: 0.8.1
 
 A standalone **PFRPG and 3.5E** extension for Fantasy Grounds Unity. Test candidate for square-grid play. It provides a host geometry service, PC reach settings, local map highlights and movement previews. The GM can explicitly execute a previewed route. Host extensions can also supply a route. The controller handles actions, attack rolls and reaction eligibility.
 
@@ -14,6 +14,8 @@ Use a linked attacker and a visible target on the same open GM map. Refresh Map 
 
 For PFRPG, **Automatic Range Penalties** applies −2 per increment after the first, or −1 with Far Shot in the attacker's feat names. An attack at exactly one increment has no penalty. A known out-of-range shot shows **[Beyond maximum range]** and continues for GM adjudication without an automatic penalty. **Automatic Firearm Touch Attacks** uses the native **[TOUCH]** tag through the first increment for early guns or the first five for advanced guns. A manual touch attack stays a touch attack.
 
+Live ranged attacks use Fantasy Grounds token distance, including elevation. Projected shots and unavailable native distances use a 3D grid estimate. Compare the native value in `/mgdistance` with the target arrow.
+
 Geo reads the matching ranged Actions weapon's range increment. The [weapon catalogue and API](API.md#ranged-weapons-and-attacks) cover standard PF1 names and explicit custom records. Unknown increments leave the attack unchanged. 3.5E uses explicit increments only, skips Far Shot and has no automatic firearm touch. The 110-foot preview cap does not limit attacks.
 
 Player rolls wait for one private host response. On a timerless client with a lost reply, use `/mgattackresume` to continue the oldest waiting attack without automation. Leave the relevant faction off for controllers already baking bonuses into their rolls, including current Minion plans. See [attack integration](API.md#attack-eligibility-and-automatic-modifiers) and [live tests](TESTING.md).
@@ -24,7 +26,7 @@ Select linked tokens on one map and run `/mgteleport list`. Try `/mgteleport che
 
 ## First session
 
-1. Download the Map & Geometry Manager artifact from the **Validate and build** run for this revision. Extract the outer ZIP. Put **PF1-Map-Geometry-Manager-v0.8.0.ext** in the Fantasy Grounds data folder under **extensions**. Leave the extension itself compressed. Remove duplicate versions.
+1. Download the Map & Geometry Manager artifact from the **Validate and build** run for this revision. Extract the outer ZIP. Put **PF1-Map-Geometry-Manager-v0.8.1.ext** in the Fantasy Grounds data folder under **extensions**. Leave the extension itself compressed. Remove duplicate versions.
 2. In a disposable PFRPG or 3.5E campaign, enable **PF1 Map & Geometry Manager**. No other extension is required. Check the startup version in chat.
 3. Open a square-grid map as GM. Place a friendly PC and an enemy from the Combat Tracker (CT). Run `/mgstatus`. Verify scale, counts and wall source. Use `/mgrefresh` after changing doors, walls or LoS.
 4. On the host, hover over an enabled CT token. **Mint** marks uncovered reach. **Sky blue** marks partial cover and **blue-violet** marks regular cover. Total cover stays blank. Cyan replaces mint for estimates from saved walls. Gold is raw distance only. In group views light blue indicates overlap. Use `/mgoverlay hover` to return to the default view and `/mgoverlay off` to restore native hover.

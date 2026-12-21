@@ -1,5 +1,10 @@
 # Map & Geometry Manager changelog
 
+## 0.8.1
+
+- Use native token distance for live ranged penalties, maximum range and firearm Touch AC. Reject stale owner advice after a height change.
+- Use elevation-aware footprint estimates for projected shots and ranged planning. Expose the distance source and optional endpoint heights. Keep planar movement, reach, threats and cover unchanged.
+
 ## 0.8.0
 
 - Add independent GM settings for automatic range penalties and firearm Touch AC. Both default to None and use the attacker's CT faction.

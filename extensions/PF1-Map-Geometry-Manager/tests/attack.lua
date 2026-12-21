@@ -444,3 +444,48 @@ deliver()
 assert(#results==20 and results[17]==10 and results[18]==10 and results[19]==8 and results[20]==8)
 assert(descriptions[17]:find("TOUCH") and not descriptions[19]:find("TOUCH"))
 print("Weapon matching, feats, bands, native defense, confirmation and multi-target owner rolls passed")
+
+-- Emulate only the engine distance boundary. The native roll handler runs above.
+far.instance.getHeight=function() return 0 end
+ActionsManager.actionRoll(a,{{far}},{sDragType="attack",p})
+far.instance.getHeight=function() return 200 end
+deliver()
+assert(results[#results]==10)
+Session.IsHost=true
+m.grid=50
+local sky=put("sky",a.x,a.y,"foe")
+attach(sky)
+ActorManager.isPC=function(v) return v.record==sheet end
+local z=200
+a.instance.getHeight=function() return -50 end
+sky.instance.getHeight=function() return z end
+local engine=45
+Token={getDistanceBetween=function(s,b)
+    assert(s==a.instance and b==sky.instance)
+    return engine
+end}
+local live=assert(A.rangedAttack(a,sky,"Pistol"))
+assert(live.distance==45 and live.distanceSource=="native" and live.band==3 and live.penalty==-4 and not live.touch)
+local high=resolve(shot(a,sky,"Pistol"),sky,14)
+assert(high.nDefenseVal==21 and high.nMod==6 and high.sResult=="miss")
+engine=105
+assert(shot(a,sky,"Pistol").sDesc:find("Beyond maximum range"))
+assert(not A.rangedAttack(a,sky,"Revolver").touch)
+local function vertical(h)
+    return A.rangedAttack(a,sky,"Pistol",{position={x=1,y=1,elevation=-5},targetPosition={x=1,y=1,elevation=h}})
+end
+assert(vertical(15).touch and vertical(15).distance==20 and vertical(20).penalty==-2)
+assert(not vertical(100).inRange and not vertical(math.huge))
+assert(not A.rangedAttack(a,sky,"Pistol",{position={x=1,y=1,z=0,elevation=0}}))
+Token.getDistanceBetween=function() error("not available") end
+live=assert(A.rangedAttack(a,sky,"Pistol"))
+assert(live.distance==25 and live.distanceSource=="estimated" and not live.touch)
+z=150
+assert(A.rangedAttack(a,sky,"Pistol").touch and G.distance(m,a,sky)==0)
+local positions={position={x=0,y=0,z=-100},targetPosition={x=4,y=5,elevation=50}}
+for rule,expected in pairs({["*"]=65,[1]=60,[1.5]=70}) do
+    m.diagonal=rule
+    assert(A.rangedAttack(big,largeTarget,"Pistol",positions).distance==expected)
+end
+assert(a.x==sky.x and a.y==sky.y and a.instance.getHeight()==-50 and sky.instance.getHeight()==150)
+print("Native distance delegation, height-only changes, stacked tokens, firearm bands and projected Large footprints passed")

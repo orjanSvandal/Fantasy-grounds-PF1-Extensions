@@ -50,7 +50,7 @@ local function objective(c,o)
         if away then
             d=math.huge
             for _,id in ipairs(targets) do d=math.min(d,(c.distance(n,m.actors[id]))) end
-        else d=c.distance(n,t) end
+        else d=c.distance(n,t,f) end
         if o.maxDistance and d>o.maxDistance then return end
         if not away then
             r=c.attack(n,t,f)
@@ -151,7 +151,7 @@ local function materialize(c,item,o)
     if item.future then
         row.future={destination=point(item.future),cost=item.future.cost,cover=r.cover,
             partners=r.flanking and r.flanking.partners or {},targetDistance=item.d}
-        row.targetDistance=c.distance(n,c.m.actors[o.target])
+        row.targetDistance=c.distance(n,c.m.actors[o.target],c.ids[o.profile])
     elseif r then
         row.cover,row.attackExposure,row.penalty,row.increment=r.cover,r.attackExposure,r.penalty or 0,r.increment
         row.partners=r.flanking and r.flanking.partners or {}

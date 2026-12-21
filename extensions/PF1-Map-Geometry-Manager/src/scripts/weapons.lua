@@ -140,19 +140,26 @@ local function hasFarShot(a)
     end
     return far(DB.getValue(a.record,"feats",""))
 end
+local function endpoint(m,a,p)
+    if not p then return a end
+    local pos=MGEligibility.position(a,p,m)
+    if not pos or not MGGrid.validHeight(p) then return end
+    pos.elevation,pos.z=p.elevation,p.z
+    return pos
+end
 function evaluate(a,t,weapon,opt)
     if not a or not t or a==t or a.map~=t.map then return nil,"invalid actors" end
     local m=MGRegistry.maps[a.map]
     if not m or type(opt)~="table" then return nil,"invalid request" end
-    local from,to=MGEligibility.position(a,opt.position,m),MGEligibility.position(t,opt.targetPosition,m)
+    local from,to=endpoint(m,a,opt.position),endpoint(m,t,opt.targetPosition)
     if not from or not to then return nil,"invalid position" end
     local w,err=identify(a,weapon)
     if not w then return nil,err end
-    local distance=MGGrid.distance(m,from,to)
+    local distance,method=MGGrid.rangedDistance(m,a,t,from,to)
     local band=math.max(1,math.ceil(distance/w.increment))
     local feat=hasFarShot(a)
     if feat and not DataCommon.isPFRPG() then return nil,"unsupported Far Shot rules" end
-    local r={weapon=w,distance=distance,increment=w.increment,band=band,farShot=feat,
+    local r={weapon=w,distance=distance,distanceSource=method,increment=w.increment,band=band,farShot=feat,
         penalty=-(band-1)*(feat and 1 or 2),maxRange=w.maxRange,touch=band<=w.touchIncrements}
     if w.maxRange then r.inRange=distance<=w.maxRange end
     return r
