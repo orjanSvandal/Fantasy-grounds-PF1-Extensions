@@ -775,8 +775,9 @@ function drawRange(state, origin)
         return
     end
 
+    local center = state.reference or state.source
     local camera = state.camera
-    local x, y = toScreen(camera, state.source)
+    local x, y = toScreen(camera, center)
     local r = range*camera.zoom
     local previous = state.rangeDrawing
     -- The range ring is always the first batch of widgets. Keep it in place
@@ -786,10 +787,10 @@ function drawRange(state, origin)
         state.widgetCount = previous.count
         return
     end
-    if circleFits(state, state.source, range) then
-        disk(state, state.source, range, sRangeColor, "pf1at_range_ring")
+    if circleFits(state, center, range) then
+        disk(state, center, range, sRangeColor, "pf1at_range_ring")
     else
-        circleOutline(state, state.source, range, sRangeColor)
+        circleOutline(state, center, range, sRangeColor)
     end
     state.rangeDrawing = { x = x, y = y, r = r, w = camera.w, h = camera.h, count = state.widgetCount }
 end
@@ -802,7 +803,7 @@ local function frameKey(state, area, valid, origin, hits)
         source.path, source.x, source.y, source.z, source.half, source.bodySize,
         state.settings.shape, state.settings.origin, state.settings.range or false,
         state.startHeight or false, not not valid, not not state.spacingExceeded,
-        state.stage or false, state.wallCoverage or false, not not state.showWalls,
+        state.index or false, state.stage or false, state.wallCoverage or false, not not state.showWalls,
         state.wallLines or false, state.wallLines and #state.wallLines or 0,
         state.cornerIndex or false, state.hoverCorner or false, state.cornerSize or false,
         first and first.path or false, second and second.path or false,
@@ -849,15 +850,20 @@ function draw(state, area, valid, origin, hits)
     drawRange(state, origin)
     for _, leg in ipairs(state.wallLines or {}) do template(state, leg, true) end
     if area then template(state, area, valid) end
-    if state.projection then
+    if state.stage == "map" then
         local side = state.grid * state.camera.zoom
-        for _, token in ipairs(state.projection.tokens) do
-            for _, cell in ipairs(token.footprint) do
+        local function footprint(row, color)
+            for _, cell in ipairs(row.footprint) do
                 local x, y = toScreen(state.camera, { x = state.offsetX + (cell.x + 0.5)*state.grid,
                     y = state.offsetY + (cell.y + 0.5)*state.grid })
-                PF1SpellTargetGraphics.bitmap(state, "pf1at_grid_square", x, y, side, side,
-                    valid and sCubeGround or sWarningColor)
+                PF1SpellTargetGraphics.bitmap(state, "pf1at_grid_square", x, y, side, side, color)
             end
+        end
+        for i, saved in pairs(state.saved or {}) do
+            if i ~= state.index and state.visible[saved.row.id] then footprint(saved.row, sHeightColor) end
+        end
+        if state.projection then
+            for _, row in ipairs(state.projection.tokens) do footprint(row, valid and sCubeGround or sWarningColor) end
         end
     end
     if state.cubeHover then

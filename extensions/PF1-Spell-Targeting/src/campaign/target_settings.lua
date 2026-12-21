@@ -7,7 +7,7 @@ local chooseSkill = "— Choose a skill —"
 local savedTeleport
 local tChoices = {
     participants = { { "self", "Self" }, { "targets", "Targets" } },
-    destination = { { "map", "Map Location" }, { "swap", "Swap" } },
+    destination = { { "map", "Group Teleport" }, { "individual", "Individual Teleport" }, { "swap", "Creature Swap" } },
     shape = { { "off", "Off" }, { "targets", "Targets" }, { "circle", "Circle" },
         { "cone", "Cone" }, { "line", "Line" }, { "burst", "Burst" }, { "cubes", "Shapable cubes" },
         { "teleport", "Teleport" }, { "wall", "From Wall Draw" } },

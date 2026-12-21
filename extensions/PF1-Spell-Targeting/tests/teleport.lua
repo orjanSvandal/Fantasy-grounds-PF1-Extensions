@@ -19,7 +19,7 @@ PF1SpellTargeting = module(at .. "manager_spell_targeting")
 PF1SpellTeleport = module(at .. "teleport")
 local t = PF1SpellTeleport
 assert(not t.available())
-PF1MapGeometry = { version = 1 }
+PF1MapGeometry = { version = 1, calculateTeleport = function() end, requestTeleport = function() end }
 assert(not t.available())
 PF1MapGeometry = module(geo .. "api")
 assert(t.available())
@@ -43,10 +43,10 @@ assert(map.anchor == "caster" and map.tokens[1].requested.x == 7 and map.tokens[
 assert(not t.project(state, { distance = 51, direction = 0 }))
 local _, valid = t.project(state, { position = { x = 11, y = 1 } })
 assert(not valid)
-local south = assert(t.project(state, { distance = 20, direction = 90 }))
+local south = assert(t.project(state, { distance = 20, direction = 180 }))
 assert(south.dx == 0 and south.dy == 4)
 state.primary = { "caster" }
-local self = assert(t.project(state, { distance = 20, direction = 270 }))
+local self = assert(t.project(state, { distance = 20, direction = 0 }))
 assert(self.dy == -4 and self.tokens[1].id == "caster")
 state.primary = { "a", "b" }
 state.hits = { state.visible.c }
@@ -69,6 +69,11 @@ ActorManager = { getCTNodeName = function(id) return id end, getOwner = function
 GameManager = { addEventFunction = function(name, fn) events[name] = fn end }
 Comm = { addChatMessage = function(msg) table.insert(messages, msg.text) end }
 OOBManager = {}
+local receive
+DB = { addHandler = function(path, event, fn)
+    assert(path == "charsheet.*.pf1at_teleport_cast" and event == "onUpdate")
+    receive = fn
+end }
 ActionsManager = {
     getResultHandler = function(name) return handlers[name] end,
     registerResultHandler = function(name, fn) handlers[name] = fn end,
@@ -89,6 +94,8 @@ handlers.clc = function(source, target, roll)
 end
 local inline
 PF1MapGeometry.requestTeleport = function(request, callback)
+    assert(Session.IsHost and request.destinations and not request.position and not request.distance)
+    assert(PF1MapGeometry.calculateTeleport(request))
     table.insert(requests, { q = request, finish = callback })
     if inline then callback({ status = "completed" }) end
     return "operation"
@@ -120,12 +127,15 @@ first("b", "failure")
 first("c", "failure")
 first("a", "failure")
 assert(#requests == 0)
+-- Token movement while saving must not shift the original destination.
+MGRegistry.actors.c.x = 10
 checks.b.message = "[FAILURE]"
 handlers.clc("caster", "b", checks.b)
 handlers.clc("caster", "b", checks.b)
 first("c", "failure")
 assert(#requests == 1 and table.concat(requests[1].q.tokens) == "c")
 assert(PF1MapGeometry.calculateTeleport(requests[1].q).tokens[1].requested.x == 13)
+MGRegistry.actors.c.x = 9
 requests[1].finish({ status = "cancelled" })
 requests[1].finish({ status = "failed" })
 assert(#messages == 1)
@@ -142,6 +152,11 @@ third("c", "critfailure")
 assert(#requests == 2)
 third("a", "failure")
 assert(#requests == 3 and table.concat(requests[3].q.tokens) == "abc")
+local request = PF1MapGeometry.requestTeleport
+PF1MapGeometry.requestTeleport = function() return nil, "busy" end
+dispatch(self, false)
+assert(messages[#messages]:find("failed"))
+PF1MapGeometry.requestTeleport = request
 local stale = dispatch(self, true)
 cast.onClose()
 stale("caster", "failure")
@@ -216,7 +231,7 @@ assert(not window.pf1at_map_confirm.visible)
 manager.click(input, 125, 75)
 assert(window.pf1at_map_confirm.visible)
 manager.confirm(input)
-assert(#requests == 4 and requests[4].q.position.x == 2)
+assert(#requests == 4 and requests[4].q.destinations.caster.x == 2)
 values["pf1at.participants"] = "targets"
 open()
 manager.click(input, 175, 125)
@@ -235,8 +250,43 @@ assert(not window.pf1at_map_confirm.visible)
 manager.click(input, 475, 225)
 assert(window.pf1at_map_confirm.visible)
 manager.confirm(input)
-assert(#requests == 5 and messages[#messages]:find("Cast skipped"))
-manager.stop(input)
+assert(#requests == 6 and requests[6].q.destinations.c.x == 3 and requests[6].q.destinations.a.x == 9)
+values["pf1at.destination"] = "individual"
+open()
+manager.click(input, 175, 125)
+manager.click(input, 475, 225)
+manager.confirm(input)
+assert(window.pf1at_map_status.value:find("Destination for Combatant (1/2)", 1, true))
+manager.click(input, 225, 125)
+manager.confirm(input)
+assert(window.pf1at_map_reset.value == "Back" and window.pf1at_map_status.value:find("(2/2)", 1, true))
+local submit
+Interface.openWindow = function() return { load = function(_, fn) submit = fn end } end
+manager.castMarked(input)
+assert(submit({ direction = 90, distance = 10 }))
+manager.reset(input)
+manager.click(input, 325, 125)
+manager.confirm(input)
+assert(#requests == 6 and window.pf1at_map_confirm.value == "Cast")
+manager.confirm(input)
+assert(#requests == 7)
+local q = requests[7].q
+assert(q.anchor == "caster" and q.destinations.a.x == 6 and q.destinations.c.x == 11 and q.destinations.c.y == 4)
+local pairsSave = dispatch(swap, true)
+pairsSave("a", "failure")
+pairsSave("d", "failure")
+pairsSave("c", "success")
+pairsSave("b", "failure")
+assert(#requests == 7)
+checks.b.message = "[SUCCESS]"
+handlers.clc("caster", "b", checks.b)
+assert(#requests == 8 and table.concat(requests[8].q.tokens) == "bd")
+assert(requests[8].q.destinations.b.x == 12 and requests[8].q.destinations.d.x == 6)
+assert(not requests[8].q.destinations.a and not requests[8].q.destinations.c)
+dispatch(swap, false)
+checks.b.message = "[SUCCESS]"
+handlers.clc("caster", "b", checks.b)
+assert(#requests == 9 and table.concat(requests[9].q.tokens) == "acbd")
 print("Passed simulated map clicks, Self, Targets, Swap review and Cast handoff")
 
 local selected
@@ -244,10 +294,18 @@ local dialog = module("PF1-Spell-Targeting/src/campaign/teleport_direction", {
     degrees = control(), distance = control(), compass = control(), slider = control(), hint = control(), close = noop,
 })
 dialog.load(50, function(vector) selected = vector; return true end)
-dialog.point(90, 0)
+for _, point in ipairs({ { 90, 0, 0 }, { 180, 90, 90 }, { 90, 180, 180 }, { 0, 90, 270 }, { 135, 45, 45 } }) do
+    dialog.point(point[1], point[2])
+    dialog.confirm()
+    assert(selected.direction == point[3])
+    state.primary = { "caster" }
+    local projection = t.project(state, { distance = 10, direction = selected.direction })
+    assert(projection.dx == math.floor((point[1]-90)/45 + 0.5))
+    assert(projection.dy == math.floor((point[2]-90)/45 + 0.5))
+end
 dialog.slide(150)
 dialog.confirm()
-assert(selected.direction == 270 and selected.distance == 25)
+assert(selected.direction == 45 and selected.distance == 25)
 dialog.distance.setValue("51")
 dialog.confirm()
 assert(selected.distance == 25)
@@ -258,27 +316,122 @@ dialog.confirm()
 assert(selected.direction == 347.5 and selected.distance == 40.5)
 print("Passed simulated compass and slider input, range limit and fractional edits")
 
--- Switch to a second controller instance for the caster client. The GM
--- forwards the final save only to the common PC owner.
-local hostSave, receive = events.onSavePostResolve
-Session.IsHost = false
-OOBManager.registerOOBMsgHandler = function(_, fn) receive = fn end
-local client = module(at .. "teleport_cast")
-client.onTabletopInit()
-local rolls = { { sType = "cast" }, { sType = "castsave", sDesc = "[FORT DC 15]" } }
-client.dispatch(self, function()
-    events.onActionPostTargeting("caster", { { "caster" } }, rolls)
-    handlers.cast("caster", "caster", rolls[1])
-    return true
-end)
-assert(#requests == 5)
-local reply
-Comm.deliverOOBMessage = function(msg, owner) assert(owner == "owner"); reply = msg end
-Session.IsHost = true
-hostSave("caster", "caster", { sSaveDesc = rolls[2].sDesc, sResult = "failure" })
+-- Simulate a player picking another player's PC and an NPC. The client can
+-- only post intent. The host reads its own action, binds actual native targets
+-- and collects both saves before it can submit a request.
+local sheet = "charsheet.caster"
+action = sheet .. ".spellset.id-1.levels.level2.spells.id-1.actions.id-1"
+local ally, npc = "combattracker.list.ally", "combattracker.list.npc"
+for id, key in pairs({ [ally] = "a", [npc] = "c" }) do
+    local body = MGRegistry.actors[key]
+    body.id = id
+    MGRegistry.actors[id], tokens[id] = body, tokens[key]
+    tokens[key], MGRegistry.actors[key] = nil, nil
+    tokens[id].path = id
+end
+for _, token in pairs(tokens) do token.isVisible = function() return true end end
 MGNative = { visibleActor = function(id) return MGRegistry.actors[id], MGRegistry.maps.room end }
+CombatManager.getTokenVisibilityFromCT = function(id) return id == npc end
+ActorManager.isPC = function(id) return id ~= npc end
+ActorManager.isOwner = function(id) return id == "caster" end
+ActorManager.getOwner = function(id)
+    if id == "caster" or id == sheet then return "owner" end
+    if id == ally then return "another" end
+end
+ActorManager.getCreatureNode = function(id) return id == "caster" and sheet or id end
+DB.getChild = function(path, key)
+    if path == action and key == "........." then return sheet end
+end
+DB.isOwner = function(id) return id == sheet end
+DB.getOwner = ActorManager.getOwner
+DB.getParent = function() return sheet end
+DB.setValue = function(node, name, _, value)
+    assert(node == sheet and name == "pf1at_teleport_cast")
+    values[name] = value
+end
+local packet, result, onReply, saveRoll, casts = nil, nil, nil, nil, 0
+Utility = {
+    encodeJSON = function(msg) packet = msg; return "encoded" end,
+    decodeJSON = function(value) assert(value == "encoded"); return packet end,
+}
+OOBManager.registerOOBMsgHandler = function(_, fn) onReply = fn end
+Comm.deliverOOBMessage = function(msg, owner)
+    assert(owner == "owner" and not msg.tokens and not msg.destinations)
+    result = msg
+end
+SpellManager = { onSpellAction = function(_, path)
+    assert(Session.IsHost and path == action)
+    casts = casts + 1
+    local ids = TargetingManager.getFullTargets("caster")
+    assert(ids[1] == ally and ids[2] == npc and #ids == 2)
+    local rolls = { { sType = "cast", sActionPath = path }, { sType = "castsave", sDesc = "[FORT DC 15]" } }
+    events.onActionPostTargeting("caster", { ids }, rolls)
+    for _, id in ipairs(ids) do handlers.cast("caster", id, rolls[1]) end
+    saveRoll = { sSaveDesc = rolls[2].sDesc, sResult = "failure" }
+end }
+local client = module(at .. "teleport_cast")
 Session.IsHost = false
-receive(reply)
-receive(reply)
-assert(#requests == 6)
-print("Passed simulated private save reply and duplicate delivery")
+client.onTabletopInit()
+local function playerCast(mode)
+    values["pf1at.destination"], result = mode, nil
+    Session.IsHost, PF1SpellTeleportCast = false, client
+    assert(manager.start(action, function() error("player must not roll twice") end))
+    manager.click(input, 175, 125)
+    if mode ~= "swap" then manager.click(input, 475, 225) end
+    manager.confirm(input)
+    if mode == "swap" then
+        manager.click(input, 475, 225)
+    else
+        manager.click(input, 225, 75)
+        if mode == "individual" then
+            manager.confirm(input)
+            manager.castMarked(input)
+            assert(submit({ distance = 15, direction = 180 }))
+        end
+    end
+    manager.confirm(input)
+    assert(values.pf1at_teleport_cast == "encoded")
+    Session.IsHost, PF1SpellTeleportCast = true, cast
+end
+inline = false
+playerCast("individual")
+assert(casts == 0 and #requests == 9)
+receive({})
+receive({})
+assert(casts == 1 and not result and #requests == 9)
+events.onSavePostResolve(npc, "caster", saveRoll)
+assert(#requests == 9)
+saveRoll.sResult = "success"
+events.onSavePostResolve(ally, "caster", saveRoll)
+events.onSavePostResolve(ally, "caster", saveRoll)
+assert(#requests == 10 and not result)
+assert(requests[10].q.destinations[npc].y == 7 and not requests[10].q.destinations[ally])
+requests[10].finish({ status = "cancelled" })
+requests[10].finish({ status = "completed" })
+assert(result.status == "cancelled")
+onReply(result)
+assert(messages[#messages]:find("cancelled"))
+inline = true
+playerCast("map")
+receive({})
+assert(casts == 2)
+events.onSavePostResolve(ally, "caster", saveRoll)
+events.onSavePostResolve(npc, "caster", saveRoll)
+assert(result.status == "completed" and #requests == 11)
+assert(requests[11].q.destinations[ally].x == 7 and requests[11].q.destinations[npc].x == 13)
+playerCast("swap")
+receive({})
+assert(casts == 3)
+events.onSavePostResolve(ally, "caster", saveRoll)
+saveRoll.sResult = "success"
+events.onSavePostResolve(npc, "caster", saveRoll)
+assert(result.status == "resisted" and #requests == 11)
+playerCast("swap")
+packet.rows[1].x = 999
+receive({})
+assert(result.status == "rejected" and casts == 3 and #requests == 11)
+playerCast("map")
+packet.action = "charsheet.other.actions.id-1"
+receive({})
+assert(result.status == "rejected" and casts == 3 and #requests == 11)
+print("Passed mixed-owner player targeting, host-only Cast, save filtering, cancellation and invalid intent")

@@ -1,5 +1,13 @@
 # Spell Targeting changelog
 
+## 1.30.0
+
+- Renamed Map Location to Group Teleport and Swap to Creature Swap while retaining saved configurations.
+- Added Individual Teleport with ordered placement, named progress, persistent footprints, Back and per-creature compass input.
+- Required Geo teleport API v2 and aligned the compass with clockwise bearings from north.
+- Enabled Creature Swap execution. All three modes submit one host-side batch of explicit cells after native resolution. Resistance removes only the affected creature or its original swap pair.
+- Added player-initiated mixed-group casts and private outcomes. Expanded tests and manual host/client verification steps.
+
 ## 1.29.0
 
 - Added optional Geo Teleport to native PFRPG and 3.5E Cast settings. Self and ordered Targets share Map Location placement and a Direction & Distance window.

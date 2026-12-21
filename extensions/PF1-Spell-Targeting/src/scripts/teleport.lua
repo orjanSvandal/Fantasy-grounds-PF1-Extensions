@@ -1,6 +1,6 @@
 function available()
     local geo = PF1MapGeometry
-    return PF1SpellTargeting.hasNativeCasting() and geo and geo.version == 1
+    return PF1SpellTargeting.hasNativeCasting() and geo and geo.version == 1 and geo.teleportVersion == 2
         and type(geo.calculateTeleport) == "function" and type(geo.requestTeleport) == "function"
 end
 
@@ -11,17 +11,20 @@ function advance(state)
     end
     state.autoRequest, state.message = nil, nil
     state.stage = state.settings.teleport
-    if state.stage == "swap" then
+    if state.stage == "individual" then
+        state.stage, state.index, state.saved = "map", 1, {}
+    elseif state.stage == "swap" then
         state.picks, state.excluded = {}, {}
         state.settings.cap = #state.primary
     end
 end
 
 function project(state, vector)
-    if not available() then return end
-    local q = { anchor = state.source.path, tokens = state.primary }
+    if not available() or type(vector) ~= "table" then return end
+    local id = state.index and state.primary[state.index]
+    local q = { anchor = id or state.source.path, tokens = id and { id } or state.primary }
     if vector.distance then
-        if state.rangeFeet and vector.distance > state.rangeFeet then return end
+        if type(vector.distance) ~= "number" or (state.rangeFeet and vector.distance > state.rangeFeet) then return end
         q.distance, q.direction = vector.distance, vector.direction
     else
         q.position = vector.position
@@ -35,14 +38,15 @@ end
 
 function preview(state, byPath)
     state.hits, state.ready, state.valid, state.projection = {}, false, false, nil
-    state.origin, state.area, state.wallStatus = nil, nil, nil
+    state.origin, state.area, state.wallStatus, state.plan, state.reference = nil, nil, nil, nil, nil
     for i, path in ipairs(state.primary) do
         if not byPath[path] then return end
         state.hits[i] = byPath[path]
     end
+    state.reference = state.hits[state.index] or state.source
     local vector = state.vector
     if not vector and state.cursor then
-        local half = state.source.cells / 2
+        local half = state.reference.cells / 2
         vector = { position = {
             x = (state.cursor.x - state.offsetX) / state.grid - half,
             y = (state.cursor.y - state.offsetY) / state.grid - half,
@@ -51,12 +55,38 @@ function preview(state, byPath)
     if not vector then return end
     state.projection, state.valid = project(state, vector)
     if not state.projection then return end
-    state.origin = { x = state.source.x + state.projection.dx * state.grid,
-        y = state.source.y + state.projection.dy * state.grid, z = state.source.z }
+    local destination = state.projection.destination
+    state.origin = { x = state.offsetX + (destination.x + destination.size/2)*state.grid,
+        y = state.offsetY + (destination.y + destination.size/2)*state.grid, z = state.reference.z }
     if state.vector and state.valid then
         state.ready = true
-        state.plan = state.projection
+        if not state.index then state.plan = state.projection end
     end
+end
+
+-- A confirmed row keeps its absolute Geo cell even when later picks change.
+local function remember(state)
+    state.saved[state.index] = { vector = state.vector, row = state.projection.tokens[1] }
+end
+
+function navigate(state, step)
+    closeDirection()
+    if state.ready then remember(state) end
+    state.index = state.index + step
+    local previous = state.saved[state.index]
+    state.vector = previous and previous.vector or nil
+    state.plan, state.message, state.previewKey = nil, nil, nil
+end
+
+function individualPlan(state)
+    remember(state)
+    local plan = { anchor = state.source.path, map = state.projection.map, tokens = {} }
+    for i, id in ipairs(state.primary) do
+        local choice = state.saved[i]
+        if not choice or choice.row.id ~= id then return end
+        plan.tokens[i] = choice.row
+    end
+    return plan
 end
 
 function closeDirection()
@@ -105,4 +135,40 @@ function survivors(plan, resisted)
         end
     end
     return ids
+end
+
+-- Only transmit the ordered choices and the cells reviewed on the client.
+-- The host rebuilds the plan from its own spell settings and Geo projection.
+function intent(state)
+    local msg = { action = state.actionPath, map = state.map, mode = state.settings.teleport,
+        rows = {}, vector = state.settings.teleport == "map" and state.vector or nil }
+    for i, row in ipairs(state.plan.tokens) do
+        msg.rows[i] = { id = row.id, x = row.requested.x, y = row.requested.y,
+            vector = state.saved and state.saved[i].vector }
+    end
+    return msg
+end
+
+function rebuild(state, msg)
+    local plan
+    if msg.mode == "swap" then
+        plan = swapPlan(state)
+    elseif msg.mode == "map" then
+        local projection, valid = project(state, msg.vector)
+        if valid then plan = projection end
+    elseif msg.mode == "individual" then
+        plan = { map = msg.map, anchor = state.source.path, tokens = {} }
+        for i, choice in ipairs(msg.rows) do
+            state.index = i
+            local projection, valid = project(state, choice.vector)
+            if not valid or projection.map ~= msg.map then return end
+            plan.tokens[i] = projection.tokens[1]
+        end
+    end
+    if not plan or plan.map ~= msg.map or #plan.tokens ~= #msg.rows then return end
+    for i, row in ipairs(plan.tokens) do
+        local choice = msg.rows[i]
+        if row.id ~= choice.id or row.requested.x ~= choice.x or row.requested.y ~= choice.y then return end
+    end
+    return plan
 end

@@ -1,38 +1,76 @@
--- Only a confirmed local preview can create a pending operation. Native
--- callbacks contribute verdicts, never participants or coordinates.
+-- The host owns both the native resolution context and the Geo operation.
 local active, observing, installed
 local pending, sequence = {}, 0
-local saveReply = "pf1at_teleport_save"
+local field, reply = "pf1at_teleport_cast", "pf1at_teleport_result"
 
 local function notify(text)
     Comm.addChatMessage({ font = "systemfont", text = "Spell Targeting — " .. text })
 end
 
+local outcomes = {
+    cancelled = "Teleport cancelled.", failed = "Teleport failed.",
+    resisted = "No eligible teleport targets remain.", completed = "Teleport completed.",
+    rejected = "Could not confirm teleport choices on the GM map.",
+}
+
+local function report(owner, status)
+    if owner then Comm.deliverOOBMessage({ type = reply, status = status }, owner) end
+    if status ~= "completed" and status ~= "resisted" then notify(outcomes[status]) end
+end
+
+-- OOB messages have no authenticated sender in CoreRPG. Use the same
+-- owner-writable sheet transport as Geo and send back only a private status.
+function send(state, actor)
+    if Session.IsHost or not ActorManager.isPC(actor) or not ActorManager.isOwner(actor) then
+        return notify("Use an owned PC to initiate a teleport.")
+    end
+    local sheet = ActorManager.getCreatureNode(actor)
+    if DB.getValue(sheet, field, "") ~= "" then return notify("A Cast is awaiting the GM.") end
+    local ok, data = pcall(Utility.encodeJSON, PF1SpellTeleport.intent(state))
+    if not ok or type(data) ~= "string" or #data > 65536 then return notify("Cannot encode teleport choices.") end
+    local sent, result = pcall(DB.setValue, sheet, field, "string", data)
+    if not sent or result == false then return notify("Could not send teleport choices.") end
+    return true
+end
+
+local function receive(node)
+    local sheet = DB.getParent(node)
+    local data = DB.getValue(sheet, field, "")
+    if data == "" then return end
+    DB.setValue(sheet, field, "string", "")
+    local owner = DB.getOwner(sheet)
+    if not owner or owner == "" or type(data) ~= "string" or #data > 65536 then return end
+    local ok, msg = pcall(Utility.decodeJSON, data)
+    if ok and type(msg) == "table" then
+        local accepted, started = pcall(PF1SpellTargeting.receiveTeleport, sheet, owner, msg)
+        if accepted and started then return end
+    end
+    report(owner, "rejected")
+end
+
 local function submit(job)
     local plan = job.plan
     local ids = PF1SpellTeleport.survivors(plan, job.resisted)
-    if #ids == 0 then return end
-    if not PF1SpellTeleport.available() or plan.pairs then return notify("Teleport destination API unavailable.") end
-    -- Geo 0.4.0 translates the surviving group. Verify the projection still
-    -- matches every frozen destination before authorizing a single request.
-    local request = { anchor = plan.anchor, position = plan.destination, tokens = ids }
+    local owner = job.owner
+    if #ids == 0 then return report(owner, "resisted") end
+    if not Session.IsHost or not PF1SpellTeleport.available() then return report(owner, "failed") end
+    if owner and ActorManager.getOwner(ActorManager.resolveActor(plan.anchor)) ~= owner then
+        return notify("Caster ownership changed. Teleport cancelled.")
+    end
+    local request = { anchor = plan.anchor, tokens = ids, destinations = {} }
+    for _, id in ipairs(ids) do
+        local point = job.destinations[id]
+        request.destinations[id] = { x = point.x, y = point.y }
+    end
     local projected = PF1MapGeometry.calculateTeleport(request)
-    if not projected or projected.map ~= plan.map or #projected.tokens ~= #ids then
-        return notify("Teleport map or participants changed.")
-    end
-    for _, row in ipairs(projected.tokens) do
-        local intended = job.destinations[row.id]
-        if not intended or intended.x ~= row.requested.x or intended.y ~= row.requested.y
-            or intended.size ~= row.requested.size then
-            return notify("Formation changed during resolution. Teleport cancelled.")
-        end
-    end
+    if not projected or projected.map ~= plan.map then return report(owner, "failed") end
     local done = false
     local function finished(result)
         if done then return end
         done = true
-        if result and result.status == "completed" then return end
-        notify(result and result.status == "cancelled" and "Teleport cancelled." or "Teleport failed.")
+        local status = result and result.status
+        if status ~= "completed" and status ~= "cancelled" then status = "failed" end
+        report(owner, status)
     end
     local ok, operation = pcall(PF1MapGeometry.requestTeleport, request, finished)
     if not ok or not operation then finished() end
@@ -70,10 +108,15 @@ local function prepare(source, groups, rolls)
     end
     local job = active
     if not job or job.bound or not first or first.sType ~= "cast" or ct(source) ~= job.plan.anchor then return end
+    if job.action and first.sActionPath and first.sActionPath ~= job.action then return end
     job.bound = true
     local targets = {}
     for _, group in ipairs(groups) do
-        for _, actor in ipairs(group) do targets[ct(actor)] = true end
+        for _, actor in ipairs(group) do
+            local id = ct(actor)
+            if not job.destinations[id] or targets[id] then job.invalid = true; return end
+            targets[id] = true
+        end
     end
     for path in pairs(job.destinations) do
         if not targets[path] then job.invalid = true; return end
@@ -99,19 +142,11 @@ end
 
 local function saveResolved(target, source, roll)
     if not Session.IsHost or not roll then return end
-    local id = (roll.sSaveDesc or ""):match("%[PF1AT ([hc]%d+)%]")
+    local id = (roll.sSaveDesc or ""):match("%[PF1AT (h%d+)%]")
     if not id then return end
     local result = roll.sResult
     local affected = result == "failure" or result == "critfailure" or result == "half_failure"
-    if id:sub(1, 1) == "h" then
-        verdict(id, ct(source), ct(target), "castsave", affected)
-    else
-        local owner = ActorManager.getOwner(source)
-        if owner and owner ~= "" and owner == ActorManager.getOwner(target) then
-            Comm.deliverOOBMessage({ type = saveReply, id = id, source = ct(source), target = ct(target),
-                affected = affected and "1" or "0" }, owner)
-        end
-    end
+    verdict(id, ct(source), ct(target), "castsave", affected)
 end
 
 local function observe(kind, previous, source, target, roll, ...)
@@ -145,6 +180,13 @@ function onTabletopInit()
     if installed or not PF1SpellTeleport.available() or not GameManager or not GameManager.addEventFunction
         or not ActionsManager or not ActionsManager.getResultHandler or not ActionsManager.registerResultHandler
         or not ActionsManager.createActionMessage or not OOBManager then return end
+    if not Session.IsHost then
+        OOBManager.registerOOBMsgHandler(reply, function(msg)
+            if outcomes[msg.status] then notify(outcomes[msg.status]) end
+        end)
+        installed = true
+        return
+    end
     local kinds = { "cast", "castclc", "clc", "attack" }
     for _, kind in ipairs(kinds) do
         if not ActionsManager.getResultHandler(kind) then return end
@@ -162,21 +204,18 @@ function onTabletopInit()
     end
     GameManager.addEventFunction("onActionPostTargeting", prepare)
     GameManager.addEventFunction("onSavePostResolve", saveResolved)
-    if not Session.IsHost then
-        OOBManager.registerOOBMsgHandler(saveReply, function(msg)
-            verdict(msg.id, msg.source, msg.target, "castsave", msg.affected == "1")
-        end)
-    end
+    DB.addHandler("charsheet.*." .. field, "onUpdate", receive)
 end
 
 function ready()
     return installed
 end
 
-function dispatch(plan, cast)
+function dispatch(plan, cast, action, owner)
+    if not Session.IsHost or not installed then return false end
     sequence = sequence + 1
-    local id = (Session.IsHost and "h" or "c") .. sequence
-    local job = { id = id, plan = plan, destinations = {}, resisted = {}, waiting = {}, remaining = 0 }
+    local id = "h" .. sequence
+    local job = { id = id, plan = plan, owner = owner, action = action, destinations = {}, resisted = {}, waiting = {}, remaining = 0 }
     for _, row in ipairs(plan.tokens) do job.destinations[row.id] = row.requested end
     local old = active
     active, pending[id] = job, job
@@ -184,10 +223,11 @@ function dispatch(plan, cast)
     active = old
     if not ok or not success or not job.bound or job.invalid then
         pending[id] = nil
-        return notify("Native Cast could not confirm the teleport targets.")
+        return false
     end
     job.dispatched = true
     complete(job)
+    return true
 end
 
 function onClose()

@@ -25,7 +25,7 @@ function update()
     end
     if angle then
         local a = math.rad(angle % 360)
-        local x, y = 90 + 55*math.cos(a), 90 + 55*math.sin(a)
+        local x, y = 90 + 55*math.sin(a), 90 - 55*math.cos(a)
         graphics.line(dial, 90, 90, x, y, "#FFDA9941", 4)
         graphics.bitmap(dial, "pf1at_solid", x, y, 8, 8, "#FFDA9941")
     end
@@ -52,7 +52,7 @@ end
 
 function point(x, y)
     if x == 90 and y == 90 then return end
-    degrees.setValue(string.format("%.2f", math.deg(math.atan2(y - 90, x - 90)) % 360))
+    degrees.setValue(string.format("%.2f", math.deg(math.atan2(x - 90, 90 - y)) % 360))
 end
 
 function slide(x)
