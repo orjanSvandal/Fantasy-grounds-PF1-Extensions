@@ -1,5 +1,9 @@
 # Wall Draw changelog
 
+## 1.8.10
+
+- Deleting a linked marker or Combat Tracker entry removes its managed wall. Prevent wound resets from restoring panels during deletion. Retain 1.8.7 LoS handling.
+
 ## 1.8.7
 
 - Handle module-qualified map paths, retry exports using a live record and check native barriers on a temporary copy if direct module export fails.

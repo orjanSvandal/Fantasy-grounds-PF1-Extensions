@@ -268,3 +268,120 @@ env.Session.IsHost = true
 assert(manager.removeWall(path))
 assert(not maps[path] and next(layers) == 0 and next(layers, 0) == nil)
 print("Passed simulated Wall Draw LoS placement, verification, breach, rollback and cleanup")
+
+-- Exercise the three removal routes after a breach on a module image.
+-- Native onDelete can run after CoreRPG has already cleared the CT link.
+local ctPath = "combattracker.list.id-00005"
+local root = {}
+maps["pf1walldraw.walls"] = root
+local events = {}
+local ct, token, deleting, deleted
+env.Token = {
+    addEventHandler = function(name, callback) events[name] = callback end,
+    getToken = function(container, id)
+        if container == wall.map and tonumber(id) == 33 then return token end
+    end,
+}
+env.Interface = { findWindow = function() end }
+env.EffectManager = { addEffectByTable = function() end }
+env.CombatManager = {
+    getTokenFromCT = function(node) return env.Token.getToken(node.tokenrefnode, node.tokenrefid) end,
+    setCustomPreDeleteCombatantHandler = function(fn) events.preDelete = fn end,
+}
+env.TokenManager = { linkToken = function(node, replacement)
+    assert(node == ct and not replacement)
+    node.tokenrefnode, node.tokenrefid = "", ""
+end }
+env.DB.addHandler = function(_, _, fn) events.wounds = fn end
+env.DB.getChildList = function(node)
+    if node == root and maps[path] then return { wall } end
+    return {}
+end
+env.DB.getParent = function(node) return node.parent or record end
+env.DB.deleteNode = function(node)
+    if node == ct then
+        assert(maps[ctPath] == ct and ct.tokenrefnode == "")
+        maps[ctPath] = nil
+    else
+        deleteNode(node)
+    end
+end
+env.PF1SpellTargeting.hasNativeCasting = function() return true end
+local function setup(manual)
+    maps[path] = wall
+    wall.path, wall.name = path, "Stone"
+    wall.layer, wall.sight_layers, wall.sight_guide = -1, "", -1
+    wall.manual_map, wall.map_marker, wall.proxy = manual and 1 or 0, manual and 33 or -1, manual and "" or ctPath
+    wall["columns.c1"].path = "0,30 50,30"
+    wall["columns.c2"].path = "50,30 100,30"
+    wall["columns.c3"].path = "100,30 150,30"
+    for i = 1, 3 do wall["columns.c" .. i]["panels.p1"].hp = 1 end
+    ct = { path = ctPath, pf1wd_wall = path, tokenrefnode = wall.map, tokenrefid = "33",
+        pf1wd_hardness_synced = 1 }
+    if not manual then maps[ctPath] = ct end
+    deleting, deleted = false, false
+    token = {
+        getId = function() return 33 end,
+        getContainerNode = function() return map end,
+        getName = function() return "Stone" end,
+        setPosition = function() end,
+        delete = function()
+            assert(not deleting and not deleted)
+            deleting = true
+            ct.tokenrefnode, ct.tokenrefid = "", ""
+            events.onDelete(token)
+            deleted = true
+        end,
+    }
+    missing, source = false, record.path
+    env.Image.addLayerPaintStroke = function() return true end
+    manager = script("manager_wall_draw")
+    manager.onTabletopInit()
+    assert(manager.redrawWall(path))
+    check("Native", 1)
+    assert(manager.changePanel(path, false))
+    check("Native", 2)
+end
+local function cleared()
+    assert(not maps[path] and not maps[ctPath] and deleted)
+    assert(next(layers) == 0 and next(layers, 0) == nil and layers[0] == original)
+end
+for _, ruleset in ipairs({ "PFRPG", "3.5E" }) do
+    env.Session.RulesetName = ruleset
+    setup(false)
+    assert(manager.removeWall(path))
+    cleared()
+    setup(false)
+    assert(manager.changePanel(path, true))
+    assert(manager.removeWall(path))
+    cleared()
+    setup(false)
+    events.onDelete({getContainerNode = function() return {path = "other"} end, getId = token.getId})
+    events.onDelete({getContainerNode = token.getContainerNode, getId = function() return 34 end})
+    assert(maps[path] and maps[ctPath])
+    env.Session.IsHost = false
+    events.onDelete(token)
+    env.Session.IsHost = true
+    assert(maps[path] and maps[ctPath])
+    token.delete()
+    cleared()
+    -- Also exercise the reverse callback order before native unlinking.
+    setup(false)
+    deleting = true
+    events.onDelete(token)
+    deleted = true
+    cleared()
+    setup(false)
+    events.preDelete(ct)
+    local lastId = nextId
+    ct.wounds = 0
+    events.wounds({parent = ct})
+    assert(nextId == lastId and maps[ctPath] == ct)
+    token.delete()
+    maps[ctPath] = nil
+    cleared()
+    setup(true)
+    token.delete()
+    cleared()
+end
+print("Passed wall removal via manager, token and Combat Tracker")

@@ -1,6 +1,8 @@
 # Wall Draw
 
-Current version: 1.8.7
+Current version: 1.8.10
+
+Deleting a linked wall marker or its Combat Tracker entry also removes the managed wall.
 
 Copy the .ext to the Fantasy Grounds data folder under `extensions/`. Replace any earlier copy before enabling it. See [installation](../../README.md#installation).
 

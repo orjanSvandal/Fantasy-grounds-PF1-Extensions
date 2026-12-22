@@ -187,6 +187,10 @@ function available()
         and File and File.getCampaignFolder and File.saveTextFile and File.openTextFile
 end
 
+function isBusy()
+    return busy == true
+end
+
 -- Several IDs mean one asset per straight run. A single layer can also
 -- hold the entire wall when the engine omits or misaligns asset metadata.
 function write(map, ids, runs, mode)
