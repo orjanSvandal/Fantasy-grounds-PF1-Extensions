@@ -5,7 +5,7 @@ local function pt(p) return MGGrid.point(p.x,p.y,p.size) end
 local function key(p) return MGGrid.key(p.x,p.y) end
 local function same(p,q) return p.x==q.x and p.y==q.y end
 local function actorAt(a,p)
-    return {id=a.id,token=a.token,map=a.map,size=a.size,faction=a.faction,name=a.name,
+    return {id=a.id,mountID=a.mountID,riderID=a.riderID,token=a.token,map=a.map,size=a.size,faction=a.faction,name=a.name,
         x=p.x,y=p.y,base=a.base,effective=a.effective,minimum=a.minimum,config=a.config,
         hypothetical=true,mapRef=MGRegistry.maps[a.map],epoch=MGRegistry.maps[a.map].epoch}
 end
@@ -16,12 +16,12 @@ local function view(m,a,q)
     for _,p in ipairs(a.cells) do
         local k=key(p)
         occupied[k]=copy(m.occupied[k] or {})
-        occupied[k][a.id]=nil
+        occupied[k][a.mountID or a.id]=nil
     end
     for _,p in ipairs(MGGrid.cells(q)) do
         local k=key(p)
         occupied[k]=copy(occupied[k] or {})
-        occupied[k][a.id]=q
+        occupied[k][a.mountID or a.id]=a.mountID and m.actors[a.mountID] or q
     end
     local localMap=copy(m)
     localMap.occupied=occupied
@@ -71,6 +71,7 @@ local function request(a,opt)
     end
     local m=MGRegistry.maps[a.map]
     if m.problem then return nil,m.problem end
+    if a.mountID or a.riderID then opt=MGMounted.plans(a,opt) end
     local c={m=m,a=a,opt=opt,profiles={},ids={},targets={},partners={},cache={},locations={},flanks={},
         map=a.map,mapRef=m,actor=a.id,epoch=m.epoch,revision=m.revision,freshness=MGRegistry.freshness(m)}
     for _,raw in ipairs(opt.profiles or {}) do
@@ -102,7 +103,7 @@ local function request(a,opt)
     end
     table.sort(c.targets,function(x,y) return x.id<y.id end)
     local function partner(b)
-        if not b or b==a or b.faction~=a.faction or b.faction=="neutral" then return end
+        if not b or b==a or b.id==a.mountID or b.id==a.riderID or b.faction~=a.faction or b.faction=="neutral" then return end
         local supplied=(opt.partnerRanges or {})[b.id] or {}
         if type(supplied)~="table" then return false end
         local hi,lo=supplied.max or b.effective,supplied.min or b.minimum
@@ -142,7 +143,7 @@ local function flank(c,q,t,lo,hi)
     if not list then
         list={}
         for id,b in pairs(c.partners) do
-            if id~=t.id and MGGrid.inRange(c.m,b.actor,t,b.min,b.max) then list[id]=b end
+            if id~=t.id and id~=t.mountID and id~=t.riderID and MGGrid.inRange(c.m,b.actor,t,b.min,b.max) then list[id]=b end
         end
         c.flanks[t.id]=list
     end

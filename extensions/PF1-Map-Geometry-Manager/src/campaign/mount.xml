@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+    <windowclass name="charsheet_combat" merge="join">
+        <sheetdata>
+            <button_text_sm name="mg_mount_panel">
+                <anchored to="attackframe" position="insidetopleft" offset="303,14" width="50" height="18" />
+                <state text="Mount" />
+                <script>function onButtonPress() MGRide.open(window.getDatabaseNode()) end</script>
+            </button_text_sm>
+        </sheetdata>
+    </windowclass>
+    <windowclass name="npc" merge="join">
+        <sheetdata>
+            <button_text_sm name="mg_mount_panel">
+                <anchored to="area_controls" position="insidebottomright" offset="6,5" width="54" height="20" />
+                <state text="Mount" />
+                <script>function onButtonPress() MGRide.open(window.getDatabaseNode()) end</script>
+            </button_text_sm>
+        </sheetdata>
+    </windowclass>
+    <windowclass name="pf1mg_mount">
+        <frame>pf1mg_panel</frame>
+        <placement><size width="450" height="215" /></placement>
+        <sizelimits><minimum width="450" height="215" /></sizelimits>
+        <script file="campaign/mount.lua" />
+        <sheetdata>
+            <stringcontrol name="title">
+                <bounds>20,12,380,26</bounds><font>pf1mg_title</font><readonly />
+            </stringcontrol>
+            <buttoncontrol name="dismiss">
+                <bounds>410,11,28,28</bounds>
+                <icon><normal>pf1mg_close</normal><hover>pf1mg_close_hover</hover><pressed>pf1mg_close_pressed</pressed></icon>
+                <script>function onButtonPress() window.close() end</script>
+            </buttoncontrol>
+            <pf1mg_caption name="summary"><bounds>20,48,410,24</bounds></pf1mg_caption>
+            <pf1mg_caption name="hint"><bounds>20,76,410,24</bounds><font>pf1mg_hint</font></pf1mg_caption>
+            <button_text_sm name="pick">
+                <anchored position="insidetopleft" offset="20,112" width="104" height="26" />
+                <state text="Select Mount" /><script>function onButtonPress() window.applyMount("select") end</script>
+            </button_text_sm>
+            <button_text_sm name="toggle">
+                <anchored position="insidetopleft" offset="133,112" width="108" height="26" />
+                <state text="Mounted Off" /><state text="Mounted On" />
+                <script>function onButtonPress() window.applyMount("toggle") end</script>
+            </button_text_sm>
+            <button_text_sm name="cycle">
+                <anchored position="insidetopleft" offset="250,112" width="80" height="26" />
+                <state text="Mode" /><script>function onButtonPress() window.applyMount("mode") end</script>
+            </button_text_sm>
+            <button_text_sm name="reset">
+                <anchored position="insidetopleft" offset="339,112" width="92" height="26" />
+                <state text="Reset Move" /><script>function onButtonPress() window.applyMount("reset") end</script>
+            </button_text_sm>
+            <pf1mg_caption name="notice"><bounds>20,155,410,30</bounds><font>pf1mg_warning</font></pf1mg_caption>
+        </sheetdata>
+    </windowclass>
+</root>

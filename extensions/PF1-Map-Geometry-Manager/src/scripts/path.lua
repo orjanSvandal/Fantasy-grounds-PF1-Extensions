@@ -175,6 +175,7 @@ end
 function search(ctx,budget,safe,minimum,goal)
     local out,err=cursor(ctx,safe,minimum)
     if not out then return nil,err end
+    if ctx.actor.mountID or ctx.actor.riderID then budget=math.min(budget,MGMounted.budget(ctx.actor).remaining or budget) end
     out.advance(budget,goal)
     out.advance=nil
     if minimum and minimum>0 then

@@ -1,5 +1,18 @@
 # Map & Geometry Manager changelog
 
+## 0.9.1
+
+- Rebuild mounted combat on the 0.8.1 baseline. Centre both tokens and synchronize native Combat Tracker space, including size changes and dismount restoration.
+- Retain CT controls, ownership checks, shared movement, individual reactions, optional SHARETURN and explicit teleport participants. Remove the separate rider footprint, secondary spatial index and distance substitution from the 0.9.0 prototype.
+- Keep the mounted API. Both footprint fields now describe current native space. Test native arrows, spell previews and visual scaling in Fantasy Grounds.
+
+## 0.9.0 (reference branch)
+
+- Add manual mounted combat on the PC Combat tab and individual CT NPC sheets. Keep the selected mount across dismounts and revalidate saved CT relationships.
+- Share physical occupancy, movement modes and a distance budget. Preserve separate native footprints, attacks, reach, reaction exposures and AoE targets.
+- Add host APIs for control, movement, initiative and indexed overlap queries. Support independent and joint teleportation.
+- Synchronize initiative and use Initiative Nanny SHARETURN when compatible. No new required dependencies.
+
 ## 0.8.1
 
 - Use native token distance for live ranged penalties, maximum range and firearm Touch AC. Reject stale owner advice after a height change.
