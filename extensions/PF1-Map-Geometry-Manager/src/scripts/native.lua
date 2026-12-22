@@ -102,6 +102,7 @@ local function sync(ct)
     local t=CombatManager.getTokenFromCT(ct)
     local token,map=tokenKey(t)
     local m=MGRegistry.maps[map]
+    if MGMounted then MGMounted.checkMap(ct,id,map) end
     if not m or DB.getValue(ct,"pf1at_marker",0)==1 or DB.getValue(ct,"pf1wd_wall","")~="" then
         forget(id)
         return
@@ -113,7 +114,8 @@ local function sync(ct)
         MGTeleportRequest.removed(id)
     end
     local actor=ActorManager.resolveActor(ct)
-    local record=ActorManager.getRecordType(actor)=="charsheet" and ActorManager.getCreatureNode(actor) or ct
+    local pc=ActorManager.getRecordType(actor)=="charsheet"
+    local record=pc and ActorManager.getCreatureNode(actor) or ct
     local space,size=tokenSize(m,ct)
     if size>32 then forget(id); return end
     local x,y,z,px,py=locate(m,t,size)
@@ -121,10 +123,112 @@ local function sync(ct)
         record=record,name=DB.getValue(ct,"name",""),owner=ActorManager.getOwner(actor) or "",
         faction=DB.getValue(ct,"friendfoe","neutral"),base=DB.getValue(ct,"reach",m.units),
         config=config(record)}
+    a.pc=pc
+    if old and (old.mountID or old.riderID) then
+        if old.map~=map or old.token~=token then
+            MGTravel.detach(old.id)
+            MGMounted.detach(old)
+            a.space,a.size=tokenSize(m,ct)
+            a.x,a.y=locate(m,t,a.size)
+        else
+            a.mountID,a.riderID=old.mountID,old.riderID
+        end
+    end
     commit(a)
+    if MGMounted and not old then MGMounted.restore(MGRegistry.actors[id]) end
     if TokenManager.updateSizeHelper and (not old or old.token~=token or old.config.enabled~=a.config.enabled) then
         pcall(TokenManager.updateSizeHelper,t,ct)
     end
+end
+
+local function sample(m,a,size)
+    if MGRegistry.maps[m.id]~=m or m.actors[a.id]~=a or tokenKey(a.instance)~=a.token then return end
+    size=size or a.size
+    local x,y,z,px,py=locate(m,a.instance,size)
+    return {x=x,y=y,z=z,px=px,py=py,size=size}
+end
+
+-- Resize via CoreRPG's CT field handler and sample the actual token centres.
+-- Guard both size callbacks and onMove. Never publish mounting as a move.
+function align(r,h,apply,linked,destination)
+    local m=MGRegistry.maps[h.map]
+    relocating[r.id],relocating[h.id]=true,true
+    local ok=pcall(function()
+        local t=r.instance
+        local scaled,scale=pcall(function() return t.getScale() end)
+        apply()
+        if scaled and scale and t.setScale then pcall(t.setScale,scale) end
+        if linked then
+            local x,y=h.instance.getPosition()
+            local u,v=r.instance.getPosition()
+            if u~=x or v~=y then r.instance.setPosition(x,y) end
+            u,v=r.instance.getPosition()
+            if u~=x or v~=y then error("alignment refused") end
+        elseif destination then
+            -- Preserve the requested top-left cell across odd/even grid sizes.
+            local _,n=tokenSize(m,DB.findNode(r.id))
+            if n~=r.size then
+                t.setPosition(m.ox+(destination.x+n/2)*m.grid,m.oy+(destination.y+n/2)*m.grid)
+            end
+        end
+        local updates={}
+        for _,a in ipairs({r,h}) do
+            local ct=DB.findNode(a.id)
+            local size=a.size
+            if ct then a.space,size=tokenSize(m,ct) end
+            local valid,p=pcall(sample,m,a,size)
+            if valid and p then
+                p.force=true
+                updates[a.id]=p
+            elseif linked then error("token lost") end
+        end
+        MGRegistry.relocate(m,updates)
+        if destination and (r.x~=destination.x or r.y~=destination.y) then error("placement refused") end
+    end)
+    relocating[r.id],relocating[h.id]=nil,nil
+    return ok
+end
+
+local function linked(m,a,x,y,z,px,py)
+    local b=m.actors[MGMounted.partner(a)]
+    local dx,dy,dz=x-a.x,y-a.y,z-a.z
+    if dx==0 and dy==0 and dz==0 and px==b.px and py==b.py then a.px,a.py=px,py; return end
+    local old={cells=a.cells,x=a.x,y=a.y,z=a.z}
+    local function follow()
+        if tokenKey(b.instance)~=b.token then return end
+        if not MGGrid.inside(m,x,y,b.size) then return end
+        if px~=b.px or py~=b.py then b.instance.setPosition(px,py) end
+        if dz~=0 then b.instance.setHeight(b.z+dz) end
+        local p,q=sample(m,a),sample(m,b)
+        if p.x==x and p.y==y and q.px==px and q.py==py and q.z==b.z+dz then return {[a.id]=p,[b.id]=q} end
+    end
+    relocating[a.id],relocating[b.id]=true,true
+    local ok,updates=pcall(follow)
+    if not ok or not updates then
+        for _,c in ipairs({a,b}) do
+            pcall(c.instance.setPosition,c.px,c.py)
+            if dz~=0 then pcall(c.instance.setHeight,c.z) end
+        end
+        relocating[a.id],relocating[b.id]=nil,nil
+        local function restored(c)
+            local q=sample(m,c)
+            return q.x==c.x and q.y==c.y and q.z==c.z
+        end
+        local valid,restoredBoth=pcall(function() return restored(a) and restored(b) end)
+        if not valid or not restoredBoth then
+            MGMounted.detach(a)
+            sync(DB.findNode(a.id)); sync(DB.findNode(b.id))
+        end
+        return
+    end
+    relocating[a.id],relocating[b.id]=nil,nil
+    MGRegistry.relocate(m,updates)
+    if dx~=0 or dy~=0 then
+        local e=MGRegistry.movement(m,a,old)
+        MGMounted.spend(a,MGTravel.committedCost(a.id) or MGGrid.distance(m,old,a))
+        MGRegistry.notifyMovement(e)
+    else MGRegistry.touch(m) end
+    invalidate(m.id)
 end
 
 -- Avoid CoreRPG's linear CT reverse scan on the common movement path.
@@ -136,6 +240,7 @@ local function moved(t)
     local a=MGRegistry.actors[byToken[token]]
     if not a then sync(CombatManager.getCTFromToken(t)); return end
     local x,y,z,px,py=locate(MGRegistry.maps[map],t,a.size)
+    if a.mountID or a.riderID then return linked(MGRegistry.maps[map],a,x,y,z,px,py) end
     if x==a.x and y==a.y then
         a.px,a.py=px,py
         if z~=a.z then
@@ -146,7 +251,7 @@ local function moved(t)
         return
     end
     commit({id=a.id,token=token,instance=t,map=map,x=x,y=y,z=z,px=px,py=py,space=a.space,size=a.size,
-        record=a.record,name=a.name,owner=a.owner,faction=a.faction,base=a.base,config=a.config})
+        pc=a.pc,record=a.record,name=a.name,owner=a.owner,faction=a.faction,base=a.base,config=a.config})
 end
 local function writePosition(m,a,p)
     return pcall(a.instance.setPosition,m.ox+(p.x+a.size/2)*m.grid,m.oy+(p.y+a.size/2)*m.grid)
@@ -166,11 +271,6 @@ function commitStep(a,p)
     if not current or current.x~=p.x or current.y~=p.y then return nil,"engine did not confirm step" end
     return true
 end
-local function sample(m,a)
-    if MGRegistry.maps[m.id]~=m or m.actors[a.id]~=a or tokenKey(a.instance)~=a.token then return end
-    local x,y,z,px,py=locate(m,a.instance,a.size)
-    return {x=x,y=y,z=z,px=px,py=py}
-end
 local function at(p,q) return p and p.x==q.x and p.y==q.y end
 
 -- One synchronous transaction. Restore exact pixel centres in reverse order
@@ -183,7 +283,7 @@ function teleportBatch(m,rows,nearest,movementID)
         if not a or relocating[row.id] or (not movementID and MGTravel.busy(row.id))
             or not a.instance or not a.instance.setPosition then return nil,"token unavailable or moving" end
         local ok,p=pcall(sample,m,a)
-        if not ok or not at(p,row.original) or a.size~=row.original.size then return nil,"token changed" end
+        if not ok or not at(p,row.original) or p.size~=row.original.size then return nil,"token changed" end
         batch[i]={a=a,from=p,to=nearest and row.alternative or row.requested}
     end
     local last=0
@@ -229,7 +329,7 @@ function teleportBatch(m,rows,nearest,movementID)
     end
     for _,a in ipairs(missing) do if MGRegistry.actors[a.id]==a then forget(a.id) end end
     if MGRegistry.maps[m.id]==m then
-        if not pcall(MGRegistry.relocate,m,updates) then
+        if not pcall(MGMounted and MGMounted.reconcile or MGRegistry.relocate,m,updates,not err or (partial and "partial")) then
             err,partial="position index update failed",true
             MGRegistry.geometry(m,{},"refresh required")
         end
@@ -239,13 +339,16 @@ function teleportBatch(m,rows,nearest,movementID)
 end
 local function deleted(t)
     local token=tokenKey(t)
-    if token then forget(byToken[token]) end
+    if token and byToken[token] then forget(byToken[token]) end
 end
 local function transferred(t,old,id)
     local actor=old and byToken[DB.getPath(old).."#"..tostring(id)]
     if actor then sync(DB.findNode(actor)) else moved(t) end
 end
-local function fieldChanged(field) sync(DB.getParent(field)) end
+local function fieldChanged(field)
+    local ct=DB.getParent(field)
+    sync(ct)
+end
 local function sheetChanged(field)
     local node=DB.getParent(field)
     local ct=ActorManager.getCTNode(node)
@@ -544,6 +647,7 @@ function onTabletopInit()
     MGTeleportRequest.install()
     if not Session.IsHost or ready then return end
     ready=true
+    if MGMounted then MGMounted.install() end
     originalReach=TokenManager.getReachUnderlayGridUnits
     if originalReach then TokenManager.getReachUnderlayGridUnits=hoverRadius end
     GameManager.addEventFunction("onImageInit",opened)
@@ -562,7 +666,11 @@ function onTabletopInit()
     Token.addEventHandler("onDelete",deleted)
     Token.addEventHandler("onContainerChanged",transferred)
     Token.addEventHandler("onAdd",function(t) sync(CombatManager.getCTFromToken(t)) end)
-    for _,field in ipairs({"space","reach","friendfoe","tokenrefnode","tokenrefid","name","link",
+    CombatManager.addAllCombatantFieldChangeHandler("space","onUpdate",function(field)
+        local ct=DB.getParent(field)
+        if not MGMounted or not MGMounted.spaceChanged(ct) then sync(ct) end
+    end)
+    for _,field in ipairs({"reach","friendfoe","tokenrefnode","tokenrefid","name","link",
         "pf1at_marker","pf1wd_wall"}) do
         CombatManager.addAllCombatantFieldChangeHandler(field,"onUpdate",fieldChanged)
     end
@@ -570,7 +678,11 @@ function onTabletopInit()
         DB.addHandler("charsheet.*."..field,"onUpdate",sheetChanged)
         CombatManager.addAllCombatantFieldChangeHandler(field,"onUpdate",fieldChanged)
     end
-    DB.addHandler(CombatManager.getTrackerPath()..".*","onDelete",function(ct) forget(DB.getPath(ct)) end)
+    DB.addHandler(CombatManager.getTrackerPath()..".*","onDelete",function(ct)
+        local id=DB.getPath(ct)
+        forget(id)
+        MGMounted.removed(id,true)
+    end)
     OptionsManager.registerCallback("HRDD",function() refresh() end)
     for _,image in ipairs(ImageManager.getActiveImages()) do opened(image) end
     MGDebug.install()

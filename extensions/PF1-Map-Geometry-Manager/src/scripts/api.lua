@@ -156,7 +156,7 @@ function nearby(map,ref,radius)
         for y=a.y-n,a.y+a.size-1+n do
             for x=a.x-n,a.x+a.size-1+n do
                 local row=m.occupied[MGGrid.key(x,y)]
-                if row then for _,b in pairs(row) do check(b) end end
+                if row then for _,b in pairs(row) do check(b); if b.riderID then check(m.actors[b.riderID]) end end end
             end
         end
     end
@@ -166,11 +166,7 @@ function occupants(map,p)
     local m,err=getMap(map)
     if not m then return nil,err end
     if not valid(p) or (p.map and p.map~=m.id) then return nil,"invalid position" end
-    local out={}
-    for _,cell in ipairs(MGGrid.cells(p)) do
-        for id,b in pairs(m.occupied[MGGrid.key(cell.x,cell.y)] or {}) do out[id]=b end
-    end
-    return out
+    return MGGrid.occupants(m,p)
 end
 function placement(actor,p)
     local a,err=getActor(actor)
@@ -273,6 +269,7 @@ function evaluate(actor,input)
     if not options(input) or not number(input.speed) then return nil,"invalid combat options" end
     local opt={}
     for name,v in pairs(input) do opt[name]=v end
+    if a.mountID or a.riderID then opt.speed=MGMounted.budget(a).remaining or opt.speed end
     for _,name in ipairs({"meleeMin","meleeMax","increment","increments"}) do
         opt[name]=opt[name] or 0
         if not number(opt[name]) then return nil,"invalid "..name end
@@ -499,4 +496,56 @@ end
 function unregisterAttackEligibility(key)
     if not Session.IsHost then return nil,"host only" end
     return MGEligibility.register(key)
+end
+
+-- Mounted operations resolve registered CT identities on the host.
+function mountedStatus(ref)
+    local a,err=getActor(ref)
+    if not a then return nil,err end
+    return MGMounted.status(a)
+end
+function shareMount(first,second)
+    local a,b=getActor(first),getActor(second)
+    return a and b and MGMounted.partner(a)==b.id or false
+end
+function setMount(ref,action,mount)
+    local a,err=getActor(ref)
+    if not a then return nil,err end
+    local h
+    if mount~=nil then
+        h,err=getActor(mount)
+        if not h then return nil,err end
+    end
+    return MGMounted.change(a,action,h)
+end
+function mountedMovement(ref)
+    local a,err=getActor(ref)
+    if not a then return nil,err end
+    return MGMounted.budget(a)
+end
+function resetMountedMovement(ref,limit,mode)
+    local a,err=getActor(ref)
+    if not a then return nil,err end
+    if limit~=nil and not number(limit) then return nil,"invalid allowance" end
+    return MGMounted.reset(a,limit,mode)
+end
+function setMountedMode(ref,mode)
+    local a,err=getActor(ref)
+    if not a then return nil,err end
+    return MGMounted.mode(a,mode)
+end
+function mountedTurn(ref)
+    local a,err=getActor(ref)
+    if not a then return nil,err end
+    return MGMounted.turn(a)
+end
+function nativeOverlaps(ref)
+    local a,err=getActor(ref)
+    if not a then return nil,err end
+    return MGMounted.overlapsFor(a)
+end
+function overlappingPairs(map,npcOnly)
+    local m,err=getMap(map)
+    if not m then return nil,err end
+    return MGMounted.pairsOnMap(m,npcOnly)
 end

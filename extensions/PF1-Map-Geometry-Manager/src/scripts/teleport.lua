@@ -211,22 +211,36 @@ function validate(q)
     if r.radius>32*m.units then return nil,"radius exceeds 32 cells" end
     r.revision,r.epoch=m.revision,m.epoch
     local moving,occupied,overlap={},{},{}
+    local requests={}
     for _,row in ipairs(r.tokens) do
-        moving[row.id]=true
+        moving[row.id],requests[row.id]=true,row.requested
+    end
+    -- Keep a stationary rider in the existing occupancy index under the
+    -- mount's key. The placement query must not skip that key as self.
+    for _,row in ipairs(r.tokens) do
+        local rider=m.actors[row.id].riderID
+        if rider and not moving[rider] then moving[row.id]=nil end
+    end
+    for _,row in ipairs(r.tokens) do
         for _,p in ipairs(row.footprint) do
             local k=MGGrid.key(p.x,p.y)
-            if occupied[k] then overlap[occupied[k]],overlap[row.id]=true,true end
-            occupied[k]=row.id
+            local body=m.actors[row.id]
+            local h=requests[body.mountID]
+            local unit=h and h.x==row.requested.x and h.y==row.requested.y and body.mountID or row.id
+            if occupied[k] and occupied[k]~=unit then overlap[k]=true end
+            occupied[k]=unit
         end
     end
     r.valid,r.canForce=true,true
     for _,row in ipairs(r.tokens) do
         local a=m.actors[row.id]
         row.name,row.conflicts,row.found=a.name,{},false
-        row.size,row.faction=a.size,a.faction
+        row.size,row.faction=row.requested.size,a.faction
         conflicts(m,row,moving)
-        if not MGGrid.inside(m,row.requested.x,row.requested.y,a.size) then r.canForce=false end
-        if overlap[row.id] then row.conflicts[#row.conflicts+1]="group overlap" end
+        if not MGGrid.inside(m,row.requested.x,row.requested.y,row.size) then r.canForce=false end
+        for _,cell in ipairs(row.footprint) do
+            if overlap[MGGrid.key(cell.x,cell.y)] then row.conflicts[#row.conflicts+1]="group overlap"; break end
+        end
         row.valid=#row.conflicts==0
         row.status=row.valid and "valid" or "invalid"
         if not row.valid then r.valid=false end

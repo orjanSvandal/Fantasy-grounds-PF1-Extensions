@@ -549,3 +549,50 @@ assert(geo.unregisterAttackEligibility(key))
 Only normal independently targeted attack rolls passing the modifier callback are supported. Missing tokens, stale positions, bypassed callbacks and shared groups without an individual target fall back to native behaviour. Distance uses the grid even if wall data is unavailable. Unknown weapon increments affect only range and firearm automation. Refresh manually after LOS edits. An attack uses the snapshot at modifier time, including across pauses. The client preflight supports up to 512 roll/target pairs and 64 KiB queries. Timer-capable clients fall back after three seconds. Without a timer, use `/mgattackresume` if a reply is lost. Duplicate and late replies are ignored.
 
 Existing tactical queries remain geometric. Future controllers can call the eligibility query per candidate with the same attack properties and use the effective result for planning. Supply unadjusted rolls when using automatic resolution. Current Minion plans may already include numeric cover and flanking. Keep automation off for those attackers until that controller delegates resolution. No other extension is required.
+
+## Mounted combat
+
+Available on the host under `PF1MapGeometry`. These functions accept the same registered CT references as `getActor`. Use CT paths across calls and treat actor records as read-only. A map must be open on the host. Errors return `nil,reason` except the boolean relationship predicate, which returns false for unavailable actors. No faction, relative size or creature type checks apply.
+
+| Function | Result and contract |
+| --- | --- |
+| `mountedStatus(ref)` | Snapshot with `id`, `mounted` (rider only), `mount` (active mount CT path), `rider` (active rider CT path), retained `selected`, `native` and `effective`. Absent roles are nil. Each footprint is `{x,y,size}` in top-left grid cells. |
+| `shareMount(a,b)` | True for an active pair in either order. |
+| `setMount(rider,"select",mount)` | Save a same-map candidate. Selecting a different mount ends a current link. |
+| `setMount(rider,"on"[,mount])` | Activate the given or saved mount. Requires overlapping native footprints, two distinct idle actors and no conflicting roles. Validates before changing the selection. |
+| `setMount(rider,"off")` or `setMount(rider,"remove")` | Dismount in place. Only remove clears the selection. All successful mutations return the new rider status. |
+| `mountedMovement(ref)` | `id` of budget owner, `actors` array in rider/mount order or a singleton, `modes` keyed by name, selected `mode`, `speed`, `limit`, `spent`, `remaining`. Distances use map units. A missing speed or allowance is nil. |
+| `setMountedMode(ref,name)` | Change to an available mode without clearing expenditure. Returns movement data. |
+| `resetMountedMovement(ref[,limit[,mode]])` | Explicitly grant a fresh shared allowance, optionally with a nonnegative limit and mode. Defaults to the selected speed. Returns movement data. |
+| `mountedTurn(ref)` | `linked`, `rider`, `mount`, rider `initiative`, rider `active` flag and `sharedTurn` for a verified SHARETURN link. For a singleton both IDs are the actor. |
+| `occupants(mapId,position)` | CT path to actor table for any intersection with the effective footprint. Includes both members. For irregular AoEs union results by CT path over the template cells. |
+| `nativeOverlaps(ref)` | Other CT actors keyed by CT path sharing at least one native cell. Read `mountedStatus(id).native.size` for actual side length. |
+| `overlappingPairs(mapId,npcOnly)` | Unordered array of `{first,second,firstSize,secondSize}`, one per native overlap. The first two fields are CT paths. Optional true requires both NPCs. Sizes are side lengths in cells. |
+
+```lua
+local geo = PF1MapGeometry
+local rider, horse = "combattracker.list.id-00001", "combattracker.list.id-00002"
+local state = assert(geo.setMount(rider, "on", horse))
+local map = geo.getActor(rider).map
+local hit = assert(geo.occupants(map, state.effective))
+assert(hit[rider] and hit[horse] and geo.shareMount(horse, rider))
+local move = assert(geo.mountedMovement(horse))
+if move.remaining and move.remaining >= 5 then
+    local p = state.effective
+    local route = geo.path(rider, {x=p.x+1,y=p.y}, move.remaining)
+    if route then
+        local id, result = geo.executeMovement(rider, route.path, {budget=move.remaining})
+        -- Track this single movement ID for both creatures.
+    end
+end
+```
+
+**Movement and reactions.** Use the effective top-left anchor of either actor for physical paths. One execution locks both IDs. Each transition retains the initiating actor and one transition ID. Its `members[ctPath]` gives that actor’s `exposure`, `movementExposure` and `conditionalExposure`. The outer fields are unions for safe searches. Process the members once, then resume the one shared continuation. Never process the union again as a second reaction. Manual drags report committed endpoints only. Each member retains its own height and moves by the same height delta. No Mounted Combat feat reaction is implemented.
+
+The mount supplies PC speed.final or speed.total plus speed.special, or the NPC speed string. Geo recognizes common English land, fly, climb, swim and burrow forms. It does not infer feat modifiers or mode-specific terrain rules. Unknown speed leaves explicit caller budgets in control. A rider activation clears the mount’s expenditure and any override. Grant extra distance explicitly for double moves or charges. Native manual drags remain subject to FGU permissions and are accounted after movement. Geo does not grant token ownership or spend actions.
+
+**Geometry in 0.9.1.** Both `native` and `effective` return the current native CT footprint. Neither refers to the pre-mount size. Use the same coordinates for `getActor`, hypothetical positions and attacks. The mount represents the physical unit and determines the obstruction faction. Never enumerate raw map occupancy for AoE targets. The pair never screens its own attack or target. Live ranged attacks use the actual rider token with its own elevation and updated grid size. External tools reading CT space and token centres receive the same inputs. Use `occupants` for separate AoE identities. Client arrow labels and tools that cache old positions require live verification. [Teleportation](TELEPORT.md) always uses explicitly named participants and their native anchors.
+
+**Authority and turns.** Campaign CT paths persist through map reopening. Removing or transferring tokens deactivates a link. Deleting a CT mount clears its saved selections. The host accepts owner requests only through the owned PC sheet and resolves both CT records again. A GM selection grants permission for that specific mount. An owner-selected PC mount requires continuing ownership at activation. The public mutators are host-only.
+
+Initiative Nanny is optional. Geo recognizes the [CombatManagerTF implementation at 89148b5](https://github.com/Farratto/InitiativeNanny/blob/89148b5/scripts/manager_combat_tf.lua). It adds an untargeted, indefinite SHARETURN effect on the mount sourced from the rider, with a Geo ownership marker. Nanny handles sorting, skip/start and linked end callbacks. Geo never dispatches extra turn events. Conflicting initiative overrides, unavailable effect creation or missing Nanny leave only numeric initiative synchronization. Existing compatible external links can be used and are never removed. Dismounting preserves current initiative. Native fast-forward, skipped combatants and third-party action or effect processing remain dependent on the installed ruleset and Nanny version.

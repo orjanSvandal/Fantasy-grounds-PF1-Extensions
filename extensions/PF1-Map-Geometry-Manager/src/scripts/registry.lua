@@ -149,7 +149,7 @@ local function rebuild(m,a,moving,now)
     m.allies = m.allies or {}
     m.allies[a.id] = nil
     if not a.config.enabled then a.status = "disabled"; return end
-    if a.faction~="friend" and not next(a.indexed or {}) then a.status = "untracked"; return end
+    if a.faction~="friend" and not a.riderID and not a.mountID and not next(a.indexed or {}) then a.status = "untracked"; return end
     if a.effective/m.units>64 or a.size>32 then a.status = "unsupported"; return end
     m.allies[a.id] = a
     a.raw=rawCells(m,a)
@@ -165,14 +165,14 @@ function relocate(m,updates)
     for id,p in pairs(updates) do
         local a=m.actors[id]
         a.px,a.py,a.z=p.px,p.py,p.z
-        if a.x~=p.x or a.y~=p.y then
+        if p.force or a.x~=p.x or a.y~=p.y then
             changed[id]=a
             invalidate(m,a)
             MGGrid.index(m.occupied,a.cells,id,nil)
             a.previous=MGGrid.point(a.x,a.y,a.size)
-            a.x,a.y=p.x,p.y
+            a.x,a.y,a.size=p.x,p.y,p.size or a.size
             a.cells=MGGrid.cells(a)
-            MGGrid.index(m.occupied,a.cells,id,a)
+            if not a.mountID then MGGrid.index(m.occupied,a.cells,id,a) end
         end
     end
     if not next(changed) then return end
@@ -212,6 +212,10 @@ end
 function remove(id,replacing)
     local a = actors[id]
     if not a then return end
+    if not replacing and (a.mountID or a.riderID) then
+        if MGTravel then MGTravel.detach(id) end
+        MGMounted.detach(a)
+    end
     local m = maps[a.map]
     touch(m)
     invalidate(m,a)
@@ -275,8 +279,9 @@ local function matches(r,m,a,execution)
 end
 function horizon(m,a,execution)
     local n=0
+    local b=a and (a.mountID or a.riderID) and m.actors[a.mountID or a.riderID]
     for _,r in pairs(leases) do
-        if r.last and matches(r,m,a,execution) then n=math.max(n,r.last) end
+        if r.last and (matches(r,m,a,execution) or (b and matches(r,m,b,execution))) then n=math.max(n,r.last) end
     end
     return n
 end
@@ -299,7 +304,7 @@ function lookup(m,points,active,mover,predicate,execution,index)
         local row = m.reverse[key]
         if row then
             for id,other in pairs(row) do
-                local relevant=not mover or (id~=mover.id and (predicate or other.faction~=mover.faction))
+                local relevant=not mover or (id~=mover.id and id~=mover.mountID and id~=mover.riderID and (predicate or other.faction~=mover.faction))
                 if relevant and (other.uncovered[key] or
                     (mover and MGCover.uncovered(m,other,p,other.lanes[key],mover))) then
                     if not active then out[id] = true
@@ -323,7 +328,7 @@ function elevation(m,a)
     return (a.z or 0)*m.units/(m.grid or m.units)
 end
 
-function departure(m,left,a,predicate,height,opt,index)
+local function individual(m,left,a,predicate,height,opt,index)
     local exposure=lookup(m,left,true,a,predicate,opt and opt.execution,index)
     local risk=exposure
     for id in pairs(exposure) do
@@ -358,8 +363,23 @@ function merge(to,from)
     end
 end
 
--- Exact traversed anchors may be supplied by a movement provider. For a
--- native jump with no intermediate samples only report the observed delta.
+-- Merge for route safety. Preserve each actor's eligibility for reactions.
+function departure(m,left,a,predicate,height,opt,index)
+    local all,risk,pending=individual(m,left,a,predicate,height,opt,index)
+    local b=(a.mountID or a.riderID) and m.actors[a.mountID or a.riderID]
+    if not b then return all,risk,pending end
+    local other,danger,conditional=individual(m,left,b,predicate,elevation(m,b),opt,index)
+    local function union(x,y)
+        local out={}
+        merge(out,x)
+        merge(out,y)
+        return out
+    end
+    return union(all,other),union(risk,danger),union(pending,conditional),
+        {[a.id]={exposure=all,movementExposure=risk,conditionalExposure=pending},
+         [b.id]={exposure=other,movementExposure=danger,conditionalExposure=conditional}}
+end
+
 function movement(m,a,old,steps,opt)
     local event = {id=a.id, token=a.token, map=m.id, size=a.size, before=old.cells,
         after=a.cells, previous=a.previous, position=MGGrid.point(a.x,a.y,a.size),
@@ -372,19 +392,27 @@ function movement(m,a,old,steps,opt)
         if p.x==prev.x and p.y==prev.y then return end
         local q = MGGrid.point(p.x,p.y,a.size)
         local left,joined = MGGrid.difference(prev,q),MGGrid.difference(q,prev)
-        local exposure,risk,conditional = departure(m,left,a,opt and opt.relevant,event.fromHeight,opt,#event.transitions+1)
+        local exposure,risk,conditional,members = departure(m,left,a,opt and opt.relevant,event.fromHeight,opt,#event.transitions+1)
+        event.members=members
         merge(event.conditionalExposure,conditional)
         merge(event.exposure,exposure)
         merge(event.movementExposure,risk)
         for _,v in ipairs(left) do event.departed[#event.departed+1] = v end
         for _,v in ipairs(joined) do event.entered[#event.entered+1] = v end
-        event.transitions[#event.transitions+1] = {from=prev,to=q,departed=left,entered=joined,
+        event.transitions[#event.transitions+1] = {from=prev,to=q,members=members,departed=left,entered=joined,
             exposure=exposure,movementExposure=risk,conditionalExposure=conditional,fromHeight=event.fromHeight,toHeight=event.toHeight}
         event.path[#event.path+1],prev = q,q
     end
     for _,p in ipairs(steps or {}) do advance(p) end
     advance(a)
     return event
+end
+
+function notifyMovement(event)
+    if MGTravel then MGTravel.decorate(event) end
+    for _,fn in pairs(listeners) do
+        if not pcall(fn,event) then MGGrid.count("listenerErrors") end
+    end
 end
 
 function put(a,now,steps,immediate)
@@ -410,16 +438,12 @@ function put(a,now,steps,immediate)
     touch(m)
     a.cells = MGGrid.cells(a)
     actors[a.id],m.actors[a.id] = a,a
-    MGGrid.index(m.occupied,a.cells,a.id,a)
+    if not a.mountID then MGGrid.index(m.occupied,a.cells,a.id,a) end
     rebuild(m,a,moved and not immediate and not m.problem,now or os.time())
     screens(m,old and old.map==a.map and old or nil,a)
     if moved then
         local event = movement(m,a,old,steps)
-        if MGTravel then MGTravel.decorate(event) end
-        for _,fn in pairs(listeners) do
-            local ok = pcall(fn,event)
-            if not ok then MGGrid.count("listenerErrors") end
-        end
+        notifyMovement(event)
     end
     return a
 end

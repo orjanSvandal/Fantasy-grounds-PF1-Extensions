@@ -332,6 +332,17 @@ function index(indexTable,points,id,value)
     end
 end
 
+function occupants(m,p)
+    local found={}
+    for _,cell in ipairs(cells(p)) do
+        local k=key(cell.x,cell.y)
+        for id,b in pairs(m.occupied[k] or {}) do
+            found[id]=b
+            if b.riderID then found[b.riderID]=m.actors[b.riderID] end
+        end
+    end
+    return found
+end
 function terrainAt(m,x,y)
     local value=m.terrain[key(x,y)]
     if value==nil and m.terrainProvider then
@@ -360,8 +371,9 @@ function placement(m,a,x,y,spread,origin,departingIDs)
             if status=="unavailable" or knowledge=="known" then knowledge=status end
             if m.occupied[k] then
                 for id,other in pairs(m.occupied[k]) do
-                    if id~=a.id and not (departingIDs and departingIDs[id]) then
-                        if other.faction~=a.faction or other.faction=="neutral" then return false,false,nil,nil,"occupied footprint" end
+                    if (departingIDs and not departingIDs[id]) or (not departingIDs and id~=a.id and id~=a.mountID) then
+                        local mover=a.mountID and m.actors[a.mountID] or a
+                        if other.faction~=mover.faction or other.faction=="neutral" then return false,false,nil,nil,"occupied footprint" end
                         canEnd = false
                     end
                 end

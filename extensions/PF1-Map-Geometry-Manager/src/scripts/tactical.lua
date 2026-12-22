@@ -35,6 +35,7 @@ local function objective(c,o)
         or ((away or approach) and mode~="normal" and mode~="double") then
         return nil,"invalid objective"
     end
+    if (a.mountID or a.riderID) and c.opt.budget then budget=math.min(budget,c.opt.budget) end
     for _,id in ipairs(targets) do if not m.actors[id] or id==a.id then return nil,"invalid target" end end
     if o.execution and type(o.execution)~="string" then return nil,"invalid execution" end
     local opt={type=mode,budget=budget,safe=policy~="normal",relevant=c.opt.relevant,
