@@ -121,15 +121,17 @@ local function answer(q)
         local b=known(m,p)
         if b and b~=a then
             view.actors[b.id]=b
-            MGGrid.index(view.occupied,b.cells,b.id,b)
+            if not b.mountID then MGGrid.index(view.occupied,b.cells,b.id,b) end
         end
     end
     if not view.actors[target.id] then return end
+    if a.mountID and not view.actors[a.mountID] then return end
+    if target.mountID and not view.actors[target.mountID] then return end
     -- Never return empty squares or a path. Do not spend host time
     -- exploring movement that cannot be displayed privately.
     local points=MGRanged.nearest(a,target,node,view)
     if not points then return end
-    local response={serial=q.serial,actor=q.actor,weapon=q.weapon,size=a.size}
+    local response={serial=q.serial,actor=q.actor,weapon=q.weapon,size=(a.nativeBody or a).size}
     recipients[user]={map=m.id,response=response}
     Comm.deliverOOBMessage({type=reply,data=Utility.encodeJSON(response)},user)
 end

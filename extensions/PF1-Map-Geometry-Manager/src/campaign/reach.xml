@@ -21,12 +21,12 @@
     <windowclass name="charsheet_combat" merge="join">
         <sheetdata>
             <button_text_sm name="mg_settings">
-                <anchored to="attackframe" position="insidetopleft" offset="197,14" width="60" height="18" />
+                <anchored to="attackframe" position="insidetopleft" offset="182,14" width="50" height="18" />
                 <state text="Reach" />
                 <script>function onButtonPress() Interface.openWindow("pf1mg_reach",window.getDatabaseNode()) end</script>
             </button_text_sm>
             <pf1mg_profile name="mg_profile">
-                <anchored to="attackframe" position="insidetopleft" offset="275,14" width="72" height="18" />
+                <anchored to="attackframe" position="insidetopleft" offset="236,14" width="62" height="18" />
             </pf1mg_profile>
         </sheetdata>
     </windowclass>

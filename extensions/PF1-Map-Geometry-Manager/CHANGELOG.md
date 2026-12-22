@@ -1,5 +1,12 @@
 # Map & Geometry Manager changelog
 
+## 0.9.0
+
+- Add manual mounted combat on the PC Combat tab and individual CT NPC sheets. Keep the selected mount across dismounts and revalidate saved CT relationships.
+- Share physical occupancy, movement modes and a distance budget. Preserve separate native footprints, attacks, reach, reaction exposures and AoE targets.
+- Add host APIs for control, movement, initiative and indexed overlap queries. Support independent and joint teleportation.
+- Synchronize initiative and use Initiative Nanny SHARETURN when compatible. No new required dependencies.
+
 ## 0.8.1
 
 - Use native token distance for live ranged penalties, maximum range and firearm Touch AC. Reject stale owner advice after a height change.

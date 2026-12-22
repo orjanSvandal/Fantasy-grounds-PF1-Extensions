@@ -52,7 +52,14 @@ end
 local function resolve(id)
     if not Session.IsHost then return MGNative.visibleActor(id) end
     local a=MGRegistry.actors[id]
-    if a then return a,MGRegistry.maps[a.map] end
+    if a then
+        if a.nativeBody then
+            local p=MGMounted.point(a)
+            p.id,p.map=a.id,a.map
+            return p,MGRegistry.maps[a.map]
+        end
+        return a,MGRegistry.maps[a.map]
+    end
 end
 function displacement(m,p,q)
     -- A translation measures the same corner on each body, not the gap
@@ -211,22 +218,49 @@ function validate(q)
     if r.radius>32*m.units then return nil,"radius exceeds 32 cells" end
     r.revision,r.epoch=m.revision,m.epoch
     local moving,occupied,overlap={},{},{}
+    -- If a mount leaves alone, the dismounted rider remains an obstacle
+    -- at its native location. Use a sparse, request-local occupancy view.
+    for _,row in ipairs(r.tokens) do moving[row.id]=true end
+    local view
     for _,row in ipairs(r.tokens) do
-        moving[row.id]=true
+        local rider=m.actors[row.id].riderID
+        if rider and not moving[rider] then
+            if not view then
+                view={}
+                for k,v in pairs(m) do view[k]=v end
+                view.occupied={}
+                if setmetatable then setmetatable(view.occupied,{__index=m.occupied})
+                else for k,v in pairs(m.occupied) do view.occupied[k]=v end end
+            end
+            local a=m.actors[rider]
+            for _,cell in ipairs(MGGrid.cells(a.nativeBody)) do
+                local k=MGGrid.key(cell.x,cell.y)
+                local entries={[rider]=a}
+                for id,v in pairs(view.occupied[k] or {}) do entries[id]=v end
+                view.occupied[k]=entries
+            end
+        end
+    end
+    m=view or m
+    for _,row in ipairs(r.tokens) do
         for _,p in ipairs(row.footprint) do
             local k=MGGrid.key(p.x,p.y)
-            if occupied[k] then overlap[occupied[k]],overlap[row.id]=true,true end
-            occupied[k]=row.id
+            local body=m.actors[row.id]
+            local unit=body.mountID or row.id
+            if occupied[k] and occupied[k]~=unit then overlap[k]=true end
+            occupied[k]=unit
         end
     end
     r.valid,r.canForce=true,true
     for _,row in ipairs(r.tokens) do
         local a=m.actors[row.id]
         row.name,row.conflicts,row.found=a.name,{},false
-        row.size,row.faction=a.size,a.faction
+        row.size,row.faction=row.requested.size,a.faction
         conflicts(m,row,moving)
-        if not MGGrid.inside(m,row.requested.x,row.requested.y,a.size) then r.canForce=false end
-        if overlap[row.id] then row.conflicts[#row.conflicts+1]="group overlap" end
+        if not MGGrid.inside(m,row.requested.x,row.requested.y,row.size) then r.canForce=false end
+        for _,cell in ipairs(row.footprint) do
+            if overlap[MGGrid.key(cell.x,cell.y)] then row.conflicts[#row.conflicts+1]="group overlap"; break end
+        end
         row.valid=#row.conflicts==0
         row.status=row.valid and "valid" or "invalid"
         if not row.valid then r.valid=false end
@@ -243,7 +277,7 @@ function result(r,status,reason,choice)
     for _,row in ipairs(r.tokens) do
         local a=m and m.actors[row.id]
         if a then
-            row.actual=MGGrid.point(a.x,a.y,a.size)
+            row.actual=MGGrid.point((a.nativeBody or a).x,(a.nativeBody or a).y,(a.nativeBody or a).size)
             row.distance=displacement(m,row.requested,row.actual)
             row.displacement=displacement(m,row.original,row.actual)
         end

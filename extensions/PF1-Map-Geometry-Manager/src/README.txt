@@ -1,5 +1,12 @@
-PF1 Map & Geometry Manager 0.8.1
+PF1 Map & Geometry Manager 0.9.0
 PFRPG and 3.5E tabletop test build
+
+Mounted combat
+Open Mount on the PC Combat tab or individual NPC sheet from the tracker.
+Select one map token, click Select Mount, overlap both tokens and toggle on.
+The GM selects mounts outside player ownership. Toggle off to dismount.
+Optional Initiative Nanny supports SHARETURN. Otherwise initiative matches
+and turns remain separate. Native pointers still use real token sizes.
 
 GM campaign options under Map & Geometry Manager
 Automatic Cover, Automatic Flanking, Automatic Range Penalties and Automatic

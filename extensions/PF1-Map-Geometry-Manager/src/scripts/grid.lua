@@ -84,8 +84,12 @@ end
 function rangedDistance(m,a,b,from,to)
     from,to=from or a,to or b
     if current(a,from) and current(b,to) then
-        local d=nativeDistance(a,b)
-        if d then return d,"native" end
+        local source=a.mountID and m.actors[a.mountID] or a
+        local target=b.mountID and m.actors[b.mountID] or b
+        if source.z==a.z and target.z==b.z then
+            local d=nativeDistance(source,target)
+            if d then return d,"native" end
+        end
     end
     local dz=math.abs(height(m,a,from)-height(m,b,to))/m.units
     local dx,dy=separation(from,to)
@@ -332,6 +336,20 @@ function index(indexTable,points,id,value)
     end
 end
 
+function occupants(m,p,nativeOnly)
+    local found={}
+    for _,cell in ipairs(cells(p)) do
+        local k=key(cell.x,cell.y)
+        for id,b in pairs(m.occupied[k] or {}) do
+            found[id]=b
+            if not nativeOnly and b.riderID then found[b.riderID]=m.actors[b.riderID] end
+        end
+        if nativeOnly and m.riderCells then
+            for id in pairs(m.riderCells[k] or {}) do found[id]=m.actors[id] end
+        end
+    end
+    return found
+end
 function terrainAt(m,x,y)
     local value=m.terrain[key(x,y)]
     if value==nil and m.terrainProvider then
@@ -347,6 +365,13 @@ end
 function placement(m,a,x,y,spread,origin,departingIDs)
     local n = a.size
     if not inside(m,x,y,n) then return false,false,nil,nil,"outside map bounds" end
+    if not spread and (a.mountID or a.riderID) then
+        local r=a.mountID and a or m.actors[a.riderID]
+        local p=r and r.nativeBody
+        if p and not inside(m,x+p.x-r.x,y+p.y-r.y,p.size) then
+            return false,false,nil,nil,"rider outside map bounds"
+        end
+    end
     if blocked(m,x,y,x,y,spread and "effect" or "move",n,nil,origin) then
         return false,false,nil,nil,"wall intersects footprint"
     end
@@ -360,8 +385,9 @@ function placement(m,a,x,y,spread,origin,departingIDs)
             if status=="unavailable" or knowledge=="known" then knowledge=status end
             if m.occupied[k] then
                 for id,other in pairs(m.occupied[k]) do
-                    if id~=a.id and not (departingIDs and departingIDs[id]) then
-                        if other.faction~=a.faction or other.faction=="neutral" then return false,false,nil,nil,"occupied footprint" end
+                    if id~=a.id and id~=a.mountID and not (departingIDs and departingIDs[id]) then
+                        local mover=a.mountID and m.actors[a.mountID] or a
+                        if other.faction~=mover.faction or other.faction=="neutral" then return false,false,nil,nil,"occupied footprint" end
                         canEnd = false
                     end
                 end

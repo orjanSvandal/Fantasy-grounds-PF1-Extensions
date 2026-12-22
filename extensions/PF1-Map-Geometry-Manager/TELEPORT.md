@@ -1,4 +1,8 @@
-# Generic teleportation in PF1 Map & Geometry Manager 0.8.1
+# Generic teleportation in PF1 Map & Geometry Manager 0.9.0
+
+## Mounted participants
+
+Every coordinate and footprint in this API is native, including the rider's anchor. Only listed CT actors move. A rider and mount may overlap each other at their destination. Other occupancy, limits and barriers still apply. The host keeps the link if both arrive with overlapping native footprints, even at a new offset. Successful solo or separated placement ends it and retains the selection. If just the mount departs, the stationary rider occupies its native squares. Review, cancellation and complete rollback leave the pair intact. Partial writes reconcile observed positions. Nearest alternatives may separate the pair. Player authorization is still checked separately for every participant.
 
 Use the dot functions on `PF1MapGeometry` at tabletop initialization or later. Check `PF1MapGeometry and PF1MapGeometry.teleportVersion == 2` before using compass bearings or individual destinations. Version 0.4.0 lacks that field. Each function takes the same request table. Do not pass a preview back as authorization.
 

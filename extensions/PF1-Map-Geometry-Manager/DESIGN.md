@@ -1,6 +1,6 @@
 # Implementation and verification report
 
-PF1 Map & Geometry Manager 0.8.1 is a standalone host service with an owner-editable PC configuration. It leaves native callback chains, movement approval, targeting and CT action resolution intact. No native source or reference archives ship with the extension. The single-color widget texture was generated for this package. Dialog frames, controls and Open Sans fonts are local copies from Spell Targeting with the included font license.
+PF1 Map & Geometry Manager 0.9.0 is a standalone host service with an owner-editable PC configuration. It leaves native callback chains, movement approval, targeting and CT action resolution intact. No native source or reference archives ship with the extension. The single-color widget texture was generated for this package. Dialog frames, controls and Open Sans fonts are local copies from Spell Targeting with the included font license.
 
 ## Integration evidence
 
@@ -174,3 +174,11 @@ Teleport requests normalize CT references to paths before transport. Formation r
 Landing uses MGGrid.placement with a set of departing CT IDs. Competing endpoints are resolved in one bounded minimum-total-distance assignment. In addition to the cell work budget, the solver stops at 65,536 stored options. It never sweeps the path between endpoints. Automatic LOS updates remain on hold.
 
 CoreRPG OOB callbacks provide a message table without a verified sender parameter. The player request therefore uses the anchor sheet's existing write ownership. Only the owner receives the final OOB result. The host keeps the unbound review window and geometry in memory. See [the contract](TELEPORT.md). The reference inspection covered CoreRPG, 3.5E and PFRPG imports and the 5E CoreRPG reference. No 5E compatibility or live FGU version is claimed.
+
+### Mounted geometry and movement
+
+The host records the two CT paths and selected mount separately. The registry publishes the effective footprint through the existing actor coordinates. A rider keeps its native anchor in `nativeBody`. Only its mount is indexed in physical occupancy. A small rider-only cell index supplements physical occupancy for native overlap queries. A scan for pairs visits occupied cells per actor and actual neighboring entries. It never builds a Cartesian product of map actors.
+
+The native adapter translates the follower under a two-ID callback guard, checks the observed positions and attempts rollback before publishing a single event. Both actor records are updated before rebuilding reach, refreshing nearby soft screens and invalidating previews. Map epoch changes expire paths and tactical results without rebuilding static walls. A failed native write can still require GM intervention if the engine refuses rollback. Native targeting, token locks, targeting arrows and radius effects using Token.getTokensWithinDistance bypass this service.
+
+Initiative Nanny is optional. The tested source revision is 89148b5. Its combat manager sorts SHARETURN entries relative to the source, starts a skipped mount through the native callback and forwards turn-end processing. Geo only creates the link and mirrors the CT initiative field. The ruleset controls effect duration processing.

@@ -71,7 +71,7 @@ local function creatures(m,a,target,x,y,u,v,exclude,cells)
         else row=m.occupied[MGGrid.key(x,y)] end
         if row then
             for id,who in pairs(row) do
-                if id~=a.id and id~=target and not (exclude and exclude[id]) then
+                if id~=a.id and id~=target and (not who.riderID or (who.riderID~=a.id and who.riderID~=target)) and not (exclude and exclude[id]) then
                     if (a.faction=="friend" or a.faction=="foe") and who.faction==a.faction then
                         ally=true
                     else other=true end

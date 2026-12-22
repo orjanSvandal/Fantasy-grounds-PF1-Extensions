@@ -49,7 +49,7 @@ local function transition(m,a,p,q,opt,parity,index,last)
                 {q.x>p.x and q.x+n-1 or q.x,p.y<q.y and p.y or p.y+n-1}}) do
             local x,y=side[1],side[2]
             for id in pairs(m.occupied[MGGrid.key(x,y)] or {}) do
-                if id~=a.id then return nil,"creature obstructs charge" end
+                if id~=a.id and id~=a.mountID then return nil,"creature obstructs charge" end
             end
             local mult,state=MGGrid.terrainAt(m,x,y)
             if opt.requireTerrain and state~="known" then return nil,"terrain unknown" end
@@ -63,12 +63,12 @@ local function transition(m,a,p,q,opt,parity,index,last)
     if mode=="step" and distance>5 then return nil,"step exceeds five feet" end
     local left=MGGrid.difference(p,q)
     local height=MGRegistry.elevation(m,a)
-    local exposure,risk,conditional={},{},{}
-    if mode~="teleport" then exposure,risk,conditional=MGRegistry.departure(m,left,a,opt.relevant,height,opt,index) end
+    local exposure,risk,conditional,members={},{},{}
+    if mode~="teleport" then exposure,risk,conditional,members=MGRegistry.departure(m,left,a,opt.relevant,height,opt,index) end
     if opt.safe and mode~="step" and mode~="teleport" and (MGRegistry.freshness(m)~="valid" or next(risk)) then
         return nil,"threatened or pending"
     end
-    local event={id=a.id,actor=a.id,map=m.id,from=point(p),to=point(q),departed=left,
+    local event={id=a.id,actor=a.id,members=members,map=m.id,from=point(p),to=point(q),departed=left,
         entered=MGGrid.difference(q,p),index=index,type=mode,context=opt.context,
         distance=distance,cost=mode=="teleport" and 0 or distance*cost,parity=nextParity,
         terrain=cost,terrainStatus=knowledge,exposure=exposure,freshness=MGRegistry.freshness(m)}
@@ -89,6 +89,16 @@ function validate(a,path,opt)
         or (opt.budget~=nil and not number(opt.budget)) or (opt.minimum~=nil and not number(opt.minimum))
         or (opt.conditional and type(opt.conditional)~="function") or (opt.relevant and type(opt.relevant)~="function") then return nil,"invalid path options" end
     if opt.snapshot and not opt._internal and not PF1MapGeometry.isCurrent(opt.snapshot) then return nil,"stale recommendation" end
+    if opt.type=="teleport" and a.riderID and valid(path[2]) then
+        local b=m.actors[a.riderID]
+        if b and MGMounted.overlaps(MGGrid.point(path[2].x,path[2].y,a.size),MGMounted.native(b)) then
+            return nil,"occupied by dismounted rider"
+        end
+    end
+    if opt.type=="teleport" and a.nativeBody then
+        local n=a.nativeBody
+        a={id=a.id,map=a.map,x=n.x,y=n.y,size=n.size,z=a.z,faction=a.faction}
+    end
     local start=opt.start or 1
     if not number(start) or start%1~=0 or start<1 or start>#path then return nil,"invalid start index" end
     local r={valid=false,transitions={},cost=0,distance=0,terrainStatus="known",exposure={},movementExposure={},conditionalExposure={},
@@ -133,6 +143,7 @@ function validate(a,path,opt)
             if type(opt.chargeProfile)~="table" or not MGPlans.chargeValid(m,a,path,opt) then return fail(start,"charge position changed") end
         end
     end
+    local shared=(a.mountID or a.riderID) and MGMounted.budget(a).remaining
     local parity,previous=opt._parity or 0,opt._distance or 0
     for i=1,opt._internal and 0 or start-1 do
         local d
@@ -143,6 +154,7 @@ function validate(a,path,opt)
         local p,q=path[i],path[i+1]
         local e,why=transition(m,a,MGGrid.point(p.x,p.y,a.size),MGGrid.point(q.x,q.y,a.size),opt,parity,i,i+1==#path)
         if not e then return fail(i,why) end
+        if shared and r.cost+e.cost>shared then return fail(i,"mounted movement budget exceeded") end
         if opt.budget and r.cost+e.cost>opt.budget then return fail(i,"movement budget exceeded") end
         r.transitions[#r.transitions+1]=e
         r.distance,r.cost,parity=r.distance+e.distance,r.cost+e.cost,e.parity
@@ -178,14 +190,19 @@ function committing(actor)
     local j=byActor[actor]
     return j and j.writing
 end
+function committedCost(id)
+    local j=byActor[id]
+    if j and j.writing and j.event then return j.event.cost end
+end
 function decorate(e)
     local j=byActor[e.id]
-    if not j or not j.writing or not same(e.position,j.event.to) or not same(e.previous,j.event.from) then return end
+    if not j or not j.writing or not j.event or not same(e.position,j.event.to) or not same(e.previous,j.event.from) then return end
     local v=j.event
     e.type,e.context,e.movementID,e.transitionID,e.index=v.type,v.context,j.id,v.transitionID,v.index
     e.phase,e.movementExposure,e.exact="committed",v.movementExposure,true
     e.exposure,e.fullPath=v.exposure,j.path
     e.conditionalExposure,e.execution=v.conditionalExposure,v.execution
+    e.members=v.members
     e.transitions[1]=v
     j.committed=e
 end
@@ -204,6 +221,7 @@ local function finish(j,stage,why)
     s.status,s.reason=stage,why
     s.transition,s.waitingFor=nil,nil
     update(j)
+    if j.partner then byActor[j.partner]=nil end
     byActor[j.actor],active[j.id],history[j.id]=nil,nil,s
     queue[#queue+1]=j.id
     if #queue>64 then history[table.remove(queue,1)]=nil end
@@ -223,7 +241,7 @@ end
 local function check(j)
     if MGNative and MGNative.ready then MGNative.pump() end
     local a=MGRegistry.actors[j.actor]
-    if not a or a.token~=j.token or a.size~=j.size or MGRegistry.maps[a.map]~=j.map then
+    if not a or (a.mountID or a.riderID)~=j.partner or a.token~=j.token or a.size~=j.size or MGRegistry.maps[a.map]~=j.map then
         return nil,"actor changed"
     end
     local options={}
@@ -359,19 +377,23 @@ function execute(a,path,opt,callback)
         opt={},callback=callback,hooks={},state={movementID=id,actor=a.id,map=a.map,type=opt.type or "normal",delayMs=delay,
         timing=delay==0 and "instant" or nil,context=opt.context,status="planned",completedPath={point(a)},distance=0,cost=0,freshness=r.freshness}}
     for k,v in pairs(opt) do j.opt[k]=v end
-    for i,p in ipairs(path) do j.path[i]=MGGrid.point(p.x,p.y,a.size) end
+    local body=opt.type=="teleport" and a.nativeBody or a
+    if body~=a then j.state.completedPath[1]=point(body) end
+    for i,p in ipairs(path) do j.path[i]=MGGrid.point(p.x,p.y,body.size) end
     local keys={}
     for key in pairs(hooks) do keys[#keys+1]=key end
     table.sort(keys)
     for _,key in ipairs(keys) do j.hooks[#j.hooks+1]=hooks[key] end
     if opt.before then j.hooks[#j.hooks+1]=opt.before end
+    j.partner=a.mountID or a.riderID
+    if j.partner then byActor[j.partner]=j end
     active[id],byActor[a.id]=j,j
     update(j)
     if opt.type=="teleport" then
         -- Preserve the movement handle, final state and completion callback.
         -- A relocation has no physical departure, hook or step notification.
         j.writing=true
-        local ok,done,err=pcall(MGNative.teleportBatch,j.map,{{id=a.id,original=point(a),requested=j.path[2]}},false,j.id)
+        local ok,done,err=pcall(MGNative.teleportBatch,j.map,{{id=a.id,original=point(body),requested=j.path[2]}},false,j.id)
         j.writing=false
         if ok and done then
             j.state.distance,j.state.completedPath[2],j.index=r.distance,j.path[2],2
