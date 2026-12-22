@@ -53,42 +53,11 @@ local function sightLayers(wall)
     return layers
 end
 
-local function sightChanged(map)
-    if Session.IsHost and GameManager and GameManager.callEventFunctions then
-        local ok, err = pcall(GameManager.callEventFunctions, "onPF1WallDrawSightChanged", DB.getPath(map))
-        if not ok and Debug and Debug.console then Debug.console("Wall Draw LoS - refresh", err) end
-    end
-end
-
-local function clearSight(wall, map, replacing)
-    local hadNative = DB.getValue(wall, "sight_layers", "") ~= ""
-    local remaining = PF1WallDrawRender.eraseSight(map, sightLayers(wall))
-    if hadNative and not replacing and #remaining == 0 then
-        local first = section(wall, 1, 1)
-        if first then
-            local points = PF1WallDrawGeometry.decodePath(DB.getValue(first, "path", ""))
-            remaining = PF1WallDrawRender.refreshClearedSight(map, points and points[1] or {
-                x = number(first, "x"), y = number(first, "y"),
-            }, number(wall, "grid"))
-        end
-    end
-    DB.setValue(wall, "sight_layers", "string", table.concat(remaining, " "))
-    DB.setValue(wall, "sight_guide", "number", -1)
-    if #remaining == 0 then return true end
-    DB.setValue(wall, "sight_status", "string", "Retry")
-    DB.setValue(wall, "sight_detail", "string", "LoS cleanup incomplete")
-    if Debug and Debug.console then Debug.console("Wall Draw LoS - retained layer IDs", table.concat(remaining, " ")) end
-    return nil, "Could not clear the old LoS. Retry Redraw or Remove wall."
-end
-
 local function updateSight(wall, map, name, rows, size, grid, mode)
-    -- A replacement snapshot must never include the previous blockers.
     local render = PF1WallDrawRender
-    local runs = mode ~= "Off" and render.sightRuns(rows, size) or {}
-    local cleared, reason = clearSight(wall, map, #runs > 0)
-    if not cleared then return nil, reason end
     local ids, points, status, detail = {}, -1, "Off", ""
     if mode ~= "Off" then
+        local runs = render.sightRuns(rows, size)
         if #runs == 0 then
             status = "Clear"
         else
@@ -106,12 +75,13 @@ local function updateSight(wall, map, name, rows, size, grid, mode)
             end
         end
     end
-    if status ~= "Native" and #ids > 0 then status = "Retry" end
+    local remaining = render.eraseSight(map, sightLayers(wall))
+    for _, id in ipairs(remaining) do ids[#ids + 1] = id end
+    if #remaining > 0 or (status ~= "Native" and #ids > 0) then status = "Retry" end
     DB.setValue(wall, "sight_layers", "string", table.concat(ids, " "))
     DB.setValue(wall, "sight_guide", "number", points)
     DB.setValue(wall, "sight_status", "string", status)
     DB.setValue(wall, "sight_detail", "string", detail)
-    return true
 end
 
 local function redraw(wall)
@@ -128,10 +98,8 @@ local function redraw(wall)
         rows, size, grid, number(wall, "thickness"), style, manualWall(wall))
     if not layer then return nil, reason end
     DB.setValue(wall, "layer", "number", layer)
-    local notify = mode ~= "Off" or #sightLayers(wall) > 0
-    local ok, detail = updateSight(wall, map, name, rows, size, grid, mode)
-    if notify then sightChanged(map) end
-    return ok, detail
+    updateSight(wall, map, name, rows, size, grid, mode)
+    return true
 end
 
 local function proxyOf(wall)
@@ -446,12 +414,11 @@ end
 local function removeOwned(wall, source)
     local map = DB.findNode(DB.getValue(wall, "map", ""))
     if not map then return nil, "Open the wall's map before removing it." end
-    local cleared, reason = clearSight(wall, map)
-    local erased = cleared and PF1WallDrawRender.erase(map, number(wall, "layer", -1))
-    sightChanged(map)
-    if not cleared then return nil, reason end
-    if not erased then return nil, "Could not remove the wall graphics." end
-    DB.setValue(wall, "layer", "number", -1)
+    local remaining = PF1WallDrawRender.eraseSight(map, sightLayers(wall))
+    DB.setValue(wall, "sight_layers", "string", table.concat(remaining, " "))
+    DB.setValue(wall, "sight_guide", "number", -1)
+    if #remaining > 0 then return nil, "Could not remove the wall's LoS layers. Try again." end
+    if not PF1WallDrawRender.erase(map, number(wall, "layer", -1)) then return nil, "Could not remove the wall graphics." end
     if manualWall(wall) then
         local token = not source and mapMarker(wall)
         if token then token.delete() end

@@ -1,10 +1,5 @@
 # Map & Geometry Manager changelog
 
-## 0.5.1
-
-- Refresh obstacles for the affected open map after Wall Draw 1.8.8 edits or removes a wall, including when image watch is off. Other map edits still need manual refresh.
-- Simulated host tests cover removal and replacement of cached barriers. Live tabletop checks remain outstanding.
-
 ## 0.5.0
 
 - Accept one explicit destination per participant in all four teleport calls and the GM command's `each` mode. Resolve CT aliases and reject missing, duplicate, extra and mixed destination inputs before movement.

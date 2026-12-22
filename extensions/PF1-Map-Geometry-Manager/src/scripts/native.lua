@@ -548,14 +548,6 @@ function onTabletopInit()
     if originalReach then TokenManager.getReachUnderlayGridUnits=hoverRadius end
     GameManager.addEventFunction("onImageInit",opened)
     GameManager.addEventFunction("onImageClose",closed)
-    -- Wall Draw emits once after the layer batch. The CT may still be
-    -- processing token deletion, so refresh only this image's obstacles.
-    GameManager.addEventFunction("onPF1WallDrawSightChanged",function(id)
-        if Session.IsHost and images[id] then
-            refreshMap(id,false,true)
-            MGOverlay.draw()
-        end
-    end)
     Token.addEventHandler("onMove",moved)
     Token.addEventHandler("onTargetUpdate",function()
         MGRays.clear()

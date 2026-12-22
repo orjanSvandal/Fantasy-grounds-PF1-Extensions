@@ -44,9 +44,7 @@ end
 
 function erase(map, layer)
     if layer < 0 then return true end
-    -- Use the full image path just like CoreRPG's death marker cleanup.
-    local ok, result = pcall(Image.deleteLayer, DB.getPath(map), layer)
-    if not ok then ok, result = pcall(Image.deleteLayer, map, layer) end
+    local ok, result = pcall(Image.deleteLayer, map, layer)
     return ok and result ~= false
 end
 
@@ -247,46 +245,11 @@ function wallPointsLayer(map, name, runs)
 end
 
 function eraseSight(map, ids)
-    if #ids == 0 then return {} end
-    local remaining, removed = {}, {}
-    for i = #ids, 1, -1 do
-        local id = ids[i]
-        if removed[id] == nil then
-            removed[id] = erase(map, id)
-            if not removed[id] then remaining[#remaining + 1] = id end
-        end
-    end
-    -- A successful call alone does not guarantee an empty layer list.
-    -- Never drop a failed ID on the strength of a partial module copy.
-    local ok, present, reason = pcall(PF1WallDrawSight.remaining, map, ids)
-    if ok and present then
-        for _, id in ipairs(present) do
-            if removed[id] then
-                remaining[#remaining + 1] = id
-                removed[id] = false
-            end
-        end
-    elseif Debug and Debug.console then
-        Debug.console("Wall Draw LoS - cleanup check unavailable", reason or present)
+    local remaining = {}
+    for _, id in ipairs(ids) do
+        if not erase(map, id) then remaining[#remaining + 1] = id end
     end
     return remaining
-end
-
--- Deletion can leave the open image blocking movement even after the
--- exported layers are clean. Try the image insertion step of a redraw,
--- using one pixel of ordinary artwork with no occluders.
-function refreshClearedSight(map, point, grid)
-    local asset = availableArt("stone_wall_v2.png")
-    if not asset or not point or grid <= 0 then return {} end
-    local ok, id = pcall(Image.addLayer, map, "image", {
-        name = "Wall Draw - refresh", asset = asset, x = point.x, y = point.y,
-        w = 1/grid, h = 1/grid, angle = 0, color = "00FFFFFF",
-    })
-    if not ok or type(id) ~= "number" or id < 0 then
-        if Debug and Debug.console then Debug.console("Wall Draw LoS - refresh layer unavailable", id) end
-        return {}
-    end
-    return eraseSight(map, { id })
 end
 
 local sightArt = { Wall = "los_wall.png", ["Sight only"] = "los_sight.png", ["Transparent barrier"] = "los_window.png" }
@@ -322,7 +285,7 @@ function nativeSight(map, name, runs, grid, mode)
         local first = table.remove(ids, 1)
         local remaining = eraseSight(map, ids)
         if #remaining > 0 then
-            if #eraseSight(map, { first }) > 0 then remaining[#remaining + 1] = first end
+            if not erase(map, first) then remaining[#remaining + 1] = first end
             return nil, remaining, "LoS cleanup failed"
         end
         ids = { first }

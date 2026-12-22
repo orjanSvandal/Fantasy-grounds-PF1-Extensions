@@ -1,4 +1,4 @@
-PF1 Map & Geometry Manager 0.5.1
+PF1 Map & Geometry Manager 0.5.0
 PFRPG and 3.5E tabletop test build
 
 Load on a disposable campaign. Open a square-grid combat map with linked CT tokens.
@@ -17,8 +17,7 @@ Owners see only a clear current position against a visible target.
 Actions previews stop at 110 feet. Increments defaults to 0 for automatic range.
 Use Refresh Map Geometry on the GM map toolbar for one map.
 Use /mgcoverdebug on, 1-16 or off for adjacent melee rays.
-Wall Draw 1.8.8 edits refresh automatically.
-Run /mgrefresh after other door, wall or grid changes. Replan routes after edits.
+Run /mgrefresh after door, wall or grid changes. Replan routes after edits.
 Movement AoO uses the same threatened cells up to max reach above and below.
 Use /mgmovementdebug on for general reactions and Movement AoO separately.
 The reaction consumer must subscribe before each step to pause a move.

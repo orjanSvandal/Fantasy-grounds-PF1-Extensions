@@ -1,14 +1,8 @@
 # Wall Draw changelog
 
-## 1.8.9
+## 1.8.10
 
-- Try to refresh live sight and movement after wall removal, a full breach or switching LoS off. Use an existing PF1 Wall Art image without barriers and check that the temporary layer is removed. Needs live testing in Fantasy Grounds 5.1.18.
-
-## 1.8.8
-
-- Remove old LoS layers before placing replacements on breach, restore or redraw. Check for leftover layer IDs when a live snapshot is available and keep failed IDs for retry.
-- Clean up the wall when its linked marker or Combat Tracker proxy is deleted. Ignore wound resets during removal.
-- Notify optional map geometry listeners once after a batch of LoS edits.
+- Deleting a linked marker or Combat Tracker entry removes its managed wall. Prevent wound resets from restoring panels during deletion. Retain 1.8.7 LoS handling.
 
 ## 1.8.7
 
