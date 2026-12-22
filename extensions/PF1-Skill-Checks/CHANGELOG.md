@@ -1,5 +1,10 @@
 # Skill Checks changelog
 
+## 1.6.0
+
+- Extended execution API v1 with standalone skill and ability rolls, optional targets, numeric DCs and previously resolved totals. Direct values work without Auto Damage.
+- Added native skill and ability defenses, static rolls, strict comparisons and reverse actors for direct requests. Standalone callbacks return the total after applicable native reactions.
+
 ## 1.5.0
 
 - Added the host-side `PF1SkillChecks.execute` API for skills, abilities and saved checks, including Acrobatics versus CMD. Callers receive a single final result after reactions, cancellation or an execution error.

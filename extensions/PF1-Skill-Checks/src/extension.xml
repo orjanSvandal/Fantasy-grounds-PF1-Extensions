@@ -3,7 +3,7 @@
     <!-- Pathfinder and 3.5E share the sheet controls. PF1FG checks the active ruleset for system-specific stats. -->
     <properties>
         <name>Feature: PF1 Skill Checks</name>
-        <version>1.5.0</version>
+        <version>1.6.0</version>
         <description>Configure static totals, caster level, skill and opposed checks for Pathfinder 1E and 3.5E.</description>
         <loadorder>1100</loadorder>
         <ruleset><name>PFRPG</name></ruleset>

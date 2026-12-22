@@ -1,4 +1,4 @@
-PF1 SKILL CHECKS 1.5.0
+PF1 SKILL CHECKS 1.6.0
 Fantasy Grounds Unity / Pathfinder 1E (PFRPG) and D&D 3.5E
 
 This free community extension adds configurable checks to spells and weapons
@@ -12,11 +12,11 @@ for reuse and free redistribution, including the requirement to share the
 corresponding source. Open Sans has its own license in graphics/dialog.
 
 Host extension authors can use PF1SkillChecks.execute. See API.md in this
-package for an Acrobatics versus CMD example and callback details.
+package for standalone rolls, numeric inputs, opposed checks and callback details.
 
 INSTALLATION
 
-For a manual installation, put PF1-Skill-Checks-v1.5.0.ext in the Fantasy
+For a manual installation, put PF1-Skill-Checks-v1.6.0.ext in the Fantasy
 Grounds data folder under extensions. Remove the previous manually installed
 copy and enable Feature: PF1 Skill Checks in your PFRPG or 3.5E campaign.
 

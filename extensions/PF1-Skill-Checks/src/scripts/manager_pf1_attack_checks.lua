@@ -758,7 +758,9 @@ local function getDefense(check, nTerms)
 
     local defense = { opposed = config.sTargetType ~= "stored" and config.targetopposed == 1 }
     local nBase, nCompared, rRoll, sLabel
-    if kind == "stored" then
+    if kind == "value" then
+        nBase, sLabel = check.defenseValue, "DC"
+    elseif kind == "stored" then
         nBase, sLabel = check.storedDefense, config.targetstored
         if nBase == nil then return nil, "Stored Roll unavailable: " .. config.targetstored end
     elseif kind == "cmd" then
@@ -784,7 +786,7 @@ local function getDefense(check, nTerms)
     -- The defense hooks may also adjust the attacker. A static total is final at
     -- launch, including when it already contains the original attack's effects.
     defense.compared, defense.label = check.static and check.total or nCompared or check.total, sLabel
-    if defense.opposed and not (kind == "formula" and PF1CheckFormula.hasDice(config.targetterms)) then
+    if defense.opposed and kind ~= "value" and not (kind == "formula" and PF1CheckFormula.hasDice(config.targetterms)) then
         defense.roll = rRoll or PF1CheckFormula.makeRoll(rDefender, sLabel .. " check", defense.value)
         defense.roll.nMod = defense.value
     end
@@ -796,9 +798,10 @@ end
 -- Publish before applying effects to preserve native attack event order.
 local function compare(check, defense, nDC)
     local config, nTotal = check.config, defense.compared
-    if PF1CheckEffects.hasFeint(config.effects) then return resolveFeint(check, nDC, nTotal, defense.opposed) end
-    local bTie = defense.opposed and nTotal == nDC
-    local bHit = nTotal > nDC or (not defense.opposed and nTotal == nDC)
+    local strict = defense.opposed or check.strict
+    if PF1CheckEffects.hasFeint(config.effects) then return resolveFeint(check, nDC, nTotal, strict) end
+    local bTie = strict and nTotal == nDC
+    local bHit = nTotal > nDC or (not strict and nTotal == nDC)
     if not check.static and not defense.opposed and (config.sRollType == "attack" or config.sRollType == "cmb") then
         if check.firstDie == 1 then bHit = false end
         if check.firstDie == 20 then bHit = true end
@@ -919,6 +922,7 @@ local function finishPrimary(check, nTerms)
     local rActor, rOther = roller(check), defender(check)
     local nModifier = config.rollmod + nTerms
     local function resolveValue(nTotal, shown)
+        if not config.sTargetType and check.rollOnly then return check.rollOnly(nTotal, shown) end
         check.total = nTotal
         local die = shown and shown.aDice and shown.aDice[1]
         check.firstDie = type(die) == "table" and PF1SkillRolls.finite(die.result or die.value) or nil
@@ -928,6 +932,10 @@ local function finishPrimary(check, nTerms)
         end
         check.casterLevel = nil
         resolveHost(check)
+    end
+    if config.sRollType == "value" then
+        check.static = true
+        return resolveValue(check.rollValue + nModifier)
     end
     if config.sRollType == "stored" then
         if check.storedRoll == nil then checkError(check, "Stored Roll unavailable: " .. config.rollstored); return end
@@ -981,24 +989,49 @@ function runPublicCheck(check, request)
         check.label = getLabel(check.node)
         if check.spell then check.casterLevel = PF1SkillRolls.getActionCasterLevel(check.node) end
     else
-        local choice = request.skill or request.ability
-        if type(choice) ~= "string" or trim(choice) == "" then return check.fail("Choose a skill or ability.") end
-        check.label = choice
-        config = { sRollType = request.skill and "skill" or "ability", sRollChoice = choice,
+        local kind = "value"
+        if request.skill then
+            kind = "skill"
+        elseif request.ability then
+            kind = "ability"
+        end
+        check.rollValue = request.rollValue
+        check.label = request.skill or request.ability or "Roll"
+        config = { sRollType = kind, sRollChoice = check.label,
             rollterms = "", targetterms = "", rollmod = 0, targetmod = 0, rollstatic = 0,
             reverseactors = 0, targetopposed = 0, effects = {} }
     end
     check.config = config
-    if request.defense then
-        local kind = request.defense:lower()
-        if kind ~= "ac" and kind ~= "cmd" then return check.fail("Use AC, CMD or a formula.") end
-        config.sTargetType, config.targetterms, config.targetopposed = kind, "", 0
-    elseif request.formula then
-        if trim(request.formula) == "" then return check.fail("Enter a defense formula.") end
-        config.sTargetType, config.targetterms, config.targetopposed = "formula", request.formula, 0
+    check.strict = request.strict
+    if request.reverseActors ~= nil then config.reverseactors = request.reverseActors and 1 or 0 end
+    if config.reverseactors == 1 and config.sRollType == "attack" then
+        return check.fail("A saved weapon attack cannot be reversed.")
     end
-    if not config.sTargetType or not PF1FG.supportsCheckStat(config.sTargetType) then
-        return check.fail("Missing or unsupported defense.")
+    if request.static ~= nil then config.rollstatic = request.static and 1 or 0 end
+
+    -- Supplied totals are complete. Even an opposed comparison must never
+    -- add a fresh d20 to a value that was already rolled by the caller.
+    local kind
+    if request.defense then
+        kind = request.defense:lower()
+        if kind ~= "ac" and kind ~= "cmd" then return check.fail("Expected AC or CMD.") end
+    elseif request.dc or request.defenseValue then
+        kind = "value"
+        check.defenseValue = request.dc or request.defenseValue
+    elseif request.defenseSkill then
+        kind = "skill"
+    elseif request.defenseAbility then
+        kind = "ability"
+    elseif request.formula then
+        kind = "formula"
+    end
+    if kind then
+        config.sTargetType = kind
+        config.sTargetChoice = request.defenseSkill or request.defenseAbility
+        config.targetterms, config.targetopposed = request.formula or "", 0
+    end
+    if config.sTargetType and not PF1FG.supportsCheckStat(config.sTargetType) then
+        return check.fail("Unsupported defense.")
     end
     if request.opposed ~= nil then config.targetopposed = request.opposed and 1 or 0 end
     config.rollmod = config.rollmod + (request.modifier or 0)

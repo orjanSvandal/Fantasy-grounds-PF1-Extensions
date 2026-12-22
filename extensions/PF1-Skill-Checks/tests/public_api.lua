@@ -72,7 +72,7 @@ local function expect(status, success, total, dc)
     local r = table.remove(results)
     assert(r.status == status, r.message or r.status)
     assert(r.success == success and r.total == total and r.dc == dc)
-    if total then assert(r.margin == total - dc) end
+    if dc then assert(r.margin == total - dc) else assert(r.margin == nil) end
 end
 
 local acrobatics = { skill = "Acrobatics", defense = "CMD", modifier = 2, defenseModifier = 1 }
@@ -169,6 +169,64 @@ run({ ability = "Wisdom", defense = "AC" })
 expect("error")
 ActionsManager.actionDirect = dispatch
 
+-- No Auto Damage or reaction provider. A nil target stays untargeted.
+local function solo(request)
+    request.source = source
+    return PF1SkillChecks.execute(request, function(result) results[#results + 1] = result end)
+end
+assert(PF1SkillChecks.apiVersion == 1)
+for _, ruleset in ipairs({ "PFRPG", "3.5E" }) do
+    Session.RulesetName = ruleset
+    solo({ skill = "Ride", modifier = 2 })
+    assert(queue[1][2] == nil)
+    local standalone = land(10)
+    ActionsManager.resolveAction(unpack(standalone))
+    expect("resolved", nil, 18)
+    run({ ability = "Dexterity" })
+    assert(queue[1][2] == target)
+    land(11)
+    expect("resolved", nil, 14)
+    solo({ ability = "Dexterity", dc = 13 })
+    land(10)
+    expect("resolved", true, 13, 13)
+    solo({ rollValue = 0, dc = 0, strict = true })
+    expect("resolved", false, 0, 0)
+    run({ rollValue = 17, modifier = 2, defenseValue = 20, defenseModifier = -1, opposed = true })
+    expect("resolved", false, 19, 19)
+    run({ skill = "Ride", defenseValue = 17, strict = true })
+    land(12)
+    expect("resolved", true, 18, 17)
+    run({ rollValue = 15, defense = "AC" })
+    expect("resolved", true, 15, 15)
+    run({ skill = "Ride", static = true, defenseSkill = "Ride", defenseModifier = 2 })
+    expect("resolved", true, 6, 6)
+    run({ rollValue = 16, defenseSkill = "Ride", opposed = true })
+    assert(queue[1][1] == target and queue[1][2] == source)
+    land(12)
+    expect("resolved", false, 16, 16)
+    run({ skill = "Ride", reverseActors = true, defenseAbility = "Wisdom", opposed = true })
+    assert(queue[1][1] == target and queue[1][2] == source)
+    land(10)
+    assert(queue[1][1] == source and queue[1][2] == target)
+    land(9)
+    expect("resolved", true, 14, 12)
+    run({ node = saved, dc = 16, strict = true })
+    land(10)
+    expect("resolved", false, 16, 16)
+    run({ rollValue = 16, formula = "10 | Skill(Ride) + d20" })
+    land(12)
+    expect("resolved", true, 16, 16)
+    for _, invalid in ipairs({
+        { rollValue = 0, skill = "Ride" }, { rollValue = math.huge },
+        { skill = "Ride", dc = 0, defenseValue = 0 }, { skill = "Ride", defense = "AC" },
+        { skill = "Ride", reverseActors = true }, { ability = "Strength", strict = true },
+    }) do
+        solo(invalid)
+        expect("error")
+    end
+    assert(#queue == 0)
+end
+
 -- Run the optional provider's real native wrapper and queue with manual offers.
 Session.RulesetName = "PFRPG"
 local function reaction(file) return loadManager("Trigger-Reaction-Manager", file) end
@@ -192,6 +250,21 @@ local function resume(phase, op)
     if op then assert(api.modify(id, op)) end
     assert(api.resume(id, "decline"))
 end
+solo({ skill = "Ride" })
+land(10)
+resume("rolled")
+resume("final")
+expect("resolved", nil, 16)
+run({ rollValue = 12, defenseValue = 14 })
+resume("preliminary", "success")
+expect("resolved", true, 12, 14)
+local cancelPending = run({ rollValue = 15, defenseSkill = "Ride", opposed = true })
+land(8)
+resume("rolled")
+cancelPending()
+expect("cancelled")
+resume("final")
+assert(#results == 0 and not next(api.pending()))
 for _, op in ipairs({ "failure", "cancel" }) do
     run(acrobatics)
     land(15)

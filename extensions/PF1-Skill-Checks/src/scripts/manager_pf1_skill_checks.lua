@@ -292,15 +292,42 @@ local function startExecution(request, check, finish)
     if type(request) ~= "table" then return check.fail("Expected a check request.") end
     check.source, check.target = request.source, request.target
     local source, target = actorPath(check.source), actorPath(check.target)
-    if not source or not target then return check.fail("Both actors must be in the Combat Tracker.") end
+    if not source or (request.target ~= nil and not target) then
+        return check.fail("The source and any supplied target must be in the Combat Tracker.")
+    end
     check.sourcePath, check.targetPath = source, target
-    if request.opposed ~= nil and type(request.opposed) ~= "boolean" then return check.fail("Expected boolean opposed.") end
-    if (request.skill and request.ability) or (request.node and (request.skill or request.ability))
-        or (request.defense and request.formula) then return check.fail("Choose one check and one defense.") end
-    for _, key in ipairs({ "modifier", "defenseModifier" }) do
+    for _, key in ipairs({ "opposed", "strict", "static", "reverseActors" }) do
+        if request[key] ~= nil and type(request[key]) ~= "boolean" then return check.fail("Invalid " .. key) end
+    end
+    for _, key in ipairs({ "modifier", "defenseModifier", "rollValue", "dc", "defenseValue" }) do
         if request[key] ~= nil and (type(request[key]) ~= "number" or not PF1SkillRolls.finite(request[key])) then
             return check.fail("Invalid " .. key)
         end
+    end
+    for _, key in ipairs({ "skill", "ability", "defenseSkill", "defenseAbility", "formula", "defense" }) do
+        local value = request[key]
+        if value ~= nil and (type(value) ~= "string" or not value:find("%S")) then
+            return check.fail("Invalid " .. key)
+        end
+    end
+    local function countFields(keys)
+        local count = 0
+        for _, key in ipairs(keys) do
+            if request[key] ~= nil then count = count + 1 end
+        end
+        return count
+    end
+    if countFields({ "skill", "ability", "node", "rollValue" }) ~= 1 then
+        return check.fail("Choose one roll input.")
+    end
+    local defenses = countFields({ "defense", "formula", "dc", "defenseValue", "defenseSkill", "defenseAbility" })
+    if defenses > 1 then return check.fail("Choose only one defense.") end
+    if not target and (request.reverseActors or request.node or request.defense or request.formula
+        or request.defenseSkill or request.defenseAbility) then
+        return check.fail("This check requires a target.")
+    end
+    if defenses == 0 and not request.node and (request.strict or request.opposed or request.defenseModifier) then
+        return check.fail("Comparison options require a defense.")
     end
     local tr = reactions()
     local function guard(fn, ...)
@@ -346,6 +373,14 @@ local function startExecution(request, check, finish)
         resume()
     end
 
+    check.rollOnly = function(total, shown)
+        -- Native handlers already displayed rolled dice. Static values have no handler.
+        if not shown then
+            local actor = check.config.reverseactors == 1 and check.target or check.source
+            say(string.format("%s — %s %g", name(actor), check.label, total))
+        end
+        finish({ status = "resolved", total = total })
+    end
     check.verdict = function(success, total, dc, label)
         local reverse = check.config.reverseactors == 1
         local actor, other = reverse and check.target or check.source, reverse and check.source or check.target
@@ -357,7 +392,7 @@ local function startExecution(request, check, finish)
             local passed = event.finalResult == "success"
             local margin = total - dc
             deliverResult(check, { roller = name(actor), skill = check.label, total = total },
-                passed and "SUCCESS" or "FAILURE", string.format("%s %s %g", name(other), label, dc))
+                passed and "SUCCESS" or "FAILURE", string.format("%s%s %g", other and (name(other) .. " ") or "", label, dc))
             if passed and #check.config.effects > 0 then PF1CheckEffects.apply(check, margin) end
             finish({ status = "resolved", success = passed, total = total, dc = dc, margin = margin })
         end
