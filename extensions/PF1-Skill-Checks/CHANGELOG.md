@@ -1,5 +1,9 @@
 # Skill Checks changelog
 
+## 1.6.1
+
+- Show linked skill comparisons in native result chat, including Reverse Roll, rolled modifiers, totals and the final verdict. Respect result visibility settings.
+
 ## 1.6.0
 
 - Extended execution API v1 with standalone skill and ability rolls, optional targets, numeric DCs and previously resolved totals. Direct values work without Auto Damage.
