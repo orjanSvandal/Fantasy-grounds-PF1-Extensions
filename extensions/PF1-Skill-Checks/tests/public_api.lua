@@ -41,6 +41,10 @@ Comm = { registerSlashHandler = noop, deliverChatMessage = noop,
     addChatMessage = function(msg) messages[#messages + 1] = msg.text end }
 handlers.skill, handlers.ability = noop, noop
 ActionsManager = {
+    outputResult = function(_, actor, other, long, short)
+        assert(not short.text:find(" = "))
+        messages[#messages + 1] = long.text
+    end,
     registerResultHandler = function(kind, fn) handlers[kind] = fn end,
     getResultHandler = function(kind) return handlers[kind] end,
     createActionMessage = function() return {} end,
@@ -163,6 +167,7 @@ land(10)
 assert(#results == 0 and queue[1][1] == target)
 land(12)
 expect("resolved", false, 16, 16)
+assert(messages[#messages]:find("Ride (+6) = 16 vs combattracker.list.b — Ride (+4) = 16 — FAILURE", 1, true), messages[#messages])
 local dispatch = ActionsManager.actionDirect
 ActionsManager.actionDirect = function() error("dispatch failed") end
 run({ ability = "Wisdom", defense = "AC" })
@@ -210,6 +215,7 @@ for _, ruleset in ipairs({ "PFRPG", "3.5E" }) do
     assert(queue[1][1] == source and queue[1][2] == target)
     land(9)
     expect("resolved", true, 14, 12)
+    assert(messages[#messages]:find("combattracker.list.b — Ride (+4) = 14 vs combattracker.list.a", 1, true), messages[#messages])
     run({ node = saved, dc = 16, strict = true })
     land(10)
     expect("resolved", false, 16, 16)

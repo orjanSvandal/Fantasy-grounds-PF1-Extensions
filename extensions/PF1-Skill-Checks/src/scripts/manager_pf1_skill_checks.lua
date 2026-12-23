@@ -391,8 +391,12 @@ local function startExecution(request, check, finish)
             end
             local passed = event.finalResult == "success"
             local margin = total - dc
-            deliverResult(check, { roller = name(actor), skill = check.label, total = total },
-                passed and "SUCCESS" or "FAILURE", string.format("%s%s %g", other and (name(other) .. " ") or "", label, dc))
+            if check.config.sRollType == "skill" then
+                PF1AttackChecks.outputSkillResult(check, total, label, dc, passed)
+            else
+                deliverResult(check, { roller = name(actor), skill = check.label, total = total },
+                    passed and "SUCCESS" or "FAILURE", string.format("%s%s %g", other and (name(other) .. " ") or "", label, dc))
+            end
             if passed and #check.config.effects > 0 then PF1CheckEffects.apply(check, margin) end
             finish({ status = "resolved", success = passed, total = total, dc = dc, margin = margin })
         end

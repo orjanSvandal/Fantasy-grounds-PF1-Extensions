@@ -502,11 +502,30 @@ end
 
 -- Rebuild the native attack-result shape for rolled checks so overlays, miss
 -- targeting, and weapon integrations receive the usual callbacks.
+-- Use the resolved rolls, never the reversed action's zero-dice placeholder.
+function outputSkillResult(check, total, label, dc, passed)
+    local function operand(actor, choice, mod, value)
+        local bonus = mod and string.format(" (%+g)", mod) or ""
+        return string.format("%s — %s%s = %g", actor and ActorManager.getDisplayName(actor) or "", choice, bonus, value)
+    end
+    local actor, other = roller(check), defender(check)
+    local skill = check.config.sRollChoice
+    local result = passed and "SUCCESS" or "FAILURE"
+    local long = { font = "msgfont", text = operand(actor, skill, check.rollBonus, total)
+        .. " vs " .. operand(other, label, check.defenseBonus, dc) .. " — " .. result }
+    local short = { font = "msgfont", text = ActorManager.getDisplayName(actor) .. " — " .. skill .. " — " .. result }
+    PF1FG.outputResult(check.secret, actor, other, long, short)
+end
+
 local function outputAttack(check, sDefence, nDC, bHit, bTie, nCompared)
     local sTarget = ActorManager.getDisplayName(defender(check))
     local sResult = bHit and "[HIT]" or "[MISS]"
     local sIcon = bHit and "roll_attack_hit" or "roll_attack_miss"
     local nTotal = nCompared or check.total
+    if check.context and check.config.sRollType == "skill" then
+        outputSkillResult(check, nTotal, sDefence, nDC, bHit)
+        if check.config.reverseactors == 1 then return end
+    end
     -- Reversed comparisons are not new attacks by the configured action owner.
     -- Publish the verdict without clearing critical state or native targeting.
     if check.config.reverseactors == 1 then
@@ -705,7 +724,7 @@ local function onResult(previous, rSource, rTarget, rRoll, ...)
     local die = shown.aDice and shown.aDice[1]
     local check = {
         source = rSource, target = rTarget, node = node, label = getLabel(node), total = nTotal, config = config,
-        static = bStatic, actionDesc = sDesc, storedRoll = nStoredRoll,
+        rollBonus = PF1SkillRolls.finite(shown.nMod), static = bStatic, actionDesc = sDesc, storedRoll = nStoredRoll,
         firstDie = type(die) == "table" and PF1SkillRolls.finite(die.result or die.value) or nil,
         secret = isTrue(rRoll.bSecret) or isTrue(rRoll.bTower), removeOnMiss = isTrue(rRoll.bRemoveOnMiss),
         full = isTrue(rRoll.bFullAttack) or sDesc:find("[FULL]", 1, true) ~= nil,
@@ -875,7 +894,8 @@ local function finishDefense(check, nTerms)
     if not ok then PF1FG.logIssue("Attack Check defense calculation", defense) end
     if not ok or not defense then checkError(check, err or "Could not calculate the target's defense."); return end
     if not defense.roll then return compare(check, defense, defense.value) end
-    launchCheckRoll(check, defender(check), roller(check), defense.roll, function(nDC)
+    launchCheckRoll(check, defender(check), roller(check), defense.roll, function(nDC, shown)
+        check.defenseBonus = shown and PF1SkillRolls.finite(shown.nMod)
         compare(check, defense, nDC)
     end)
 end
@@ -924,6 +944,7 @@ local function finishPrimary(check, nTerms)
     local function resolveValue(nTotal, shown)
         if not config.sTargetType and check.rollOnly then return check.rollOnly(nTotal, shown) end
         check.total = nTotal
+        check.rollBonus = shown and PF1SkillRolls.finite(shown.nMod)
         local die = shown and shown.aDice and shown.aDice[1]
         check.firstDie = type(die) == "table" and PF1SkillRolls.finite(die.result or die.value) or nil
         if check.storedResultRoll then
