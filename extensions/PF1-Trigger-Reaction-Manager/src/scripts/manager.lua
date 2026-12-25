@@ -11,7 +11,7 @@ end
 function capabilities()
     return {host=Session.IsHost,links=PF1AutoDamage and PF1AutoDamage.executeLink and PF1AutoDamage.enabled() or false,
         checks=PF1AttackChecks~=nil,geometry=TRSpace.service()~=nil,
-        powerWords=TRConditions and TRConditions.hasPowerWords() or false}
+        mounted=TRSpace.mountedAvailable(),powerWords=TRConditions and TRConditions.hasPowerWords() or false}
 end
 function parentFor(roll)
     if not next(parents) then return end
@@ -61,11 +61,12 @@ function unavailable(r)
         return "Manual (needs Skill Checks)"
     end
 end
-local function targets(r,e,actor)
+function targets(r,e,actor)
     local dest=r.destination or "source"
     if dest=="none" then return {false} end
     if dest=="manual" then return TargetingManager.getFullTargets(actor) or {} end
-    local paths=dest=="original" and e.targets or {dest=="owner" and r.owner or e[dest]}
+    local paths=e.targets
+    if dest~="original" then paths={ (TRSpace.resolveRole(dest,r,e)) } end
     local list={}
     for _,path in ipairs(paths or {}) do
         local target=ActorManager.resolveActor(path)
@@ -224,6 +225,8 @@ function onTabletopInit()
         reach=TRSpace.reach,geometry=TRSpace.geometry,execute=execute}
     api=PF1TR.new(env)
     api.capabilities=capabilities
+    api.resolveRole=TRSpace.resolveRole
+    api.mountedCombat=TRRecords.mountedCombat
     TRNative.catalog(api)
     TRRecords.conditions(api)
     PF1TR.catalog=api.events

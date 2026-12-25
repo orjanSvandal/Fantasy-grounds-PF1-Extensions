@@ -1,4 +1,4 @@
-PF1 Trigger & Reaction Manager 0.1.4
+PF1 Trigger & Reaction Manager 0.1.5
 
 Preview for PFRPG and 3.5E. Place this .ext in the Fantasy Grounds extensions
 folder, enable it and add the reaction owner to the Combat Tracker. Open Combat
@@ -20,6 +20,11 @@ the IF actor. Source and Target face each other. Owner faces Source, falling
 back to Target when Source is absent or the owner. Power Words API v1 adds
 Power Words Condition, for example [SOURCE.HD] > [OWNER.HD] - 5. The host
 checks every required row. Saved expressions require a compatible provider.
+
+Geometry with mountedStatus enables rider and mount selectors and the
+Mounted Combat preset. On the rider link a Skill Checks Ride action against
+Stored Roll TARGET.TOTAL with target modifier +1 and no damage link. Enable
+the preset after selecting the action. Only the active mount qualifies.
 
 Full guide, API, limitations and test plan
 https://github.com/orjanSvandal/Fantasy-grounds-PF1-Extensions/tree/main/extensions/PF1-Trigger-Reaction-Manager

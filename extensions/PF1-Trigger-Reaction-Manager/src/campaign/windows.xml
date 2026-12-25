@@ -21,10 +21,16 @@
         <script file="campaign/list.lua" />
         <sheetdata>
             <stringcontrol name="heading">
-                <bounds>25,21,430,26</bounds>
+                <bounds>25,21,278,26</bounds>
                 <font>pf1tr_dialog_title</font>
                 <readonly />
             </stringcontrol>
+            <pf1tr_dialog_button name="mounted">
+                <bounds>310,21,155,26</bounds>
+                <text>Mounted Combat</text>
+                <tooltip text="Add a disabled preset and choose the rider's configured Ride check" />
+                <script>function onButtonPress() window.add(nil,true) end</script>
+            </pf1tr_dialog_button>
             <pf1tr_dialog_primary name="create">
                 <bounds>475,21,85,26</bounds>
                 <text>Add</text>
@@ -230,7 +236,7 @@
                 <readonly />
             </stringcontrol>
             <pf1tr_cycler name="source">
-                <bounds>139,127,98,20</bounds>
+                <bounds>132,127,112,20</bounds>
                 <parameters>
                     <defaultlabel>All</defaultlabel>
                     <labels>Self|Ally|Enemy</labels>
@@ -244,7 +250,7 @@
                 <readonly />
             </stringcontrol>
             <pf1tr_cycler name="target">
-                <bounds>370,127,98,20</bounds>
+                <bounds>363,127,112,20</bounds>
                 <parameters>
                     <defaultlabel>All</defaultlabel>
                     <labels>Self|Ally|Enemy</labels>
@@ -349,7 +355,7 @@
                 <readonly />
             </stringcontrol>
             <pf1tr_cycler name="endpoint">
-                <bounds>101,382,86,20</bounds>
+                <bounds>96,382,100,20</bounds>
                 <parameters>
                     <defaultlabel>Source</defaultlabel>
                     <labels>Target|Location</labels>

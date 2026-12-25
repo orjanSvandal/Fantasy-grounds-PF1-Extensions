@@ -46,9 +46,9 @@ Publish only on the host. Use canonical CT path strings for roles, with characte
 | usage(r[,e]), reserve(r,e), consume(token), release(token) | Check boolean and availability description. Pass the indexed entry. Reserve returns a token or nil. Consume commits once. Release unspent tokens on failed launch. |
 | reset(kind[,owner,id,source]) | Reset matching counter pools. An omitted filter means all. Native AoO has no independent reset. |
 | registerResource(kind,provider) | Register a positive limit key before use. count(r,e) returns used and optional maximum, or nil and reason. spend(r,e) commits one. Optional reset(r,source) clears it. Use refreshOwner(path) after external changes. |
-| capabilities() | host, links, checks, geometry and powerWords booleans for the current session. |
+| capabilities() | host, links, checks, geometry, mounted and powerWords booleans for the current session. |
 
-A definition needs id, owner (sheet or NPC CT path), event, phase and enabled=true. Optional keys include name, description, priority, order, auto, source and target (self, ally, enemy, all), outcome, original boolean, conditions array of {kind,who,value}, costs keyed by day, round, turn, once or aoo, and pool. For geometry use range (unlimited, static, bab, level, ranks, ability, caster, reach), endpoint, base, minimum, rate, stat, sight and effect. For `range="ability"`, pass a lowercase ruleset ability key such as `stat="dexterity"`. The ruleset supplies the current signed modifier. Missing selections and scores fail the range check. Editor records use stat_ranks, stat_ability and stat_caster internally and still read legacy skill or class values from stat. For execution use link and producer (relative Auto Damage values), executor path, destination (source, target, owner, original, none, manual), mode (none, replace, conditional), pass and fail. Omit link for manual resolution. Supply a stable ID in your own namespace.
+A definition needs id, owner (sheet or NPC CT path), event, phase and enabled=true. Optional keys include name, description, priority, order, auto, source and target (self, ally, enemy, all or a mounted relationship), outcome, original boolean, conditions array of {kind,who,value}, costs keyed by day, round, turn, once or aoo, and pool. For geometry use range (unlimited, static, bab, level, ranks, ability, caster, reach), endpoint, base, minimum, rate, stat, sight and effect. For `range="ability"`, pass a lowercase ruleset ability key such as `stat="dexterity"`. The ruleset supplies the current signed modifier. Missing selections and scores fail the range check. Editor records use stat_ranks, stat_ability and stat_caster internally and still read legacy skill or class values from stat. For execution use link and producer (relative Auto Damage values), executor path, destination (source, target, owner, original, none, manual), mode (none, replace, conditional), pass and fail. Omit link for manual resolution. Supply a stable ID in your own namespace.
 
 ### Condition adapters
 
@@ -66,6 +66,39 @@ The [subject mapping and syntax](README.md#native-condition) also apply to API r
 The Power Words adapter ignores `who` and passes the original string and `{OWNER=ownerActor, SOURCE=sourceActor, TARGET=targetActor}` directly to `PF1StatEffects.evaluateCondition`. Absent roles are nil. Compatibility requires API_VERSION 1 and a callable evaluator. No actor statistics or expression results are cached by Trigger Manager. Client decisions carry selections only. A provided roll verdict cannot satisfy a condition.
 
 Both tests return true for a match, false for a comparison that did not match, or nil and a diagnostic on failure. Only true passes. The optional condition definition field `available()` controls new picker entries only. A saved condition must check availability inside its test. Set `reportErrors=true` with a label to send a nil result's diagnostic to the GM once per repeated error per row. A normal false result stays quiet unless debugging is enabled.
+
+## Rider and mount
+
+The host API remains v1. Check `tr.capabilities().mounted` for Geometry API v1 with `mountedStatus` (tested on 0.9.1). This signals API presence only. Geometry owns every active link, including changes across CT relinking and reload. The host resolves current CT identities for each lookup. Only the snapshot's `mount` and `rider` paths are used. Neither the retained selection nor token overlap establishes an active link.
+
+| Base actor | Mount selector | Rider selector | Power Words roles |
+| --- | --- | --- | --- |
+| Reaction owner | `owner_mount` | `owner_rider` | `OWNER_MOUNT`, `OWNER_RIDER` |
+| Event source | `source_mount` | `source_rider` | `SOURCE_MOUNT`, `SOURCE_RIDER` |
+| Current target | `target_mount` | `target_rider` | `TARGET_MOUNT`, `TARGET_RIDER` |
+
+- Use all six selectors in actor condition `who`, action `destination` or spatial `endpoint`. Native IF tests the partner and IFT the base. Power Words receives available roles alongside OWNER, SOURCE and TARGET. Expression evaluation stays with its public API. The spatial origin remains the owner.
+- For `source` use an owner or target selector. For `target` use an owner or source selector. Prefix a relationship filter with `not_` to exclude that specific partner. An absent active link satisfies exclusion only for a known Geometry base and existing comparison actor. A missing actor, unreadable status or missing dependency fails closed. Ordinary self, ally, enemy and all retain their meanings.
+- `tr.resolveRole(key,r,e)` returns a path for owner, source or target, or the active CT path for a partner. A missing partner returns nil, reason and true when the base is known and unpaired. An unavailable lookup returns nil and a reason. Treat paths as valid for the current query only.
+- `tr.mountedCombat(id,owner,link)` returns a fresh disabled definition. Supply the rider's relative Auto Damage link configured as in the [preset guide](README.md#mounted-combat-preset). Registration is explicit.
+
+```lua
+local tr = PF1TR and PF1TR.api
+if tr and tr.mountedCombat and tr.capabilities().mounted then
+    local ride = tr.mountedCombat("example.ride", riderPath, rideLink)
+    ride.enabled = true
+    tr.register(ride)
+    tr.register({
+        id="example.support", owner=riderPath, enabled=true,
+        event="attack", phase="preliminary", source="enemy", target="owner_mount",
+        outcome="hit", conditions={{kind="native",who="owner_mount",value="IF: wounded"}},
+        endpoint="source_rider", range="static", base=30,
+        destination="source_rider", link=supportLink
+    })
+end
+```
+
+The support example requires a mounted attacker. For mounted movement, event source is the individual member. The original Geometry transition retains the initiator in metadata. Consume `e.transition.members[e.source]` for that member's departure exposure. A single executor continuation waits for all member events. A later committed notification suppresses the corresponding offers by transition, actor and registration. Manual drags supply committed notifications only.
 
 ## Queue operations
 
@@ -85,4 +118,4 @@ The 3.5E attack adapter installs an inner result branch before tabletop wrappers
 
 For host attacks and CMB, `beforeRoll` is a notification in `ActionsManager.roll`. The existing `before` phase now receives a continuation inside `resolveAction`, after native total calculation. No result change is available at this point. A subsequent `preliminary` event shares the action ID and Auto Damage lease with the first pause. The two events have independent event IDs. Recovery via `/trresume` at the first pause skips the second gate.
 
-Geometry 0.2.0 executor departures can supply a continuation for `movement / leave`. Check `e.continue` at runtime. No result override is supported. The event carries the provider transition in `e.transition`, with the source footprint in `e.location`. A matching committed transition suppresses only previously processed departure candidates. Other movement notifications retain their committed semantics. Shutdown and provider cancellation invalidate queued decisions.
+Geometry executor departures can supply a continuation for `movement / leave`. Check `e.continue` at runtime. No result override is supported. The event carries the provider transition in `e.transition`, with the source footprint in `e.location`. A matching committed transition suppresses only previously processed departure candidates. Other movement notifications retain their committed semantics. Shutdown and provider cancellation invalidate queued decisions.

@@ -134,7 +134,8 @@ function conditions(a)
                 if not e[field] then return nil end
                 return e[field]==c.value:lower()
             end
-            local path=c.who=="owner" and r.owner or e[c.who]
+            local path,why=TRSpace.resolveRole(c.who or "owner",r,e)
+            if not path then return nil,why end
             local actor=path and ActorManager.resolveActor(path)
             if not actor or c.value=="" then return nil end
             if field=="actor" then return path==c.value or owner(path)==c.value end
@@ -233,4 +234,12 @@ function install(a)
         a.reset("round")
         fire("combat","roundStart")
     end)
+end
+
+-- A template only. The standard linked action returns the verdict.
+function mountedCombat(id,path,link)
+    return {id=id,owner=path,name="Mounted Combat",enabled=false,auto=false,
+        event="attack",phase="preliminary",source="enemy",target="owner_mount",outcome="hit",
+        costs={round=1},destination="source",mode="conditional",pass="miss",fail="unchanged",
+        link=link or "",producer=""}
 end

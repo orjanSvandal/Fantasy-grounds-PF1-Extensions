@@ -1,12 +1,12 @@
 # PF1 Trigger & Reaction Manager
 
-Current version: 0.1.4
+Current version: 0.1.5
 
 Preview for Fantasy Grounds Unity with PFRPG and 3.5E. The automated checks use Lua, native source references and simulated tabletop services. Live host/client testing is outstanding. Start with a disposable campaign. [Public API and architecture](API.md) · [Verification and tabletop test plan](TESTING.md)
 
 ## Install and try it
 
-Build with `python3 tools/build.py build PF1-Trigger-Reaction-Manager` or use the matching release asset. Put the single .ext in the Fantasy Grounds data folder under extensions. Remove older copies. Enable **PF1 Trigger & Reaction Manager** when loading the campaign. Check for the 0.1.4 announcement.
+Build with `python3 tools/build.py build PF1-Trigger-Reaction-Manager` or use the matching release asset. Put the single .ext in the Fantasy Grounds data folder under extensions. Remove older copies. Enable **PF1 Trigger & Reaction Manager** when loading the campaign. Check for the 0.1.5 announcement.
 
 1. Put the character in the Combat Tracker (CT). Open the character sheet's **Combat → Reactions** window. The GM can also activate an NPC and use `/trmanage`. NPC entries belong to that CT instance. PC definitions persist on the character.
 2. Add a reaction, name it and leave Automatic unchecked for Ask. Choose **manual / test**, **All** for both relationships and no link. Set a round limit of one. Choose Conditional, success → miss, failure → unchanged. Enable it.
@@ -19,7 +19,7 @@ Build with `python3 tools/build.py build PF1-Trigger-Reaction-Manager` or use th
 | --- | --- |
 | Auto Damage 1.5.0 | Required for automated links. Enable its Ask or Always setting. Off or absent leaves manual resolution. Its own prompts govern subsequent links. |
 | Skill Checks 1.4.11 | Supplies Attack Check and opposed comparisons. Configured checks require this provider. Ordinary links and manual decisions work separately. |
-| Map & Geometry Manager v1 | Tested with the 0.5.0 scripts on a simulated map. Needed for movement, distance, sight, effect and reach. Missing, pending and invalid geometry never pass a required test. |
+| Map & Geometry Manager v1 | Tested with the 0.9.1 scripts on a simulated map. Needed for movement, distance, sight, effect and reach. Missing, pending and invalid geometry never pass a required test. |
 | [Power Words 2.1.0, API v1](../PF1-Power-Words/API.md) | Enables **Power Words Condition**. Other conditions work independently. |
 | Spell Targeting | Optional. Cast processing stays with the existing hooks. |
 
@@ -45,7 +45,7 @@ For a host attack, choose **After rolling, before defence** to hold chat and let
 | skill, ability, initiative, resistance, spell failure | Host before, rolled (holds result handler), final after handler. No roll rewriting. Initiative final indicates dispatch of the CT update. |
 | spell | casting holds the host's Cast result handler. final means that handler returned. Other rolls in the same Cast may run separately. |
 | damage, healing | Host before roll. apply holds host health application, including incoming notices. final follows the native application handler. Roll chat and prior defences may already have run. No undo. |
-| movement | move for committed movement. enter and leave use footprint square deltas. through requires entry and later departure on the same exact path. One offer per reaction per phase per movement sample. With Geometry 0.2.0 executor movement, leave can pause before departure. Native drags and other phases are notifications. |
+| movement | move for committed movement. enter and leave use footprint square deltas. through requires entry and later departure on the same exact path. One offer per reaction per phase per movement sample. With Geometry executor movement, leave can pause before departure. Native drags and other phases are notifications. |
 | combat | turnStart, turnEnd, roundEnd and roundStart. Round end is inferred at the following native round start above round one. Bulk advances have native callback granularity. Reset, rest and clearing the CT are ambiguous combat boundaries, so there is no combat start/end trigger. |
 | effect, health | added, removed on the CT actor. changed on observed current HP changes, status on health state observations including dying/dead. The initial observed update establishes a baseline. |
 | manual | test supports hit, miss, success, failure and cancel with synthetic defence 20. |
@@ -99,9 +99,30 @@ For **damage received by the owner**, choose Damage, **Before applying to HP**, 
 
 The host evaluates each reached row when offering and rechecking reactions. A false result simply skips the reaction. Missing actors, unknown native predicates, invalid expressions, unavailable values and provider errors block the reaction and generate a local GM diagnostic. Repeated identical errors on a row are suppressed until a successful evaluation or edit. Use `/trdebug on` for individual skips. With the API absent or incompatible, the picker omits the new Power Words option. Existing rows show **Needs API v1**, retain their text and block execution until corrected or the provider returns.
 
+## Rider and mount
+
+Use [Geometry Manager API v1](../PF1-Map-Geometry-Manager/API.md#mounted-combat) with mountedStatus, tested with version 0.9.1. Activate the pair through Geometry first. The host reads the active relationship again on each eligibility check. A retained selection after dismount and tokens occupying the same squares do not qualify. Changing mounts, transferring a token, teleporting or reopening the campaign follows the current Geometry status. A rider has at most one active mount and a mount at most one rider.
+
+- **Event source** and **Event target** can match **Owner mount** or **Owner rider**, or the corresponding partner of the other event actor. For example, Enemy → Owner mount restricts an attack to the current mount regardless of its faction. **Not my mount** excludes that mount. Src and tgt mean source and target. Exclusions require a mapped base and an actual actor to compare. A known dismounted base has no matching partner.
+- **Subject**, **Action target** and **Range to** offer the mount or rider of Owner, Source or Target. Range still starts at the reaction owner. Native Condition tests the selected partner with IF and the base actor with IFT. For example, select Owner mount and enter `IF: wounded; IFT: !prone`.
+- **Power Words Condition** also accepts the six additional roles, for example `[OWNER_MOUNT.HP] < [OWNER_MOUNT.HPMAX] * 0.5` or `[SOURCE_RIDER.HD] > [TARGET.HD]`. See the [role table](API.md#rider-and-mount).
+- If the Geometry API is absent, new mounted options are hidden. A saved selector displays **Needs Geo** and keeps its stored key. A required missing partner blocks the reaction. Existing explicit actor filters remain fixed. No migration or automatic retargeting of older reactions occurs.
+
+### Mounted Combat preset
+
+1. On the rider, create a Skill Checks weapon action for a normal **Ride** skill roll. Set its opponent to **Stored Roll**, choose **TARGET.TOTAL** and set the target modifier to **+1**. Turn off that weapon's own damage link. Enable Auto Damage and Skill Checks.
+2. In Reactions choose **Mounted Combat**. The preset starts disabled and opens the ordinary action picker. Select the rider's configured Ride action. Leave **Return verdict from** on Linked record for a direct check. Verify the link and enable the reaction. The preset does not create or inspect the Ride formula. Without a working automatic link, use the existing manual workflow.
+3. On a host-resolved preliminary attack hit against the active mount, the rider gets an Ask prompt once available. The action targets **Event source**, the attacker, whose original total Auto Damage supplies to TARGET.TOTAL. A fixed DC succeeds on equality, so adding one requires Ride to exceed the integer attack total. Success changes the attack to miss. Failure leaves it unchanged. Accepting and starting the check costs one use per round even on failure. Declining costs nothing.
+
+An attack of 24 against AC 20 is negated by Ride 28. Ride 24 or 19 leaves the original hit. Native rules determine the preliminary verdict, including threats and fumbles. Only an intercepted host attack can be changed. An already published client attack cannot be paused retroactively.
+
+### Movement opportunities
+
+Attack of Opportunity remains a manual configuration in the examples below. Geometry's shared movement can expose the rider, the mount, both or neither. Each exposed actor is a distinct event source. One executor step waits for the individual leave decisions in CT path order. The combined exposure never creates an extra offer. The native AoO budget is shared by all reactions of that defender and Once per source still distinguishes the two moving actors. Steps and teleports follow Geometry's exceptions. Manual drags have already moved.
+
 ## Range and resources
 
-Choose owner → source, target or supplied location. A location needs a map and a grid position. Static uses Base as maximum. BAB, skill ranks, ability modifier, character level and caster level use floor(Base + statistic × Rate). **Skill ranks** shows **Select stat**. **Ability modifier** shows **Select ability** with the six current modifiers. **Caster level** shows **Select class** for the exact spellset row. The editor remembers each choice independently and reads the current value during eligibility checks. For example, Base 5 plus Dexterity modifier +3 times Rate 2.5 gives a maximum of 12 map units. The rate accepts fractional decimal text. Unlimited removes the maximum. Minimum, sight and line of effect are independently optional. Active reach queries occupied cells against the service's reverse index. Geometry uses map units and whole footprints. Service sight excludes lighting and fog. Reopen the image and use provider refresh after map edits, then `/trsync`. Reach tracking in this provider is limited to tracked friendly actors. Unknown jumps cannot produce reliable intermediate threats.
+Choose owner → source, target or supplied location. A location needs a map and a grid position. Static uses Base as maximum. BAB, skill ranks, ability modifier, character level and caster level use floor(Base + statistic × Rate). **Skill ranks** shows **Select stat**. **Ability modifier** shows **Select ability** with the six current modifiers. **Caster level** shows **Select class** for the exact spellset row. The editor remembers each choice independently and reads the current value during eligibility checks. For example, Base 5 plus Dexterity modifier +3 times Rate 2.5 gives a maximum of 12 map units. The rate accepts fractional decimal text. Unlimited removes the maximum. Minimum, sight and line of effect are independently optional. Active reach queries occupied cells against the service's reverse index. Geometry uses map units and whole footprints. Service sight excludes lighting and fog. Reopen the image and use provider refresh after map edits, then `/trsync`. Trigger Manager requests indexing for registered non-friendly combatants too. Unknown jumps cannot produce reliable intermediate threats.
 
 Positive limits combine. Zero removes that limit. Day resets on successful native long rest of that actor or GM reset, never at combat start. Round resets on native round start. Turn counts from one owner turn start to the next. Once per source remembers each triggering actor separately and clears at each active CT turn start. For multiple entries sharing a restriction, use the same pool name and matching limits on one owner. Pools share counters by period. AoO uses the CT's aoo and aoomax and the native host receipt. Its reset belongs to the ruleset. Do not manually mark an additional opportunity attack for the same reaction.
 
@@ -146,7 +167,7 @@ If an action appears stuck, check chat and Auto Damage prompts, then inspect pen
 
 All examples use the same editor. None creates an exception in the engine.
 
-* **Mounted Combat** — On the rider create a weapon action for an Attack Check using Skill Checks. Choose Skill, Ride, a normal rolled check, and Stored Roll target TARGET.TOTAL with target modifier **+1**. Disable the check's ordinary damage link. The target of this check must be the attacker. Auto Damage seeds its original total. A fixed DC is met on equality, so the +1 enforces strictly greater for integer rolls. Set the reaction to attack / preliminary, hit, Enemy → Ally, target actor restricted to the mount's CT path. Choose Ask, one per round, that weapon attack, Event source, Conditional, success → miss, failure → unchanged. An attack of 24 against AC 20 is negated by Ride 28, but Ride 24 and 19 leave it intact. Native AC and automatic-hit rules have already selected hits. The check compares against the actual attack total even for a natural 20. A fumble never qualifies. A negated threat never proceeds to confirmation. No second AC calculation is necessary.
+* **Mounted Combat** — Use the [preset and Ride setup](#mounted-combat-preset).
 * **Attack of Opportunity** — movement / leave, Enemy → All, Ask, native AoO and Once per source. Link a weapon attack against Event source. Share a pool across alternative movement attacks. For leave and through, Active reach against the source uses the departing footprint. Geometry executor moves use the registered exposure for that transition. Step and teleport do not spend ordinary movement AoOs. The provider rechecks the path after a pause. A missing or dying/dead mover interrupts continuation. Native drags have no pre-move hook or special movement type.
 * **Automatic Spellcraft** — spell / casting, Enemy → All, Automatic. Link a Spellcraft Attack Check with a suitable configured DC against Event source. Limit by spell level if desired. Leave result handling off.
 * **Counterattack** — attack / preliminary, miss, Enemy → Self, melee, Ask. Link a weapon attack back at the source. Leave the original verdict unchanged.

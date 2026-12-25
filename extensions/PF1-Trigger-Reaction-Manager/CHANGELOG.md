@@ -1,5 +1,12 @@
 # Trigger & Reaction Manager changelog
 
+## 0.1.5
+
+- Resolve rider and mount roles from Geometry mountedStatus for filters, condition subjects, Power Words, action destinations and spatial endpoints.
+- Add a disabled Mounted Combat template using the existing action picker, attack gate, conditional override and round limit.
+- Process Geometry member exposures once each under one movement continuation. Request Active Reach indexing for registered non-friendly actors.
+- Add Lua coverage with Geometry 0.9.1, Skill Checks, Auto Damage and Power Words. Live tabletop verification is pending.
+
 ## 0.1.4
 
 - Add Native Condition for read-only IF and IFT tests on Owner, Source or Target. Use the ruleset registry and prevent unknown negated predicates from granting a reaction.
