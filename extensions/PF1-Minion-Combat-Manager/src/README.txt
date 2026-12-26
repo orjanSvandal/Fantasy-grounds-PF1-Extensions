@@ -1,6 +1,6 @@
-PF1 Minion Combat Manager 0.4.0
+PF1 Minion Combat Manager 0.4.1
 Host test build for PFRPG. Enable Map & Geometry Manager 0.9.1, Auto Damage
-1.5.1 and Trigger & Reaction Manager 0.1.4. Add Skill Checks 1.6.1 for
+1.5.1 and Trigger & Reaction Manager 0.1.7. Add Skill Checks 1.6.1 for
 Acrobatics and Feint. Use Auto Damage Always for unattended turns. Open a square-grid
 map and refresh Geometry manually after door or toggleable wall changes.
 Power Words 2.1.0 is optional. Select a template directly in Minion Control.
@@ -20,8 +20,12 @@ INT selects High, Moderate, Low, Animal or Mindless initially. GM choices
 override this. Defeat means -1 HP. Review migrated settings before use.
 Utility templates consider Acrobatics without a skill threshold. Only
 threatened departures cost extra movement. Inspect risk before confirming.
-Trip, Dirty Trick (Blinded), Feint and Grapple use native rolls. The two
+Trip, Dirty Trick (Blinded), Feint and Grapple use native rolls. The original two
 campaign options for extra replacements and ignoring reverse Trip start off.
 Check special AoO registrations, grapple effects and maneuver modifiers with
 the GM. Movement triggers alone do not authorize standing or maneuver AoOs.
 See SCORING.md and DEPENDENCIES.md in the source package for limits.
+
+Use Maneuvers in the picker to inspect all eligible sequences from the search.
+Combat Maneuvers Never Provoke AoO is off by default under Homebrew.
+Ranged opportunities require configured TRM reactions. See DEPENDENCIES.md.

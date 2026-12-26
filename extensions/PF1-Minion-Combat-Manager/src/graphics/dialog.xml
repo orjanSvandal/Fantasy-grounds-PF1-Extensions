@@ -78,4 +78,16 @@
             <state icon="pf1mcm_check_on" />
         </buttoncontrol>
     </template>
+    <!-- CoreRPG reads nested frame.name and frame.offset for the collapsed field. -->
+    <template name="pf1mcm_combo">
+        <combobox>
+            <sourceless /><unsorted />
+            <frame merge="replace">
+                <name>pf1mcm_dialog_button_frame</name>
+                <offset>3,1,3,1</offset>
+            </frame>
+            <font>pf1mcm_dialog_body</font>
+            <color>FFF1F5F9</color>
+        </combobox>
+    </template>
 </root>

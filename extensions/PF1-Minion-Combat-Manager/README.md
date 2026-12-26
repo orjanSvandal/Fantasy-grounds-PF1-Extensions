@@ -1,12 +1,12 @@
 # PF1 Minion Combat Manager
 
-Current version: 0.4.0
+Current version: 0.4.1
 
 Host automation for hostile PFRPG NPCs. This is a test build. Back up the campaign and run the [live checks](TESTING.md) before using it in play.
 
 ## Getting started
 
-Copy the compressed extensions from `dist/` to the Fantasy Grounds data folder under `extensions/`. Remove older copies. Enable PF1 Minion Combat Manager, Map & Geometry Manager 0.9.1, Auto Damage 1.5.1 and Trigger & Reaction Manager 0.1.4. Enable Skill Checks 1.6.1 for Acrobatics and Feint. See [dependencies and integration contracts](DEPENDENCIES.md).
+Copy the compressed extensions from `dist/` to the Fantasy Grounds data folder under `extensions/`. Remove older copies. Enable PF1 Minion Combat Manager, Map & Geometry Manager 0.9.1, Auto Damage 1.5.1 and Trigger & Reaction Manager 0.1.7. Enable Skill Checks 1.6.1 for Acrobatics and Feint. See [dependencies and integration contracts](DEPENDENCIES.md).
 
 Set Auto Damage on Hit to **Always** for unattended turns. **Ask** waits for decisions. **Off** disables automation. Open the square-grid map on the host, use feet and check geometry with `/mgstatus`. Refresh with `/mgrefresh` after door or toggleable wall edits. Use Trigger & Reaction Manager to configure actual reactions.
 
@@ -40,7 +40,7 @@ Legacy snapshots and custom templates are converted in memory. Check the route p
 
 The planner considers replacing a melee attack with Trip, using Dirty Trick to inflict Blinded, initiating Grapple against identified spellcasters, maintaining its own grapples, dealing grapple damage, pinning and using Bluff to Feint. These appear only with relevant statistics and supported native routines. Inspect the action cost and slot before selecting a recommendation. See the [provider notes](DEPENDENCIES.md) for reactions and the [acceptance checks](TESTING.md) before unattended play.
 
-Two independent campaign options under Minion Combat Manager default to Off.
+Three independent campaign options under Minion Combat Manager default to Off.
 
 * **Allow maneuvers in place of melee attacks** allows Dirty Trick and grapple initiation in ordinary melee slots. Trip already permits replacement. Feint follows its own feats. Grapple maintenance uses its own action.
 * **Ignore special maneuver failure consequences** suppresses reverse Trip on failure by ten. The original failed action still costs its slot. Ordinary opportunity attacks, failed maintenance and reaction processing continue.
@@ -81,3 +81,11 @@ Power Attack and Deadly Aim require a recognized feat and positive BAB. The opti
 * Maneuvers currently require a native melee routine and usable CMB/CMD. The planner considers one intervention per routine. It can substitute Trip, Quick Dirty Trick at the first full-attack slot, Two-Weapon Feint or a permitted house-rule replacement. Improved Feint and Greater Grapple can use a move, Rapid Grappler can chain a swift damage attempt, and dropping an owned grapple is free. Direct attacks can use other native offensive feats. Arbitrary third-party action grants and simultaneous combinations of multiple optional feats are outside the supported data.
 * Grapples are tracked for pairs initiated here. Damage uses a recognized light, dagger, natural or unarmed attack. Check hand availability, size categories sharing a footprint, additional legs, airborne or unusual bodies, spell levels, special senses and printed maneuver-specific bonuses. Remove a Dirty Trick condition manually if the target spends an action removing it. The planner estimates this choice. Ordinary external inputs cannot establish all these facts.
 * Opportunity attacks for standing, provoking maneuvers and Greater Trip require explicit TRM registrations. Review [missing contracts](DEPENDENCIES.md#missing-public-contracts) before using these mechanics. Verify any interrupted native action before continuing manually.
+
+## Maneuvers and opportunity attacks in 0.4.1
+
+In Semi-automatic use **Maneuvers** to inspect eligible sequences from all returned positions, including groups below the recommendation limit. Expand groups to see individual replacements. **Recommendations** returns to the normal ranking. **More choices** can search further. Strict movement restrictions, risk ceilings and the selected template still apply. Utility profiles include Moderate, High and Rogue. The raw and nearest profiles retain their strict policies. Sneak Attack affects the potential payoff. Same-turn Feint plus attack requires a legal cost such as Improved Feint or Two-Weapon Feint.
+
+**Combat Maneuvers Never Provoke AoO** in **Minion Combat Manager - Homebrew** defaults to Off. Enabling it skips only Minion's maneuver provocation and its estimated cost. Independent TRM triggers on native CMB rolls still operate. Greater Trip, standing, movement and ranged shots are separate opportunities.
+
+For ranged weapons the planner checks Geo reach at the projected firing position for each component, independently of movement. It respects exhausted CT resources, reaction restrictions and Point-Blank Master with a matching weapon in parentheses. Other unstructured exceptions need GM review. See DEPENDENCIES.md for reaction registration.

@@ -101,3 +101,10 @@ Run the redesign fixture with the other checks. Its provider receipts, skill ver
 7. With a Speed 30 mover leave two threats on one 5 ft transition. It costs 10 ft total. Add 25 ft of clear movement and verify the +10 DC and unchanged route. Compare a 0% chance, missing equipment, a linked weapon and exhausted AoO resources. Check only successful registrations and transitions receive leases.
 
 Three interleaved runs of five plans each on the same eight-opponent, four-routine scenario measured 38.9, 32.8 and 35.2 ms/plan for 0.3.2 and 40.8, 38.4 and 36.5 ms/plan for 0.4.0. Median CPU time rose about 9% while objectives fell from 432 to 309. Timings vary by map and machine. The fixture excludes the desktop and expensive native result callbacks.
+
+## 0.4.1 live checks pending
+
+1. Use Rogue and Moderate with one visible recommendation. Open Maneuvers, expand a low-scoring choice and inspect both damage branches. Check ordinary Feint versus Improved and Two-Weapon Feint. Fail and succeed at each and verify only legal attacks receive precision.
+2. Select a second-slot Trip or Dirty Trick with the replacement option. Verify CMB rolls first using the penalized bonus and only the remaining attack is dispatched. Compare Blind-Fight, normal vision and blindsight. Check mixed melee/ranged routines against Prone.
+3. Register maneuver and ranged reactions as described in DEPENDENCIES.md. Try two guards with one exhausted, a matching Point-Blank Master, a safe step, and an exposed departure followed by a threatened shot. Toggle Homebrew. Verify initiative waits for each offered reaction and no guard receives duplicate offers for one provocation.
+4. On light and dark themes inspect all six collapsed dropdowns at opening, after selection and after reopening saved settings. Check custom templates and list scrolling.

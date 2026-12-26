@@ -104,7 +104,13 @@ function detail(a)
     if a.kind=="end" then return "Advance without another action" end
     local parts={}
     if a.score then parts[1]=string.format("Score %.1f",a.score) end
-    if a.special then parts[#parts+1]="Success "..percent(a.special.chance) end
+    if a.special then
+        local m=a.special
+        parts[#parts+1]="Success "..percent(m.chance)
+        if m.onSuccess then
+            parts[#parts+1]=string.format("Damage on success %.1f / failure %.1f",m.onSuccess,m.onFailure)
+        end
+    end
     if a.loss and a.loss>0 then
         parts[#parts+1]="HP risk "..percent(a.loss).." / fall "..percent(a.fall)..(a.fallback and " (estimate)" or "")
     end
@@ -167,7 +173,11 @@ function page(delta)
     local plan=s.e.plan
     local actions={}
     s.rows,s.expandable={},{}
-    for _,group in ipairs(plan.groups) do
+    if s.window.maneuvers then
+        s.window.maneuvers.setVisible(s.specialOnly or #(plan.specialGroups or {})>0)
+        s.window.maneuvers.setStateText(0,s.specialOnly and "Recommendations" or "Maneuvers")
+    end
+    for _,group in ipairs(s.specialOnly and plan.specialGroups or plan.groups) do
         for j,index in ipairs(group.indices) do
             if j==1 or s.expanded[group.key] then
                 actions[#actions+1]=plan.actions[index]
@@ -205,6 +215,13 @@ function page(delta)
     end
 end
 
+function maneuvers()
+    if not selection then return end
+    selection.specialOnly=not selection.specialOnly
+    selection.offset=0
+    page(0)
+end
+
 function expand(i)
     local s=selection
     local group=s and s.expandable[s.offset+i]
@@ -222,6 +239,7 @@ end
 function refresh(old)
     if not selection then return end
     selection.expanded={}
+    if selection.specialOnly then old=0 end
     selection.offset=math.floor(old/6)*6
     page(0)
 end

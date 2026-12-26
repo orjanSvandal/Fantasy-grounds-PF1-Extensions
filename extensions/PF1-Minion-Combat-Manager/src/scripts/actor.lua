@@ -95,7 +95,9 @@ function target(id,actor)
         touch=value("ac.totals.touch","ac_touch"),flat=value("ac.totals.flatfooted","ac_flatfooted"),
         cmd=value("ac.totals.cmd","cmd"),hp=hp and math.max(0,hp-wounds+temp),temporary=temp,
         denied=fx:find("flat%-?footed")~=nil,conceal=0,resist={},effectKey=signature,effects=fx}
-    if t.cmd and t.cmd<=0 then t.cmd=nil end
+    if not t.cmd or t.cmd<=0 then
+        t.cmd=tonumber(field(n,"babgrp"):upper():match("CMD%s*([+%-]?%d+)"))
+    end
     local function ability(label)
         return props:find(label:lower(),1,true) or ActorManager35E and ActorManager35E.hasSpecialAbility
             and ActorManager35E.hasSpecialAbility(native,label)
@@ -140,8 +142,11 @@ function target(id,actor)
     t.caster=(sheet and #DB.getChildList(sheet,"spellclasslist")>0) or #DB.getChildList(n,"spellclasslist")>0
         or spells:find("spellcasting")~=nil or spells:find("spells prepared")~=nil
         or spells:find("spells known")~=nil or field(n,"spells")~=""
-    t.bab=number(sheet,"attackbonus.base") or tonumber(field(n,"babgrp"):match("[+-]?%d+"))
+    t.bab=number(sheet,"attackbonus.base") or number(n,"bab") or tonumber(field(n,"babgrp"):match("[+-]?%d+"))
     t.wis=number(sheet,"abilities.wisdom.bonus") or (tonumber(field(n,"wisdom")) and math.floor((tonumber(field(n,"wisdom"))-10)/2))
+    if not t.wis and ActorManager35E and ActorManager35E.getAbilityBonus and number(sheet,"abilities.wisdom.score") then
+        t.wis=ActorManager35E.getAbilityBonus(native,"wisdom")
+    end
     t.sense=tonumber(field(n,"skills"):lower():match("sense motive%s*([+-]%d+)"))
     if sheet then
         for _,v in pairs(DB.getChildList(sheet,"skilllist")) do
@@ -238,7 +243,7 @@ function read(id)
     end
     npc.acrobatics=npc.acrobatics or untrained("dexterity")
     npc.bluff=npc.bluff or untrained("charisma")
-    npc.cmb=number(node,"grapple") or tonumber(field(node,"babgrp"):match("CMB%s*([+-]%d+)"))
+    npc.cmb=number(node,"grapple") or number(node,"cmb") or tonumber(field(node,"babgrp"):upper():match("CMB%s*([+%-]?%d+)"))
     npc.init=number(node,"initresult")
     npc.temporary=number(node,"hptemp") or 0
     npc.restricted=restriction(npc.native,fx,speed,traits)

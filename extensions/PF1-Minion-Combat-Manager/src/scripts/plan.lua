@@ -10,11 +10,12 @@ end
 local function collect(n,template,e)
     local plan={npc=n,template=template,owner=e,partners=partners(n),targets={},byID={},ids={},cache={},
         profiles={},objectives={},meta={},estimates={},actions={},seen={},cursor=0,groups={},groupIndex={}}
+    plan.cache.byID=plan.byID
     plan.rules=MCMEconomy.options()
     plan.pool,plan.inReach,plan.canHit,plan.families,plan.meleeCosts,plan.costs={},{},{},{},{},{}
     plan.self=MCMActor.target(n.id)
     plan.self.attacks=n.attacks
-    local parts={tostring(plan.rules.replace),tostring(plan.rules.noBackfire),tostring(n.cmb),tostring(n.bluff),
+    local parts={tostring(plan.rules.noProvoke),tostring(plan.rules.replace),tostring(plan.rules.noBackfire),tostring(n.cmb),tostring(n.bluff),
         n.feintTarget or "",n.id,n.effectKey,tostring(n.hp),n.feats,tostring(n.power),tostring(n.speed),
         tostring(n.acrobatics),tostring(n.restricted),tostring(n.temporary),tostring(n.init),tostring(plan.self.ac),tostring(plan.self.sizeCategory),
         tostring(n.intelligence),n.sneak and n.sneak.count.."d"..n.sneak.sides or "",table.concat(plan.partners,",")}
@@ -96,7 +97,10 @@ local function details(n,ref,t,destination,allies,cache,candidate)
         if not worst or worst.ac<cover.ac then worst=cover end
         flank=flank or f
         penalty=math.min(penalty,scenarios[i].penalty)
-        for key,data in pairs(r.attackExposure or {}) do risks[key]=data end
+        local exposure=r.attackExposure or {}
+        if p.type=="ranged" then exposure=MCMDanger.ranged(cache,n,p,destination) end
+        scenarios[i].exposure=exposure
+        for key,data in pairs(exposure) do risks[key]=data end
     end
     if n.feintTarget==t.id then
         for i,p in ipairs(ref.profiles) do
@@ -205,7 +209,11 @@ local function clone(x)
 end
 
 local function admit(plan,a)
-    if not MCMEconomy.legal(plan.npc.state,a) or not MCMDanger.estimate(plan,a) then return end
+    if not MCMEconomy.legal(plan.npc.state,a) then return end
+    if not MCMDanger.estimate(plan,a) then
+        if a.special then MCMTurn.log(plan.owner,"Risk limit",a.special.kind.." vs "..a.target) end
+        return
+    end
     local id=a.target
     if a.routeCost and a.kind~="away" then
         plan.costs[id]=math.min(plan.costs[id] or math.huge,a.routeCost)
@@ -267,15 +275,20 @@ local function rank(plan,total)
     local function better(x,y) return MCMUtility.better(plan,x,y) end
     for _,g in ipairs(groups) do table.sort(g.items,better) end
     table.sort(groups,function(x,y) return better(x.items[1],y.items[1]) end)
-    plan.actions,plan.groups={},{}
-    for i=1,math.min(total,#groups) do
-        local g=groups[i]
-        plan.groups[i]=g
-        for _,item in ipairs(g.items) do
-            plan.actions[#plan.actions+1]=item
-            g.indices[#g.indices+1]=#plan.actions
-            if item.checks then MCMTurn.acro(plan.owner,"Recommendation",g.key.." checks="..#item.checks) end
-            if plan.owner.auto then break end
+    plan.actions,plan.groups,plan.specialGroups={},{},{}
+    for i,g in ipairs(groups) do
+        local special=g.items[1].special
+        if i<=total then plan.groups[i]=g end
+        if special and not plan.owner.auto then
+            plan.specialGroups[#plan.specialGroups+1]=g
+        end
+        if i<=total or special and not plan.owner.auto then
+            for _,item in ipairs(g.items) do
+                plan.actions[#plan.actions+1]=item
+                g.indices[#g.indices+1]=#plan.actions
+                if item.checks then MCMTurn.acro(plan.owner,"Recommendation",g.key.." checks="..#item.checks) end
+                if plan.owner.auto then break end
+            end
         end
     end
     return #groups>total
@@ -322,6 +335,10 @@ function generate(n,e,template)
     local plan=collect(n,template or MCMTemplates.resolve(n),e)
     local f=plan.template
     MCMTurn.log(e,"Template",f.name)
+    if MCMTurn.debugEnabled() then
+        MCMTurn.log(e,"Maneuver inputs",string.format("rule=%d CMB=%s Bluff=%s native=%s",
+            f.rule,tostring(n.cmb),tostring(n.bluff),tostring(not not MCMResolve.available())))
+    end
     for _,entry in ipairs(n.entries) do
         if entry.problem then MCMTurn.log(e,"Unsupported "..entry.key,entry.problem) end
     end

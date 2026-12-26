@@ -87,7 +87,7 @@ end
 function onTabletopInit()
     if not Session.IsHost then return end
     if PF1TR and PF1TR.api and PF1TR.api.registerEvent then
-        PF1TR.api.registerEvent("mcm_provoke",{stand={},maneuver={},greaterTrip={}})
+        PF1TR.api.registerEvent("mcm_provoke",{stand={},maneuver={},greaterTrip={},ranged={}})
     end
     CombatManager.setCustomTurnStart(function(node,skipped)
         protect(function() started(node,skipped) end)

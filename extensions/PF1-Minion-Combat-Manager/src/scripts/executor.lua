@@ -173,13 +173,18 @@ end
 
 -- A departure has its own Geo/TRM event. A stand or maneuver has no
 -- departure. Publish the exact PF1 opportunity for registered responders.
-local function provoke(e,phase,source,target,fn)
+local function provoke(e,phase,source,target,fn,risks)
     local api=PF1TR.api
     if not api.publish or not api.has or not api.has("mcm_provoke",phase) then return fn() end
+    local request={event="mcm_provoke",phase=phase,source=source,target=target,map=e.npc.map,
+        metadata={kind=e.action.special and e.action.special.kind,execution=e.id}}
+    if risks then
+        request.candidates=MCMDanger.registrations(request,risks)
+        if not next(request.candidates) then return fn() end
+    end
     stage(e,"Waiting for reactions")
     local done=false
-    local id,why=api.publish({event="mcm_provoke",phase=phase,source=source,target=target,map=e.npc.map,
-        metadata={kind=e.action.special and e.action.special.kind,execution=e.id}},function(event)
+    local id,why=api.publish(request,function(event)
         if done or live~=e then return end
         done=true
         deferred(e,function()
@@ -231,7 +236,7 @@ local function maneuver(e,n,index,m)
                             end
                             local function advance()
                                 if m.alone then return finish(e) end
-                                attack(e,index+(m.cost=="replace" and 1 or 0))
+                                attack(e,index)
                             end
                             if result.success and m.greaterTrip then return provoke(e,"greaterTrip",t.id,n.id,advance) end
                             advance()
@@ -270,7 +275,17 @@ attack=function(e,index)
         end
         return finish(e)
     end
-    if a.special and not e.specialDone and a.special.slot==index then return maneuver(e,npc,index,a.special) end
+    if a.special and not e.specialDone then return maneuver(e,npc,index,a.special) end
+    if a.special and a.special.cost=="replace" and a.special.slot==index then return attack(e,index+1) end
+    local p=a.attack.profiles[index]
+    if p.type=="ranged" and e.rangedIndex~=index then
+        e.rangedIndex=index
+        MCMPlan.recheck(npc,a)
+        local risks=MCMDanger.ranged({},npc,p,npc)
+        if next(risks) then
+            return provoke(e,"ranged",npc.id,a.target,function() attack(e,index) end,risks)
+        end
+    end
     MCMEconomy.spend(e.spent,a.attack.full and "full" or "standard")
     e.spent.slot=index
     local ref,step=MCMPlan.dispatchStep(npc,a,index)

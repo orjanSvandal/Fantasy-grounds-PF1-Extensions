@@ -1,5 +1,12 @@
 # Minion Combat Manager changelog
 
+## 0.4.1
+
+- Expose eligible maneuver groups below the recommendation limit and retain uncertain damage estimates for review. Expand native stat fallbacks.
+- Resolve replacements first and price both outcome branches, including Blind-Fight and mixed attacks.
+- Add the default-off maneuver provocation option and position-specific ranged opportunity checks through Geo and TRM.
+- Share a dark collapsed dropdown frame and explicit foreground across both windows.
+
 ## 0.4.0
 
 - Replace the raw-weight priority table with normalized tactical utility, a -1 HP defeat boundary, path-cost and raw-damage policies, engagement memory and ten editable templates. Migrate earlier saved templates on read.

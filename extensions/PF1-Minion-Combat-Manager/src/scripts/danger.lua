@@ -130,7 +130,18 @@ function estimate(plan,a)
         used[t.id]=(used[t.id] or 0)+1
     end
     for _,risk in pairs(a.provocations or {}) do include(risk.target,risk.link,1-(risk.chance or 0)) end
-    for id in pairs(a.attackRisk or {}) do include(plan.byID[id],nil,1) end
+    for i,s in ipairs(a.scenarios or {}) do
+        local exposure=s.exposure or {}
+        if next(exposure) and not (a.special and (a.special.alone or a.special.cost=="replace" and a.special.slot==i)) then
+            local api=PF1TR.api
+            local owners={}
+            if api.has and api.has("mcm_provoke","ranged") and not a.path then
+                local _,links=registrations({event="mcm_provoke",phase="ranged",source=a.actor,target=a.target,map=plan.npc.map},exposure)
+                owners=links
+            end
+            for id in pairs(exposure) do include(plan.byID[id],owners[id] and owners[id].link,1) end
+        end
+    end
     if a.stand then
         local g=PF1MapGeometry
         local cells=g.squares(plan.npc.map,plan.npc.id)
@@ -144,4 +155,63 @@ end
 function available(id)
     local node=DB.findNode(id)
     return node and DB.getValue(node,"aoo",0)<DB.getValue(node,"aoomax",1)
+end
+
+-- Geometric reach also works when a guard has no movement registration.
+-- Only TRM can authorize and spend a real opportunity.
+function threats(cache,n,pos)
+    cache.threatMap=cache.threatMap or {}
+    local key=pos.x.."/"..pos.y
+    if not cache.threatMap[key] then
+        local g=PF1MapGeometry
+        local cells=assert(g.squares(n.map,{x=pos.x,y=pos.y,size=n.size}))
+        cache.threatMap[key]=assert(g.threats(n.map,cells,false,{mover=n.id}))
+    end
+    return cache.threatMap[key]
+end
+
+function ranged(cache,n,p,pos)
+    local risks={}
+    local feats=n.feats or ""
+    if feats:find("point%-blank master") or feats:find("point blank master",1,true) then
+        local normalized=feats:gsub("point%-blank","point blank")
+        for weapon in normalized:gmatch("point blank master%s*%(([^)]+)%)") do
+            if MCMWeapons.normalize(weapon)==MCMWeapons.normalize(p.name) then return risks end
+        end
+    end
+    for id in pairs(threats(cache,n,pos)) do
+        if MCMActor.opponent(id,n.map) and available(id) then
+            local opponent=cache.byID and cache.byID[id] or MCMActor.target(id)
+            if opponent.state.react then risks[id]=true end
+        end
+    end
+    return risks
+end
+
+function registrations(event,risks)
+    local api=PF1TR.api
+    local ids,owners,native={},{},{}
+    local function reactor(r)
+        if not r.costs or (r.costs.aoo or 0)<=0 then return end
+        if risks[r.owner] then return r.owner end
+        if ActorManager.getCTNodeName then
+            return ActorManager.getCTNodeName(ActorManager.resolveActor(r.owner))
+        end
+    end
+    -- A provider-owned attack gate will run on dispatch. Never also offer
+    -- that owner our pre-dispatch ranged opportunity.
+    if event.phase=="ranged" and api.has("attack","before") then
+        for _,r in ipairs(api.query({event="attack",phase="before",attack="ranged",
+            source=event.source,target=event.target,map=event.map,metadata={sRange="R"}})) do
+            local id=reactor(r)
+            if id then native[id]=true end
+        end
+    end
+    for _,r in ipairs(api.query(event)) do
+        local owner=reactor(r)
+        if owner and risks[owner] and not native[owner] and not owners[owner] then
+            ids[r.id],owners[owner]=true,r
+        end
+    end
+    return ids,owners
 end

@@ -64,11 +64,14 @@ end
 
 function options()
     local function on(key) return OptionsManager and OptionsManager.getOption(key)=="on" or false end
-    return {replace=on("MCM_REPLACE"),noBackfire=on("MCM_NOBACKFIRE")}
+    return {noProvoke=on("MCM_NO_PROVOKE"),replace=on("MCM_REPLACE"),noBackfire=on("MCM_NOBACKFIRE")}
 end
 
 function onInit()
     if not Session.IsHost or not OptionsManager or not OptionsManager.registerOptionData then return end
+    OptionsManager.registerOptionData({sKey="MCM_NO_PROVOKE",sGroup="Minion Combat Manager - Homebrew",
+        sLabel="Combat Maneuvers Never Provoke AoO",bLocal=false,sType="option_entry_cycler",
+        tCustom={labels="Off|On",values="off|on",default="off"}})
     for key,label in pairs({MCM_REPLACE="Allow maneuvers in place of melee attacks",
         MCM_NOBACKFIRE="Ignore special maneuver failure consequences"}) do
         OptionsManager.registerOptionData({sKey=key,sGroup="Minion Combat Manager",sLabel=label,bLocal=false,

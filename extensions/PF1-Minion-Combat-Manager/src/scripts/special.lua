@@ -64,10 +64,12 @@ function response(plan,t,d)
     return best,single,prone
 end
 
-local function change(s,kind,melee)
+local function change(s,kind,melee,t)
     local x=copy(s)
     if kind=="Trip" then x.penalty=(x.penalty or 0)+(melee and 4 or -4)
-    elseif kind=="Blind" then x.denied=true; x.penalty=(x.penalty or 0)+2
+    elseif kind=="Blind" then x.denied=true
+        -- Blinded AC penalty plus the unseen attacker bonus used by effects.lua.
+        x.penalty=(x.penalty or 0)+2+((melee and t.blindFight) and 0 or 2)
     elseif kind=="Feint" and melee then x.denied=true
     elseif kind=="Flank" and melee then x.flank=true end
     return x
@@ -109,7 +111,7 @@ local function support(plan,t)
                             b.base=math.max(b.base,out.effective or 0)
                             for _,kind in ipairs({"Trip","Blind","Flank","Feint"}) do
                                 local nextS={}
-                                for i,v in ipairs(s) do nextS[i]=change(v,kind,r.profiles[i].type=="melee") end
+                                for i,v in ipairs(s) do nextS[i]=change(v,kind,r.profiles[i].type=="melee",t) end
                                 b[kind]=math.max(b[kind],MCMStats.compare(ctx,ally,r,t,nextS).effective or 0)
                             end
                         end
@@ -178,7 +180,8 @@ local function proposals(plan,a,t)
             local name=kind=="Blind" and "dirty trick" or kind=="Trip" and "trip" or "grapple"
             local improved=has(n,"improved "..name)
             m.maintain=kind=="Pin" or kind=="Damage" or kind=="Maintain"
-            m.provokes=not improved and not m.maintain and t.state.react
+            m.provokes=not plan.rules.noProvoke and not improved and not m.maintain and t.state.react
+                and MCMDanger.available(t.id) and MCMDanger.threats(plan.cache,n,a.destination)[t.id]==true
             m.bonus=n.cmb+(extra or 0)+(improved and 2 or 0)+(has(n,"greater "..name) and name~="grapple" and 2 or 0)
             if cost=="replace" then
                 m.bonus=m.bonus+r.steps[slot].attack.modifier-r.steps[1].attack.modifier
@@ -234,7 +237,7 @@ local function proposals(plan,a,t)
         if grab then offer("Grapple","standard") end
     end
     for i,p in ipairs(r.profiles) do
-        if p.type=="melee" and (i<=3 or i==#r.steps) then
+        if p.type=="melee" then
             if trip then offer("Trip","replace",i) end
             if blind and (plan.rules.replace or i==1 and r.full and has(n,"quick dirty trick")) then offer("Blind","replace",i) end
             if grab and plan.rules.replace then offer("Grapple","replace",i) end
@@ -249,35 +252,39 @@ local function branch(plan,a,t,m)
     local first=true
     for i,v in ipairs(a.scenarios) do
         local skip=m.alone or m.cost=="replace" and i==m.slot
-        local eligible=not skip and (m.cost~="replace" or i>m.slot)
+        local eligible=not skip
         local melee=r.profiles[i].type=="melee"
         before[i]=copy(v)
         before[i].skip=skip
         after[i]=before[i]
         if eligible and (m.kind~="Feint" or (first or m.extended) and melee) then
-            after[i]=change(v,m.kind,melee)
+            after[i]=change(v,m.kind,melee,t)
             if melee then first=false end
         end
     end
     local miss=MCMStats.compare(plan.cache,plan.npc,r,t,before)
     local hit=MCMStats.compare(plan.cache,plan.npc,r,t,after)
-    if miss.unknown or hit.unknown then return end
+    if miss.unknown or hit.unknown then
+        local item=copy(a)
+        item.special,item.family,item.outcome=m,m.kind,{unknown=true,partial=true}
+        return item
+    end
     if m.kind=="Damage" then hit=MCMStats.withDamage(plan.cache,plan.npc,r,t,hit) end
     if not hit then return end
     local b=copy(a)
     b.special,b.family=m,m.kind
-    b.outcome=MCMStats.mix(miss,hit,m.chance)
     if m.kind=="Trip" and m.backfire then
         local reverse={}
         for i,s in ipairs(before) do
             reverse[i]=copy(s)
-            if i>m.slot and not plan.npc.state.prone then reverse[i].penalty=(s.penalty or 0)-4 end
+            if not s.skip and r.profiles[i].type=="melee" and not plan.npc.state.prone then reverse[i].penalty=(s.penalty or 0)-4 end
         end
         local severe=MCMStats.compare(plan.cache,plan.npc,r,t,reverse)
         local chance=math.max(0,math.min(1-m.chance,(m.dc-10-m.bonus-m.modifier)/20))
         miss=MCMStats.mix(miss,severe,chance/(1-m.chance))
-        b.outcome=MCMStats.mix(miss,hit,m.chance)
     end
+    m.onSuccess,m.onFailure=hit.expected,miss.expected
+    b.outcome=MCMStats.mix(miss,hit,m.chance)
     local alive=m.chance*(1-(hit.kill or 0))
     local denial,extra,follow=0,0,0
     local output,single=a.response or 0,a.single or 0
@@ -334,7 +341,7 @@ function generate(plan,a,t)
         local item=branch(plan,a,t,m)
         if item then
             items[#items+1]=item
-            if m.maintain and m.cost=="move" and plan.npc.state.swift and has(plan.npc,"rapid grappler")
+            if not item.outcome.unknown and m.maintain and m.cost=="move" and plan.npc.state.swift and has(plan.npc,"rapid grappler")
                 and m.kind=="Damage" then
                 local again=copy(m)
                 again.cost="swift"
@@ -344,7 +351,9 @@ function generate(plan,a,t)
                 local success=MCMStats.compare(plan.cache,plan.npc,a.attack,t,a.scenarios)
                 local once=MCMStats.withDamage(plan.cache,plan.npc,a.attack,t,success)
                 local twice=MCMStats.withDamage(plan.cache,plan.npc,a.attack,t,once)
-                combined.outcome=MCMStats.mix(success,MCMStats.mix(once,twice,again.chance),m.chance)
+                local follow=MCMStats.mix(once,twice,again.chance)
+                combined.special.onSuccess=follow.expected
+                combined.outcome=MCMStats.mix(success,follow,m.chance)
                 items[#items+1]=combined
             end
         end

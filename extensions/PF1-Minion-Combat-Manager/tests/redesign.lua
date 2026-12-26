@@ -367,3 +367,140 @@ n.skills,n.dexterity,n.charisma="",18,6
 local untrained=MCMActor.read("a")
 assert(untrained.acrobatics==4 and untrained.bluff==-2)
 print("Untrained native skill bonuses and stale same-type receipts passed")
+
+-- A single visible recommendation must not erase lower-ranked alternatives.
+MCMResolve.release(MCMActor.read("a"))
+put("a",5,5,"foe"); put("x",6,5)
+n.effects,t.effects={},{}
+n.feats,n.skills,n.specialattacks="Improved Feint, Quick Dirty Trick","Bluff +14","Sneak Attack +2d6"
+t.aoo,t.aoomax=0,1
+settings=f.get("Rogue")
+settings.count,settings.move,settings.step,settings.away,settings.approach=1,0,0,0,0
+local function stop() MCMRun.cancel("test") end
+start()
+assert(#selected.plan.groups==1 and #selected.plan.specialGroups>=3)
+local _,feint=find("Feint")
+assert(feint and feint.special.onSuccess>feint.special.onFailure and feint.outcome.sneak)
+eq(feint.outcome.expected,feint.special.chance*feint.special.onSuccess+(1-feint.special.chance)*feint.special.onFailure)
+local _,trip=find("Trip",2,true)
+assert(trip and not trip.outcome.sneak and trip.special.onSuccess>trip.special.onFailure)
+local _,mixed=find("Trip",1,true)
+local routine=mixed.attack
+local component=routine.profiles[2]
+component.type="ranged"
+local context=selected.plan
+context.cache={}
+local checked=false
+for _,item in ipairs(MCMSpecial.generate(context,mixed,context.byID.x)) do
+    if item.special.kind=="Trip" and item.special.slot==1 then
+        assert(item.special.onSuccess<item.special.onFailure and not item.outcome.sneak)
+        checked=true
+    end
+end
+assert(checked)
+component.type="melee"
+local _,blind=find("Blind",1,true)
+assert(blind.outcome.sneak)
+stop()
+ActorManager35E.hasFeat=function(_,name) return name=="Blind-Fight" end
+start()
+local _,resist=find("Blind",1,true)
+assert(resist.special.onSuccess<blind.special.onSuccess)
+stop()
+ActorManager35E.hasFeat=nil
+settings=f.get("Moderate")
+settings.count,settings.step,settings.move,settings.away,settings.approach=1,0,0,0,0
+local function checkBefore()
+    assert(#hits==0,"attack dispatched before maneuver")
+end
+local oldRoll=ActionsManager.actionDirect
+ActionsManager.actionDirect=function(...) checkBefore(); return oldRoll(...) end
+local beforeCount=0
+PF1TR.api.has=function(_,phase) return phase=="maneuver" end
+PF1TR.api.publish=function(event,resume)
+    beforeCount=beforeCount+1
+    checkBefore(); resume({}); resume({}); return 123
+end
+start()
+local _,normal=find("Blind",1,true)
+assert(normal.special.provokes and normal.loss>0)
+miss=true
+choose("Blind",1,true)
+assert(beforeCount==1 and #hits==1 and #hits[1].damage.clauses==1)
+miss=false
+rules.MCM_NO_PROVOKE="on"
+start()
+local _,free=find("Blind",1,true)
+assert(not free.special.provokes and free.loss==0 and free.score>normal.score)
+choose("Blind",1,true)
+assert(beforeCount==1 and #hits==1 and t.effects[1].label=="Blinded")
+t.effects={}
+start(); choose("Trip",2,true)
+assert(#hits==1 and hits[1].attack.modifier==8)
+t.effects={}
+wait=true
+start(); choose("Feint")
+wait=false
+callback({status="resolved",success=false})
+assert(#hits==1 and not hits[1].attack.label:find("CA") and #hits[1].damage.clauses==1)
+print("Rogue and Moderate alternatives, branch outcomes, Blind-Fight, replacement order and Homebrew passed")
+
+n.attacks={{id="bow",value="bow"}}
+n.feats=""
+CombatManager2.parseAttackLine=function(actor,line)
+    if line~="bow" then return parse(actor,line) end
+    return {{label="longbow",range="R",modifier="+8",count=1}},{{clauses={{dice={"d8"},modifier=4,mult=2}}}},{{1}}
+end
+local guard2=put("guard2",4,5)
+local function rangedChoice()
+    local i,a
+    for j,v in ipairs(selected.plan.actions) do
+        if v.target=="x" and v.kind=="single" then i,a=j,v; break end
+    end
+    assert(i)
+    return a,i
+end
+settings.count=20
+PF1TR.api.has=function(_,phase) return phase=="ranged" end
+PF1TR.api.query=function(event)
+    assert(event.phase=="ranged")
+    return {{id="one",owner="x",costs={aoo=1}},{id="duplicate",owner="x",costs={aoo=1}},
+        {id="two",owner="guard2",costs={aoo=1}}}
+end
+local ack
+PF1TR.api.publish=function(event,resume)
+    assert(event.candidates.one and event.candidates.two and not event.candidates.duplicate)
+    assert(not ack)
+    ack=resume
+    return 55
+end
+start()
+local shot,index=rangedChoice()
+assert(shot.attackRisk.x and shot.attackRisk.guard2 and shot.loss>0)
+MCMRun.choose(selected.id,index)
+assert(ack and #hits==0)
+ack({}); ack({})
+assert(#hits==1)
+guard2.aoomax=0
+start()
+local less=rangedChoice()
+assert(not less.attackRisk.guard2 and less.loss<shot.loss)
+stop()
+n.feats="Point-Blank Master (longbow)"
+start()
+assert(rangedChoice().loss==0)
+stop()
+n.feats=""
+settings.move=1
+start()
+local safe=false
+for _,a in ipairs(selected.plan.actions) do
+    if a.kind=="advanceShot" and not next(a.attackRisk) then safe=true end
+end
+assert(safe)
+stop()
+put("x",12,5)
+start()
+assert(rangedChoice().loss==0)
+stop()
+print("Ranged threats, multiple guards, step/shot separation, resource limits and single reaction gate passed")

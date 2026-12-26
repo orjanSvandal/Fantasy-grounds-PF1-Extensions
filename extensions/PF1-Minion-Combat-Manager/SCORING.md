@@ -1,4 +1,4 @@
-# Tactical scoring in 0.4.0
+# Tactical scoring in 0.4.1
 
 ## Decision order
 
@@ -69,6 +69,10 @@ Migration retains the eight permissions and choice count. The legacy effective s
 
 ## Bounds and approximations
 
-One planning context owns member, effect, shot, distribution, reaction and response caches. The initial Geo request asks for 16–64 distinct rows (two per opponent for utility/raw or four for nearest, within those bounds) and up to 4096 search states per tree. More choices reuses compatible contexts. One intervention is priced per routine, limited to the first three and final melee slots, plus an eligible Rapid Grappler follow-up. No multi-round tree or speculative skill dispatch is used.
+One planning context owns member, effect, shot, distribution, reaction and response caches. The initial Geo request asks for 16–64 distinct rows (two per opponent for utility/raw or four for nearest, within those bounds) and up to 4096 search states per tree. More choices reuses compatible contexts. One intervention is priced per routine, considering every eligible melee slot, plus an eligible Rapid Grappler follow-up. No multi-round tree or speculative skill dispatch is used.
 
 Forecasts compare known ordinary routines, currently available reactions, footprint bands, movement and a bounded charge check. Enemy repositioning after hypothetical moves, exact cover along future responses, unknown initiative ties, opposing resource choices, player actions already spent outside Minion and shared opportunities are estimates. Ally differences are aggregated against remaining HP instead of simulating every ally's rolls. A projected approach discounts the next attack by relative movement speeds. Grapple uses concentration against 10 + grappler CMB + available spell level, with zero for an unknown level, and a one-reference-turn spell proxy when weapon output is lower. Unknown concentration and escape probabilities use 50%. These heuristics change the ranking only.
+
+## Sequence pricing in 0.4.1
+
+Perform the maneuver first, charging the selected slot's iterative modifier. Skip exactly that slot in both branches. A standard-only action skips all weapon slots. The successful branch reprices every remaining eligible swing. Feint normally affects only the first melee attack. Extended feats affect further qualifying attacks. Blinded uses the native estimate of −2 AC and denied Dexterity, plus the unseen attacker bonus of 2 except against melee Blind-Fight. Prone changes melee accuracy by +4 and ranged accuracy by −4 without granting precision by itself. Mix entire distributions with weights p and 1−p for success and failure before applying utility. For example, a 70% Feint with branch means 12 and 5 gives 9.9 expected damage. Reverse Trip can further split the failure branch. The live verdict controls actual follow-ups.
