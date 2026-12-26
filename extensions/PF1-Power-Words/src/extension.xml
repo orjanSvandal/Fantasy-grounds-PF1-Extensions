@@ -2,7 +2,7 @@
 <root version="3.0">
     <properties>
         <name>Feature: PF1 and 3.5E Power Words</name>
-        <version>2.1.0</version>
+        <version>2.2.0</version>
         <description>Use hit points, Hit Dice, and ability scores in effect conditions, formulas, and spell triggers.</description>
         <loadorder>1160</loadorder>
         <ruleset><name>PFRPG</name></ruleset>
@@ -12,6 +12,7 @@
         <script name="PF1PowerWordsBuild" file="scripts/announce_version.lua" />
         <script name="PF1StatCompat" file="scripts/manager_stat_compat.lua" />
         <script name="PF1StatExpression" file="scripts/manager_stat_expression.lua" />
+        <script name="PF1StatHistory" file="scripts/manager_stat_history.lua" />
         <script name="PF1StatEffects" file="scripts/manager_stat_effects.lua" />
         <script name="PF1StatCast" file="scripts/manager_stat_cast.lua" />
     </base>

@@ -71,7 +71,9 @@ local function compute(text, resolve, roll)
         local name = bracket and bracket:sub(2, -2) or consume("[%a_][%w_%.]*")
         if name then
             local sign, stat = name:match("^([+%-]?)(.+)$")
-            local value = resolve(stat:upper(), bracket ~= nil)
+            -- State v1 projection keys are case-sensitive. Keep the original
+            -- spelling alongside the usual case-insensitive Power Words tag.
+            local value = resolve(stat:upper(), bracket ~= nil, stat)
             if value == nil then error("Missing value for " .. name:upper(), 0) end
             if sign == "-" then return -bounded(value) end
             return bounded(value)

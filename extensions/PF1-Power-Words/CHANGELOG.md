@@ -1,5 +1,12 @@
 # Power Words changelog
 
+## 2.2.0
+
+- Added optional State v1 event and reaction IDs to both expression evaluators and the host `powerwords_state` condition. Live API v1 calls remain compatible.
+- Added historical health, status, effect row, named condition and action inputs. Proposed and committed values stay separate. Uncaptured inputs fail evaluation.
+- Documented [damage percentages and the Auto Damage transition](API.md#damage-percentages) using existing arithmetic. Saved links are unchanged.
+- Added restricted Lua startup and nested reaction tests, with an ordered iterator fallback when Fantasy Grounds omits `ipairs`.
+
 ## 2.1.0
 
 - Added [PF1StatEffects API v1](API.md) for read-only statistic, number and condition queries on hosts and clients. Calls accept custom actor names, reject dice and distinguish false comparisons from errors.

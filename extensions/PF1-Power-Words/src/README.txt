@@ -1,4 +1,4 @@
-PF1 and 3.5E Power Words 2.1.0 — Stat-Based Effects
+PF1 and 3.5E Power Words 2.2.0 — Stat-Based Effects
 ==================================================
 
 Replace the older .ext in the Fantasy Grounds extensions folder. Enable
@@ -103,3 +103,13 @@ ordinary effect.
 
 Open EFFECT-EXAMPLES.txt for complete Power Words and Color Spray labels.
 Version 2 reads the Effect rows you configure for each of these spells.
+
+State Change integration for extension authors
+---------------------------------------------
+The host can use Power Words State conditions with Trigger & Reaction
+Manager State v1. For example, require BEFORE.TARGET.HP >= 0 and
+AFTER.TARGET.HP < 0 in two powerwords_state rows on a health After event.
+Use PROPOSED in a Before event. Ordinary Effect actions have no event ID.
+See the Power Words API.md in the source repository for the Lua interface,
+capture requirements and damage percentage examples. Existing Auto Damage
+links still use their saved settings.

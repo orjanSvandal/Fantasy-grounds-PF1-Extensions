@@ -1,6 +1,7 @@
 -- Host-side HP, Hit Dice and ability checks for ordinary effect labels. Numeric
 -- tests happen once before an effect is applied. The saved effect contains
 -- the native label, duration and targeting fields used by other extensions.
+local ipairs = ipairs or PF1StatCompat.ordered
 local bInstalled, bStatusRegistered
 local sLastApplication, sApplicationHooks
 local tAbilities = { STR = "strength", DEX = "dexterity", CON = "constitution",
@@ -235,8 +236,9 @@ local function resolveValue(ctx, name, bracketed)
 end
 
 API_VERSION = 1
+STATE_API_VERSION = 1
 
-local function publicResolver(actors)
+local function publicResolver(actors, eventId, reactionId)
     if actors == nil then actors = {} end
     if type(actors) ~= "table" then error("Expected an actor context", 0) end
     local refs = {}
@@ -249,23 +251,35 @@ local function publicResolver(actors)
     if refs.S == nil then refs.S = refs.SOURCE end
     if refs.T == nil then refs.T = refs.TARGET end
     local ctx = { variables = {}, stats = {}, refs = refs }
-    return function(name, bracketed) return resolveValue(ctx, name, bracketed) end
+    local history
+    if eventId ~= nil or reactionId ~= nil then
+        history = PF1StatHistory.bind(eventId, reactionId)
+    end
+    return function(name, bracketed, original)
+        if history then
+            local scope, key = name:match("^([%a_]+)%.(.+)$")
+            if scope == "ACTION" or scope == "BEFORE" or scope == "AFTER" or scope == "PROPOSED" then
+                return history(scope, key, original)
+            end
+        end
+        return resolveValue(ctx, name, bracketed)
+    end
 end
 
-local function query(evaluator, text, actors)
+local function query(evaluator, text, actors, eventId, reactionId)
     if type(text) ~= "string" then return nil, "Expected an expression string" end
-    local ok, resolve = pcall(publicResolver, actors)
+    local ok, resolve = pcall(publicResolver, actors, eventId, reactionId)
     if not ok then return nil, resolve end
     -- Never supply a roll callback or enter the effect application path.
     return evaluator(text, resolve)
 end
 
-function evaluateNumber(text, actors)
-    return query(PF1StatExpression.number, text, actors)
+function evaluateNumber(text, actors, eventId, reactionId)
+    return query(PF1StatExpression.number, text, actors, eventId, reactionId)
 end
 
-function evaluateCondition(text, actors)
-    return query(PF1StatExpression.condition, text, actors)
+function evaluateCondition(text, actors, eventId, reactionId)
+    return query(PF1StatExpression.condition, text, actors, eventId, reactionId)
 end
 
 function resolveStat(actor, stat)

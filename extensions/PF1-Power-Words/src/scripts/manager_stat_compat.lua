@@ -60,3 +60,13 @@ function getEffectRoll(source, action)
     if roll then effectBuilder, effectBuilderTakesDrag = builder, true end
     return roll
 end
+
+-- Some Fantasy Grounds script environments omit ipairs.
+local function arrayNext(items, i)
+    i = i + 1
+    if items[i] ~= nil then return i, items[i] end
+end
+
+function ordered(items)
+    return arrayNext, items, 0
+end

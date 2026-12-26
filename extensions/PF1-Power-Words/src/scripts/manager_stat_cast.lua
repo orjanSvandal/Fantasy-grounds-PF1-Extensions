@@ -1,5 +1,6 @@
 -- Associate native Cast, attack, resistance, and save results with the
 -- exact Cast row and target. The host reads the configured Effect rows.
+local ipairs = ipairs or PF1StatCompat.ordered
 local sMarker = "%s*%[PF1SE%s+([%w%-]+)%s+([%w_.%-]+)%s*([ars]*)%s*%]"
 local sMessage = "pf1_stat_effect_cast"
 local tCasts, tOrder, tPreviewWaiters = {}, {}, {}
