@@ -14,6 +14,9 @@ lua5.1 extensions/PF1-Trigger-Reaction-Manager/tests/editor.lua
 FG_NATIVE=/tmp/fg-native-rulesets/current lua5.1 extensions/PF1-Trigger-Reaction-Manager/tests/editor.lua
 lua5.1 extensions/PF1-Trigger-Reaction-Manager/tests/conditions.lua
 FG_NATIVE=/tmp/fg-native-rulesets/current lua5.1 extensions/PF1-Trigger-Reaction-Manager/tests/conditions.lua
+lua5.1 extensions/PF1-Trigger-Reaction-Manager/tests/mounted.lua
+FG_NATIVE=/tmp/fg-native-rulesets/current lua5.1 extensions/PF1-Trigger-Reaction-Manager/tests/mounted.lua
+lua5.1 extensions/PF1-Map-Geometry-Manager/tests/mounted.lua
 python3 tools/build.py validate all
 python3 tools/build.py build all
 python3 tools/build.py verify all
@@ -21,7 +24,7 @@ python3 tools/build.py verify all
 
 The FG_NATIVE commands are optional and require private local references. The third command loads the native shared 3.5E onAttack comparison with simulated actors, dice and delivery. CI uses a mock comparison. Both paths use the actual Attack Check, stored-roll and Auto Damage dispatcher scripts. The regression fixture observes the damage **builder** being invoked on a hit and suppressed on a miss. It does not apply live damage. Simulations cover successful, tied and failed Ride checks, natural threat, fumble, PFRPG CMB, concurrent targets, host save changes, missing providers, delayed completion, actor ownership, prior choices, usage, nested jobs, duplicate responses and recovery. Mock geometry checks service calls and exact transitions without implementing a grid.
 
-The local pause fixture runs the GM manual window script and the Auto Damage dispatcher with simulated dice landing, chat delivery, CT, windows and a damage dispatch counter. Its private mode uses CoreRPG resolution and the shared 3.5E attack comparison and AoO handler. It also exercises the merged Geometry 0.5.0 registry and executor with a simulated token write. The fixture runs separately from the repository CI suite.
+The local pause fixture runs the GM manual window script and the Auto Damage dispatcher with simulated dice landing, chat delivery, CT, windows and a damage dispatch counter. Its private mode uses CoreRPG resolution and the shared 3.5E attack comparison and AoO handler. It also exercises the merged Geometry 0.9.1 registry and executor with a simulated token write. The fixture runs separately from the repository CI suite.
 
 The extension-local editor test simulates control visibility, picker ordering and filtering, saved selections and range calculations. Private mode loads both rulesets’ ability lists and the actual shared ability bonus function. This fixture runs separately from CI.
 
@@ -43,7 +46,7 @@ Open the trigger picker. Verify the separate Original action column, attack timi
 
 Check **PF1 Trigger & Reaction Manager** in the selector. Use an existing attack / before Ask entry with Manual resolution and Consume an attack of opportunity. With Auto Damage Always, have the GM roll against a CT target. Wait at both windows. Check for no attack chat, damage or completion before Continue unchanged. Confirm that the CT increments once at Confirm. Repeat with Decline All, a manually applied AC bonus, a second preliminary reaction, a player decision, a missing target and GM recovery. Verify no duplicate result or cost. Check beforeRoll separately as a notification.
 
-With Geometry 0.5.0 compare executor movement with manual drags. Check pre-departure suspension, committed enter, no duplicate leave after decline, five-foot steps, teleport, a large mover and interruption after dropping the mover. Check cancellation and shutdown with an unanswered offer.
+With Geometry 0.9.1 compare executor movement with manual drags. Check pre-departure suspension, committed enter, no duplicate leave after decline, five-foot steps, teleport, a large mover and interruption after dropping the mover. Check cancellation and shutdown with an unanswered offer.
 
 1. Confirm one startup line per session. Add an owned PC, allied mount, second owned PC and hostile NPC to the CT. Use the Combat sheet button and /trmanage on the active NPC. Verify no overlap at minimum sheet width, default and scaled UI, including the Geometry reach controls. Change names, copy, disable, reorder and delete entries. Reopen and reload the campaign. Verify PC persistence, NPC instance scope and owner-only editing.
 2. Create 30 entries. Scroll and edit the last one. Search for attack, save and leave. Confirm incompatible phases and overrides are absent. Add and remove AND conditions, including missing metadata. Check labels and selector persistence. Verify unsupported provider warnings.
@@ -59,7 +62,7 @@ With Geometry 0.5.0 compare executor movement with manual drags. Check pre-depar
 
 ### Condition editor and host acceptance in FGU, outstanding
 
-Repeat on PFRPG and 3.5E. Use an owned level 10 PC with 40 maximum HP, a second player PC with six Ride ranks, and an undead NPC with 9 HD on the CT. Connect the second player. Load Power Words 2.1.0 and Trigger & Reaction Manager 0.1.4. Use Ask with no usage limit and decline each prompt unless specified.
+Repeat on PFRPG and 3.5E. Use an owned level 10 PC with 40 maximum HP, a second player PC with six Ride ranks, and an undead NPC with 9 HD on the CT. Connect the second player. Load Power Words 2.1.0 and Trigger & Reaction Manager 0.1.5. Use Ask with no usage limit and decline each prompt unless specified.
 
 1. Open an existing reaction. Confirm its legacy damage, condition, required or forbidden rows still display and behave as before. Check Native Condition and Power Words Condition in Add condition on damage, attack and a turn event. Only Native Condition needs the subject selector. Save, reopen and duplicate. Check the original text on both records.
 2. On the level 10 owner choose damage / apply with Target Self. Add Owner `IF: prone; IFT: TYPE(undead)`. Give the owner Prone. Deal damage directly from the undead NPC. Expect a prompt before HP changes. Decline, verify a single application, then target a different PC or remove Prone and expect no prompt. Repeat with Source `IF: TYPE(undead); IFT: prone` and Target `IF: prone; IFT: TYPE(undead)`.
@@ -68,3 +71,15 @@ Repeat on PFRPG and 3.5E. Use an owned level 10 PC with 40 maximum HP, a second 
 5. Keep only `[SOURCE.RANKS:Ride] > 5`. Have the connected player deal damage to the owner. Six ranks pass. Change to five before confirmation and verify host revalidation prevents execution. Repeat at five and expect no prompt or error. An NPC with only a Ride bonus should produce an unavailable-value diagnostic.
 6. At 21 HP use `[OWNER.HP] < [OWNER.HPMAX] * 0.5` and deal three damage. Expect no offer for apply. Reset HP, change to final and repeat. Expect an offer at 18 HP. Test a trigger without a target, such as round start, with `[TARGET.HD] > 0` or Source `IFT: !prone`. Check missing-role errors and normal continuation. Try `[SOURCE.HD] >` for invalid syntax.
 7. Reload without Power Words. Verify the picker omits Power Words Condition, saved text remains visible with Needs API v1, and a matching event produces a GM diagnostic without a prompt or resource spend. Check native-only and legacy reactions still run. Reload with Power Words and repeat without editing the saved row.
+
+### Rider and mount verification
+
+Automated Lua coverage uses Geometry 0.9.1's token fixture, live API scripts and simulated map. It checks overlapping and unrelated allies, two separate pairs, swapping either partner, dismount with retained selection, removal, joint teleport, negative filters, missing provider or method, saved options, role-based targeting and range, round exhaustion and reset. The movement harness counts one offer per exposed member, a single offer when one member is excluded, one shared completion and zero step offers. The list fixture checks the disabled preset, action picker invocation and saved fields. The existing pause fixture covers native AoO spending and cancellation. The link fixture runs the preset against 24 with Ride 28, 24 and 19 using Auto Damage and Skill Checks. Private reference mode also tests mounted IF/IFT and real Power Words comparisons. These extension-local tests run separately from repository CI.
+
+**Live FGU checks still required** on both rulesets with a GM and a player.
+
+1. Put two riders, two mounts, another ally and an attacker in the CT. Overlap tokens without activating the link. Create the preset from the rider sheet. Check the disabled row, the action picker and all dropdown labels. Link Ride as documented. Enable it. Attack the overlapping ally and verify silence.
+2. Activate both pairs through Geometry. Repeat the 24 vs 28, 24 and 19 attack cases above on the current mount. Attack the other mount and unrelated ally. Check decline, a second hit that round after use, and reset at round start. Change mounts while a prompt is open. Confirm the stale choice cannot spend a use or override a hit.
+3. Change riders, dismount, reselect, teleport the pair together, split it through Geometry, remove each token or CT record and reload. Verify the live status at each step. Compare a mounted native condition, a Power Words comparison and a linked action targeting the active partner. Check a range boundary using a large mount.
+4. Move the pair past a defender with active reach, two native AoOs and the documented leave configuration. Decline one offer and accept the other. Verify target, one CT charge and one token move. Repeat with only one exposed member, one remaining AoO, a five-foot step, teleport, cancellation and a manual drag. Check for duplicate offers after commit.
+5. Reload without Geometry, then with a version lacking mountedStatus. Verify hidden new controls, preserved saved keys, no partner-dependent executions, and ordinary non-mounted reactions. Restore Geometry and recheck after map reload.

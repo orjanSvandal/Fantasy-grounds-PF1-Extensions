@@ -7,6 +7,7 @@ local function load(path)
     setfenv(assert(loadfile(path..".lua")),scope)()
     return scope
 end
+TRSpace=load(root.."scripts/space")
 TRRegistry=load(root.."scripts/registry")
 TRRecords=load(root.."scripts/records")
 TRConditions=load(root.."scripts/conditions")
@@ -173,6 +174,18 @@ for _,name in ipairs({"PFRPG","3.5E"}) do
     end
     if native then
         predicate("IF: prone; IFT: TYPE(undead)",true)
+        ActorManager.getCTNodeName=function() return "combattracker.list.rider" end
+        PF1MapGeometry={version=1,mountedStatus=function(id)
+            if id==npc.path then return {id=id,rider="combattracker.list.rider"} end
+            return {id=id,mount=npc.path}
+        end}
+        predicate("IF: TYPE(undead); IFT: prone",true,"owner_mount")
+        predicate("IF: prone; IFT: undead",true,"source_rider")
+        expression("[OWNER_MOUNT.HD] == [SOURCE.HD]",true)
+        expression("[SOURCE_RIDER.HD] == [TARGET.HD]",true)
+        PF1MapGeometry=nil
+        predicate("IF: !prone",nil,"owner_mount")
+        expression("[OWNER_MOUNT.HD] > 0",nil)
         predicate("IF: !prone OR CUSTOM(Sentinel)",true)
         predicate("IF: wounded AND !TYPE(undead)",true)
         predicate("IF: TYPE(undead); IFT: prone",true,"source")

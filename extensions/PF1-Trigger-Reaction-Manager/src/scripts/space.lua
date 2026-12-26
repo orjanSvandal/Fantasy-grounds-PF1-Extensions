@@ -9,7 +9,7 @@ local function register(r,g)
     local current=g.getActor(actor)
     local key="pf1tr."..r.id
     if current and (not current.registrations or not current.registrations[key]) then
-        if g.registerReaction(actor,key,r.id) then r.registered=actor end
+        if g.registerReaction(actor,key,r.id,{index=true}) then r.registered=actor end
     end
 end
 function reach(r,ready)
@@ -67,7 +67,9 @@ function geometry(r,e,token)
     end
     if not r.sight and not r.effect and (r.minimum or 0)==0 and (not r.range or r.range=="unlimited") then return true end
     local endpoint=r.endpoint or "source"
-    local dest=e[endpoint]
+    local dest,reason
+    if endpoint=="location" then dest=e.location else dest,reason=resolveRole(endpoint,r,e) end
+    if not dest and reason then return false,reason end
     -- A leave/through trigger refers to a departing footprint. The live
     -- mover can already be several squares beyond that step.
     if e.transition and endpoint=="source" and r.range=="reach" then dest=e.location end
@@ -85,7 +87,13 @@ function geometry(r,e,token)
             -- cover. Never reuse a cached exposure after the map changes.
             local step=e.transition
             local trace=g.traceMovement(e.source,{step.from,step.to})
-            local keys=trace and trace.map==e.map and trace.freshness=="valid" and trace.exposure[owner]
+            local first=trace and trace.transitions and trace.transitions[1]
+            local exposure=trace and trace.exposure
+            if first and first.members then
+                local member=first.members[e.source]
+                exposure=member and member.exposure
+            end
+            local keys=exposure and trace.map==e.map and trace.freshness=="valid" and exposure[owner]
             match=keys and keys["pf1tr."..r.id]
         end
         if not match then return false,"Outside active reach or pending" end
@@ -121,43 +129,61 @@ local function canMove(path)
     return mover and DB.findNode(path) and not (ActorHealthManager and ActorHealthManager.isDyingOrDead
         and ActorHealthManager.isDyingOrDead(mover))
 end
+-- Geometry emits a union for path safety and individual member records
+-- for reactions. Process the latter serially under one movement lease.
+local function movers(m)
+    if not m.members then return {m.actor or m.id} end
+    local ids={}
+    for id in pairs(m.members) do ids[#ids+1]=id end
+    table.sort(ids)
+    return ids
+end
 local function beforeMovement(m,resume)
     local api=PF1TR.api
     if not api or not api.has("movement","leave") or m.freshness~="valid" or not m.transitionID then return end
-    local candidates={}
-    for actor,keys in pairs(m.exposure or {}) do
-        for key,id in pairs(keys) do
-            local r=registrations[id]
-            if r and r.event=="movement" and r.phase=="leave" and key=="pf1tr."..id
-                and actor~=m.actor and provokes(m,actor,key,r) then candidates[id]=true end
+    local batch={transition=m,handled={},queue={}}
+    for _,id in ipairs(movers(m)) do
+        local member=m.members and m.members[id] or m
+        local candidates={}
+        for actor,keys in pairs(member.exposure or {}) do
+            for key,value in pairs(keys) do
+                local r=registrations[value]
+                if r and r.event=="movement" and r.phase=="leave" and key=="pf1tr."..value
+                    and actor~=id and provokes(member,actor,key,r) then candidates[value]=true end
+            end
+        end
+        if next(candidates) then
+            batch.handled[id]=candidates
+            table.insert(batch.queue,{event="movement",phase="leave",source=id,map=m.map,location=m.from,
+                candidates=candidates,metadata=m,transition=m})
         end
     end
-    if not next(candidates) then return end
-    local e={event="movement",phase="leave",source=m.actor,map=m.map,location=m.from,
-        candidates=candidates,metadata=m,transition=m}
-    departures[m.movementID]=e
-    api.publish(e,function()
-        if departures[m.movementID]~=e then return end
-        local ok,alive=pcall(canMove,m.actor)
-        if ok and alive then resume(true) else resume(false,"Mover unavailable after reaction") end
-    end)
+    if #batch.queue==0 then return end
+    departures[m.movementID]=batch
+    local function advance()
+        if departures[m.movementID]~=batch then return end
+        if batch.current then
+            local ok,alive=pcall(canMove,m.actor)
+            if not ok or not alive then return resume(false,"Mover unavailable after reaction") end
+        end
+        batch.current=table.remove(batch.queue,1)
+        if not batch.current then return resume(true) end
+        api.publish(batch.current,advance)
+    end
+    advance()
     return "suspend"
 end
 local function movementStage(stage,id)
     if stage~="completed" and stage~="cancelled" and stage~="failed" and stage~="interrupted" then return end
-    local e=departures[id]
+    local batch=departures[id]
+    local e=batch and batch.current
     departures[id]=nil
     if e and not e.finished and PF1TR.api then PF1TR.api.resume(e.id,"resume") end
 end
-function movement(m)
-    local api=PF1TR.api
-    local prior=departures[m.movementID]
-    if prior and prior.transition.transitionID==m.transitionID then departures[m.movementID]=nil
-    else prior=nil end
-    if not api or not api.available.movement then return end
+local function committed(api,m,mover,prior)
     local function send(phase,candidates,location,transition)
         if api.has("movement",phase) and (not candidates or next(candidates)) then
-            api.publish({event="movement",phase=phase,source=m.id,map=m.map,location=location,
+            api.publish({event="movement",phase=phase,source=mover,map=m.map,location=location,
                 candidates=candidates,metadata=m,transition=transition})
         end
     end
@@ -166,23 +192,29 @@ function movement(m)
     if not (api.has("movement","enter") or api.has("movement","leave") or api.has("movement","through")) then return end
     local seen={enter={},leave={},through={}}
     for _,step in ipairs(m.transitions) do
+        local member=step.members and step.members[mover]
         local sets={enter={},leave={},through={}}
         local g=service()
         if not g then return end
         for _,phase in ipairs({"enter","leave"}) do
             if api.has("movement",phase) or api.has("movement","through") then
                 local cells=phase=="enter" and step.entered or step.departed
-                local hits,status=g.threats(m.map,cells,true)
-                if not hits or status~="valid" then return end
-                -- The service can discount cover from the mover itself.
-                if phase=="leave" then
+                local hits,state
+                if phase=="leave" and member then
+                    hits=member.exposure or {}
+                else
+                    hits,state=g.threats(m.map,cells,true)
+                    if not hits or state~="valid" then return end
+                end
+                -- Older single-actor events can supplement square lookups.
+                if phase=="leave" and not member then
                     local merged={}
                     for actor,keys in pairs(hits) do merged[actor]=keys end
                     for actor,keys in pairs(step.exposure or {}) do merged[actor]=keys end
                     hits=merged
                 end
                 for actor,keys in pairs(hits) do
-                    if actor~=m.id then
+                    if actor~=mover and not (step.members and step.members[actor]) then
                         for key,id in pairs(keys) do
                             if type(id)=="string" and key=="pf1tr."..id and registrations[id] then
                                 if phase=="leave" and seen.enter[id] and not seen.through[id] then
@@ -199,7 +231,7 @@ function movement(m)
         -- Keep enter, through and independent registrations intact.
         for id in pairs(sets.leave) do
             local r=registrations[id]
-            if (prior and prior.candidates[id]) or not r or not provokes(m,r.registered,"pf1tr."..id,r) then
+            if (prior and prior[id]) or not r or not provokes(member or (step.movementExposure and step or m),r.registered,"pf1tr."..id,r) then
                 sets.leave[id]=nil
             end
         end
@@ -209,13 +241,25 @@ function movement(m)
     end
 end
 
+function movement(m)
+    local api=PF1TR.api
+    local prior=departures[m.movementID]
+    if prior and prior.transition.transitionID==m.transitionID then departures[m.movementID]=nil
+    else prior=nil end
+    if not api or not api.available.movement then return end
+    if not m.members then return committed(api,m,m.id,prior and prior.handled[m.id]) end
+    for _,id in ipairs(movers(m)) do
+        committed(api,m,id,prior and prior.handled[id])
+    end
+end
+
 function disconnect()
     if not provider then return end
     pcall(provider.subscribe,"pf1tr.move",nil)
     if provider.beforeMovement then pcall(provider.beforeMovement,"pf1tr.leave",nil) end
     if provider.subscribeMovement then pcall(provider.subscribeMovement,"pf1tr.end",nil) end
-    for id,e in pairs(departures) do
-        if not e.finished and provider.cancelMovement then pcall(provider.cancelMovement,id,"Reaction manager closing") end
+    for id in pairs(departures) do
+        if provider.cancelMovement then pcall(provider.cancelMovement,id,"Reaction manager closing") end
         movementStage("cancelled",id)
     end
     for _,r in pairs(registrations) do
@@ -238,4 +282,92 @@ function sync()
         end
     end
     if g then for _,r in pairs(registrations) do register(r,g) end end
+end
+
+-- Each lookup is a fresh host snapshot. Never use the retained selection.
+function mountedAvailable()
+    local g=service()
+    return g~=nil and type(g.mountedStatus)=="function"
+end
+local bases={"owner","source","target"}
+local labels={owner="Owner",source="Source",target="Target"}
+local roles={}
+for _,base in ipairs(bases) do
+    for _,kind in ipairs({"mount","rider"}) do
+        roles[base.."_"..kind]={base=base,kind=kind}
+    end
+end
+local function basePath(base,r,e)
+    if base=="owner" then return r.owner end
+    if base=="source" or base=="target" then return e[base] end
+end
+local function status(base,r,e)
+    if not Session.IsHost or not mountedAvailable() then return nil,"Needs Geometry mountedStatus on host" end
+    local id=TRRecords.ct(basePath(base,r,e))
+    if not id or not DB.findNode(id) then return nil,"Missing "..base end
+    local ok,s=pcall(service().mountedStatus,id)
+    if not ok or type(s)~="table" or s.id~=id then return nil,"No Geometry status for "..base end
+    return s
+end
+function resolveRole(key,r,e)
+    local role=roles[key]
+    if not role then return basePath(key,r,e) end
+    local s,why=status(role.base,r,e)
+    if not s then return nil,why end
+    local path=s[role.kind]
+    if not path then return nil,"No active "..key,true end
+    if not DB.findNode(path) then return nil,"Removed "..key end
+    return path
+end
+function roleBase(key)
+    return roles[key] and roles[key].base
+end
+function matchRole(filter,path,r,e)
+    local positive=filter:gsub("^not_","")
+    if not roles[positive] then return nil end
+    local id=TRRecords.ct(path)
+    if not id or not DB.findNode(id) then return false,"Missing filtered actor" end
+    local related,why,absent=resolveRole(positive,r,e)
+    if not related and not absent then return false,why end
+    return (id==related)==(positive==filter),why
+end
+function addRoles(actors,r,e)
+    if not mountedAvailable() then return end
+    for _,base in ipairs(bases) do
+        local s=status(base,r,e)
+        if s then
+            for _,kind in ipairs({"mount","rider"}) do
+                local id=s[kind]
+                if id and DB.findNode(id) then
+                    actors[(base.."_"..kind):upper()]=ActorManager.resolveActor(id)
+                end
+            end
+        end
+    end
+end
+
+-- Retain the current saved value even when its provider is disabled.
+function rolePicker(control,node,key,default,names,values,filter)
+    if not control then return end
+    local saved=DB.getValue(node,key,"")
+    local available=mountedAvailable()
+    local function append(value,label)
+        if available or saved==value then
+            names=names.."|"..(available and label or "Needs Geo")
+            values=values.."|"..value
+        end
+    end
+    for _,base in ipairs(bases) do
+        if base~=filter then
+            for _,kind in ipairs({"mount","rider"}) do
+                local value=base.."_"..kind
+                local label=labels[base].." "..kind
+                append(value,label)
+                if filter then append("not_"..value,"Not "..(base=="owner" and "my" or base=="source" and "src" or "tgt").." "..kind) end
+            end
+        end
+    end
+    control.initialize(names,values,default)
+    control.refreshSourceData()
+    control.refreshDisplay()
 end

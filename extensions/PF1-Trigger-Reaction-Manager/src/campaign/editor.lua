@@ -113,7 +113,16 @@ function refresh()
     producername.setTooltipText(value)
     notice.setValue(TRManager.unavailable(r) or (allow and "Override requires one designated verdict" or "No outcome changes for this phase"))
 end
-function onInit() ready=true; refresh() end
+function onInit()
+    local node=getDatabaseNode()
+    TRSpace.rolePicker(source,node,"source","All","Self|Ally|Enemy","self|ally|enemy","source")
+    TRSpace.rolePicker(target,node,"target","All","Self|Ally|Enemy","self|ally|enemy","target")
+    TRSpace.rolePicker(endpoint,node,"endpoint","Source","Target|Location","target|location")
+    TRSpace.rolePicker(destination,node,"destination","Event source",
+        "Reaction owner|Event target|Original targets|No target|Manual CT selection","owner|target|original|none|manual")
+    ready=true
+    refresh()
+end
 function triggerPicker()
     local rows={}
     for kind,phases in pairs(PF1TR.catalog) do

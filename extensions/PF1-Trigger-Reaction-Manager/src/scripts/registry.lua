@@ -184,8 +184,11 @@ function new(env)
         if e.candidates and not e.candidates[r.id] then return false,"outside active reach" end
         for _,key in ipairs({"source","target"}) do
             local filter=r[key]
-            if filter and filter~="all" and (not e[key] or env.relation(r.owner,e[key])~=filter) then
-                return false,key.." relationship"
+            if filter and filter~="all" then
+                local match,reason
+                if filter:find("_",1,true) then match,reason=TRSpace.matchRole(filter,e[key],r,e) end
+                if match==nil then match=e[key] and env.relation(r.owner,e[key])==filter end
+                if not match then return false,reason or key.." relationship" end
             end
         end
         if not env.live(r.owner,e) then return false,"actor unavailable" end
@@ -208,6 +211,10 @@ function new(env)
                 elseif r.conditionErrors then r.conditionErrors[c]=nil end
             end
             if not pass then return false,detail or (pass==nil and "missing "..c.kind or "failed "..c.kind) end
+        end
+        if TRSpace.roleBase(r.destination) then
+            local dest,reason=TRSpace.resolveRole(r.destination,r,e)
+            if not dest then return false,reason end
         end
         if env.geometry then return env.geometry(r,e,token) end
         return true

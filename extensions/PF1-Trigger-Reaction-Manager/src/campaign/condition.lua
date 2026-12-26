@@ -7,13 +7,14 @@ function refresh()
     roles.setVisible(expression)
     if expression then
         roles.setValue(TRConditions.hasPowerWords() and "Expression" or "Needs API v1")
-        value.setTooltipText("Power Words API v1 uses OWNER, SOURCE and TARGET. Example: [SOURCE.HD] > [OWNER.HD] - 5")
+        value.setTooltipText("Power Words API v1 uses OWNER, SOURCE and TARGET. Geometry adds e.g. [OWNER_MOUNT.HD] and [SOURCE_RIDER.HP].")
     elseif key=="native" then
         value.setTooltipText("IF tests the selected actor. IFT tests the opposing actor. Example: IF: prone; IFT: TYPE(undead)")
-        who.setTooltipText("Owner faces Source (or Target if Source is Owner or absent). Source and Target face each other.")
+        who.setTooltipText("Owner faces Source (or Target if Source is Owner or absent). Source and Target face each other. A mounted role faces its base actor.")
     end
 end
 function onInit()
+    TRSpace.rolePicker(who,getDatabaseNode(),"who","Owner","Source|Target","source|target")
     DB.addHandler(DB.getPath(getDatabaseNode(),"kind"),"onUpdate",refresh)
     refresh()
 end

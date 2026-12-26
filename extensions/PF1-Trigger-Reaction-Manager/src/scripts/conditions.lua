@@ -5,8 +5,9 @@ function hasPowerWords()
         and type(PF1StatEffects.evaluateCondition)=="function"
 end
 
-local function powerWords(c,actors)
+local function powerWords(c,actors,e,r)
     if not hasPowerWords() then return nil,"Power Words API v1 unavailable" end
+    TRSpace.addRoles(actors,r,e)
     return PF1StatEffects.evaluateCondition(c.value,actors)
 end
 
@@ -50,7 +51,7 @@ local function validateAtom(atom,actor,other)
     end
 end
 
-local function native(c,actors,e)
+local function native(c,actors,e,r)
     local who=c.who or "owner"
     local actor,other
     if who=="owner" then
@@ -58,6 +59,10 @@ local function native(c,actors,e)
         if not other or ActorManager.isEqual(actor,other) then other=actors.TARGET end
     elseif who=="source" then actor,other=actors.SOURCE,actors.TARGET
     elseif who=="target" then actor,other=actors.TARGET,actors.SOURCE
+    elseif TRSpace.roleBase(who) then
+        local path,reason=TRSpace.resolveRole(who,r,e)
+        if not path then return nil,reason end
+        actor,other=ActorManager.resolveActor(path),actors[TRSpace.roleBase(who):upper()]
     else return nil,"Invalid native subject" end
     if not actor then return nil,"Missing "..who.." actor" end
     if not EffectQueryManager or not EffectQueryManager.checkConditionalProcess then
@@ -110,7 +115,7 @@ local function evaluate(fn,c,r,e)
     if not actors.OWNER then return nil,"Missing owner actor" end
     if e.source and not actors.SOURCE then return nil,"Missing source actor" end
     if e.target and not actors.TARGET then return nil,"Missing target actor" end
-    return fn(c,actors,e)
+    return fn(c,actors,e,r)
 end
 
 local function guarded(fn)
