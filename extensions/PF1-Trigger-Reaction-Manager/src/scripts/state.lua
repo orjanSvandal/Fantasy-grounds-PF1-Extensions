@@ -5,6 +5,8 @@
 local function copy(v,depth,path)
     path=path or "state"
     local kind=type(v)
+    -- HOTFIX 0.1.12: FG reports absent optional values as undefined.
+    if kind=="undefined" then return nil end
     if kind=="string" or kind=="boolean" or kind=="nil" then return v end
     if kind=="number" and math.abs(v)<math.huge then return v end
     if kind~="table" or (depth or 0)>=12 then error("Invalid or recursive state data at "..path.."; type="..kind.."; depth="..tostring(depth or 0)) end

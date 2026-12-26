@@ -1,6 +1,6 @@
 # PF1 Trigger & Reaction Manager
 
-Current version: 0.1.11
+Current version: 0.1.12
 
 Preview for Fantasy Grounds Unity with PFRPG and 3.5E. The automated checks use Lua, native source references and simulated tabletop services. Live host/client testing is outstanding. Start with a disposable campaign. [Public API and architecture](API.md) · [Verification and tabletop test plan](TESTING.md)
 

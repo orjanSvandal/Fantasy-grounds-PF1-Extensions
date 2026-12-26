@@ -1,5 +1,9 @@
 # Trigger & Reaction Manager changelog
 
+## 0.1.12
+
+- **HOTFIX:** Normalize Fantasy Grounds undefined values during State copying to nil. Live diagnostics identified publish.ancestors on both manual HP changes and attack damage. Preserve all other validation and diagnostic paths. Pending Codex review and live verification.
+
 ## 0.1.11
 
 - **HOTFIX:** Label root State copy call sites to identify Fantasy Grounds undefined values. Preserve existing validation and behavior for diagnosis before Codex review.
