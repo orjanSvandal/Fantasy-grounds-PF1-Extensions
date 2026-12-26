@@ -1,4 +1,4 @@
-PF1 and 3.5E Auto Damage 1.5.1
+PF1 and 3.5E Auto Damage 1.6.0
 ===============================
 
 Replace the earlier Auto Damage .ext in the Fantasy Grounds Unity
@@ -150,3 +150,9 @@ multiplayer visibility, and the /pf1adcontextdebug command.
 
 1.4.1: Empty native Cast announcements no longer overwrite the latest
 resolved roll in the temporary action data register.
+
+With Trigger & Reaction Manager 0.1.8, health proposals and committed
+health, effect and condition events can pause linked actions and Full
+Attack. Power Words 2.2.0 can evaluate the captured values on the host.
+Existing After Damage percentages still work. See the packaged action
+data API for timing, configuration and saved trigger migration.

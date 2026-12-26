@@ -1,4 +1,4 @@
-PF1 Trigger & Reaction Manager 0.1.7
+PF1 Trigger & Reaction Manager 0.1.8
 
 Preview for PFRPG and 3.5E. Place this .ext in the Fantasy Grounds extensions
 folder, enable it and add the reaction owner to the Combat Tracker. Open Combat
@@ -38,3 +38,8 @@ See STATE.md in the source package for integration requirements.
 
 Full guide, API, limitations and test plan
 https://github.com/orjanSvandal/Fantasy-grounds-PF1-Extensions/tree/main/extensions/PF1-Trigger-Reaction-Manager
+
+With Auto Damage 1.6.0, the host hands matching setter and effect
+observations to the action for a single blocking State publication.
+Other observations keep their existing timing. State configuration
+remains programmatic.

@@ -1,3 +1,4 @@
+local ipairs = ipairs or PF1AutoDamageRecords.ordered
 -- Roll & Link is a private roll type. It uses the normal dice tray and chat
 -- transport but does not consume the user's modifier stack or targets.
 local sRollType = "pf1adrolllink"

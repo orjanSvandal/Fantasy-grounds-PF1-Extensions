@@ -109,10 +109,20 @@ function install(a,env)
         dirty[category][id]=true
         return false
     end
+    -- Let an explicit producer take the existing observation at the setter.
+    -- It owns publication and the barrier only if it accepts this exact write.
+    local function handedOff(change,roll,data)
+        local ad=PF1AutoDamageAfter
+        if not ad or not ad.captureState then return false end
+        local ok,taken=pcall(ad.captureState,change,roll,data)
+        if not ok then env.error(taken) end
+        return ok and taken==true
+    end
     local function send(id,category,before,after,instance)
         if not before or not after or state.suppressed(id,category) then return end
-        state.publish({producer="ct",key=a.id(),category=category,phase="after",
-            target=id,before=before,after=after,instance=instance})
+        local change={producer="ct",key=a.id(),category=category,phase="after",
+            target=id,before=before,after=after,instance=instance}
+        if not handedOff(change) then state.publish(change) end
     end
     local setting={}
     local onHealth=protected(env.error,function(node)
@@ -201,10 +211,18 @@ function install(a,env)
                 absorbed=data.nAbsorbedDamage,weapon=data.bWeapon,spell=data.bSpell},
             parent=TRManager.parentFor(roll),ancestors=TRManager.ancestry(roll)}
         if source~=f.target then c.source=source end
-        f.queue[#f.queue+1]=c
+        if not handedOff(c,roll,data) then
+            if f.queue then f.queue[#f.queue+1]=c else state.publish(c) end
+        end
     end
     native.applySetHealth=function(target,roll,data)
         local f=frame
+        -- A deferred Before returns through the inner apply handler after
+        -- the outer native observation frame has unwound.
+        if not f or f.roll~=roll then
+            local ad=PF1AutoDamageAfter
+            if ad and ad.applying and ad.applying(roll) then f={roll=roll} end
+        end
         if not f or f.roll~=roll or roll.sSubtargetPath and roll.sSubtargetPath~="" then
             return set(target,roll,data)
         end

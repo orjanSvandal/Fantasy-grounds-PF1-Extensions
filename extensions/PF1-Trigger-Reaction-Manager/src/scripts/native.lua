@@ -172,6 +172,15 @@ local function canCompare(kind,t,r)
 end
 
 local waiting,minimumAC={},{}
+-- A deferred State Before can outlive the native apply call. Final remains
+-- a notification, but only for applications that actually ran.
+local function final(result,kind,s,t,r)
+    if not api.has(kind,"final") then return end
+    if type(result)=="table" and type(result.pf1adOnApplied)=="function" then
+        result.pf1adOnApplied(function() notify(kind,"final",s,t,r) end)
+    else notify(kind,"final",s,t,r) end
+end
+
 local function gate(previous,kind,phase,s,t,r,...)
     if waiting[r] then return end
     waiting[r]=true
@@ -179,20 +188,24 @@ local function gate(previous,kind,phase,s,t,r,...)
     local count=select and select("#",...) or #args
     local expand=unpack or table.unpack
     local started,lease,message
+    local targetId=actor(t)
     local data=PF1AutoDamageData
     local function resume(e)
         if started then return end
         started=true
         if message then prepared[r]=message end
         local good,why=pcall(function()
+            if lease and data.bindReaction and not data.bindReaction(lease,nil) then return end
             if e and e.modified then override(e,r) end
-            if (s and not DB.findNode(actor(s) or "")) or (t and not DB.findNode(actor(t) or "")) then
+            if (s and not DB.findNode(actor(s) or "")) or (t and not DB.findNode(targetId or "")) then
+                if PF1AutoDamage and PF1AutoDamage.discardRoll then PF1AutoDamage.discardRoll(s,t,r,targetId) end
                 TRManager.report("Actor removed, discarded pending "..kind)
                 return
             end
-            if expand and count>0 then previous(s,t,r,expand(args,1,count)) else previous(s,t,r) end
+            local result
+            if expand and count>0 then result=previous(s,t,r,expand(args,1,count)) else result=previous(s,t,r) end
             if (kind~="attack" and kind~="cmb") or (kind=="cmb" and not DataCommon.isPFRPG()) then
-                notify(kind,"final",s,t,r)
+                final(result,kind,s,t,r)
             end
         end)
         prepared[r],waiting[r],minimumAC[r]=nil,nil,nil
@@ -214,10 +227,12 @@ local function gate(previous,kind,phase,s,t,r,...)
         e.validate=allow
         r.sTRAction=e.action or api.id()
         e.action=r.sTRAction
-        api.publish(e,callback)
+        local id=api.publish(e,callback)
+        if lease and data.bindReaction and not started and api.context(id) then data.bindReaction(lease,id) end
     end
     local function afterBefore(e)
         if started then return end
+        if lease and data.bindReaction and not data.bindReaction(lease,nil) then return resume() end
         if e.minimumAC and t and kind=="attack" then minimumAC[r]=e.minimumAC end
         if e.abort or not canCompare(kind,t,r) then return resume() end
         if (s and not DB.findNode(actor(s) or "")) or not DB.findNode(actor(t) or "") then return resume() end
@@ -338,8 +353,8 @@ function install(a)
         local phase=kind=="save" and "preliminary" or "apply"
         if api.has(kind,phase) then return gate(old,kind,phase,s,t,r,...) end
         if not api.has(kind,"final") then return old(s,t,r,...) end
-        old(s,t,r,...)
-        notify(kind,"final",s,t,r)
+        local result=old(s,t,r,...)
+        final(result,kind,s,t,r)
     end
     wrap(ActionSave,"applySave",apply)
     wrap(ActionHealthD20,"apply",apply)

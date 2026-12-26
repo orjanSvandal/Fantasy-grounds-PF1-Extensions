@@ -130,7 +130,7 @@ local function execute(r,e,job,begin,done)
         end
     end
     for _,target in TRSpace.ordered(list) do
-        local options={secret=e.secret,producer=producer,
+        local options={secret=e.secret,producer=producer,parent=e.id,opportunity=(r.costs.aoo or 0)>0,
             seed={actor=TRRecords.ct(e.source) or e.source,kind=e.event,total=e.originalTotal,dice=e.dice},
             begin=function(id)
                 if not job.started and not begin() then return false end

@@ -1,3 +1,4 @@
+local ipairs = ipairs or PF1AutoDamageRecords.ordered
 -- Pathfinder 1E and 3.5E share these native attack and damage managers.
 -- This controller observes their results and queues normal ruleset rolls.
 -- It never calculates, applies, or changes a creature's damage itself.
@@ -126,6 +127,7 @@ end
 local function markDamage(previous, actor, action, ...)
     local roll = previous(actor, action, ...)
     local path = spellActionPath("damage") or (action and (action.pf1adDamageRecord or action.weaponPath))
+    if roll and path and Session.IsHost then roll.sPF1ADDamageRecord = path end
     if roll and path and enabled() and PF1AutoDamageRecords.afterDamageRoute(actor, path) then
         PF1AutoDamageAfter.stamp(roll, path, nil, "")
     end
@@ -162,6 +164,8 @@ local function markAttack(previous, actor, action, ...)
     local roll = previous(actor, action, ...)
     if not bReady or not actor or not action or not roll or roll.sType ~= "attack" or action.cm
         or isSkillCheck(roll) then return roll end
+    roll.sPF1ADLabel = action.label
+    roll.sPF1ADRange = action.range
     local isCast = action.type == "cast"
     local spellPath = spellActionPath("cast") or (isCast and action.pf1adRecord)
     if spellPath then
@@ -288,27 +292,50 @@ local function newAttempt(source, target, route, label, sequence, context)
     return ticket
 end
 
+-- A swing ends only after all native rolls, receipts, linked work and
+-- reaction holds for this swing have drained. Recheck the live target here.
+local function endSwing(ticket, problem)
+    local sequence = ticket.sequence
+    if rSequence ~= sequence or sequence.current ~= ticket then return end
+    sequence.current = nil
+    local outcome = ticket.outcome
+    if problem or outcome == "failed" then
+        rSequence = nil
+        tell(problem or "The ruleset could not apply the damage. Full Attack stopped.")
+        return
+    end
+    if not DB.findNode(ticket.targetKey) then
+        outcome = "gone"
+    elseif Session.IsHost and ticket.startedDown == false then
+        outcome = downStatus(ticket.target) or "applied"
+    end
+    if tPauseOutcomes[outcome] and sequence.steps[sequence.index] then
+        sequence.decision = { id = ticket.id, targetKey = ticket.targetKey, targetName = ticket.targetName,
+            outcome = outcome }
+        defer(function() PF1AutoDamage.showSequencePause(sequence) end)
+    else
+        defer(function() PF1AutoDamage.advance(sequence) end)
+    end
+end
+
 local function complete(ticket, outcome)
     if not ticket or ticket.completed then return end
     ticket.completed = true
     ticket.outcome = outcome
     tAttempts[ticket.id], tDamage[ticket.id] = nil, nil
-    local sequence = ticket.sequence
-    if sequence and rSequence == sequence and sequence.current == ticket then
-        sequence.current = nil
-        if outcome == "failed" then
-            rSequence = nil
-            tell("The ruleset could not apply the damage. Full Attack stopped.")
-        elseif tPauseOutcomes[outcome] and sequence.steps[sequence.index] then
-            sequence.decision = { id = ticket.id, targetKey = ticket.targetKey, targetName = ticket.targetName,
-                outcome = outcome, lease = ticket.lease }
-            ticket.lease = nil
-            defer(function() PF1AutoDamage.showSequencePause(sequence) end)
-        else
-            defer(function() PF1AutoDamage.advance(sequence) end)
+    Data.release(ticket.lease)
+end
+
+-- Cancel queued tickets too, including deferred Ask callbacks for a link
+-- that has not launched yet. Context cancellation owns the final callback.
+function abandon(context)
+    for id, ticket in pairs(tAttempts) do
+        if ticket.context == context then
+            ticket.completed = true
+            tAttempts[id], tDamage[id] = nil, nil
+            if ticket == rPrompt then answer(id, false) end
         end
     end
-    Data.release(ticket.lease)
 end
 
 function warnChain(reason)
@@ -348,7 +375,8 @@ local function playLinkedAction(ticket)
                 -- choose the same action, while a true return to an ancestor
                 -- still trips the existing chain guard.
                 PF1AutoDamage.launchLinked(ticket.source, resultTarget, resultRoute, trail,
-                    ticket.bSecret, ticket.bTower, ticket.critical, ticket.context)
+                    ticket.bSecret, ticket.bTower, ticket.critical, ticket.context,
+                    sameActor(target, resultTarget) and ticket.cause or nil)
             end, function() complete(ticket) end, ticket.context)
         return
     end
@@ -420,7 +448,7 @@ local function playLinkedAction(ticket)
         criticalManager.clearCritState(ticket.source, target)
     end
     local launched, err = pcall(ActionsManager.actionDirect, ticket.source, roll.sType, { roll }, { { target } })
-    if not launched then
+    if not launched or err == false then
         ticket.problem = "The native damage action failed. Check chat before rerolling."
         tell(ticket.problem)
         if Debug and Debug.console then Debug.console("PF1 Auto Damage", err) end
@@ -435,9 +463,10 @@ local function playLink(ticket)
     return Data.dispatch(ticket.context, playLinkedAction, ticket)
 end
 
-function launchLinked(source, target, route, chain, secret, tower, critical, context)
+function launchLinked(source, target, route, chain, secret, tower, critical, context, cause)
     if not enabled() or not route then return end
     local ticket = newAttempt(source, target, route, route.label, nil, context)
+    ticket.cause = cause
     ticket.chain, ticket.bSecret, ticket.bTower, ticket.critical = chain, secret, tower, critical == true
     playLink(ticket)
 end
@@ -529,9 +558,10 @@ local function offerLink(ticket)
     end
 end
 
-function linkedHit(source, target, route, chain, hidden, tower, critical, context)
+function linkedHit(source, target, route, chain, hidden, tower, critical, context, cause)
     if not enabled() then return end
     local ticket = newAttempt(source, target, route, route.label, nil, context)
+    ticket.cause = cause
     ticket.chain, ticket.bSecret, ticket.bTower, ticket.critical = chain, hidden, tower, critical
     offerLink(ticket)
 end
@@ -589,7 +619,24 @@ local function finishAttack(ticket)
         if not uncertain and result then
             Data.designate(ticket.context, ticket.producer, bHit and "hit" or "miss")
         end
-        Data.publish(ticket.source, ticket.target, ticket.openingRoll, result, nil, ticket.context)
+        local record, _, key = Data.publish(ticket.source, ticket.target, ticket.openingRoll, result, nil, ticket.context)
+        if Session.IsHost and record and not uncertain and bHit and PF1AutoDamageAfter.interested() then
+            local roll = ticket.openingRoll
+            local range = roll.sRange or roll.sPF1ADRange or roll.range
+            local path = ticket.producer or (ticket.castGate and ticket.castGate.path)
+            local phase = path and PF1AutoDamageRecords.attackPhase(path)
+            local weapon = phase == "attack" and DB.findNode(path)
+            ticket.cause = {
+                action = roll.sTRAction or key, attackRoll = key, attackTotal = record.TOTAL,
+                attackDice = record.DICE, defense = roll.nDefenseVal, attackResult = result,
+                critical = bCritical == true, opportunity = roll.bOpportunity,
+                attackType = range == "M" and "melee" or range == "R" and "ranged" or nil,
+                attackLabel = roll.sLabel or roll.sPF1ADLabel or ticket.label,
+                weaponPath = weapon and path or nil, properties = weapon and DB.getValue(weapon, "properties", "") or nil,
+                spellPath = phase == "cast" and path or nil,
+                sequence = ticket.sequence and ticket.sequence.id, swing = ticket.swing,
+            }
+        end
     end
     if ticket.externalNPC and (uncertain or not (attack.result or attack.threat) or mode() == "off") then
         ticket.problem = "Unresolved attack or disabled Auto Damage"
@@ -600,7 +647,7 @@ local function finishAttack(ticket)
     if ticket.castGate then
         local result = bHit and not uncertain and (bCritical and "critical" or "passed") or "failed"
         PF1AutoDamageCasts.report(ticket.castGate, ticket.source, ticket.target, "a", result, ticket.bSecret, ticket.bTower,
-            ticket.context)
+            ticket.context, ticket.cause)
         complete(ticket)
         return
     end
@@ -922,12 +969,12 @@ local function sequenceOwnerNode(source)
     return ActorManager.getCTNode(source)
 end
 
-local function damageApplication(source, target, kind, id)
+local function damageApplication(source, target, kind, id, targetId)
     if not Session.IsHost or not id then return end
     if kind == "S" and bSequenceReplies then
         local node = sequenceOwnerNode(source)
         local owner = node and DB.getOwner(node)
-        local targetKey = PF1AutoDamageRecords.actorKey(target)
+        local targetKey = targetId or PF1AutoDamageRecords.actorKey(target)
         if owner and owner ~= "" and targetKey ~= "" then
             return { source = source, target = target, targetKey = targetKey, owner = owner, id = id,
                 sourceKey = PF1AutoDamageRecords.sourceKey(source) }
@@ -969,6 +1016,27 @@ local function receiveSequenceReply(msg)
     end
 end
 
+-- Called by a host result gate only when the underlying handler was skipped.
+function discardRoll(source, target, roll, targetId)
+    local tag, id = marker(roll.sDesc or roll.sDamage)
+    local ticket = id and tAttempts[id]
+    Data.discarded(roll, targetId)
+    if tag == "D" or tag == "S" then
+        local key = Data.rollKey(roll)
+        local _, receipt = Data.acquire(Data.contextOf(key), "discarded application")
+        Data.acknowledge("damage", key, source, target, nil, targetId)
+        Data.release(receipt)
+        if tag == "S" then
+            local application = damageApplication(source, target, tag, id, targetId)
+            if application then finishDamageApplication(application, true) end
+        end
+    end
+    if ticket and ticket.context == Data.contextOf(Data.rollKey(roll)) then
+        ticket.problem = "Native roll discarded"
+        complete(ticket, targetId and not DB.findNode(targetId) and "gone" or "failed")
+    end
+end
+
 local function applyDamage(previous, source, target, a, b, c, ...)
     -- The legacy damage manager passes its text separately. Versions using the
     -- roll object carry the same encoded marker in its description instead.
@@ -979,6 +1047,12 @@ local function applyDamage(previous, source, target, a, b, c, ...)
         return previous(source, target, a, b, c, ...)
     end
     local kind, id = marker(desc)
+    if not kind and field and a.sPF1ADMarker then kind, id = a.sPF1ADMarker, a.sPF1ADTicketId end
+    if Session.IsHost and field then
+        if not PF1AutoDamageAfter.claim(source, target, a, kind, id) then return end
+        local ticket = damageTicket(kind, id, source, target)
+        if ticket and ticket.damageKey and ticket.damageKey ~= Data.rollKey(a) then return end
+    end
     local application = damageApplication(source, target, kind, id)
     local ticket = application and application.ticket
     if application and application.targetKey then application.downBefore = downStatus(target) end
@@ -991,13 +1065,27 @@ local function applyDamage(previous, source, target, a, b, c, ...)
             if type(a.sDamage) == "string" then a.sDamage = visibleDesc(a.sDamage) end
         else c = visibleDesc(desc) end
     end
-    local old = rDamageApplication
-    rDamageApplication = application or old
-    local ok, result = pcall(Data.scope, frame and frame.context, previous, source, target, a, b, c, ...)
-    rDamageApplication = old
-    PF1AutoDamageAfter.finish(frame, ok)
-    finishDamageApplication(application, ok)
-    if not ok then error(result) end
+    if not frame then return previous(source, target, a, b, c, ...) end
+    local function apply(...)
+        local old = rDamageApplication
+        rDamageApplication = application
+        local ok, result = pcall(Data.scope, frame.context, previous, source, target, a, b, c, ...)
+        rDamageApplication = old
+        if not ok then error(result, 0) end
+        return result
+    end
+    local function done(ok, cancelled)
+        finishDamageApplication(application, ok or cancelled)
+    end
+    if field and (a.sSubtargetPath or "") == "" then
+        local api, before = PF1AutoDamageAfter.interested()
+        if api then return PF1AutoDamageAfter.perform(frame, ticket, apply, done, api, before) end
+    end
+    -- Preserve the native tail for legacy, subtarget and unobserved applications.
+    PF1AutoDamageAfter.enter(frame)
+    local ok, result = pcall(apply, ...)
+    PF1AutoDamageAfter.finish(frame, ok, done)
+    if not ok then error(result, 0) end
     return result
 end
 
@@ -1018,6 +1106,11 @@ local function observeDamage(previous, source, target, roll, ...)
     if type(roll) ~= "table" then return previous(source, target, roll, ...) end
     local kind, id = marker(roll.sDesc)
     local ticket = damageTicket(kind, id, source, target)
+    if ticket then
+        ticket.damageKey = Data.rollKey(roll)
+        -- Fortification can rebuild the damage payload from JSON later.
+        roll.sPF1ADMarker = kind
+    end
     local path, id, trail = PF1AutoDamageAfter.origin(roll)
     local oldDesc, oldId = roll.sDesc, roll.sPF1ADDamageId
     if path and (not id or id == "0") then PF1AutoDamageAfter.stamp(roll, path, nextId(), trail) end
@@ -1045,6 +1138,7 @@ local function observeFortification(previous, defender, attacker, roll, ...)
     if application and application.targetKey then application.downBefore = downStatus(defender) end
     local frame = PF1AutoDamageAfter.begin(attacker, defender, desc, roll.bTower, nil, roll.aType, tonumber(roll.aTotal))
     roll.aMessagetext = visibleDesc(desc)
+    PF1AutoDamageAfter.enter(frame)
     local old, oldFortification = rDamageApplication, rFortification
     rDamageApplication = application or old
     rFortification = { source = attacker, target = defender, desc = roll.aMessagetext }
@@ -1156,7 +1250,6 @@ function answerSequence(id, action, target, alreadyClosing)
         return
     end
     sequence.decision = nil
-    Data.release(decision.lease)
     if decision.window and not alreadyClosing then decision.window.close() end
     if rSequence == sequence then defer(function() PF1AutoDamage.advance(sequence) end) end
 end
@@ -1202,6 +1295,10 @@ function advance(sequence)
         return
     end
     local ticket = newAttempt(sequence.source, target, route, step.label, sequence)
+    ticket.startedDown = downStatus(target)
+    ticket.producer = step.weaponPath
+    ticket.swing = sequence.index
+    Data.initializeLink(ticket.context, {}, function(_, _, problem) endSwing(ticket, problem) end)
     if step.weaponPath then
         local trail = PF1AutoDamageAfter.chain(roll.sDesc)
         local reason
@@ -1217,7 +1314,7 @@ function advance(sequence)
     setMarker(roll, "Q", ticket.id)
     Data.associate(ticket.lease, sequence.source, roll, target)
     local ok, err = pcall(ActionsManager.actionDirect, sequence.source, "attack", { roll }, { { target } })
-    if not ok then
+    if not ok or err == false then
         rSequence = nil
         complete(ticket)
         tell("The native attack roll failed. Full Attack stopped.")
@@ -1227,7 +1324,7 @@ end
 
 local function startSequence(source, steps, firstTarget, fixedTarget)
     if rSequence then tell("Finish the current Full Attack or use /autofullattack stop."); return end
-    rSequence = { source = source, sourceKey = PF1AutoDamageRecords.sourceKey(source), steps = steps,
+    rSequence = { id = nextId(), source = source, sourceKey = PF1AutoDamageRecords.sourceKey(source), steps = steps,
         index = 1, firstTarget = firstTarget, fixedTarget = fixedTarget }
     PF1AutoDamage.advance(rSequence)
 end
@@ -1352,7 +1449,7 @@ local function nativeMultiAction(previous, drag, source, kind, rolls, ...)
     PF1AutoDamageCasts.prepare(source, rolls, spellActionPath("cast"))
     if kind == "attack" then prepareAttackGroup(source, nil, rolls) end
     prepareDamageGroup(source, nil, rolls)
-    if not drag and kind == "attack" and source and select(1, ...) == nil
+    if not drag and kind == "attack" and source and (...) == nil
         and sequenceNative(source, rolls, automaticTarget(source)) then return end
     return previous(drag, source, kind, rolls, ...)
 end
@@ -1386,7 +1483,7 @@ local function nativeDirect(previous, source, kind, rolls, targets, ...)
         if rResultFrame then noteFollowUp(source, targets, rolls[1]) end
         PF1AutoDamageCasts.noteFollowUp(source, targets, rolls[1])
     end
-    if kind == "attack" and source and type(rolls) == "table" and #rolls > 1 and select(1, ...) == nil then
+    if kind == "attack" and source and type(rolls) == "table" and #rolls > 1 and (...) == nil then
         local target = targets and explicitTarget(targets)
         if not targets then target = automaticTarget(source) end
         if sequenceNative(source, rolls, target) then return end
@@ -1458,8 +1555,15 @@ local function fullAttack(_, parameter)
         -- Recovery for canceled dice or another extension handling the rest of
         -- a roll without the native callback. The in-flight hit will not reroll.
         if rSequence.current then
-            Data.cancel(rSequence.current.context)
-            complete(rSequence.current)
+            local ticket = rSequence.current
+            if Data.blocked(ticket.context) then
+                tell("Resolve the pending reaction before advancing the Full Attack.")
+                return
+            end
+            rSequence.current = nil
+            Data.cancel(ticket.context)
+            complete(ticket)
+            defer(function() PF1AutoDamage.advance(ticket.sequence) end)
         else
             PF1AutoDamage.advance(rSequence)
         end

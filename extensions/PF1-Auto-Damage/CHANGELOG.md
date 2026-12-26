@@ -1,5 +1,12 @@
 # Auto Damage changelog
 
+## 1.6.0
+
+- Publish unmitigated health proposals and receive exact setter observations from Trigger & Reaction Manager 0.1.8. Wait for State v1 decisions and preserve the original roll.
+- Carry verified attack, weapon, sequence and roll evidence through linked damage. Project actual health, component totals and applied values for Power Words 2.2.0.
+- Drain each swing's leases before continuing, recheck target status and handle cancellation, duplicate delivery and nested links. Keep existing After Damage percentages pending migration.
+- Add restricted Lua integration tests with optional CoreRPG setter calls. Live Fantasy Grounds testing remains outstanding.
+
 ## 1.5.1
 
 Added native NPC routine enumeration and explicit-target component dispatch with context completion and prompt visibility.

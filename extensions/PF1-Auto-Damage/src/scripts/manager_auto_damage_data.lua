@@ -1,3 +1,4 @@
+local ipairs = ipairs or PF1AutoDamageRecords.ordered
 -- Session-local action data. Native rolls carry only opaque identifiers.
 local tContexts, tThrows, tWaiting, tSamples, tListeners = {}, {}, {}, {}, {}
 local rBatch, rResult, sActive, sDispatch, sLocalPrefix
@@ -26,6 +27,11 @@ end
 
 function contextOf(key)
     return keyContext(key)
+end
+
+function expiredLocal(key)
+    local id = keyContext(key)
+    return id and sLocalPrefix and id:match("^(.*)%-") == sLocalPrefix and not tContexts[id]
 end
 
 function makeKey(id)
@@ -185,7 +191,7 @@ function associate(lease, source, rolls, targets)
     return true
 end
 
-local function diceResults(dice)
+function diceResults(dice)
     if type(dice) ~= "table" or #dice == 0 then return end
     local resolved = {}
     for _, die in ipairs(dice) do
@@ -203,6 +209,7 @@ end
 function initializeLink(id, options, callback)
     local context = tContexts[id]
     context.complete, context.producer = callback, options.producer
+    context.parent, context.opportunity = options.parent, options.opportunity
     if options.seed then
         local seed = options.seed
         local source, actor = participant(context, seed.actor)
@@ -210,6 +217,12 @@ function initializeLink(id, options, callback)
             actor.LAST = { SOURCE = source, TYPE = seed.kind, TOTAL = seed.total, DICE = diceResults(seed.dice) }
         end
     end
+end
+
+-- Only the host executor can bind a reaction to an isolated link context.
+function reaction(id)
+    local context = tContexts[id]
+    if context then return context.parent, context.opportunity end
 end
 
 function isProducer(id, path)
@@ -356,6 +369,7 @@ function publish(source, target, roll, result, damage, id, key)
     local record = (sample and sample.records[sourceId]) or (actor.key == key and actor.LAST)
         or { SOURCE = source and sourceId or nil, TYPE = roll.sType }
     if sample then sample.records[sourceId] = record end
+    record.ROLLID = key
     actor.key, actor.LAST = key, record
     local targetId = participant(context, target)
     eachTarget(target, function(value) describeTarget(record, participant(context, value)) end)
@@ -454,8 +468,8 @@ function unwait(kind, key, source, target)
     return endWait(receiptId(kind, key, actorId(source), actorId(target)))
 end
 
-function acknowledge(kind, key, source, target)
-    local sourceId, targetId = actorId(source), actorId(target)
+function acknowledge(kind, key, source, target, sourceId, targetId)
+    sourceId, targetId = sourceId or actorId(source), targetId or actorId(target)
     local id = receiptId(kind, key, sourceId, targetId)
     if not id or endWait(id) or not Session.IsHost or not OOBManager or not Comm.deliverOOBMessage then return end
     local context = tContexts[keyContext(key)]
@@ -469,6 +483,23 @@ function acknowledge(kind, key, source, target)
     if not context.receipts then context.receipts = {} end
     context.receipts[id] = { owner = owner, message = { type = sReceipt, stage = kind, key = key,
         source = sourceId, target = targetId } }
+end
+
+-- Keep leases opaque to gate providers. A nil event clears the binding.
+function bindReaction(lease, event)
+    local context = type(lease) == "table" and tContexts[lease.id]
+    if not context or not context.leases[lease] then return false end
+    lease.event = event
+    return true
+end
+
+function blocked(id)
+    local context = tContexts[id]
+    if not context then return false end
+    for lease in pairs(context.leases) do
+        if lease.event then return true end
+    end
+    return false
 end
 
 function cancel(id)
@@ -487,6 +518,15 @@ function cancel(id)
         end
     end
     tContexts[id] = nil
+    -- Invalidate the producer first. Releasing a prompt can synchronously
+    -- call a continuation, which must see that its action was abandoned.
+    local api = Session.IsHost and PF1TR and PF1TR.version == 1 and PF1TR.api
+    if api and api.resume then
+        for lease in pairs(context.leases) do
+            if lease.event then pcall(api.resume, lease.event) end
+        end
+    end
+    PF1AutoDamage.abandon(id)
     if context.complete then pcall(context.complete, nil, id, "Context cancelled") end
     log("cleanup (canceled)", id)
     return true
@@ -575,8 +615,16 @@ local function launch(previous, source, targets, roll, ...)
         if id and not job.targets[id] then job.targets[id], job.remaining = true, (job.remaining or 0) + 1 end
     end)
     keepSample(key)
+    if Session.IsHost and roll.sPF1ADDamageRecord then
+        tSamples[key].source, tSamples[key].damagePath = actorId(source), roll.sPF1ADDamageRecord
+    end
     tThrows[key] = job
     return launched(key, job, pcall(previous, source, targets, roll, ...))
+end
+
+function damageOrigin(key, sourceId)
+    local sample = tSamples[key]
+    if sample and sample.source == sourceId then return sample.damagePath end
 end
 
 local function beginResult(source, target, roll)
@@ -604,21 +652,28 @@ local function castSaveSource(roll)
     end
 end
 
+local function finishTarget(key, targetId, failed)
+    local job = tThrows[key]
+    if not job then return end
+    if targetId and job.targets[targetId] then
+        job.targets[targetId] = nil
+        job.remaining = job.remaining - 1
+    end
+    if failed or not targetId or not job.remaining or job.remaining <= 0 then finishThrow(key, job) end
+end
+
+-- An outer native gate may discard a result before resolve() runs.
+function discarded(roll, targetId)
+    finishTarget(rollKey(roll), targetId)
+end
+
 local function closeResult(frame, desc, ok, ...)
     local roll, source, target = frame.roll, frame.source, frame.target
     if ok and not frame.published then publish(source, target, frame.resolved or roll, nil, nil, frame.lease.id, frame.key) end
     if frame.saveRequest and (not ok or (...) == false) then unwait("save", frame.key, source, target) end
     if desc then roll.sDesc = desc end
     rResult, rBatch, sDispatch, sActive = frame.previous, frame.batch, frame.dispatch, frame.active
-    local job = tThrows[frame.key]
-    if job then
-        local targetId = actorId(target)
-        if targetId and job.targets[targetId] then
-            job.targets[targetId] = nil
-            job.remaining = job.remaining - 1
-        end
-        if not ok or not targetId or not job.remaining or job.remaining <= 0 then finishThrow(frame.key, job) end
-    end
+    finishTarget(frame.key, actorId(target), not ok)
     dropSample(frame.key)
     release(frame.lease)
     if not ok then error((...), 0) end

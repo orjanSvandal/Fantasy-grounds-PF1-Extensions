@@ -1,6 +1,6 @@
 # Auto Damage
 
-Current version: 1.5.1
+Current version: 1.6.0
 
 Copy the .ext to the Fantasy Grounds data folder under `extensions/`. Replace any earlier copy before enabling it. See [installation](../../README.md#installation).
 
@@ -15,3 +15,17 @@ The public [action data API](src/PF1-Auto-Damage-Action-Data-API.md) provides re
 Native adapters include `ActionAttack` and health/damage callbacks, weapon and spell roll builders, `CombatManager2.parseAttackLine`, and `ActionsManager` dispatch, result and output handling. Other extensions that replace these callbacks or redirect targets can affect follow-ups or data capture.
 
 Version 1.5.0 exposes optional [external link execution](src/PF1-Auto-Damage-Action-Data-API.md#external-links-in-150), private stored-roll seeds and a completion callback for participating work. Auto Damage has no dependency on a reaction manager.
+
+## State changes in 1.6.0
+
+Use Trigger & Reaction Manager 0.1.8 for blocking health and related effect events. Power Words 2.2.0 adds historical conditions. See the [producer contract and configuration handover](src/PF1-Auto-Damage-Action-Data-API.md#state-change-in-160) for timing, examples and compatibility. The existing After Damage percentage remains enabled for saved links.
+
+### Verification
+
+Run `lua5.1 tests/auto_damage.lua` from the repository root. The optional `FG_NATIVE` directory enables CoreRPG's type decoder, damage decoder and health setter. The integration fixture exercises real extension scripts with simulated actors, mitigation, dice, prompts and delivery. The inspected CoreRPG, PFRPG and 3.5E references announce 2026-10-06. No live Unity build has been verified for this release.
+
+Repeat in disposable PFRPG and 3.5E campaigns and record the Unity build and installed ruleset revisions.
+
+1. Compare standalone attacks, healing and Full Attack against a run with TRM 0.1.8, Power Words 2.2.0 and Combat Rewind 1.4.2. Include a linked PC sheet and an NPC, temporary HP, mixed damage, resistance, fortification, a critical confirmation, Cast, manual application and conversion healing. Check for one observed event per actual setter.
+2. Change mitigation or heal during Before. Verify the same dice are committed once. Heal during After and compare live HP with the frozen crossing. Exercise the generic melee example, a nested AoO, a second target, target deletion, Continue, retarget and cancel.
+3. Connect an owning player. Check tower privacy, Ask, automatic decline, GM Decline All, disconnect, delayed receipts and cancellation. Verify CT and PC sheet cross-link timing and that no prompts appear during restoration. Repeat a Combat Minion turn and check that it advances once.

@@ -24,6 +24,7 @@ jobs:
       - name: Test trigger and reaction processing
         run: |
           lua5.1 tests/reactions.lua
+          lua5.1 tests/auto_damage.lua
           lua5.1 extensions/PF1-Trigger-Reaction-Manager/tests/state.lua
       - name: Exercise minion combat turns
         run: lua5.1 tests/minion.lua

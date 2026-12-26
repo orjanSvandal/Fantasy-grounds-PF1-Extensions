@@ -1,5 +1,10 @@
 # Trigger & Reaction Manager changelog
 
+## 0.1.8
+
+- Hand matching native setter and CT observations to Auto Damage 1.6.0 once, including when a Before prompt outlives the native apply stack. Keep automatic observation for unclaimed changes.
+- Pass host parent and AoO context to linked actions, release discarded native rolls, bind cancellable leases and defer final notifications for pending health applications. No saved record or State v1 schema changes.
+
 ## 0.1.7
 
 - Add host state v1 with separate proposed and committed endpoints, category/property indexes, private transient history and producer continuations on the existing reaction queue.

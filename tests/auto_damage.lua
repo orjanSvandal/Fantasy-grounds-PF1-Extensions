@@ -1,0 +1,540 @@
+-- Real host registry, State observer, native gates, link dispatch, queue and
+-- Power Words. Simulate CT links, a dice engine and native mitigation.
+local function script(name, file)
+    local env = setmetatable({}, { __index = function(_, key)
+        if key ~= "ipairs" and key ~= "select" and key ~= "unpack" and key ~= "os"
+            and key ~= "require" and key ~= "setmetatable" then return _G[key] end
+    end })
+    _G[name] = env
+    setfenv(assert(loadfile(file)), env)()
+    return env
+end
+local function packageScripts(name)
+    local root = "extensions/PF1-" .. name .. "/src/"
+    local xml = assert(io.open(root .. "extension.xml"))
+    for name, file in xml:read("*a"):gmatch('<script name="(.-)" file="(.-)"') do script(name, root .. file) end
+    xml:close()
+end
+local function noop() end
+local ct = "combattracker.list."
+local a, b, c = {id=ct.."a",hp=40}, {id=ct.."b",hp=20}, {id=ct.."c",hp=30}
+local nodes, handlers, events, commands, changes, messages = {}, {}, {}, {}, {}, {}
+for _, actor in ipairs({a,b,c}) do
+    nodes[actor.id] = actor
+    local id = actor.id .. ".weaponlist.blade"
+    nodes[id] = { id=id, name="Blade", properties="keen" }
+end
+local function path(v) return type(v)=="table" and v.id or v end
+local function node(v) return nodes[path(v)] end
+local function update(t,k,v)
+    t[k] = v
+    local onUpdate=changes[ct.."*."..k.."onUpdate"] or noop
+    onUpdate({id=t.id.."."..k})
+end
+local scans, statusReads, effects = 0, 0, {}
+DB = {getPath=path, findNode=node, getChild=function(n,k) return node(n)[k] end, getOwner=noop,
+    addHandler=function(k,ev,fn) changes[k..ev]=fn end,
+    getValue=function(n,k,default) return (node(n) or {})[k] or default end,
+    getChildList=function(p) return effects[p] or {} end}
+ActorManager = {resolveActor=node, getCTNode=node, getCreatureNode=node, getCTNodeName=path,
+    getCreatureNodeName=path, getDisplayName=path, isPC=function() return false end, hasCT=node}
+ActorHealthManager = {getHealthStatus=function(v)
+    statusReads = statusReads+1
+    return node(v).status or "Healthy"
+end}
+CombatManager = {getCombatantNodes=function() scans=scans+1; return {a,b,c} end, isCTHidden=noop}
+EffectManager = {hasCondition=function(v,key) return key=="Prone" and effects[path(v)..".effects"]~=nil end}
+TargetingManager = {getFullTargets=function() return {b} end}
+Session = {IsHost=true, RulesetName="PFRPG"}
+DataCommon = {isPFRPG=function() return Session.RulesetName=="PFRPG" end}
+OptionsManager = {getOption=function() return "always" end}
+Comm = {registerSlashHandler=function(k,f) commands[k]=f end, deliverChatMessage=noop,
+    addChatMessage=function(msg) messages[#messages+1]=msg.text end}
+local mail, sent = {}, {}
+OOBManager = {registerOOBMsgHandler=function(key,fn) mail[key]=fn end}
+Comm.deliverOOBMessage=function(msg,owner) sent[#sent+1]={msg=msg,owner=owner} end
+local pause
+Interface = {openWindow=function()
+    return {loadPause=function(id,_,_,why) pause={id=id,why=why} end, close=function() pause=nil end}
+end}
+GameManager = {addEventFunction=function(k,fn)
+        events[k]=events[k] or {}; table.insert(events[k],fn)
+    end, callEventFunctions=function(k,...) for _,fn in ipairs(events[k] or {}) do fn(...) end end,
+    hasOption=function(k) return k=="nonlethal" end,
+    setRecordFieldValue=function(t,k,_,v) update(t,k,v) end}
+local attacks, rolls, writes, packets = {}, 0, 0, {}
+ActionsManager = {getResultHandler=function(k) return handlers[k] end,
+    registerResultHandler=function(k,f) handlers[k]=f end,
+    actionDirect=function(s,_,rs,targets)
+        GameManager.callEventFunctions("onActionPostTargeting",s,targets,rs)
+        for _,r in ipairs(rs) do ActionsManager.roll(s,targets[1],r) end
+    end, roll=function(s,targets,r)
+        if r.sType=="attack" then attacks[#attacks+1]={source=s,target=targets[1],roll=r}
+        else rolls=rolls+1 end
+        ActionsManager.resolveAction(s,targets[1],r)
+    end, resolveAction=function(s,t,r) handlers[r.sType](s,t,r) end}
+CharManager = {getWeaponAttackRollStructures=function(n) return a,{label=n.name,range="M"} end,
+    getWeaponDamageRollStructures=function() return a,{label="Blade",clauses={{}}} end}
+ActionCore = {isActionText=noop}
+ActionAttack = {getRoll=function(_,act)
+    return {sType="attack",sDesc=act.label,sRange=act.range,nTotal=25,aDice={{type="d20",result=17}}}
+end}
+ActionAttack.handleApplyAoO=function(msg) node(msg.sSourceNode).aoo=node(msg.sSourceNode).aoo+1 end
+handlers.attack=function(_,_,r) r.sResult=r.sDesc:match("^Bite") and "crit" or "hit" end
+ActionDamageD20 = {getRoll=function(_,act)
+    return {sType="damage",sDesc=act.label,nTotal=12,nMod=4,aDice={{type="d8",result=8}}}
+end, notifyApplyDamage=function(s,t,r)
+    packets[#packets+1]={source=s,target=t,roll=r}
+end}
+handlers.damage=function(s,t,r) ActionDamageD20.notifyApplyDamage(s,t,r) end
+local function setter(t,r,data)
+    local hp=data.tHealth.hp
+    update(t,"wounds",hp.nWounds)
+    update(t,"hptemp",hp.nTemp)
+    update(t,"nonlethal",hp.nNonlethal)
+end
+local native=os.getenv("FG_NATIVE")
+if native then setter=script("HealthReference",native.."/CoreRPG/scripts/manager_action_health_d20.lua").applySetHealthDefault end
+ActionHealthD20 = {applySetHealth=function(t,r,data)
+    if r.status then t.status=r.status end
+    setter(t,r,data)
+end, apply=function(s,t,r)
+    writes=writes+1
+    local temp,wounds,nl=t.hptemp or 0,t.wounds or 0,t.nonlethal or 0
+    local damage = r.nTotal
+    if r.sType=="heal" then wounds=math.max(0,wounds-damage)
+    else
+        damage=math.max(0,damage-(t.dr or 0))
+        local lethal=damage-(r.nl or 0)
+        r.tResults={fire={nBase=r.nTotal-(r.nl or 0),nTotal=lethal,nResist=t.dr},
+            nonlethal={nTotal=r.nl or 0}}
+        damage=math.max(0,lethal-temp)
+        temp,wounds,nl=math.max(0,temp-lethal),wounds+damage,nl+(r.nl or 0)
+    end
+    ActionHealthD20.applySetHealth(t,r,{sType=r.sType,nAdjustedDamage=damage,nNonlethalDamage=r.nl,
+        tHealth={hp={nWounds=wounds,nTemp=temp,nNonlethal=nl}}})
+    if r.fail then error("post-set failure") end
+    if r.effect then
+        local list=t.id..".effects"
+        local id=list..".prone"
+        nodes[id]={id=id,label="Prone",isactive=1}
+        effects[list]=r.effect=="add" and {nodes[id]} or nil
+        changes[ct.."*.effectsonChildDeleted"]({id=list})
+    end
+    if r.sType=="damage" then GameManager.callEventFunctions("onDamagePostResolve",s,t,r) end
+    if r.heal then ActionHealthD20.apply(nil,t,{sType="heal",nTotal=r.heal,sDesc="[HEAL]"}) end
+end}
+if native then
+    ActionHealthD20.applyGetType=HealthReference.applyGetType
+    ActionHealthD20.applyDecodeDamage=HealthReference.applyDecodeDamage
+end
+local function receive()
+    local p=assert(table.remove(packets,1),table.concat(messages," / "))
+    ActionHealthD20.apply(p.source,p.target,p.roll)
+    return p
+end
+packageScripts("Auto-Damage")
+packageScripts("Trigger-Reaction-Manager")
+packageScripts("Power-Words")
+TRNative.onInit()
+local ad,d,pw=PF1AutoDamage,PF1AutoDamageData,PF1StatEffects
+ad.onTabletopInit()
+local function step(label,range)
+    return {label=label, attack={label=label,range=range},damage={label=label,clauses={{}}}}
+end
+local bite,bow=step("Bite","M"),step("Bow","R")
+local function full() ad.runRoutine(a,{steps={bite,bow}}) end
+local complete=0
+local function single()
+    return assert(ad.executeNPCStep(a,b,bite,false,function(_,problem) assert(not problem,problem); complete=complete+1 end))
+end
+single()
+receive()
+assert(complete==1 and writes==1 and not next(packets))
+TRRecords.install,TRPrompt.install,TRPrompt.close=noop,noop,noop
+TRRecords.live=function() return true end
+TRRecords.ct=path
+TRRecords.relation=function(owner,id) return owner==id and "self" or "enemy" end
+TRRecords.count=function() return 0 end
+local spent=0
+TRRecords.spend=function() spent=spent+1 end
+TRPrompt.user=function() return "Ada" end
+local prompt
+TRPrompt.offer=function(e,p) prompt={e=e,p=p} end
+TRManager.onTabletopInit()
+local api=PF1TR.api
+local st=api.state
+assert(PF1StatHistory.register())
+local function add(id,phase,event,category,property)
+    return api.register({id=id,owner=a.id,enabled=true,event=event or "state",phase=phase,
+        category=category or "health",property=property,captureOwnerHealth=true})
+end
+local function current(kind,phase)
+    assert(prompt and not prompt.e.finished and prompt.e.event==kind and prompt.e.phase==phase,table.concat(messages," / "))
+    return prompt.e.id
+end
+local function decline()
+    local old=prompt
+    assert(api.declinePlayers()==1)
+    assert(not api.answer(old.e.id,old.p.key,"Ada",{}))
+end
+local function check(id,expression)
+    local passed,why=pw.evaluateCondition(expression,nil,id)
+    assert(passed,why or expression)
+end
+local function reset()
+    assert(not next(api.pending()) and #packets==0,table.concat(messages," / "))
+    st.suppress(function()
+        b.status,b.dr=nil,nil
+        update(b,"wounds",15); update(b,"hptemp",2); update(b,"nonlethal",0)
+    end)
+end
+local n=api.stats.published
+single()
+receive()
+assert(complete==2 and scans==0 and statusReads==0 and api.stats.published==n)
+print("Standalone and cold State path passed under restricted Lua")
+add("attack","before","attack")
+add("before","before")
+add("after","after")
+reset()
+full()
+assert(#attacks==3 and current("attack","before") and #packets==0)
+decline()
+assert(#packets==1 and packets[1].roll.bCritical)
+local oldRolls,oldWrites=rolls,writes
+local packet=receive()
+ActionHealthD20.apply(packet.source,packet.target,packet.roll)
+local before=current("state","before")
+local proposal=assert(st.history(before))
+assert(proposal.proposed.hp==-5 and proposal.before.hp==5 and not proposal.after and writes==oldWrites)
+check(before,"PROPOSED.T.HP = -5")
+assert(not pw.evaluateNumber("ACTION.DAMAGEAPPLIED",nil,before))
+st.suppress(function() update(b,"hptemp",3) end)
+b.dr=3
+decline()
+local after=current("state","after")
+local h=assert(st.history(after,"after"))
+ActionHealthD20.apply(packet.source,packet.target,packet.roll)
+commands.autofullattack(nil,"next")
+assert(h.producer=="pf1ad" and h.source==a.id and h.target==b.id and h.key==proposal.key)
+assert(h.attack=="melee" and h.context.attackLabel=="Bite" and h.context.critical and h.context.attackTotal==25)
+assert(h.action==proposal.action and h.context.attackRoll~=h.context.damageRoll and h.context.swing==1)
+assert(h.context.components.fire.resisted==3 and h.context.components.nonlethal.total==0)
+assert(h.before.temp==3 and h.before.hp==5 and h.after.temp==0 and h.after.hp==-1 and not h.proposed)
+assert(h.actors[a.id].before.hp==40 and h.roles.OWNER==a.id)
+assert(rolls==oldRolls and writes==oldWrites+1 and #attacks==3)
+check(after,"ACTION.TOTAL = 12")
+check(after,"[ACTION.VALUE:RESOLVED] = 9")
+check(after,"[ACTION.VALUE:TEMPABSORBED] = 3")
+check(after,"[ACTION.VALUE:HPREDUCTION] = 6")
+check(after,"ACTION.DAMAGEAPPLIED * 100 >= ACTION.HPBEFORE * 50")
+check(after,"BEFORE.T.HP >= 0")
+check(after,"AFTER.T.HP < 0")
+local parent=h.context.autoDamage
+assert(d.getValue(parent,a,"DAMAGEAPPLIED",b)==9)
+api.remove("before")
+api.remove("attack")
+ActionHealthD20.apply(nil,b,{sType="heal",nTotal=6,sDesc="[HEAL]"})
+local heal=current("state","after")
+assert(heal~=after and not st.history(heal).source and st.history(heal).after.hp==5)
+check(heal,"[ACTION.VALUE:HEALING] = 6")
+check(after,"AFTER.T.HP = -1")
+assert(api.resume(heal) and #attacks==3)
+assert(api.resume(after) and not api.resume(after) and #attacks==4 and not d.isActive(parent))
+receive()
+local second=st.history(current("state","after"))
+assert(second.attack=="ranged" and second.context.swing==2 and second.parentAction==h.parentAction)
+assert(second.key~=h.key and second.context.damageRoll~=h.context.damageRoll and not second.context.critical)
+decline()
+assert(ad.npcReady() and not st.history(after))
+print("Full Attack, attack gate, actual setter, reaction revalidation and frozen Power Words history passed")
+
+-- A reaction attack by the same actor, interrupted in turn by another
+-- actor's attack. Use three real link contexts and a different target.
+api.remove("after")
+reset()
+Session.RulesetName="3.5E"
+local threshold={
+    {kind="powerwords_state",value="BEFORE.T.HP >= 0"},
+    {kind="powerwords_state",value="AFTER.T.HP < 0"},
+    {kind="powerwords_state",value="[ACTION.VALUE:MELEE] = 1"},
+}
+api.register({id="crossing",owner=a.id,enabled=true,event="state",phase="after",category="health",
+    property="hp",source="self",conditions=threshold,link="attack:weaponlist.blade",destination="target"})
+local count=#attacks
+full()
+receive()
+local outer=current("state","after")
+local outerID=st.history(outer).context.autoDamage
+local function accept(key)
+    local p=prompt
+    assert(api.answer(p.e.id,p.p.key,"Ada",{[key]=true}))
+end
+c.aoo,c.aoomax=0,1
+api.register({id="counter",owner=c.id,costs={aoo=1},enabled=true,event="attack",phase="before",link="attack:weaponlist.blade",
+    destination="source",source="enemy"})
+accept("crossing")
+local middle=current("attack","before")
+assert(api.parent(middle).id==outer and #attacks==count+2)
+local middleID=d.contextOf(d.rollKey(attacks[#attacks].roll))
+assert(middleID~=outerID and d.getValue(middleID,a,"TOTAL")==12)
+add("observe","after")
+accept("counter")
+assert(#attacks==count+3 and attacks[#attacks].source==c and attacks[#attacks].target==a,table.concat(messages," / "))
+receive()
+local inner=current("state","after")
+local child=st.history(inner)
+assert(child.parent==middle and child.parentReaction=="counter" and child.source==c.id)
+assert(c.aoo==1 and child.context.opportunity)
+assert(child.context.weaponPath==c.id..".weaponlist.blade" and child.context.properties=="keen")
+assert(child.context.autoDamage~=outerID and child.context.autoDamage~=middleID)
+assert(d.getValue(outerID,a,"DAMAGEAPPLIED",b)==12 and st.history(outer).after.hp==-5)
+decline()
+assert(#packets==1 and not api.context(middle) and d.isActive(outerID))
+receive()
+local linked=st.history(current("state","after"))
+assert(linked.parent==outer and linked.context.autoDamage==middleID and linked.context.attackLabel=="Blade")
+api.remove("counter")
+decline()
+assert(#attacks==count+4 and not d.isActive(outerID) and not d.isActive(middleID))
+receive()
+decline()
+api.remove("crossing")
+print("Nested attack links, distinct sources and targets, owner threshold and private Stored Roll seeds passed")
+
+-- Same target, separate applications. A manual notification must never borrow
+-- a recent attack. Zero survives a temp-only and nonlethal application.
+reset()
+b.dr=2
+ActionHealthD20.apply(a,b,{sType="damage",sDesc="manual",nTotal=9,nl=5})
+local manual=current("state","after")
+local raw=st.history(manual)
+assert(not raw.attack and not raw.context.attackRoll and not raw.context.weaponPath)
+check(manual,"[ACTION.VALUE:HPREDUCTION] = 0")
+check(manual,"[ACTION.VALUE:NONLETHALAPPLIED] = 5")
+check(manual,"[ACTION.VALUE:TEMPABSORBED] = 2")
+check(manual,"ACTION.DAMAGEAPPLIED = 7")
+decline()
+ActionHealthD20.apply(b,b,{sType="damage",sDesc="self",nTotal=2})
+assert(not next(api.pending()))
+ActionHealthD20.apply(b,b,{sType="damage",sDesc="self",nTotal=3})
+assert(not st.history(current("state","after")).source)
+decline()
+local previous=api.stats.published
+st.suppress(function() ActionHealthD20.apply(a,b,{sType="damage",sDesc="restore",nTotal=5}) end)
+PF1CombatRewind={isRestoring=function() return true end}
+ActionHealthD20.apply(a,b,{sType="damage",sDesc="restore",nTotal=5})
+PF1CombatRewind=nil
+assert(not next(api.pending()) and api.stats.published==previous)
+reset()
+add("effect","after",nil,"effect")
+add("condition","after",nil,"condition","Prone")
+for _,operation in ipairs({"add","remove"}) do
+    local id=single()
+    packets[1].roll.effect=operation
+    receive()
+    decline()
+    local effect=st.history(current("state","after"))
+    assert(effect.category=="effect" and effect.after.present==(operation=="add") and effect.context.autoDamage==id)
+    decline()
+    local condition=st.history(current("state","after"))
+    assert(condition.category=="condition" and condition.after.Prone==(operation=="add") and d.isActive(id))
+    decline()
+    assert(not d.isActive(id))
+end
+api.remove("effect")
+api.remove("condition")
+print("Mitigation, temp, nonlethal, unattributed actions, restoration, effects and conditions passed")
+
+for _,choice in ipairs({"continue","retarget","cancel"}) do
+    reset()
+    count=#attacks
+    full()
+    packets[1].roll.status="Dying"
+    receive()
+    local pending=st.history(current("state","after"))
+    assert(not pause and pending.changed.status and pending.after.status=="Dying")
+    decline()
+    assert(pause and pause.why=="dying" and #attacks==count+1)
+    local key=pause.id
+    ad.answerSequence(key,choice,c)
+    ad.answerSequence(key,choice,c)
+    if choice~="cancel" then
+        assert(#attacks==count+2 and attacks[#attacks].target==(choice=="continue" and b or c))
+        receive()
+        decline()
+    else assert(#attacks==count+1) end
+    assert(ad.npcReady())
+end
+reset()
+add("pre","before")
+count=#attacks
+full()
+receive()
+local cancel=current("state","before")
+oldWrites=writes
+assert(api.resume(cancel,"cancel") and writes==oldWrites and #attacks==count+2)
+api.setAway("Ada",true)
+receive()
+assert(ad.npcReady() and not next(api.pending()) and writes==oldWrites+1 and spent==0)
+api.setAway("Ada",false)
+reset()
+full()
+receive()
+commands.autofullattack(nil,"stop")
+assert(not next(api.pending()))
+assert(ad.npcReady() and writes==oldWrites+1)
+api.remove("pre")
+api.remove("observe")
+assert(not next(api.pending()))
+print("Target pause choices, GM decline, auto decline, cancellation and stale responses passed")
+
+-- Recursively converted healing is a second application. Its actual endpoints
+-- are frozen before a prompt can change either event.
+reset()
+add("health","after")
+local id=single()
+packets[1].roll.heal=4
+receive()
+local hit=st.history(current("state","after"))
+assert(hit.after.hp==-5 and hit.context.DAMAGEAPPLIED==12 and hit.context.HPAFTER==-5)
+assert(b.wounds==21 and d.isActive(id))
+decline()
+local converted=st.history(current("state","after"))
+assert(converted.before.hp==-5 and converted.after.hp==-1 and not converted.source and d.isActive(id))
+decline()
+assert(not d.isActive(id))
+
+-- Independent target receipts in reverse order, including a blocked native
+-- damage/apply gate, must preserve both actor identities.
+reset()
+local ids={}
+add("apply","apply","damage")
+for _,t in ipairs({b,c}) do
+    ids[t]=ad.executeNPCStep(a,t,bow,false,function() ids[t]=nil end)
+end
+packets[1],packets[2]=packets[2],packets[1]
+for _,t in ipairs({c,b}) do
+    receive()
+    current("damage","apply")
+    decline()
+    local outcome=st.history(current("state","after"))
+    assert(outcome.target==t.id and outcome.context.autoDamage==ids[t] and outcome.attack=="ranged")
+    decline()
+    assert(not ids[t])
+end
+api.remove("apply")
+api.remove("health")
+reset()
+add("gate","before","attack")
+full()
+local stale=current("attack","before")
+commands.autofullattack(nil,"stop")
+assert(not api.context(stale) and not api.resume(stale) and not next(packets) and ad.npcReady())
+full()
+nodes[b.id]=nil
+decline()
+assert(pause and pause.why=="gone" and not next(packets))
+nodes[b.id]=b
+ad.answerSequence(pause.id,"cancel")
+api.remove("gate")
+reset()
+add("after","after")
+full()
+oldWrites=writes
+packets[1].roll.fail=true
+local failed=packets[1]
+assert(not pcall(receive))
+assert(st.history(current("state","after")).context.DAMAGEAPPLIED==12)
+decline()
+ActionHealthD20.apply(a,b,failed.roll)
+assert(writes==oldWrites+1 and not next(api.pending()) and ad.npcReady())
+print("Nested conversion, native application barrier, concurrent targets, deleted target and error recovery passed")
+
+-- Simulate player and host callback paths on the same test runtime. No
+-- client-supplied melee or weapon claim should be credited by the host.
+reset()
+DB.getOwner=function(n) if n==a then return "Ada" end end
+count=#attacks
+Session.IsHost=false
+full()
+Session.IsHost=true
+assert(#packets==1 and packets[1].roll.sPF1ADMarker=="S")
+packets[1].roll.sRange="M"
+packets[1].roll.sPF1ADLabel="Counterfeit"
+receive()
+local remote=st.history(current("state","after"))
+assert(not remote.attack and not remote.context.attackRoll and #sent==0)
+decline()
+assert(#sent==1 and sent[1].owner=="Ada" and #attacks==count+1)
+local receipt=sent[1].msg
+assert(receipt.outcome=="applied" and not receipt.context and not receipt.total)
+Session.IsHost=false
+mail[receipt.type](receipt)
+mail[receipt.type](receipt)
+Session.IsHost=true
+assert(#attacks==count+2 and #packets==1)
+receive()
+decline()
+Session.IsHost=false
+mail[receipt.type](sent[2].msg)
+Session.IsHost=true
+assert(ad.npcReady() and not next(api.pending()))
+print("Player-held sequence, host-only State, identifier-only receipt and duplicate acknowledgment passed")
+
+-- Existing After Damage uses an inclusive effective-HP denominator. The
+-- saved route must launch only after the State barrier and only once.
+DB.getOwner=noop
+local blade=nodes[a.id..".weaponlist.blade"]
+local follow=a.id..".weaponlist.other"
+nodes[follow]={id=follow,name="Other"}
+blade.pf1ad_after_damage="damage:weaponlist.other"
+for _,threshold in ipairs({50,51}) do
+    reset()
+    blade.pf1ad_after_percent=threshold
+    st.suppress(function() update(b,"hptemp",3) end)
+    b.dr=8
+    local done=0
+    local linkedID=assert(ad.executeLink(a,b,"attack:weaponlist.blade",{},function(_,_,err)
+        assert(not err,err)
+        done=done+1
+    end))
+    receive()
+    local changed=current("state","after")
+    assert(st.history(changed).context.damagePath==blade.id and done==0 and #packets==0)
+    check(changed,"ACTION.DAMAGEAPPLIED * 100 = ACTION.HPBEFORE * 50")
+    decline()
+    if threshold==50 then
+        assert(#packets==1 and done==0)
+        receive()
+        assert(st.history(current("state","after")).context.damagePath==follow)
+        decline()
+    end
+    assert(#packets==0 and done==1 and not d.isActive(linkedID))
+end
+print("Saved percentage links and exact inclusive Power Words equivalent passed")
+
+-- The State producer does not need a Power Words evaluator.
+PF1StatEffects=nil
+reset()
+add("proposal","before")
+ActionHealthD20.apply(a,b,{sType="heal",sDesc="[HEAL]",nTotal=3})
+local healing=st.history(current("state","before"))
+assert(healing.proposed.hp==8 and healing.before.hp==5)
+decline()
+assert(st.history(current("state","after")).context.HEALING==3)
+decline()
+if native then
+    ActionHealthD20.apply(a,b,{sType="damage",sDesc="[DAMAGE] [TYPE: nonlethal (1d6=5)]",nTotal=5,nl=5})
+    local nl=st.history(current("state","before"))
+    assert(nl.proposed.nonlethal==5 and nl.proposed.hp==8 and nl.proposed.temp==2)
+    decline()
+    assert(st.history(current("state","after")).after.nonlethal==5)
+    decline()
+    ActionHealthD20.apply(a,b,{sType="heal",sDesc="[HEAL] [TEMP]",nTotal=8})
+    local grant=current("state","before")
+    assert(st.history(grant).proposed.temp==8 and api.resume(grant,"cancel"))
+end
+assert(not next(api.pending()))
+print("Healing and optional Power Words absence passed")

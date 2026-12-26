@@ -9,6 +9,18 @@ local tLegacySaves = { fortitude = true, reflex = true, will = true, headshot = 
 local tSpellLists = { "spellset", "weaponspellset", "itemspellset", "otherspellset" }
 local nChainLimit = 20
 
+-- Some Unity script environments omit ipairs.
+local function nextItem(list, index)
+    index = index + 1
+    if list[index] ~= nil then return index, list[index] end
+end
+
+function ordered(list)
+    return nextItem, list, 0
+end
+
+local ipairs = ipairs or ordered
+
 local function children(node, sName)
     if not node then return {} end
     if DB.getChildList then

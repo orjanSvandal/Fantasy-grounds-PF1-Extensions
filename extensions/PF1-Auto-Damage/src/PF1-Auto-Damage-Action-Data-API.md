@@ -100,3 +100,74 @@ After tabletop initialization, use these on the host. Keep returned tables local
 * `PF1AutoDamageRecords.npcChoices(actor, line)` expands one native CT string into ordered alternatives with label and steps. Each step contains the parser's attack, paired damage and label with counts and iteratives expanded. Reparse after edits.
 * `PF1AutoDamage.npcReady()` checks host dispatch, damage tracking, mode and Full Attack queue availability. `awaitingChoice()` reports host confirmation or retarget decisions across contexts.
 * `PF1AutoDamage.executeNPCStep(source, target, step, full, callback)` takes native CT actors, one returned step and a boolean for the FULL tag. The caller validates legality and orders components. Returns nil and reason on rejection, otherwise a context ID. Callback(id, problem) runs once at context cleanup, possibly inline. A problem requires manual review. Native actions already dispatched cannot be recalled. Missing receipts can leave a context pending. Observe independent reaction queues separately.
+
+## State Change in 1.6.0
+
+Use Auto Damage 1.6.0 and Trigger & Reaction Manager (TRM) 0.1.8 together on the host. Power Words 2.2.0 is optional. TRM 0.1.7 has State v1 but lacks the observer handoff, deferred final notification and discarded-roll callback. Upgrade both packages for the blocking After path. No new campaign records are needed. Definitions are currently programmatic.
+
+### Producer timing and lifetime
+
+* The host checks `PF1TR.version == 1`, `PF1TR.api.state.version == 1`, `state.interested(category, phase [, property])` and `state.suppressed(targetCT, "health")`. No polling, additional tracker scan or historical store is involved. Power Words need not be installed. Auto Damage Off disables automated links. Native health observation can still run.
+* The existing TRM damage or healing **apply** gate runs first. At entry to the wrapped `ActionHealthD20.apply(source, target, roll)`, a health **before** proposal describes the incoming total against current health. This is before targeted effects, damage reduction, resistance, multipliers, nonlethal overflow and other native adjustments. It includes basic temporary HP absorption, identifiable nonlethal amounts, ordinary healing or a temporary HP grant as applicable. It cannot predict status. Unsupported types, missing readings, subtargets and legacy text callbacks have no numeric proposal. A property that only changes during mitigation may have After alone.
+* `state.publish(change, done)` returns a host event ID or nil and a reason. Only `done(status, eventId)` advances an accepted event, inline or later. A Before cancel skips that application. Continuing revalidates actors, reads current health and invokes the original native resolver once with the original roll. No proposed field is written. A native error stops the affected sequence without retrying the write.
+* At `ActionHealthD20.applySetHealth(target, roll, data)` TRM already groups simultaneous CT writes, updates its baseline and captures distinct requested owners. `PF1AutoDamageAfter.applying(roll)` identifies a resumed call. `PF1AutoDamageAfter.captureState(change, roll, data)` accepts the existing observation for the active roll and CT target. True transfers sole publication to Auto Damage. This uses TRM's setter correlation, including its checks for `state.write(targetCT, category, fn)`, `state.suppress(fn)` and Combat Rewind 1.4.2 restoration. Do not also publish from the DB callback or wrap a prompt in a suppression scope.
+* TRM calls `captureState(change)` for synchronous CT effect and named condition edits. Matching target edits during the native application use the same action barrier. These are After only. Auto Damage does not directly own effect application by another extension. Unclaimed edits, unrelated actors and later asynchronous changes stay with TRM. Legacy private handlers, off-tracker actors, delayed PC cross-links and subtargets cannot guarantee a correlated blocking observation.
+* The **after** barrier runs on actual setter values after native processing. A recursive conversion heal has its own endpoints. Only a real difference matching a ready definition opens history. Zero damage with no change does not generate a fabricated transition. TRM's own duplicate receipt is keyed by producer, phase, category, application key and subject. Auto Damage also bounds recent linked delivery IDs, independently per target. Restoration does not rewind existing prompts. Resolve pending actions before rewind.
+* The existing Full Attack queue waits for the swing context to close, including participating links, native receipts and reaction leases. It rechecks live availability and existing dying/dead statuses before the next attack. Continue, retarget and cancel still belong to Auto Damage. The player queue receives only the ordinary completion and sequence receipts, never private history. Independent notification-only phases, external manual rolls and already dispatched multi-target callbacks are not pausable. Geometry legality remains with the originating executor.
+* TRM calls `PF1AutoDamage.executeLink(source, target, value, options, callback)` with optional host-only `options.parent` (live TRM ID) and `options.opportunity` (native AoO cost). Each execution uses its own seeded context. `PF1AutoDamageData.bindReaction(lease, eventId)` binds a blocking event for cancellation, clears it on nil and returns false for an expired lease. `PF1AutoDamage.discardRoll(source, target, roll, targetId)` releases work skipped by the host gate after actor removal. A deferred native apply may return a table with `pf1adOnApplied(fn)` so TRM can delay its final notification. Consumers should use their existing completion callback. Combat Minion 0.4.1 still calls `executeNPCStep` and observes the TRM queue independently.
+
+### Event and action values
+
+Use `local tr = PF1TR.api` on the host. The live event has `event="state"`, `id`, `phase`, `category`, `source` when known, `target`, `targets`, `action`, optional `attack`, `total`, `dice` and live `parent`. Read the full detached envelope with `tr.state.history(e.id, r.id)` during eligibility, prompt revalidation, execution or continuation. It expires as the continuation returns. A subsequent heal cannot change it. `tr.state.read(e.id, r.id, role, endpoint, property)` returns the captured value or nil and a reason. Zero and false are valid.
+
+| Envelope field | Meaning |
+| --- | --- |
+| `producer`, `key`, `mechanism` | `pf1ad`, unique per application with the same health key for both phases, native operation such as damage or heal. Each effect or condition edit has a separate key. |
+| `before`, `proposed` or `after`, `changed` | Health maps use `hp` (ordinary max minus wounds), `max`, `wounds`, `temp`, `nonlethal` and observed native `status`. Use the status label or an observed named condition for consciousness. No derived conscious, killed or defeated boolean is asserted. |
+| `instance`, effect and condition maps | CT effect path when available, `present`, `active`, `label` for effects, named booleans such as `Prone` for watched conditions. |
+| `source`, `target`, `roles`, `actors` | Source actor when supported, affected CT actor, candidate roles and additional projections. SUBJECT reads the primary map. TARGET/T, SOURCE/S, OWNER and SELF read it when identical to the subject. Other actors need a projection. `captureOwnerHealth=true` requests distinct owner health at the native setter for After. Before generally has only target health. |
+| `action`, `parentAction`, `parent`, `parentReaction` | Verified attack action or native application identity, Full Attack sequence or enclosing action when known, live TRM event and reaction definition when nested. A parent alone establishes no attack credit. |
+| `attack`, `total`, `modifier`, `dice` | Verified melee or ranged delivery from native M/R, incoming health roll total and modifier, available resolved dice. The attack total and dice are separate. |
+
+The frozen `context` can contain the following fields. Missing evidence stays absent.
+
+* `autoDamage` is the transient context ID. `damageRoll` is the exact native roll key. `damagePath` is the linked or host-built damage record. `reportedSource` preserves ambiguous native reports such as a self fallback.
+* A finalized hit linked to this target and damage key can provide `attackRoll`, `attackType`, `attackLabel`, `attackTotal`, `attackDice`, `defense`, `attackResult`, `critical`, `opportunity`, `MELEE`, `RANGED`, `weaponPath`, `properties`, `spellPath`, `sequence` and `swing`. NPC natural attacks use the native label and unique roll ID. A label does not prove a manufactured or natural weapon classification. Independent manual damage and client-only attacks without a host-verified ticket supply no originating attack claim. No LAST or same-actor search supplies missing evidence.
+* `ROLLED` is the incoming damage total. `RESOLVED` sums available native post-mitigation `tResults` components before temporary HP. `components[type]` gives `total`, `base`, `resisted` and `vulnerable` where reported. Native `adjusted`, `nonlethal`, `absorbed`, `weapon` and `spell` retain TRM semantics. Native absorption can convert damage into healing.
+* `DAMAGEAPPLIED` sums positive wound gain, temporary HP loss and nonlethal gain at this damage setter. `HPREDUCTION`, `TEMPABSORBED` and `NONLETHALAPPLIED` separate them. `HEALING` is wound reduction on a healing operation. `HPBEFORE` and `HPAFTER` are effective HP including temporary HP. The committed outcome is also available through `PF1AutoDamageData.getValue(id, actor, field, target)` while it is LAST. `ROLLID` identifies a published roll. Keep a copy or use the event for later checks. A client, a cold observation or an event-only application can lack these additional fields.
+
+### Trigger Manager handover
+
+Use `PF1StatEffects.STATE_API_VERSION == 1` and `evaluateCondition(text, liveActors, e.id, r.id)` or `evaluateNumber(text, liveActors, e.id, r.id)` on that package. Pass live native actors or paths for OWNER, SELF, SOURCE and TARGET, or nil for history-only expressions. Power Words registers `powerwords_state`. Use one comparison per required row and treat nil as unavailable even under negation. BEFORE, PROPOSED and AFTER take the roles above with HP, HPMAX, TEMPHP, HPEFFECTIVE, WOUNDS, NONLETHAL, PRESENT or ACTIVE. Use `[AFTER.T.STATUS:Dying]`, `[AFTER.T.CONDITION:Prone]` or `[AFTER.T.LABEL:Prone]` for comparisons to labels or conditions. `ACTION.TOTAL` and `ACTION.MODIFIER` work in either phase. Only After exposes `ACTION.DAMAGEAPPLIED`, `ACTION.HPBEFORE`, `ACTION.HPAFTER` and `[ACTION.VALUE:key]` for exact numeric or boolean context keys. Strings and nested component maps require a TRM predicate.
+
+A generic Cleaving Finish example uses a verified melee hit that takes ordinary HP from nonnegative to negative. Replace the threshold, ownership filter, link, targeting and costs with the campaign's choices. Resolve the selected relative value using `PF1AutoDamageRecords.listActions(actor)`. Manual destination uses the executor's current targets at launch. Select the new legal target before confirming.
+
+```lua
+local tr = PF1TR.api
+tr.register({
+    id="example.crossing", owner=ownerPath, enabled=true, auto=false,
+    event="state", phase="after", category="health", property="hp",
+    source="self", target="enemy", destination="manual", link=attackValue,
+    conditions={
+        {kind="powerwords_state", value="[ACTION.VALUE:MELEE] = 1"},
+        {kind="powerwords_state", value="BEFORE.T.HP >= 0"},
+        {kind="powerwords_state", value="AFTER.T.HP < 0"}
+    }
+})
+```
+
+The next TRM task should persist and index category, optional property, phase, owner capture, role filters and historical comparison rows. Show offered facts by phase, surface missing-provider diagnostics and preserve event and candidate IDs during revalidation. Add a generic verified-attack, weapon path, property or NPC profile selector using `tr.registerCondition(kind, {events={state=true}, test=function(c,r,e) ... end})` and `tr.state.history(e.id,r.id)`. Offer matching action reuse and validated alternate targets where supported. A fixed configured link works now. Dynamically repeating the same NPC natural attack, choosing a new legal target automatically and inferring client-only attack provenance are not supplied by this example. Keep selection, limits, grants and reaction ordering in TRM.
+
+### Migrating After Damage
+
+Retain the existing editor and runtime until saved definitions can be converted and verified. Read `pf1ad_after_damage`, `pf1ad_after_percent` (floor and clamp to 0–100) and any `pf1ad_roll_after` rows on each weapon or spell damage action. The legacy Headshot picker suggests 50. Legacy save-only values are not executable links and need review. Existing links require positive applied damage even at 0%. For a positive P require positive pre-hit effective HP and an inclusive threshold. At 50 use all three rows below. At zero use just the first.
+
+```text
+ACTION.DAMAGEAPPLIED > 0
+ACTION.HPBEFORE > 0
+ACTION.DAMAGEAPPLIED * 100 >= ACTION.HPBEFORE * 50
+```
+
+Effective HP is maximum minus nonnegative wounds plus nonnegative temporary HP. Four applied against five ordinary and three temporary HP meets 50%. `ACTION.DAMAGEAPPLIED / BEFORE.T.HPMAX * 100`, `ACTION.DAMAGEAPPLIED / BEFORE.T.HP * 100` and `BEFORE.T.HP - AFTER.T.HP` measure different things. Guard zero or negative denominators. Never substitute rolled or resolved damage for applied damage.
+
+Migrate to After health with **any property** so pure temporary or nonlethal damage qualifies. Scope to the original owner and exact damage record, preserve the relative link or Roll & Link configuration, hidden delivery, chain guards and one execution per application and target. Skip missing readings or unsupported values, including Power Words arithmetic overflow. Retain unmapped legacy routes. Mark a conversion complete only after validating it, then disable the old route atomically. Never run both for one application. Remove the field and old calculation only after this migration, including a rollback path, is available.

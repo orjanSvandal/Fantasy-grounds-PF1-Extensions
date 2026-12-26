@@ -1,3 +1,4 @@
+local ipairs = ipairs or PF1AutoDamageRecords.ordered
 -- Keep native Cast, attack, spell resistance, and save results associated
 -- with the same caster, target and action. The host joins these results even
 -- when Fantasy Grounds dispatches a player's save on another client.
@@ -66,10 +67,10 @@ local function finishGate(gate, source, target, key)
     if #tOrder > 512 then tGates[table.remove(tOrder, 1)] = nil end
     Data.acknowledge("cast", key, source, target)
     Data.release(gate.lease)
-    gate.lease = nil
+    gate.lease, gate.cause = nil, nil
 end
 
-local function receive(msg)
+local function receive(msg, cause)
     if not Session.IsHost or not PF1AutoDamage.enabled() then return end
     if type(msg.id) ~= "string" or #msg.id > 64 or not msg.id:match("^[%w%-]+$")
         or type(msg.steps) ~= "string" or not msg.steps:match("^a?r?s?$")
@@ -114,6 +115,7 @@ local function receive(msg)
         PF1AutoDamage.tell("The linked spell needs a spell resistance check on the host.")
         return finishGate(gate, source, target, keyData)
     end
+    if phase == "a" then gate.cause = cause end
     gate.phases[phase] = msg.result
     gate.hidden = gate.hidden or msg.hidden == "1"
     gate.tower = gate.tower or msg.tower == "1"
@@ -124,14 +126,15 @@ local function receive(msg)
     local reason
     chain, reason = PF1AutoDamageRecords.addToChain(chain, "cast", gate.path, true)
     if chain then
-        PF1AutoDamage.linkedHit(source, target, route, chain, gate.hidden, gate.tower, gate.phases.a == "critical", gate.context)
+        PF1AutoDamage.linkedHit(source, target, route, chain, gate.hidden, gate.tower, gate.phases.a == "critical", gate.context,
+            gate.cause or { action = gate.context, spellPath = gate.path })
     else
         PF1AutoDamage.warnChain(reason)
     end
     finishGate(gate, source, target, keyData)
 end
 
-function report(gate, source, target, phase, result, secret, tower, context)
+function report(gate, source, target, phase, result, secret, tower, context, cause)
     if not gate or not result or not PF1AutoDamage.enabled() then return end
     local sourceKey, targetKey = PF1AutoDamageRecords.actorKey(source), PF1AutoDamageRecords.actorKey(target)
     if sourceKey == "" or targetKey == "" then return end
@@ -139,7 +142,7 @@ function report(gate, source, target, phase, result, secret, tower, context)
     local msg = { type = sMessage, id = gate.id, path = gate.path, steps = gate.steps, chain = gate.chain, context = context,
         source = sourceKey, target = targetKey, phase = phase, result = result,
         hidden = secret and "1" or "0", tower = tower and "1" or "0" }
-    if Session.IsHost then receive(msg)
+    if Session.IsHost then receive(msg, cause)
     else
         if phase == "cast" and context then Data.wait("cast", context .. "/" .. gate.id, source, target) end
         Comm.deliverOOBMessage(msg, "")
@@ -311,6 +314,6 @@ function onTabletopInit()
     wrapHandler("castclc", observeSR)
     wrapHandler("clc", observeCLC)
     GameManager.addEventFunction("onActionPostTargeting", renewCast)
-    OOBManager.registerOOBMsgHandler(sMessage, receive)
+    OOBManager.registerOOBMsgHandler(sMessage, function(msg) receive(msg) end)
     bReady = true
 end
