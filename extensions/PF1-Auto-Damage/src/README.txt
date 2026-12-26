@@ -1,4 +1,4 @@
-PF1 and 3.5E Auto Damage 1.6.0
+PF1 and 3.5E Auto Damage 1.6.1
 ===============================
 
 Replace the earlier Auto Damage .ext in the Fantasy Grounds Unity
@@ -36,9 +36,9 @@ level. Each stage uses the combatant and target from the initiating roll.
   to succeed. Leave the box clear for a spell that should link only on
   a failed save or when it has no save.
 * Weapon or spell Damage, After Damage. Choose a weapon attack or damage,
-  a spell Cast or Damage action, or None. Set the minimum applied damage
-  as a percentage of the HP just before the hit,
-  including temporary HP. Zero accepts any positive applied damage. When
+  a spell Cast or Damage action, or None. Use Power Words State in Reactions
+  for thresholds. Saved numeric minimums migrate with Trigger Manager
+  0.1.9 and Power Words 2.2.0. The old value stays as a fallback. When
   On Hit or On Spell Hit points to a different damage action, configure
   After Damage on the damage action that actually rolls.
 
@@ -151,7 +151,7 @@ multiplayer visibility, and the /pf1adcontextdebug command.
 1.4.1: Empty native Cast announcements no longer overwrite the latest
 resolved roll in the temporary action data register.
 
-With Trigger & Reaction Manager 0.1.8, health proposals and committed
+With Trigger & Reaction Manager 0.1.9, health proposals and committed
 health, effect and condition events can pause linked actions and Full
 Attack. Power Words 2.2.0 can evaluate the captured values on the host.
 Existing After Damage percentages still work. See the packaged action

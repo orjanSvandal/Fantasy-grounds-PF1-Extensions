@@ -60,7 +60,7 @@ local function model(e,p,gm)
     local data={key=p.key,id=e.id,summary=summary(e,gm),rows={}}
     for _,r in TRSpace.ordered(p.rows) do
         local _,cost=PF1TR.api.usage(r,e)
-        data.rows[#data.rows+1]={id=r.id,name=r.name,description=r.description,cost=cost,
+        data.rows[#data.rows+1]={id=r.id,name=r.name,description=r.destination=="otherReach" and "Select one other enemy within reach on the CT before confirming." or r.description,cost=cost,
             yes=DB.getValue(preference(r,p.user),0)==1}
     end
     return data

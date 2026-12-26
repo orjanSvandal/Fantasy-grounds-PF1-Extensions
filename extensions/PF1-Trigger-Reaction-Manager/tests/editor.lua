@@ -8,7 +8,10 @@ local function load(path)
 end
 TRSpace=load(root.."scripts/space")
 TRRecords=load(root.."scripts/records")
+TRState=load(root.."scripts/state")
 TRNative=load(root.."scripts/native")
+TRState.registerProperty("resource","pool","Shared pool","after")
+TRState.registerProperty("resource","pool","Shared pool","after")
 local editor=load(root.."campaign/editor")
 local picker=load(root.."campaign/picker")
 local function noop() end
@@ -22,7 +25,7 @@ local function control()
     return c
 end
 for k in ("base baselabel rate ratelabel statisticbutton statname resultlabels mode pass fail passlabel faillabel "..
-    "producer producername origlabel selected outcome original linkname notice"):gmatch("%w+") do editor[k]=control() end
+    "producer producername origlabel selected outcome original linkname notice property propertylabel destination targeting actionbutton eventbutton"):gmatch("%w+") do editor[k]=control() end
 for k in ("caption search side status flowheader"):gmatch("%w+") do picker[k]=control() end
 local rows={}
 picker.matches={closeAll=function() rows={} end,applyFilter=noop,getWindows=function() return rows end,
@@ -68,13 +71,46 @@ for _,name in ipairs({"PFRPG","3.5E"}) do
             return ({constitution=1,intelligence=1,charisma=1,strength=0,wisdom=-1,dexterity=actor["abilities.dexterity.score"]==16 and 3 or 4})[key]
         end}
     end
-    PF1TR={catalog={}}
+    PF1TR={catalog={state={before={cancel=true},after={}}}}
     TRNative.catalog({registerEvent=function(k,v) PF1TR.catalog[k]=v end})
     rec.range,rec.stat,rec.stat_caster,rec.stat_ability,rec.stat_ranks="unlimited","Ride",nil,nil,nil
     editor.onInit()
     editor.triggerPicker()
     assert(picker.flowheader.visible)
     local phases={}
+    local hp,named,custom
+    for _,row in ipairs(rows) do
+        local item=row.item
+        if item.event=="state" then
+            assert(item.phase=="after")
+            if item.property=="hp" then hp=item end
+            if item.category=="resource" then assert(not custom); custom=item end
+            if item.category=="condition" then named=item end
+        end
+    end
+    picker.pick(assert(custom))
+    editor.onInit()
+    assert(rec.property=="pool" and editor.selected.v=="After / Shared pool")
+    editor.triggerPicker()
+    picker.pick(assert(named))
+    assert(editor.property.visible and not editor.mode.visible)
+    rec.property="Prone"
+    editor.onInit()
+    assert(editor.property.visible and editor.selected.v:find("Prone"))
+    editor.triggerPicker()
+    picker.pick(assert(hp))
+    assert(rec.property=="hp" and not editor.property.visible and rec.category=="health")
+    PF1AutoDamageAfter={captureState=noop}
+    editor.triggerPicker()
+    local before
+    for _,row in ipairs(rows) do
+        if row.item.phase=="before" and row.item.property=="hp" then before=row.item end
+    end
+    picker.pick(assert(before))
+    editor.onInit()
+    assert(editor.selected.v=="Before / HP" and editor.mode.visible)
+    PF1AutoDamageAfter=nil
+    editor.triggerPicker()
     for _,row in ipairs(rows) do
         assert(row.timing.visible and row.flow.visible and not row.select.visible)
         if row.item.event=="attack" then phases[#phases+1]=row.item end

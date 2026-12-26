@@ -355,7 +355,9 @@ function saveConfiguration(node, hit, after, settings)
     end
     if after ~= nil then
         DB.setValue(node, sAfterField, "string", after)
-        DB.setValue(node, "pf1ad_after_percent", "number", positiveInt(settings and settings.percent, 100))
+        if settings and settings.percent ~= nil then
+            DB.setValue(node, "pf1ad_after_percent", "number", positiveInt(settings.percent, 100))
+        end
     end
     return true
 end

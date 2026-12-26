@@ -164,7 +164,7 @@ TRPrompt.offer=function(e,p) prompt={e=e,p=p} end
 TRManager.onTabletopInit()
 local api=PF1TR.api
 local st=api.state
-assert(PF1StatHistory.register())
+assert(api.conditions.powerwords_state and api.conditions.powerwords_state.available==nil)
 local function add(id,phase,event,category,property)
     return api.register({id=id,owner=a.id,enabled=true,event=event or "state",phase=phase,
         category=category or "health",property=property,captureOwnerHealth=true})
@@ -188,6 +188,21 @@ local function reset()
         b.status,b.dr=nil,nil
         update(b,"wounds",15); update(b,"hptemp",2); update(b,"nonlethal",0)
     end)
+end
+local children=DB.getChildList
+local function savedRows()
+    DB.getName=function(n) return n.id:match("[^.]+$") end
+    DB.setValue=function(n,k,_,v) node(n)[k]=v end
+    DB.getChildList=function(n,k) return k and (node(path(n).."."..k) or {}).items or children(n) end
+    DB.createChild=function(n,k)
+        n.items=n.items or {}
+        local id=n.id.."."..(k or "id-"..(#n.items+1))
+        if not nodes[id] then
+            nodes[id]={id=id}
+            table.insert(n.items,nodes[id])
+        end
+        return nodes[id]
+    end
 end
 local n=api.stats.published
 single()
@@ -224,6 +239,8 @@ assert(h.context.components.fire.resisted==3 and h.context.components.nonlethal.
 assert(h.before.temp==3 and h.before.hp==5 and h.after.temp==0 and h.after.hp==-1 and not h.proposed)
 assert(h.actors[a.id].before.hp==40 and h.roles.OWNER==a.id)
 assert(rolls==oldRolls and writes==oldWrites+1 and #attacks==3)
+assert(api.conditions.attackLabel.test({kind="attackLabel",value="Bite"},api.saved.after,prompt.e))
+assert(not api.conditions.attackLabel.test({kind="attackLabel",value="Bow"},api.saved.after,prompt.e))
 check(after,"ACTION.TOTAL = 12")
 check(after,"[ACTION.VALUE:RESOLVED] = 9")
 check(after,"[ACTION.VALUE:TEMPABSORBED] = 3")
@@ -301,6 +318,105 @@ assert(#attacks==count+4 and not d.isActive(outerID) and not d.isActive(middleID
 receive()
 decline()
 api.remove("crossing")
+api.remove("observe")
+do
+    local targets=TargetingManager.getFullTargets
+    PF1MapGeometry={version=1,getActor=function() return {status="valid",map="map"} end,
+        registerReaction=noop,squares=function(_,id) assert(id==c.id); return {} end,
+        threats=function() return {[a.id]=true},"valid" end,
+        attackEligibility=function() return {effective={cover="none"}} end}
+    ActorManager.isVisible=function() return true end
+    local list=script("AddMenu","extensions/PF1-Trigger-Reaction-Manager/src/campaign/list.lua")
+    list.getDatabaseNode=function() return a end
+    ActorManager.isOwner=function() return true end
+    local open=Interface.openWindow
+    local saved
+    Interface.openWindow=function(name,n)
+        if name=="pf1tr_picker" then
+            return {loadOptions=function(_,items,choose)
+                for _,item in ipairs(items) do if item.label=="Cleaving Finish" then return choose(item) end end
+                error("Missing preset")
+            end}
+        end
+        assert(name=="pf1tr_edit")
+        saved=n
+    end
+    savedRows()
+    list.choosePreset()
+    Interface.openWindow=open
+    local cfg=TRRecords.readReaction(saved)
+    assert(not cfg.enabled and not cfg.auto and #cfg.conditions==3 and cfg.costs.round==1)
+    assert(cfg.destination=="otherReach" and cfg.link=="@attack" and cfg.captureOwnerHealth)
+    cfg.enabled=true
+    api.register(cfg)
+    DB.createChild,DB.getChildList=nil,children
+    reset()
+    local start=#attacks
+    full()
+    receive()
+    local hit=current("state","after")
+    st.suppress(function() update(b,"wounds",0) end)
+    assert(st.history(hit).after.hp==-5)
+    TargetingManager.getFullTargets=function() return {b,c} end
+    accept(cfg.id)
+    assert(#attacks==start+2 and attacks[#attacks].target==c and attacks[#attacks].roll.sDesc:match("^Bite"),table.concat(messages," / "))
+    assert(api.context(hit))
+    TargetingManager.getFullTargets=targets
+    receive()
+    assert(#attacks==start+3 and not api.context(hit) and attacks[#attacks].roll.sDesc:match("^Bow"))
+    receive()
+    assert(spent==1)
+    -- The weapon branch must resolve the original relative action, not a
+    -- different actor's latest attack or the first record in the sheet.
+    reset()
+    local completed=0
+    start=#attacks
+    local original=assert(ad.executeLink(a,b,"attack:weaponlist.blade",{},function()
+        completed=completed+1
+    end))
+    receive()
+    local event=current("state","after")
+    local proof=st.history(event).context
+    assert(proof.weaponPath==a.id..".weaponlist.blade" and proof.repeatable)
+    assert(not ad.repeatAttack(c,b,original,proof.attackRoll,{},noop))
+    assert(not TRSpace.otherTarget(cfg,prompt.e,a))
+    TargetingManager.getFullTargets=function() return {c} end
+    accept(cfg.id)
+    assert(#attacks==start+2 and attacks[#attacks].target==c and completed==0)
+    receive()
+    assert(completed==1 and not ad.repeatAttack(a,c,original,proof.attackRoll,{},noop))
+    TargetingManager.getFullTargets=targets
+    api.remove(cfg.id)
+
+    -- A generic Prone opportunity cannot infer a successful Trip. It
+    -- accepts unknown attribution, combines live and historical comparisons
+    -- and spends a native AoO only when the owner elects to attack.
+    reset()
+    PF1MapGeometry.freshness=function() return "valid" end
+    PF1MapGeometry.squares=function(_,id) assert(id==b.id); return {} end
+    PF1MapGeometry.threats=function(_,_,active)
+        return {[a.id]=active and {["pf1tr.prone"]=true} or true},"valid"
+    end
+    a.aoo,a.aoomax=0,1
+    api.register({id="prone",owner=a.id,enabled=true,event="state",phase="after",category="condition",
+        property="Prone",source="all",target="enemy",range="reach",endpoint="target",destination="target",
+        costs={aoo=1},link="attack:weaponlist.blade",conditions={
+            {kind="powerwords_state",value="[BEFORE.T.CONDITION:Prone] = 0"},
+            {kind="powerwords_state",value="[AFTER.T.CONDITION:Prone] = 1"},
+            {kind="powerwords_state",value="[TARGET.HP] > 0"}}})
+    local resumed=0
+    local id=assert(st.publish({producer="ct",key="prone",target=b.id,category="condition",phase="after",
+        before={Prone=false},after={Prone=true}},function() resumed=resumed+1 end))
+    assert(resumed==0 and current("state","after")==id and not st.history(id).source,table.concat(messages," / "))
+    accept("prone")
+    assert(a.aoo==1 and resumed==0 and attacks[#attacks].target==b)
+    receive()
+    assert(resumed==1)
+    api.remove("prone")
+    PF1MapGeometry=nil
+    print("Saved HP transition, new target in reach and original NPC attack replay inside Full Attack passed")
+end
+add("observe","after")
 print("Nested attack links, distinct sources and targets, owner threshold and private Stored Roll seeds passed")
 
 -- Same target, separate applications. A manual notification must never borrow
@@ -336,9 +452,13 @@ for _,operation in ipairs({"add","remove"}) do
     receive()
     decline()
     local effect=st.history(current("state","after"))
+    check(effect.id,operation=="add" and "AFTER.T.PRESENT = 1" or "BEFORE.T.PRESENT = 1")
     assert(effect.category=="effect" and effect.after.present==(operation=="add") and effect.context.autoDamage==id)
     decline()
     local condition=st.history(current("state","after"))
+    local becameProne=pw.evaluateCondition("[AFTER.T.CONDITION:Prone] = 1",nil,condition.id)
+    assert(becameProne==(operation=="add"))
+    assert(not condition.context.maneuver)
     assert(condition.category=="condition" and condition.after.Prone==(operation=="add") and d.isActive(id))
     decline()
     assert(not d.isActive(id))
@@ -368,6 +488,7 @@ for _,choice in ipairs({"continue","retarget","cancel"}) do
     assert(ad.npcReady())
 end
 reset()
+local spentBefore=spent
 add("pre","before")
 count=#attacks
 full()
@@ -377,7 +498,7 @@ oldWrites=writes
 assert(api.resume(cancel,"cancel") and writes==oldWrites and #attacks==count+2)
 api.setAway("Ada",true)
 receive()
-assert(ad.npcReady() and not next(api.pending()) and writes==oldWrites+1 and spent==0)
+assert(ad.npcReady() and not next(api.pending()) and writes==oldWrites+1 and spent==spentBefore)
 api.setAway("Ada",false)
 reset()
 full()
@@ -490,7 +611,9 @@ local blade=nodes[a.id..".weaponlist.blade"]
 local follow=a.id..".weaponlist.other"
 nodes[follow]={id=follow,name="Other"}
 blade.pf1ad_after_damage="damage:weaponlist.other"
-for _,threshold in ipairs({50,51}) do
+for _,threshold in ipairs({50,51,50,51,0}) do
+    if threshold==51 and not DB.createChild then savedRows() end
+    blade.pf1ad_after_rule=nil
     reset()
     blade.pf1ad_after_percent=threshold
     st.suppress(function() update(b,"hptemp",3) end)
@@ -503,9 +626,21 @@ for _,threshold in ipairs({50,51}) do
     receive()
     local changed=current("state","after")
     assert(st.history(changed).context.damagePath==blade.id and done==0 and #packets==0)
+    if DB.createChild then assert(st.history(changed).context.afterRule,table.concat(messages," / ")) end
     check(changed,"ACTION.DAMAGEAPPLIED * 100 = ACTION.HPBEFORE * 50")
     decline()
-    if threshold==50 then
+    local rule
+    if DB.createChild then
+        rule=assert(api.afterDamageRule(blade.id,threshold))
+        assert(st.history(changed)==nil)
+        assert(api.afterDamageRule(blade.id,threshold)==rule)
+        assert(DB.getName(node(rule))==blade.pf1ad_after_rule)
+        local saved=TRRecords.readReaction(node(rule))
+        assert(saved.enabled and saved.auto and #saved.conditions==(threshold==0 and 1 or 3))
+        assert(saved.afterrecord=="weaponlist.blade" and saved.property==nil)
+        api.remove(rule)
+    end
+    if threshold<=50 then
         assert(#packets==1 and done==0)
         receive()
         assert(st.history(current("state","after")).context.damagePath==follow)

@@ -89,6 +89,7 @@ local function resolvedRoute(source, desc, roll, notice)
     if trail then return route, path, id, trail end
 end
 
+stateRoutes = true
 function begin(source, target, desc, secret, roll, kind, total)
     if not Session.IsHost then return end
     Data = PF1AutoDamageData
@@ -101,6 +102,12 @@ function begin(source, target, desc, secret, roll, kind, total)
         parent = parent, nestedWounds = 0, nestedTemp = 0, nestedNL = 0, secret = secret, id = id,
         context = context, lease = lease, key = key,
         roll = roll or { sDesc = desc, sType = kind == "spdamage" and kind or "damage", nTotal = total, bSecret = secret } }
+    local api = PF1TR and PF1TR.api
+    if route and roll and (roll.sSubtargetPath or "") == "" and PF1AutoDamage.supportsState()
+        and api and api.afterDamageRule and before and PF1AutoDamageRecords.actorKey(source) ~= "" then
+        local ok, rule = pcall(api.afterDamageRule, path, route.percent)
+        if ok then frame.rule = rule else PF1AutoDamage.tell("After Damage migration: " .. tostring(rule)) end
+    end
     return frame
 end
 
@@ -138,7 +145,10 @@ local function queueFollowUp(frame, record)
         return
     end
     local route = frame.route
-    if route.percent > 0 then
+    if frame.rule then
+        if not frame.commit or frame.commit.approvedRoute ~= frame.rule then return end
+    elseif route.percent > 0 then
+        -- Unconverted standalone and private native routes have no State event.
         local preHit = Data.value(record, "HPBEFORE", frame.target)
         if not preHit then
             sLastDamage = "The After Damage threshold needs a pre-hit HP reading for this roll."
@@ -265,6 +275,9 @@ function captureState(change, roll, data)
     if roll then
         if roll ~= frame.roll or frame.commit then return false end
         frame.commit = change
+        if frame.rule then
+            change.context.afterRule, change.context.afterPath = frame.rule, frame.path
+        end
         local context = change.context
         if data.sType == "damage" then
             -- Native adjusted is already net of temporary HP at this point.
@@ -289,8 +302,9 @@ end
 
 local function publish(frame, change, nextStep)
     local called = false
-    local function done(status)
+    local function done(status, _, approved)
         if called then return end
+        if approved then change.approvedRoute = approved end
         called = true
         Data.bindReaction(frame.lease, nil)
         nextStep(status)

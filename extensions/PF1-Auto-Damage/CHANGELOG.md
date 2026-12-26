@@ -1,5 +1,10 @@
 # Auto Damage changelog
 
+## 1.6.1
+
+- Retain a verified weapon or NPC component in its live action context for optional host repeatAttack dispatch. Keep the parent swing suspended during child work.
+- Accept scoped After Damage route approval from Trigger & Reaction Manager 0.1.9. Remove the numeric editor and preserve old thresholds for standalone and unsupported routes.
+
 ## 1.6.0
 
 - Publish unmitigated health proposals and receive exact setter observations from Trigger & Reaction Manager 0.1.8. Wait for State v1 decisions and preserve the original roll.

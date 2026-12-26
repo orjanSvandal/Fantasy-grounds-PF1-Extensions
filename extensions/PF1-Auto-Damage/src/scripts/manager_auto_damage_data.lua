@@ -219,6 +219,21 @@ function initializeLink(id, options, callback)
     end
 end
 
+-- A parsed NPC component never leaves the originating host context.
+function rememberAttack(id, actor, key, weapon, component)
+    local context = tContexts[id]
+    if not context or not key or not (weapon or component) then return end
+    context.attacks = context.attacks or {}
+    context.attacks[key] = { actor = actorId(actor), weapon = weapon, component = component }
+    return true
+end
+
+function attackFor(id, actor, key)
+    local context = tContexts[id]
+    local ref = context and context.attacks and context.attacks[key]
+    if ref and ref.actor == actorId(actor) then return ref.weapon, ref.component end
+end
+
 -- Only the host executor can bind a reaction to an isolated link context.
 function reaction(id)
     local context = tContexts[id]

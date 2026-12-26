@@ -159,14 +159,9 @@
                 <bounds>18,204,584,26</bounds><font>pf1ad_dialog_input_text</font><readonly />
                 <frame name="pf1ad_dialog_input_frame" offset="3,1,3,1" />
             </stringcontrol>
-            <stringcontrol name="percent_label">
-                <bounds>18,243,224,18</bounds><font>pf1ad_dialog_hint</font><static text="Min. damage (% of pre-hit HP)" />
+            <stringcontrol name="threshold_hint">
+                <bounds>18,243,584,18</bounds><font>pf1ad_dialog_hint</font><readonly />
             </stringcontrol>
-            <numbercontrol name="percent">
-                <bounds>247,238,62,25</bounds><font>pf1ad_dialog_input_text</font>
-                <frame name="pf1ad_dialog_input_frame" offset="3,1,3,1" /><min>0</min><max>100</max>
-                <tooltip text="0 allows any applied damage." />
-            </numbercontrol>
             <stringcontrol name="status">
                 <bounds>18,-78,584,30</bounds><font>pf1ad_dialog_hint</font><multilinespacing>16</multilinespacing><readonly />
             </stringcontrol>

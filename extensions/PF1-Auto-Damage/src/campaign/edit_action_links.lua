@@ -32,8 +32,7 @@ local function refresh()
     local linked = damageDestination()
     edit_damage.setVisible(linked ~= nil and not DB.isReadOnly(linked))
     local hasAfter = tStages.after ~= nil and tStages.after.value ~= "off"
-    percent_label.setVisible(hasAfter)
-    percent.setVisible(hasAfter)
+    threshold_hint.setVisible(hasAfter)
 end
 
 function loadLinks(node)
@@ -56,14 +55,13 @@ function loadLinks(node)
         control.setVisible(sSecondary ~= nil)
     end
     if options then
-        percent.setValue(options.percent)
+        threshold_hint.setValue(options.percent > 0 and ("Legacy "..options.percent.."% fallback. Edit migrated conditions in Reactions.") or "Use Power Words State in Reactions for damage thresholds.")
         if options.legacySave then status.setValue("Choose a spell Cast to replace the saved shortcut.") end
     end
     if not sSecondary then
         local width = getSize()
         setSize(width, 246)
-        percent_label.setStaticBounds(18, 142, 224, 18)
-        percent.setStaticBounds(247, 137, 62, 25)
+        threshold_hint.setStaticBounds(18, 142, 584, 18)
     end
     refresh()
 end
@@ -100,7 +98,7 @@ end
 local function persist()
     local hit, after = tStages.hit, tStages.after
     local saved, reason = PF1AutoDamageRecords.saveConfiguration(nodeRecord, hit and hit.value, after and after.value,
-        { percent = percent.getValue(), rolls = tRolls, onSaveSuccess = bSaveSuccess })
+        { rolls = tRolls, onSaveSuccess = bSaveSuccess })
     if not saved then
         status.setValue(reason or "Choose an available action for each link.")
         return

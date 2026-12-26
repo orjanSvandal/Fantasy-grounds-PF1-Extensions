@@ -37,7 +37,7 @@ local function schedule()
     end)
 end
 function reach(r,ready)
-    if not (r.event=="movement" and r.phase~="move" or r.range=="reach") then return end
+    if not (r.event=="movement" and r.phase~="move" or r.range=="reach" or r.destination=="otherReach") then return end
     if ready then
         registrations[r.id]=r
         schedule()
@@ -396,4 +396,37 @@ function rolePicker(control,node,key,default,names,values,filter)
     control.initialize(names,values,default)
     control.refreshSourceData()
     control.refreshDisplay()
+end
+
+function canSelectOther()
+    local g=service()
+    return g and g.attackEligibility and g.threats and g.squares
+end
+
+-- Read the reactor's native CT selection only when it is time to launch.
+-- Its selected opponent must be different from the original affected actor.
+function otherTarget(r,e,actor)
+    if not canSelectOther() then return nil,"Needs Geometry attack and reach queries" end
+    local owner=TRRecords.ct(r.owner)
+    local original=TRRecords.ct(e.target)
+    local target,id
+    for _,candidate in ordered(TargetingManager.getFullTargets(actor) or {}) do
+        local path=ActorManager.getCTNodeName(candidate)
+        if path~=original then
+            if target then return nil,"Choose only one other enemy" end
+            target,id=candidate,path
+        end
+    end
+    if not id or id==owner or not original or not ActorManager.isVisible(target)
+        or TRRecords.relation(owner,id)~="enemy" then return nil,"Select another visible enemy on the CT" end
+    local g=service()
+    local a=g.getActor(owner)
+    if not a or a.status~="valid" then return nil,"Owner reach unavailable" end
+    local cells=g.squares(a.map,id)
+    if not cells then return nil,"Target footprint unavailable" end
+    local hits,status=g.threats(a.map,cells,false)
+    if not hits or status~="valid" or not hits[owner] then return nil,"Target outside threatened reach" end
+    local query=g.attackEligibility(owner,id,{type="melee"})
+    if not query or not query.effective or query.effective.cover=="total" then return nil,"Attack blocked or pending" end
+    return target
 end

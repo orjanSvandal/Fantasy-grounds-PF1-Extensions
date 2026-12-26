@@ -71,6 +71,7 @@ function new(env)
     end
     function a.refresh(r,remove)
         local valid=not remove and r.enabled and a.events[r.event] and a.events[r.event][r.phase]
+        if r.event=="state" and (not r.category or r.needsProperty) then valid=false end
         local ok,why
         if valid then
             if env.present and not env.present(r) then why="Owner outside CT"
@@ -219,6 +220,8 @@ function new(env)
             end
             if not pass then return false,detail or (pass==nil and "missing "..c.kind or "failed "..c.kind) end
         end
+        if r.link=="@attack" and not TRState.repeatable(r,e) then return false,"Requires a verified owner attack" end
+        if r.destination=="otherReach" and not TRSpace.canSelectOther() then return false,"Missing Geometry" end
         if TRSpace.roleBase(r.destination) then
             local dest,reason=TRSpace.resolveRole(r.destination,r,e)
             if not dest then return false,reason end

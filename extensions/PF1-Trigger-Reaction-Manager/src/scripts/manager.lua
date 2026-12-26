@@ -52,6 +52,24 @@ local function record(path,value)
     return path.."."..value:gsub("^%a+:","")
 end
 function unavailable(r)
+    if r.event=="state" then
+        if r.category=="condition" and not r.property then return "Enter a condition name" end
+        if r.phase=="before" and r.category=="health" and not TRState.hasProducer() then return "Before needs Auto Damage 1.6" end
+        for _,c in TRSpace.ordered(r.conditions or {}) do
+            if c.kind=="powerwords_state" and not TRState.hasHistory() then return "Needs Power Words 2.2" end
+        end
+    end
+    if r.destination=="otherReach" and not TRSpace.canSelectOther() then return "Needs Geometry for alternate target" end
+    if r.link=="@attack" then
+        if not capabilities().links or not PF1AutoDamage.repeatAttack then return "Needs Auto Damage attack replay" end
+        return
+    end
+    if r.afterrecord then
+        if not TRState.hasHistory() or not PF1AutoDamageAfter or not PF1AutoDamageAfter.stateRoutes then
+            return "Using legacy After Damage compatibility"
+        end
+        return
+    end
     if TRSpace.required(r) and not TRSpace.service() then return "Needs Map & Geometry v1" end
     if not r.link or r.link=="" then return "Manual resolution" end
     if not capabilities().links then return "Manual (Auto Damage 1.5 unavailable)" end
@@ -87,8 +105,15 @@ function captureCheck(_,_,check)
     end
 end
 local function execute(r,e,job,begin,done)
+    if r.afterrecord then
+        if not begin() then return "After Damage reservation failed" end
+        e.approvedRoute=r.id
+        done()
+        return
+    end
     local problem=unavailable(r)
     if problem then
+        if r.link=="@attack" or r.destination=="otherReach" and not TRSpace.canSelectOther() then return problem end
         if problem=="Missing action link" or TRSpace.required(r) and not TRSpace.service() then return problem end
         job.manual=true
         job.begin=begin
@@ -109,7 +134,12 @@ local function execute(r,e,job,begin,done)
     end
     local actor=ActorManager.resolveActor(who)
     if not actor or not ActorManager.hasCT(actor) then return "Executor unavailable" end
-    local list=targets(r,e,actor)
+    local list
+    if r.destination=="otherReach" then
+        local target,why=TRSpace.otherTarget(r,e,actor)
+        if not target then return why end
+        list={target}
+    else list=targets(r,e,actor) end
     if #list==0 then return "No reaction target. For manual targeting select CT targets before confirming." end
     if #list>1 and r.mode and r.mode~="none" then return "Overrides require exactly one target" end
     local producer=record(who,r.producer and r.producer~="" and r.producer or r.link)
@@ -137,7 +167,12 @@ local function execute(r,e,job,begin,done)
                 parents[id]=e.id
                 return true
             end}
-        local id,why=PF1AutoDamage.executeLink(actor,target or nil,r.link,options,completed)
+        local id,why
+        if r.link=="@attack" then
+            local origin=TRState.repeatable(r,e)
+            if not origin or not target then return "No verified repeatable attack" end
+            id,why=PF1AutoDamage.repeatAttack(actor,target,origin.autoDamage,origin.attackRoll,options,completed)
+        else id,why=PF1AutoDamage.executeLink(actor,target or nil,r.link,options,completed) end
         if not id then
             if not job.started then return why end
             completed(nil,"",why)
@@ -284,7 +319,15 @@ function onTabletopInit()
     api.resolveRole=TRSpace.resolveRole
     api.mountedCombat=TRRecords.mountedCombat
     TRNative.catalog(api)
+    if not Session.IsHost then api.registerEvent("state",{before={cancel=true},after={}}) end
     TRRecords.conditions(api)
+    for kind,label in pairs(TRState.factLabels()) do
+        api.registerCondition(kind,{label=label,events={state=true},test=TRState.evidence,reportErrors=true})
+    end
+    -- Clients need picker metadata too. The host installs the actual
+    -- evaluator after the State API exists, even without Timer.
+    api.registerCondition("powerwords_state",{label="Power Words State",events={state=true},
+        available=TRState.hasHistory,reportErrors=true,test=function() return nil,"Requires Power Words State v1" end})
     PF1TR.catalog=api.events
     PF1TR.conditions=api.conditions
     for name in commands:gmatch("%S+") do
@@ -296,6 +339,8 @@ function onTabletopInit()
     PF1TR.api=api
     env.stateActor=TRRecords.ct
     TRState.install(api,env)
+    api.afterDamageRule=TRRecords.afterDamageRule
+    if TRState.hasHistory() and PF1StatHistory and PF1StatHistory.register then PF1StatHistory.register() end
     TRStateDB.install(api,env)
     TRRecords.install(api)
     TRNative.install(api)

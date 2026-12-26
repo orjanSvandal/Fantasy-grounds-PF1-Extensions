@@ -7,6 +7,7 @@ local function load(path)
     setfenv(assert(loadfile(path..".lua")),scope)()
     return scope
 end
+TRState=load(root.."scripts/state")
 TRSpace=load(root.."scripts/space")
 TRRegistry=load(root.."scripts/registry")
 TRRecords=load(root.."scripts/records")

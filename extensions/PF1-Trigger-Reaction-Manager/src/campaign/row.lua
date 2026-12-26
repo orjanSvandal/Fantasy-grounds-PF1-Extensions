@@ -10,7 +10,7 @@ function refresh()
         local unavailable=TRManager.unavailable(r)
         if unavailable then info=info.."  /  "..unavailable end
     end
-    trigger.setValue(r.event.." / "..r.phase.." "..r.outcome.."    "..(r.auto and "Auto" or "Ask"))
+    trigger.setValue((r.event=="state" and TRState.title(r) or r.event.." / "..r.phase).." "..r.outcome.."    "..(r.auto and "Auto" or "Ask"))
     local phases=PF1TR.catalog[r.event]
     local label,flow=TRNative.triggerLabel(r.event,r.phase,phases and phases[r.phase])
     trigger.setTooltipText(label.."   /   "..flow)

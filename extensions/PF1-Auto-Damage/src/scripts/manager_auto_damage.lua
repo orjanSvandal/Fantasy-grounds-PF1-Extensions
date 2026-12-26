@@ -31,6 +31,9 @@ local function mode()
     return "ask"
 end
 
+function supportsState()
+    return bReady and bTracksDamage and ActionHealthD20 and type(ActionHealthD20.applySetHealth) == "function"
+end
 function enabled()
     return bReady and mode() ~= "off"
 end
@@ -632,6 +635,7 @@ local function finishAttack(ticket)
                 critical = bCritical == true, opportunity = roll.bOpportunity,
                 attackType = range == "M" and "melee" or range == "R" and "ranged" or nil,
                 attackLabel = roll.sLabel or roll.sPF1ADLabel or ticket.label,
+                repeatable = Data.rememberAttack(ticket.context, ticket.source, key, weapon and path, ticket.component),
                 weaponPath = weapon and path or nil, properties = weapon and DB.getValue(weapon, "properties", "") or nil,
                 spellPath = phase == "cast" and path or nil,
                 sequence = ticket.sequence and ticket.sequence.id, swing = ticket.swing,
@@ -1164,8 +1168,8 @@ function awaitingChoice()
     return Session.IsHost and (rPrompt ~= nil or #tPrompts > 0 or (rSequence and rSequence.decision ~= nil)) or false
 end
 
-function executeNPCStep(source, target, step, full, callback)
-    if not npcReady() or not ActorManager.getCTNode(source) or ActorManager.isPC(source)
+local function dispatchNPC(source, target, step, full, callback, options)
+    if not (options or npcReady()) or not ActorManager.getCTNode(source) or ActorManager.isPC(source)
         or not ActorManager.getCTNode(target) or type(callback) ~= "function" then
         return nil, "NPC dispatch unavailable"
     end
@@ -1180,8 +1184,14 @@ function executeNPCStep(source, target, step, full, callback)
     if step.damage and step.damage.clauses and #step.damage.clauses > 0 then route = { damage = step.damage } end
     local id, root = Data.acquire(nil, "NPC dispatch")
     local ticket = newAttempt(source, target, route, step.label, nil, id)
-    ticket.externalNPC = true
-    Data.initializeLink(id, {}, function(_, key, problem)
+    ticket.externalNPC, ticket.component = true, step
+    if options and options.secret then roll.bSecret = true end
+    if options and options.begin and not options.begin(id) then
+        complete(ticket)
+        Data.release(root)
+        return nil, "Reaction could not begin"
+    end
+    Data.initializeLink(id, options or {}, function(_, key, problem)
         if problem then tAttempts[ticket.id], tDamage[ticket.id] = nil, nil end
         callback(key, problem or ticket.problem or (ticket.outcome == "failed" and "Damage application failed" or nil))
     end)
@@ -1194,6 +1204,28 @@ function executeNPCStep(source, target, step, full, callback)
     end
     Data.release(root)
     return id
+end
+
+function executeNPCStep(source, target, step, full, callback)
+    return dispatchNPC(source, target, step, full, callback)
+end
+
+-- Only replay a verified attack while its application is holding the original
+-- context. A separate child ticket leaves the paused sequence untouched.
+function repeatAttack(source, target, context, key, options, callback)
+    if not Session.IsHost or not enabled() or not target then return nil, "Attack unavailable" end
+    local weapon, component = Data.attackFor(context, source, key)
+    if weapon then
+        local root = DB.getPath(ActorManager.getCreatureNode(source)) .. "."
+        if weapon:sub(1,#root) ~= root then return nil, "Weapon owner changed" end
+        return executeLink(source, target, "attack:" .. weapon:sub(#root+1), options, callback)
+    end
+    if component and bTracksDamage then
+        return dispatchNPC(source, target, component, false, function(id, why)
+            callback(nil, id, why)
+        end, options or {})
+    end
+    return nil, "No verified attack component"
 end
 
 function showSequencePause(sequence)
@@ -1297,6 +1329,7 @@ function advance(sequence)
     local ticket = newAttempt(sequence.source, target, route, step.label, sequence)
     ticket.startedDown = downStatus(target)
     ticket.producer = step.weaponPath
+    ticket.component = step.attack and step.damage and step or nil
     ticket.swing = sequence.index
     Data.initializeLink(ticket.context, {}, function(_, _, problem) endSwing(ticket, problem) end)
     if step.weaponPath then

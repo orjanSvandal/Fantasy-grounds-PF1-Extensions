@@ -3,9 +3,17 @@ function refresh()
     local def=PF1TR.conditions[key]
     kindlabel.setValue(def and def.label or key)
     local expression=key=="powerwords"
-    who.setVisible(not expression)
-    roles.setVisible(expression)
-    if expression then
+    local history=key=="powerwords_state"
+    local fact=TRState.factLabels()[key]
+    who.setVisible(not (expression or history or fact))
+    roles.setVisible(expression or history or fact~=nil)
+    if history then
+        roles.setValue(TRState.hasHistory() and "History + live" or "Needs PW 2.2")
+        value.setTooltipText("History: [BEFORE.T.HP], [PROPOSED.T.HP] or [AFTER.T.HP]. Applied: [ACTION.DAMAGEAPPLIED]. Live: [OWNER.HP]. Enter one comparison per row.")
+    elseif fact then
+        roles.setValue("Exact match")
+        value.setTooltipText("Exact producer value. Record paths may be relative to Source.")
+    elseif expression then
         roles.setValue(TRConditions.hasPowerWords() and "Expression" or "Needs API v1")
         value.setTooltipText("Power Words API v1 uses OWNER, SOURCE and TARGET. Geometry adds e.g. [OWNER_MOUNT.HD] and [SOURCE_RIDER.HP].")
     elseif key=="native" then

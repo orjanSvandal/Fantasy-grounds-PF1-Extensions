@@ -177,9 +177,9 @@ function install(a,env)
             or c[endpoint=="after" and "proposed" or "after"]~=nil then return nil,"Invalid state endpoints" end
         if c.parent and not a.context(c.parent) then return nil,"Unknown live parent" end
         local id=a.id()
-        local function complete(status)
+        local function complete(status,approved)
             if done then
-                local ok,why=pcall(done,status,id)
+                local ok,why=pcall(done,status,id,approved)
                 if not ok then env.error("State continuation failed: "..tostring(why)) end
             end
             return id
@@ -197,12 +197,17 @@ function install(a,env)
         local function add(bucket)
             if not bucket then return end
             for rid,r in pairs(bucket) do
-                candidates[rid]=r
-                owners[rid]=env.stateActor and env.stateActor(r.owner) or r.owner
+                -- Only the producing application may request its saved link.
+                if not r.afterrecord or h.producer=="pf1ad" and h.context and h.context.afterRule==rid
+                    and h.context.afterPath==r.owner.."."..r.afterrecord then
+                    candidates[rid]=r
+                    owners[rid]=env.stateActor and env.stateActor(r.owner) or r.owner
+                end
             end
         end
         add(group["*"])
         for key in pairs(changed) do add(group[key]) end
+        if not next(candidates) then return complete("continue") end
         h.parent=h.parent or a.executing()
         local parent=h.parent and a.context(h.parent)
         h.id=id
@@ -216,10 +221,90 @@ function install(a,env)
         live[receipt]=true
         snapshots[id]={data=h,changed=changed,owners=owners,receipt=receipt}
         local accepted,why=a.publish(e,done and function(event)
-            complete(event.cancelled and "cancel" or "continue")
+            complete(event.cancelled and "cancel" or "continue",event.approvedRoute)
         end)
         if not accepted then env.releaseState(id) end
         return accepted,why
     end
     return state
+end
+
+-- Shared by the host and client pickers. Publishers register their actual
+-- timings on both peers. A title never enables interception by itself.
+local choices={}
+function registerProperty(category,property,label,phase)
+    assert(valid(category) and valid(label) and (phase=="before" or phase=="after"))
+    assert(property==nil or valid(property))
+    local key=category.."/"..phase.."/"..(property or "*")
+    choices[key]={category=category,property=property,label=label,phase=phase}
+end
+function hasProducer()
+    return PF1AutoDamageAfter and type(PF1AutoDamageAfter.captureState)=="function"
+        and (not PF1AutoDamage or not PF1AutoDamage.supportsState or PF1AutoDamage.supportsState())
+end
+function hasHistory()
+    return PF1StatEffects and PF1StatEffects.STATE_API_VERSION==1
+        and type(PF1StatEffects.evaluateCondition)=="function"
+end
+local health={hp="HP",temp="Temporary HP",wounds="Wounds",nonlethal="Nonlethal"}
+local effects={present="Added or removed",active="Activation",label="Label"}
+function options()
+    local rows={}
+    local proposals=hasProducer()
+    local function add(category,key,title,phase)
+        local before=phase=="before"
+        local label="State / "..(before and "Before" or "After").." / "..title
+        rows[#rows+1]={label=label,event="state",category=category,property=key,phase=phase,
+            search="state change "..category.." "..(key or ""),sort=label,
+            flow=before and "Proposed • waits" or "Committed"}
+    end
+    for k,label in pairs(health) do
+        add("health",k,label,"after")
+        if proposals then add("health",k,label,"before") end
+    end
+    if proposals then add("health",nil,"Any health","before") end
+    add("health",nil,"Any health","after")
+    add("health","status","Health status","after")
+    add("health","max","Maximum HP","after")
+    add("condition",nil,"Named condition","after")
+    add("effect",nil,"Any effect","after")
+    for k,label in pairs(effects) do add("effect",k,"Effect "..label,"after") end
+    for _,item in pairs(choices) do add(item.category,item.property,item.label,item.phase) end
+    return rows
+end
+function title(r)
+    local entry=choices[(r.category or "").."/"..r.phase.."/"..(r.property or "*")]
+    local text=entry and entry.label or r.category=="health" and (health[r.property]
+        or r.property=="max" and "Maximum HP" or r.property=="status" and "Health status" or r.property or "Any health")
+        or r.category=="condition" and ("Condition / "..(r.property or "?"))
+        or r.category=="effect" and ("Effect "..(effects[r.property] or "change"))
+        or r.category and (r.category.." / "..(r.property or "*"))
+    return (r.phase=="before" and "Before" or "After").." / "..(text or "Unknown state")
+end
+
+local facts={weaponPath="Weapon record",spellPath="Spell record",damagePath="Damage record",
+    attackLabel="Attack label",properties="Weapon properties",mechanism="Mechanism"}
+function factLabels() return facts end
+function evidence(c,r,e)
+    local h=PF1TR.api.state.history(e.id,r.id)
+    local context=h and h.context
+    local v=h and c.kind=="mechanism" and h.mechanism or context and context[c.kind]
+    if v==nil or not valid(c.value) then return nil,"Missing "..c.kind end
+    if c.kind:match("Path$") and h.source then
+        local owner=TRRecords.owner(h.source)
+        if owner and v==owner.."."..c.value then return true end
+    end
+    return v==c.value
+end
+function canRepeat()
+    return hasProducer() and PF1AutoDamage and PF1AutoDamage.repeatAttack and PF1AutoDamage.enabled()
+end
+function repeatable(r,e)
+    if not canRepeat()
+        or r.event~="state" or r.phase~="after" or TRRecords.ct(r.owner)~=e.source
+        or not e.source or (r.executor and r.executor~="" and r.executor~=r.owner) then return end
+    local h=PF1TR.api.state.history(e.id,r.id)
+    if h and h.producer=="pf1ad" and h.context and h.context.attackRoll and h.context.repeatable then
+        return h.context
+    end
 end

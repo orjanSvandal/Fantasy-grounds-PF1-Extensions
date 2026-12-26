@@ -103,7 +103,7 @@ After tabletop initialization, use these on the host. Keep returned tables local
 
 ## State Change in 1.6.0
 
-Use Auto Damage 1.6.0 and Trigger & Reaction Manager (TRM) 0.1.8 together on the host. Power Words 2.2.0 is optional. TRM 0.1.7 has State v1 but lacks the observer handoff, deferred final notification and discarded-roll callback. Upgrade both packages for the blocking After path. No new campaign records are needed. Definitions are currently programmatic.
+Use Auto Damage 1.6.1 and Trigger & Reaction Manager (TRM) 0.1.9 together on the host. Power Words 2.2.0 is optional. TRM 0.1.7 has State v1 but lacks the observer handoff, deferred final notification and discarded-roll callback. Upgrade both packages for the blocking After path. TRM now includes a State picker and saves conditions on the actor.
 
 ### Producer timing and lifetime
 
@@ -156,11 +156,13 @@ tr.register({
 })
 ```
 
-The next TRM task should persist and index category, optional property, phase, owner capture, role filters and historical comparison rows. Show offered facts by phase, surface missing-provider diagnostics and preserve event and candidate IDs during revalidation. Add a generic verified-attack, weapon path, property or NPC profile selector using `tr.registerCondition(kind, {events={state=true}, test=function(c,r,e) ... end})` and `tr.state.history(e.id,r.id)`. Offer matching action reuse and validated alternate targets where supported. A fixed configured link works now. Dynamically repeating the same NPC natural attack, choosing a new legal target automatically and inferring client-only attack provenance are not supplied by this example. Keep selection, limits, grants and reaction ordering in TRM.
+### Verified attack replay in 1.6.1
+
+On either peer check `PF1AutoDamage.supportsState()` for the installed d20 health hooks. On the host call `PF1AutoDamage.repeatAttack(source, target, context, key, options, callback)` using native actors and a verified open event's `h.context.autoDamage` and `h.context.attackRoll` when `h.context.repeatable` is true. The reference is private to that action context and owner. Missing, expired or mismatched references return nil and a reason. An accepted call returns the new link ID. Use the executeLink options and callback(result, id, problem) contract including begin, parent, seed and secret. The weapon branch resolves the current relative record through executeLink. A parsed NPC component uses a new single-target ticket and returns no verdict. No lookup by name, new Full Attack or automatic transfer to a new target occurs. The caller validates target and reach. Client-only evidence is insufficient.
 
 ### Migrating After Damage
 
-Retain the existing editor and runtime until saved definitions can be converted and verified. Read `pf1ad_after_damage`, `pf1ad_after_percent` (floor and clamp to 0–100) and any `pf1ad_roll_after` rows on each weapon or spell damage action. The legacy Headshot picker suggests 50. Legacy save-only values are not executable links and need review. Existing links require positive applied damage even at 0%. For a positive P require positive pre-hit effective HP and an inclusive threshold. At 50 use all three rows below. At zero use just the first.
+Only saved links use the numeric compatibility setting. Read `pf1ad_after_damage`, `pf1ad_after_percent` (floor and clamp to 0–100) and any `pf1ad_roll_after` rows on each weapon or spell damage action. The legacy Headshot picker suggests 50. Legacy save-only values are not executable links and need review. Existing links require positive applied damage even at 0%. For a positive P require positive pre-hit effective HP and an inclusive threshold. At 50 use all three rows below. At zero use just the first.
 
 ```text
 ACTION.DAMAGEAPPLIED > 0
@@ -170,4 +172,6 @@ ACTION.DAMAGEAPPLIED * 100 >= ACTION.HPBEFORE * 50
 
 Effective HP is maximum minus nonnegative wounds plus nonnegative temporary HP. Four applied against five ordinary and three temporary HP meets 50%. `ACTION.DAMAGEAPPLIED / BEFORE.T.HPMAX * 100`, `ACTION.DAMAGEAPPLIED / BEFORE.T.HP * 100` and `BEFORE.T.HP - AFTER.T.HP` measure different things. Guard zero or negative denominators. Never substitute rolled or resolved damage for applied damage.
 
-Migrate to After health with **any property** so pure temporary or nonlethal damage qualifies. Scope to the original owner and exact damage record, preserve the relative link or Roll & Link configuration, hidden delivery, chain guards and one execution per application and target. Skip missing readings or unsupported values, including Power Words arithmetic overflow. Retain unmapped legacy routes. Mark a conversion complete only after validating it, then disable the old route atomically. Never run both for one application. Remove the field and old calculation only after this migration, including a rollback path, is available.
+When `PF1AutoDamageAfter.stateRoutes` is true, TRM scans executable legacy links once per owner at load. At application entry Auto Damage also calls `PF1TR.api.afterDamageRule(fullPath, normalizedPercent)` on the host for an eligible route. Nil retains legacy processing. A returned saved reaction ID binds this application to that rule. The original node keeps its rollback value and a `pf1ad_after_rule` child-name marker written after validation. The marker prevents a second conversion. The rule's `afterrecord` stores the source-relative path. Only an exact matching committed health event with `context.afterRule` and `context.afterPath` can offer it. No property filter is used, so temporary and nonlethal changes count.
+
+The third argument of the State continuation carries the approved ID or nil. Only a matching ID on the original observation permits queueFollowUp after all blocking work. This also works for nested observations drained by an outer setter. A decline, deleted row, unavailable comparison or failed dispatch cannot trigger a second fallback. Auto Damage retains the original link or Roll & Link, visibility, target, guard and chain lease. Standalone, older and private unobservable routes retain the old calculation. The old editor no longer writes a default percentage over a saved one. Keep both original and converted data when backing up. Edits to expressions have no equivalent reverse translation.

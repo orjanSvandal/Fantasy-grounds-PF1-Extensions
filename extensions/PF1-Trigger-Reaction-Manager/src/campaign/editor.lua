@@ -22,6 +22,7 @@ local function actions(r,producerOnly)
             end
         end
     end
+    if producerOnly then add(TRManager.executor(r)); return items end
     add(r.owner)
     for _,node in pairs(CombatManager.getCombatantNodes()) do add(TRRecords.owner(node)) end
     return items
@@ -86,11 +87,30 @@ function refresh()
     local defense=r.event=="attack" and r.phase=="before"
     local allow=#options>0
     ready=false
-    mode.initialize(defense and "Raise AC to check" or "Replace result|Conditional",
-        defense and "defense" or "replace|conditional","Do not modify")
+    local state=r.event=="state"
+    local named=state and r.category=="condition"
+    propertylabel.setVisible(named)
+    property.setVisible(named)
+    local alternate=r.destination=="otherReach" or state and r.phase=="after" and TRSpace.canSelectOther()
+    TRSpace.rolePicker(destination,getDatabaseNode(),"destination","Event source",
+        "Reaction owner|Event target|Original targets|No target|Manual CT selection"..(alternate and "|Other enemy in reach" or ""),
+        "owner|target|original|none|manual"..(alternate and "|otherReach" or ""))
+    mode.initialize(state and "Conditional" or defense and "Raise AC to check" or "Replace result|Conditional",
+        state and "conditional" or defense and "defense" or "replace|conditional","Do not modify")
     mode.refreshSourceData()
     mode.refreshDisplay()
     local label,flow=TRNative.triggerLabel(r.event,r.phase,ops)
+    if state then
+        label=TRState.title(r)
+        flow=r.phase=="before" and "Proposed change. Waits before commit." or "Committed change. Only cooperating producers wait."
+        flow=flow.." Source is responsible if known. Target is affected."
+    end
+    if sourcelabel then
+        sourcelabel.setValue(state and "Responsible" or "Event source")
+        targetlabel.setValue(state and "Affected" or "Event target")
+        conditionhint.setValue(state and "All required. Power Words State uses BEFORE and "..(r.phase=="before" and "PROPOSED" or "AFTER").."."
+            or "All rows required   /   Subject, condition and value (e.g. Ride>=5)")
+    end
     selected.setValue(label)
     selected.setTooltipText(label.."   /   "..flow)
     showResults(r)
@@ -112,7 +132,13 @@ function refresh()
     ready=true
     local link=r.link~="" and r.link or "Manual"
     local value=r.producer~="" and r.producer or "Linked record"
-    if r.link~="" then
+    eventbutton.setVisible(not r.afterrecord)
+    actionbutton.setVisible(not r.afterrecord)
+    targeting.setVisible(not r.afterrecord)
+    destination.setVisible(not r.afterrecord)
+    if r.afterrecord then link="After Damage link / "..r.afterrecord
+    elseif r.link=="@attack" then link="Repeat verified attack"
+    elseif r.link~="" then
         for _,item in TRSpace.ordered(actions(r,true)) do
             if item.value==r.producer then value=item.label end
             if item.value==r.link then link=item.label end
@@ -124,13 +150,15 @@ function refresh()
     producername.setTooltipText(value)
     notice.setValue(TRManager.unavailable(r) or (defense and "Decision before comparison. Use one linked check for AC." or allow and "Override requires one designated verdict" or "No outcome changes for this phase"))
 end
+function refreshProperty()
+    if ready then refresh() end
+end
 function onInit()
     local node=getDatabaseNode()
     TRSpace.rolePicker(source,node,"source","All","Self|Ally|Enemy","self|ally|enemy","source")
     TRSpace.rolePicker(target,node,"target","All","Self|Ally|Enemy","self|ally|enemy","target")
     TRSpace.rolePicker(endpoint,node,"endpoint","Source","Target|Location","target|location")
-    TRSpace.rolePicker(destination,node,"destination","Event source",
-        "Reaction owner|Event target|Original targets|No target|Manual CT selection","owner|target|original|none|manual")
+
     ready=true
     refresh()
 end
@@ -150,7 +178,7 @@ function changeOutcome(value)
     end
 end
 function triggerPicker()
-    local rows={}
+    local rows=TRState.options()
     for kind,phases in pairs(PF1TR.catalog) do
         for phase,ops in pairs(kind~="state" and phases or {}) do
             local label,flow,sort=TRNative.triggerLabel(kind,phase,ops)
@@ -161,6 +189,13 @@ function triggerPicker()
     end
     choose("Choose when to react",rows,function(item)
         ready=false
+        local old=TRRecords.readReaction(getDatabaseNode())
+        set("category",item.category or "")
+        set("property",item.property or "")
+        if item.event~="state" or item.phase~="after" then
+            if old.link=="@attack" then set("link","") end
+            if old.destination=="otherReach" then set("destination","") end
+        end
         set("event",item.event)
         set("phase",item.phase)
         for _,k in TRSpace.ordered({"pass","fail","mode","outcome"}) do set(k,"") end
@@ -171,6 +206,9 @@ function selectAction(output)
     local r=TRRecords.readReaction(getDatabaseNode())
     local rows=actions(r,output)
     table.insert(rows,{label=output and "Use linked record" or "Manual resolution",actor=r.owner,value=""})
+    if not output and r.event=="state" and r.phase=="after" and TRState.canRepeat() then
+        rows[#rows+1]={label="Repeat verified attack",actor=r.owner,value="@attack"}
+    end
     local filter=r.target=="ally" and "ally" or ""
     if output or r.source=="enemy" or r.source=="self" then filter="" end
     choose(output and "Return verdict from" or "Action owner / linked action",rows,function(item)
@@ -189,6 +227,7 @@ function addCondition()
     for k,def in pairs(PF1TR.conditions) do
         local outcomeField=k=="result" or k=="originalResult"
         if (not def.events or def.events[r.event]) and (not outcomeField or not beforeResult(r.phase) and outcome.isVisible())
+            and (not TRState.factLabels()[k] or k=="mechanism" or TRState.hasProducer())
             and (not def.available or def.available())
             and not (k=="critical" and beforeResult(r.phase)) then
             rows[#rows+1]={label=def.label or k,value=k}

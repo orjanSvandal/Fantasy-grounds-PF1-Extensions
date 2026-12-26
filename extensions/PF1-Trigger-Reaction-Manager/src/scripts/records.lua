@@ -94,6 +94,8 @@ function readReaction(node)
     if r.event=="state" then
         r.category=read(node,"category",nil)
         r.property=read(node,"property",nil)
+        r.needsProperty=r.category=="condition" and not r.property
+        r.afterrecord=read(node,"afterrecord",nil)
     end
     -- Previously skill and class shared a single field. Read that field
     -- only for its matching mode and keep each new selection independently.
@@ -108,9 +110,27 @@ function readReaction(node)
         if n>0 then r.costs[k]=n end
     end
     for _,row in TRSpace.ordered(DB.getChildList(node,"conditions") or {}) do
-        table.insert(r.conditions,{kind=read(row,"kind",""),who=read(row,"who","owner"),value=read(row,"value","")})
+        local kind=read(row,"kind","")
+        if kind=="powerwords_state" and r.category=="health" and not r.afterrecord then r.captureOwnerHealth=true end
+        table.insert(r.conditions,{kind=kind,who=read(row,"who","owner"),value=read(row,"value","")})
     end
     return r
+end
+function cleavingFinish(id,path)
+    return {id=id,owner=path,name="Cleaving Finish",event="state",phase="after",category="health",
+        property="hp",source="self",target="enemy",link="@attack",destination="otherReach",
+        costs={round=1},conditions={
+            {kind="powerwords_state",value="[BEFORE.T.HP] >= 0"},
+            {kind="powerwords_state",value="[AFTER.T.HP] < 0"},
+            {kind="powerwords_state",value="[ACTION.VALUE:MELEE] = 1"}}}
+end
+function saveConditions(item,rows)
+    local list=DB.createChild(item,"conditions")
+    for _,c in TRSpace.ordered(rows) do
+        local node=DB.createChild(list)
+        DB.setValue(node,"kind","string",c.kind)
+        DB.setValue(node,"value","string",c.value)
+    end
 end
 function enable(r,on)
     if not DB.findNode(r.id) then return false end
@@ -167,7 +187,60 @@ local function update(node)
     local root=id:match("^(.-%.pf1tr%.[^.]+)")
     if root and DB.findNode(root) then api.register(readReaction(DB.findNode(root))) end
 end
+-- A converted row authorizes only its own producer-held route. The original
+-- roll table, chain guard, target, visibility and lease stay with Auto Damage.
+function afterDamageRule(path,percent)
+    if not Session.IsHost or not TRState.hasHistory() or not DB.createChild then return end
+    local node=DB.findNode(path)
+    local root=path:match("^(charsheet%.[^.]+)") or path:match("^(combattracker%.list%.[^.]+)")
+    if not root or not node or DB.getValue(node,"pf1ad_after_percent")==nil then return end
+    local marker=DB.getValue(node,"pf1ad_after_rule","")
+    if marker~="" then return root..".pf1tr."..marker end
+    local relative=path:sub(#root+2)
+    local rows={{kind="powerwords_state",value="ACTION.DAMAGEAPPLIED > 0"}}
+    if percent>0 then
+        rows[2]={kind="powerwords_state",value="ACTION.HPBEFORE > 0"}
+        rows[3]={kind="powerwords_state",value="ACTION.DAMAGEAPPLIED * 100 >= ACTION.HPBEFORE * "..percent}
+    end
+    local item=DB.createChild(DB.createChild(DB.findNode(root),"pf1tr"))
+    for key,value in pairs({event="state",phase="after",category="health",destination="target",
+        name="After Damage / "..DB.getValue(node,"name",relative),afterrecord=relative}) do
+        DB.setValue(item,key,"string",value)
+    end
+    DB.setValue(item,"auto","number",1)
+    saveConditions(item,rows)
+    local r=readReaction(item)
+    assert(r.auto and r.category=="health" and r.phase=="after" and r.afterrecord==relative and #r.conditions==#rows)
+    local expected={}
+    for _,row in TRSpace.ordered(rows) do expected[row.value]=true end
+    for _,row in TRSpace.ordered(r.conditions) do
+        assert(row.kind=="powerwords_state" and expected[row.value])
+        expected[row.value]=nil
+    end
+    DB.setValue(item,"enabled","number",1)
+    PF1TR.api.register(readReaction(item))
+    DB.setValue(node,"pf1ad_after_rule","string",DB.getName(item))
+    return r.id
+end
+local function migrate(path)
+    local ad=PF1AutoDamageRecords
+    if not (ad and ad.listActions and PF1AutoDamageAfter and PF1AutoDamageAfter.stateRoutes and TRState.hasHistory()) then return end
+    local actor=ActorManager.resolveActor(path)
+    if not actor or owner(path)~=path then return end
+    for _,choice in TRSpace.ordered(ad.listActions(actor)) do
+        if not choice.value:find(":") then
+            local full=path.."."..choice.value
+            local node=DB.findNode(full)
+            if node and DB.getValue(node,"pf1ad_after_percent")~=nil and DB.getValue(node,"pf1ad_after_rule","")=="" then
+                local route=ad.afterDamageRoute(actor,full)
+                if route then afterDamageRule(full,route.percent) end
+            end
+        end
+    end
+end
 local function scan(path)
+    local ok,why=pcall(migrate,path)
+    if not ok then TRManager.report("After Damage migration: "..tostring(why)) end
     for _,node in TRSpace.ordered(DB.getChildList(path..".pf1tr") or {}) do update(node) end
 end
 local lastHealth={}

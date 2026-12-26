@@ -1,5 +1,11 @@
 # Trigger & Reaction Manager changelog
 
+## 0.1.9
+
+- Expose State timings and properties, named conditions, historical Power Words and exact producer evidence in the existing editor. Register external picker metadata on either peer.
+- Add validated alternate CT targeting and an optional Cleaving Finish configuration using Auto Damage 1.6.1 attack replay. Greater Trip still requires adjudicating why Prone was applied.
+- Convert supported saved After Damage thresholds to linked approvals using Power Words 2.2.0. Retain the normal prompt, costs, action barrier and restoration guards.
+
 ## 0.1.8
 
 - Hand matching native setter and CT observations to Auto Damage 1.6.0 once, including when a Before prompt outlives the native apply stack. Keep automatic observation for unclaimed changes.
