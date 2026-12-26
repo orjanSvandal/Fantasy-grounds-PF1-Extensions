@@ -2,7 +2,7 @@
 <root version="3.0">
     <properties>
         <name>PF1 Trigger &amp; Reaction Manager</name>
-        <version>0.1.6</version>
+        <version>0.1.7</version>
         <description>Configure event reactions, usage, prompts and optional action links.</description>
         <loadorder>1220</loadorder>
         <ruleset><name>3.5E</name></ruleset>
@@ -16,6 +16,8 @@
         <script name="TRConditions" file="scripts/conditions.lua" />
         <script name="TRRecords" file="scripts/records.lua" />
         <script name="TRPrompt" file="scripts/prompt.lua" />
+        <script name="TRState" file="scripts/state.lua" />
+        <script name="TRStateDB" file="scripts/state_db.lua" />
         <script name="TRNative" file="scripts/native.lua" />
         <script name="TRManager" file="scripts/manager.lua" />
         <includefile source="graphics/dialog.xml" />

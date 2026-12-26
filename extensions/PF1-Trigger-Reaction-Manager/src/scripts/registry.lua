@@ -86,6 +86,7 @@ function new(env)
         end
         if r.ready~=ready then
             r.ready=ready
+            if r.event=="state" and env.stateReady then env.stateReady(r,ready) end
             if env.reach then env.reach(r,ready) end
         end
     end
@@ -185,7 +186,9 @@ function new(env)
     local filters={"source","target"}
     function a.eligible(r,e,token)
         if a.saved[r.id]~=r or not r.enabled or (not r.ready and not token) then return false,"disabled, changed or exhausted" end
-        if e.candidates and not e.candidates[r.id] then return false,"outside active reach" end
+        if e.event=="state" then
+            if not e.candidates or e.candidates[r.id]~=r then return false,"not a state candidate" end
+        elseif e.candidates and not e.candidates[r.id] then return false,"outside active reach" end
         for _,key in TRSpace.ordered(filters) do
             local filter=r[key]
             if filter and filter~="all" then

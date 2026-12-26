@@ -62,7 +62,7 @@ With Geometry 0.9.1 compare executor movement with manual drags. Check pre-depar
 
 ### Condition editor and host acceptance in FGU, outstanding
 
-Repeat on PFRPG and 3.5E. Use an owned level 10 PC with 40 maximum HP, a second player PC with six Ride ranks, and an undead NPC with 9 HD on the CT. Connect the second player. Load Power Words 2.1.0 and Trigger & Reaction Manager 0.1.6. Use Ask with no usage limit and decline each prompt unless specified.
+Repeat on PFRPG and 3.5E. Use an owned level 10 PC with 40 maximum HP, a second player PC with six Ride ranks, and an undead NPC with 9 HD on the CT. Connect the second player. Load Power Words 2.1.0 and Trigger & Reaction Manager 0.1.7. Use Ask with no usage limit and decline each prompt unless specified.
 
 1. Open an existing reaction. Confirm its legacy damage, condition, required or forbidden rows still display and behave as before. Check Native Condition and Power Words Condition in Add condition on damage, attack and a turn event. Only Native Condition needs the subject selector. Save, reopen and duplicate. Check the original text on both records.
 2. On the level 10 owner choose damage / apply with Target Self. Add Owner `IF: prone; IFT: TYPE(undead)`. Give the owner Prone. Deal damage directly from the undead NPC. Expect a prompt before HP changes. Decline, verify a single application, then target a different PC or remove Prone and expect no prompt. Repeat with Source `IF: TYPE(undead); IFT: prone` and Target `IF: prone; IFT: TYPE(undead)`.
@@ -94,3 +94,15 @@ Manual verification still required in PFRPG and 3.5E with two clients.
 2. Use the defensive setup in README. Attack from the host with a total of 24 against AC 20. Check for a blind pause before comparison and damage. Try Ride 28, 24, 19 and decline. Expect only 28 to negate this hit. Check native natural 1 and 20, AC bonuses, concealment, confirmation, unrelated targets and a subsequent unrestricted attack.
 3. Give two players multiple Ask entries, including limited uses. Use /trpending and /trdeny PROMPT ROW. Confirm the old window closes, stale replies have no effect and the other player remains pending. Test /trdenyplayer and /trdenyall with nested actions. Verify one resume per action, unchanged AoO and uses and no disclosure of hidden totals.
 4. Toggle /traway on PLAYER, disconnect, reconnect, toggle off and restart the session. Confirm only future Ask decisions for that owner are declined while enabled. Test GM-only prompts, save choices, automatic actions and removed actors.
+
+## State foundation in 0.1.7
+
+From the repository root run `lua5.1 extensions/PF1-Trigger-Reaction-Manager/tests/state.lua`. Repeat with FG_NATIVE pointing to the private rulesets to substitute CoreRPG's actual applySetHealthDefault. The harness simulates actors, DB notifications, networking, status and effect queries. It toggles the existing rewind flag on the real accessor in an isolated fixture. It exercises a simulated sequence, not Auto Damage Full Attack. The threshold test uses a custom condition callback, not a Power Words expression.
+
+Check both native rulesets in FGU with a GM, an owned PC and another client. These steps require live testing.
+
+1. Load an existing CT with no state definitions. Add and delete NPCs, relink the PC and reload. Expect no restore or import reactions. Use the temporary watchers in README on an active actor. Confirm one Ask per changed property and no unexpected first event.
+2. Edit wounds, max HP, temporary HP and nonlethal on the CT. Check linked PC synchronization and actor status. Verify unknown source in /trpending. Apply damage, healing and absorption. Check raw HP separately from temporary HP and verify distinct committed changes. Repeat with Auto Damage disabled and enabled.
+3. With effect and condition watchers in separate trials, add Prone, toggle active/disabled, add a second copy and delete each. Check only real membership changes for condition watchers. Verify secret labels and totals do not appear on remote clients.
+4. With Combat Rewind 1.4.2 restore a checkpoint containing changed health and effects. No restore asks should appear. Confirm the next real change has the restored baseline. Repeat without Rewind.
+5. Use the sample producer from STATE.md with a host test extension. Check Before cancellation, changed proposals, late replies, GM decline/away, nested healing during After, two targets, actor removal, disconnect and recovery. Check exactly one next-step call after all children. Verify existing attack, mounted Ride, movement and AoO tests separately.

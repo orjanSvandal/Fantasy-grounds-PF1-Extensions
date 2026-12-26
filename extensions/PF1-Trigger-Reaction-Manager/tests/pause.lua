@@ -11,7 +11,7 @@ local function loadScript(name,path)
     return env
 end
 for name,file in pairs({TRRegistry="registry",PF1TR="engine",TRNative="native",TRSpace="space",
-    TRManager="manager",TRConditions="conditions",TRRecords="records",TRPrompt="prompt"}) do loadScript(name,root.."scripts/"..file) end
+    TRState="state",TRStateDB="state_db",TRManager="manager",TRConditions="conditions",TRRecords="records",TRPrompt="prompt"}) do loadScript(name,root.."scripts/"..file) end
 local source={id="combattracker.list.enemy"}
 local defender={id="combattracker.list.guard",aoo=0,aoomax=1}
 local blade={id=source.id..".weaponlist.blade",name="Blade",pf1ad_damage_link=""}

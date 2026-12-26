@@ -91,6 +91,10 @@ function readReaction(node)
         destination="source",range="unlimited",stat="",rate="1",endpoint="source",base=0,minimum=0,priority=0,order=0}) do
         r[k]=read(node,k,v)
     end
+    if r.event=="state" then
+        r.category=read(node,"category",nil)
+        r.property=read(node,"property",nil)
+    end
     -- Previously skill and class shared a single field. Read that field
     -- only for its matching mode and keep each new selection independently.
     if r.range=="ranks" or r.range=="caster" or r.range=="ability" then

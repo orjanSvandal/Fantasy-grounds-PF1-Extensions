@@ -1,5 +1,12 @@
 # Trigger & Reaction Manager changelog
 
+## 0.1.7
+
+- Add host state v1 with separate proposed and committed endpoints, category/property indexes, private transient history and producer continuations on the existing reaction queue.
+- Observe CT health, effects, activation and selected native conditions. Consolidate CoreRPG health writes at the setter, preserving distinct nested applications. No defeat threshold is assumed.
+- Add scoped suppression, duplicate receipts, optional Combat Rewind 1.4.2 restore detection and a temporary GM test command. The configuration editor, historical Power Words evaluator and coordinated sequence producers remain future work.
+- Exercise host and restricted Lua workflows in the new state regression suite. Live Unity verification remains pending.
+
 ## 0.1.6
 
 - Share deterministic iteration across host scripts and window controls in restricted Lua environments. Reduce repeated CT lookups and skip mounted queries for ordinary Power Words conditions.

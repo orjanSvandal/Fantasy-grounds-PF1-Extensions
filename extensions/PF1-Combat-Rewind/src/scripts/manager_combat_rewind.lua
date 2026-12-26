@@ -9,6 +9,11 @@ local nRound, nRoundStart, nSerial, nRevision = 0, nil, 0, 0
 local sSession
 local bRestoring, bReady, bCaptureFailed
 
+-- Host observers can distinguish synchronous restoration from gameplay.
+function isRestoring()
+    return bRestoring==true
+end
+
 local function tell(message)
     Comm.addChatMessage({ font = "systemfont", text = "Combat Rewind — " .. message })
 end

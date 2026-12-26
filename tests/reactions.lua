@@ -5,7 +5,7 @@ local function load(name,file)
     setfenv(assert(loadfile("extensions/PF1-Trigger-Reaction-Manager/src/scripts/"..file..".lua")),scope)()
 end
 for name,file in pairs({TRRegistry="registry",PF1TR="engine",TRSpace="space",TRRecords="records",
-    TRManager="manager",TRPrompt="prompt",TRNative="native"}) do load(name,file) end
+    TRState="state",TRStateDB="state_db",TRManager="manager",TRPrompt="prompt",TRNative="native"}) do load(name,file) end
 local saved,counts,errors,offers,runs={},{},{},{},{}
 local aoo,reads=0,0
 local env={

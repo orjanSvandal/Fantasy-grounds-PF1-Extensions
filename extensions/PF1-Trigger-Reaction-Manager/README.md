@@ -1,17 +1,25 @@
 # PF1 Trigger & Reaction Manager
 
-Current version: 0.1.6
+Current version: 0.1.7
 
 Preview for Fantasy Grounds Unity with PFRPG and 3.5E. The automated checks use Lua, native source references and simulated tabletop services. Live host/client testing is outstanding. Start with a disposable campaign. [Public API and architecture](API.md) · [Verification and tabletop test plan](TESTING.md)
 
 ## Install and try it
 
-Build with `python3 tools/build.py build PF1-Trigger-Reaction-Manager` or use the matching release asset. Put the single .ext in the Fantasy Grounds data folder under extensions. Remove older copies. Enable **PF1 Trigger & Reaction Manager** when loading the campaign. Check for the 0.1.6 announcement.
+Build with `python3 tools/build.py build PF1-Trigger-Reaction-Manager` or use the matching release asset. Put the single .ext in the Fantasy Grounds data folder under extensions. Remove older copies. Enable **PF1 Trigger & Reaction Manager** when loading the campaign. Check for the 0.1.7 announcement.
 
 1. Put the character in the Combat Tracker (CT). Open the character sheet's **Combat → Reactions** window. The GM can also activate an NPC and use `/trmanage`. NPC entries belong to that CT instance. PC definitions persist on the character.
 2. Add a reaction, name it and leave Automatic unchecked for Ask. Choose **manual / test**, **All** for both relationships and no link. Set a round limit of one. Choose Conditional, success → miss, failure → unchanged. Enable it.
 3. As GM, run `/trtest hit 24`. Tick the reaction and choose Save Choices. The prompt stays open. Decline All and repeat. Confirm the saved Yes. In the GM manual reaction window, resolve the action and click **Success**. Expect one final test MISS. Use Reset before repeating.
 4. Edit or copy the record to make real reactions. Copies start disabled. Up and Dn change tie order. Higher priority goes first. Del removes that entry. Refresh reloads remaining uses. GM Reset affects the shared pool if configured.
+
+## State changes in 0.1.7
+
+Use the [host integration guide](STATE.md) for producer-controlled Before and After decisions. State definitions are currently programmatic. Native CT observations are After notifications. Existing attack and damage gates retain their own timing. No state event rewrites an already applied result.
+
+For a temporary Ask entry, activate a CT actor and use GM `/trstate health hp`, `/trstate health temp`, `/trstate health status`, `/trstate effect` or `/trstate condition Prone`. Change the actor's fields and inspect `/trpending` before answering. A new test replaces the previous definition. Resolve pending prompts first. Use `/trstate off` to stop. The command does not make the changes itself.
+
+With Combat Rewind, use **1.4.2 or later** for automatic suppression. Older versions expose no restoration flag. Neither extension requires the other.
 
 ## Optional services
 

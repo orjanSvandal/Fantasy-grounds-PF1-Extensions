@@ -152,7 +152,7 @@ end
 function triggerPicker()
     local rows={}
     for kind,phases in pairs(PF1TR.catalog) do
-        for phase,ops in pairs(phases) do
+        for phase,ops in pairs(kind~="state" and phases or {}) do
             local label,flow,sort=TRNative.triggerLabel(kind,phase,ops)
             local legacy=type(ops)=="table" and "pauses" or "notification"
             rows[#rows+1]={label=label,event=kind,phase=phase,flow=flow,sort=sort,

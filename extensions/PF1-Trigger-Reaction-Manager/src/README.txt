@@ -1,4 +1,4 @@
-PF1 Trigger & Reaction Manager 0.1.6
+PF1 Trigger & Reaction Manager 0.1.7
 
 Preview for PFRPG and 3.5E. Place this .ext in the Fantasy Grounds extensions
 folder, enable it and add the reaction owner to the Combat Tracker. Open Combat
@@ -30,6 +30,11 @@ For a blind attack decision choose Always. Raise AC to check uses the
 designated linked Skill Checks total before the native comparison.
 GM /trpending lists /trdeny PROMPT ROW. Use /trdenyplayer PLAYER or
 /trdenyall for pending choices and /traway on|off PLAYER for future ones.
+
+State v1 is a host API. Test the active CT actor with /trstate health hp,
+inspect /trpending, then /trstate off. Native observation is After only.
+Use Combat Rewind 1.4.2 or newer for automatic restoration suppression.
+See STATE.md in the source package for integration requirements.
 
 Full guide, API, limitations and test plan
 https://github.com/orjanSvandal/Fantasy-grounds-PF1-Extensions/tree/main/extensions/PF1-Trigger-Reaction-Manager

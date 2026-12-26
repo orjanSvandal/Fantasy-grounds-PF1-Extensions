@@ -167,7 +167,7 @@ function manualAction(id,key,action)
     return api.submit(id,key,action)
 end
 
-local commands="trhelp trdebug trstatus trreactions trpending trcontext trresume trdecline trabort trcancel trreset trstats trtest trmanage trprompt trbegin trresult trallow trsync trdeny trdenyall trdenyplayer traway"
+local commands="trhelp trdebug trstatus trreactions trpending trcontext trresume trdecline trabort trcancel trreset trstats trtest trmanage trprompt trbegin trresult trallow trsync trdeny trdenyall trdenyplayer traway trstate"
 local function command(cmd,text)
     local id,arg=(text or ""):match("^%s*(%S*)%s*(%S*)")
     if cmd=="trhelp" then return report("/"..commands:gsub(" "," /")) end
@@ -180,7 +180,18 @@ local function command(cmd,text)
     end
     if not Session.IsHost then return report("GM only") end
     local player=(text or ""):match("^%s*(.-)%s*$")
-    if cmd=="trdeny" then
+    if cmd=="trstate" then
+        local key="pf1tr.state.test"
+        if id=="off" then api.remove(key); return report("State test off") end
+        local actor=ActorManager.getActiveActor()
+        local owner=actor and TRRecords.owner(actor)
+        if not owner or not TRRecords.ct(owner) or id=="" or id=="condition" and arg=="" then
+            return report("Activate a CT actor and use /trstate CATEGORY [PROPERTY], e.g. /trstate health hp")
+        end
+        api.register({id=key,name="State test",owner=owner,event="state",phase="after",category=id,
+            property=arg~="" and arg or nil,enabled=true,target="self",destination="none"})
+        return report("Watching "..owner.." "..id.." "..arg.." until /trstate off")
+    elseif cmd=="trdeny" then
         if id=="" or not tonumber(arg) then return report("/trdeny PROMPT ROW (see /trpending)") end
         return report(api.declinePlayers(nil,id,tonumber(arg)).." declined")
     elseif cmd=="trdenyall" then return report(api.declinePlayers().." declined")
@@ -212,6 +223,15 @@ local function command(cmd,text)
                     " parent "..(e.parent or "-").." total "..tostring(e.total).." vs "..tostring(e.defense)..
                     " "..(e.originalResult or "-").." -> "..(e.result or "-").." children "..size(e.children)..
                     " running "..(e.job and e.job.r.name or "-"))
+                if e.event=="state" then
+                    local h=api.state.history(key)
+                    if h then
+                        local endpoint=h.after or h.proposed
+                        for field in pairs(h.changed) do
+                            report(h.category.."."..field.." "..tostring(h.before[field]).." -> "..tostring(endpoint[field]))
+                        end
+                    end
+                end
                 for _,p in pairs(e.prompts) do
                     report("Prompt "..p.key.." for "..(p.user~="" and p.user or "GM"))
                     if p.user~="" then
@@ -274,6 +294,9 @@ function onTabletopInit()
     TRPrompt.install()
     if not Session.IsHost then return end
     PF1TR.api=api
+    env.stateActor=TRRecords.ct
+    TRState.install(api,env)
+    TRStateDB.install(api,env)
     TRRecords.install(api)
     TRNative.install(api)
     api.subscribe("pf1tr.cleanup",function(stage,e)

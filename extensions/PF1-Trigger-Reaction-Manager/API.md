@@ -2,6 +2,10 @@
 
 At tabletop initialization after load order 1220, check `PF1TR and PF1TR.version == 1 and PF1TR.api`. The API object exists on the host only. Call functions with a dot. Clients have read access to `PF1TR.catalog`, `PF1TR.conditions` and local `TRManager.capabilities()`. Conditional providers should register client-side picker metadata as well if clients edit custom triggers. Do not relay internal event tables to players.
 
+## State events
+
+See [State v1 producer and historical query contracts](STATE.md). Use `PF1TR.api.state.publish` for this reserved family. Ordinary `api.publish` cannot create historical records. Definitions still use `api.register` and the existing queue.
+
 ## Publish an optional event
 
 ```lua

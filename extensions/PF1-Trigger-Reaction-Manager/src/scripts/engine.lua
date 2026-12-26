@@ -23,7 +23,8 @@ function new(env)
     function a.context(id) return pending[id] end
     function a.parent(id) return pending[id] and pending[pending[id].parent] end
     function a.pending() return pending end
-    local pump
+    local pump,executing
+    function a.executing() return executing end
     local function clear(e)
         for key in pairs(e.prompts) do
             e.prompts[key]=nil
@@ -47,6 +48,7 @@ function new(env)
             local ok,err=pcall(e.continue,e)
             if not ok then env.error("Continuation failed, check native results before retry: "..tostring(err)) end
         end
+        if e.event=="state" and env.releaseState then env.releaseState(e.id) end
         local parent=pending[e.parent]
         if parent then parent.children[e.id]=nil; pump(parent) end
     end
@@ -110,7 +112,10 @@ function new(env)
             return job.started
         end
         local function done(value,err) return a.submit(e.id,job.key,value,err) end
+        local outer=executing
+        executing=e.id
         local ok,why=pcall(env.execute,r,e,job,begin,done)
+        executing=outer
         if not ok or not job.started and not job.manual then
             a.release(token)
             done(nil,not ok and tostring(why) or why or "Execution did not start")
@@ -302,7 +307,7 @@ function new(env)
             finish(e)
             return e.id
         end
-        if not a.has(e.event,e.phase) then
+        if not a.has(e.event,e.phase) or a.state and a.state.suppressed() then
             a.stats.empty=a.stats.empty+1
             finish(e)
             return e.id

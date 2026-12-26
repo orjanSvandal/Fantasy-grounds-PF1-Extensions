@@ -43,7 +43,9 @@ function triggerLabel(kind,phase,ops)
     local family=families[kind] or kind:gsub("^%l",string.upper)
     local when=timing[phase] or phase
     local flow=type(ops)=="table" and "Waits for reactions" or "Continues"
-    if kind=="attack" or kind=="cmb" then
+    if kind=="state" then
+        when=phase=="before" and "Proposed change" or "Committed change"
+    elseif kind=="attack" or kind=="cmb" then
         if phase=="before" then when="After rolling, before defence (Always)"
         elseif phase=="preliminary" then when="Hit or miss before chat" end
     elseif kind=="save" and phase=="preliminary" then when="Success or failure before effects"
