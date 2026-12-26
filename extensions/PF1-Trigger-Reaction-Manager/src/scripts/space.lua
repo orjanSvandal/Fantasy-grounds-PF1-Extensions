@@ -1,3 +1,13 @@
+-- Fantasy Grounds script environments may not expose Lua's global ipairs.
+local function arrayNext(t, i)
+    i = i + 1
+    local value = t[i]
+    if value ~= nil then return i, value end
+end
+local function ipairs(t)
+    return arrayNext, t, 0
+end
+
 local registrations={}
 local provider
 function service()
