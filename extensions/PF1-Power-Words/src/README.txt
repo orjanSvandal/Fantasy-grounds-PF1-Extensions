@@ -1,4 +1,4 @@
-PF1 and 3.5E Power Words 2.2.0 — Stat-Based Effects
+PF1 and 3.5E Power Words 2.2.1 — Stat-Based Effects
 ==================================================
 
 Replace the older .ext in the Fantasy Grounds extensions folder. Enable
