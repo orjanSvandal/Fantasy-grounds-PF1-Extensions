@@ -68,12 +68,23 @@ function targets(r,e,actor)
     local paths=e.targets
     if dest~="original" then paths={ (TRSpace.resolveRole(dest,r,e)) } end
     local list={}
-    for _,path in ipairs(paths or {}) do
+    for _,path in TRSpace.ordered(paths or {}) do
         local target=ActorManager.resolveActor(path)
         if not target or not ActorManager.hasCT(target) then return {} end
         list[#list+1]=target
     end
     return list
+end
+-- Observe the designated Skill Checks record before Auto Damage releases
+-- its context. Never use a chain's latest roll as the defensive value.
+function captureCheck(_,_,check)
+    if not next(parents) or not check or not check.roll then return end
+    local id=parentFor(check.roll)
+    local e=id and api.context(id)
+    local job=e and e.job
+    if job and job.defenseProducer and job.defenseProducer==check.sRecordPath then
+        job.checkTotal=tonumber(check.roll.nTotal)
+    end
 end
 local function execute(r,e,job,begin,done)
     local problem=unavailable(r)
@@ -102,6 +113,7 @@ local function execute(r,e,job,begin,done)
     if #list==0 then return "No reaction target. For manual targeting select CT targets before confirming." end
     if #list>1 and r.mode and r.mode~="none" then return "Overrides require exactly one target" end
     local producer=record(who,r.producer and r.producer~="" and r.producer or r.link)
+    if r.mode=="defense" then job.defenseProducer=producer end
     local remaining=#list
     local issue
     local function completed(value,id,why)
@@ -110,10 +122,14 @@ local function execute(r,e,job,begin,done)
         issue=issue or why
         if remaining==0 then
             if r.mode and r.mode~="none" and not value then issue=issue or "Designated action returned no verdict" end
+            if job.defenseProducer and not issue then
+                value=job.checkTotal
+                if not value then issue="Designated check returned no defensive total" end
+            end
             done(value,issue)
         end
     end
-    for _,target in ipairs(list) do
+    for _,target in TRSpace.ordered(list) do
         local options={secret=e.secret,producer=producer,
             seed={actor=TRRecords.ct(e.source) or e.source,kind=e.event,total=e.originalTotal,dice=e.dice},
             begin=function(id)
@@ -151,7 +167,7 @@ function manualAction(id,key,action)
     return api.submit(id,key,action)
 end
 
-local commands="trhelp trdebug trstatus trreactions trpending trcontext trresume trdecline trabort trcancel trreset trstats trtest trmanage trprompt trbegin trresult trallow trsync"
+local commands="trhelp trdebug trstatus trreactions trpending trcontext trresume trdecline trabort trcancel trreset trstats trtest trmanage trprompt trbegin trresult trallow trsync trdeny trdenyall trdenyplayer traway"
 local function command(cmd,text)
     local id,arg=(text or ""):match("^%s*(%S*)%s*(%S*)")
     if cmd=="trhelp" then return report("/"..commands:gsub(" "," /")) end
@@ -163,7 +179,20 @@ local function command(cmd,text)
         return
     end
     if not Session.IsHost then return report("GM only") end
-    if cmd=="trdebug" then env.debug=id=="on" and report or nil; report(env.debug and "Debug on" or "Debug off")
+    local player=(text or ""):match("^%s*(.-)%s*$")
+    if cmd=="trdeny" then
+        if id=="" or not tonumber(arg) then return report("/trdeny PROMPT ROW (see /trpending)") end
+        return report(api.declinePlayers(nil,id,tonumber(arg)).." declined")
+    elseif cmd=="trdenyall" then return report(api.declinePlayers().." declined")
+    elseif cmd=="trdenyplayer" then
+        if player=="" then return report("/trdenyplayer PLAYER") end
+        return report(api.declinePlayers(player).." declined")
+    elseif cmd=="traway" then
+        local state,name=player:match("^(%S+)%s+(.+)$")
+        if state~="on" and state~="off" then return report("/traway on|off PLAYER") end
+        api.setAway(name,state=="on")
+        return report("Auto-decline "..state.." for "..name)
+    elseif cmd=="trdebug" then env.debug=id=="on" and report or nil; report(env.debug and "Debug on" or "Debug off")
     elseif cmd=="trstatus" then
         report(size(api.saved).." saved, "..size(api.enabled).." enabled, "..size(api.pending()).." pending")
         for k,v in pairs(capabilities()) do report(k.." = "..tostring(v)) end
@@ -183,14 +212,21 @@ local function command(cmd,text)
                     " parent "..(e.parent or "-").." total "..tostring(e.total).." vs "..tostring(e.defense)..
                     " "..(e.originalResult or "-").." -> "..(e.result or "-").." children "..size(e.children)..
                     " running "..(e.job and e.job.r.name or "-"))
-                for _,p in pairs(e.prompts) do report("Prompt "..p.user.." ("..#p.rows..")") end
+                for _,p in pairs(e.prompts) do
+                    report("Prompt "..p.key.." for "..(p.user~="" and p.user or "GM"))
+                    if p.user~="" then
+                        for i,r in TRSpace.ordered(p.rows) do
+                            report("/trdeny "..p.key.." "..i.."   "..(r.name or r.id))
+                        end
+                    end
+                end
                 for rid,state in pairs(e.seen) do report(rid.." "..state) end
             end
         end
     elseif cmd=="trprompt" then TRPrompt.inspect(id)
     elseif cmd=="trreset" then
         if not api.saved[id] then return report("Specify a reaction ID from /trreactions") end
-        for _,k in ipairs({"day","round","turn","once"}) do if arg=="" or k==arg then api.reset(k,nil,id) end end
+        for _,k in TRSpace.ordered({"day","round","turn","once"}) do if arg=="" or k==arg then api.reset(k,nil,id) end end
     elseif cmd=="trallow" then
         local r=api.saved[id]
         if r then
@@ -245,13 +281,8 @@ function onTabletopInit()
             for key,id in pairs(parents) do if id==e.id then parents[key]=nil end end
         end
     end)
-    local function sync()
-        if not PF1TR.api then return end
-        local ok,why=pcall(TRSpace.sync)
-        if not ok and env.debug then report(why) end
-        if Timer and Timer.start then Timer.start(3,sync) end
-    end
-    sync()
+    local ok,why=pcall(TRSpace.sync)
+    if not ok then report(why) end
 end
 function onTabletopClose()
     if not PF1TR.api then return end

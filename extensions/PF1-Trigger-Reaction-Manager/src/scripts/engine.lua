@@ -66,6 +66,15 @@ function new(env)
     local function apply(e,r,result)
         if not result or not r.mode or r.mode=="none" then return end
         local op
+        if r.mode=="defense" and result=="unchanged" then return end
+        if r.mode=="defense" then
+            if e.event=="attack" and e.phase=="before" and e.target and e.continue
+                and type(result)=="number" and math.abs(result)<math.huge then
+                e.minimumAC=math.max(e.minimumAC or result,result)
+                emit("modified",e,r,"minimum AC")
+            else env.error("Defence requires a numeric check on a targeted attack before comparison") end
+            return
+        end
         if r.mode=="replace" then op=result
         elseif r.mode=="conditional" then
             if result=="success" or result=="hit" then op=r.pass
@@ -110,11 +119,12 @@ function new(env)
     function a.answer(id,key,user,choices,save,gm)
         local e=pending[id]
         local p=e and e.prompts[key]
-        if not p or (not gm and user~=p.user) then return false end
-        for _,r in ipairs(p.rows) do
+        if not p or p.answering or (not gm and user~=p.user) then return false end
+        for _,r in TRSpace.ordered(p.rows) do
             if not gm and env.user(r)~=user then return false end
         end
-        for _,r in ipairs(p.rows) do
+        if not save then p.answering=true end
+        for _,r in TRSpace.ordered(p.rows) do
             local yes=choices[r.id]==true
             if save then env.save(r,p.user,yes)
             elseif yes then e.accepted[r.id]=r; e.seen[r.id]="accepted"
@@ -127,9 +137,56 @@ function new(env)
         end
         return true
     end
+    local away={}
+    function a.isAway(user) return away[user]==true end
+    function a.setAway(user,on)
+        if not user or user=="" then return false end
+        away[user]=on and true or nil
+        return true
+    end
+    local function deliver(e,p)
+        local ok,err=pcall(env.prompt,e,p)
+        if not ok then env.error(err); a.answer(e.id,p.key,p.user,{},false,true) end
+    end
+    -- Snapshot keys before answering. Resuming a child may synchronously
+    -- produce a new prompt which was not part of the GM's selection.
+    function a.declinePlayers(user,key,index)
+        local batch={}
+        for _,e in pairs(pending) do
+            for k,p in pairs(e.prompts) do
+                if not p.answering and p.user~="" and (not user or user==p.user) and (not key or k==key and p.rows[index]) then
+                    batch[#batch+1]={e=e,p=p}
+                end
+            end
+        end
+        table.sort(batch,function(x,y) return x.p.key<y.p.key end)
+        local count=0
+        for _,item in TRSpace.ordered(batch) do
+            local e,p=item.e,item.p
+            if e.prompts[p.key]==p then
+                if key and #p.rows>1 then
+                    local r=table.remove(p.rows,index)
+                    e.prompts[key]=nil
+                    if env.close then pcall(env.close,key) end
+                    e.seen[r.id]="declined"
+                    local remaining={key=uid(),user=p.user,rows=p.rows}
+                    e.prompts[remaining.key]=remaining
+                    emit("declined",e,r)
+                    if e.prompts[remaining.key] then
+                        for _,row in TRSpace.ordered(remaining.rows) do
+                            if env.user(row)~=p.user then remaining.user=""; break end
+                        end
+                        deliver(e,remaining)
+                    end
+                    count=count+1
+                elseif a.answer(e.id,p.key,p.user,{},false,true) then count=count+#p.rows end
+            end
+        end
+        return count
+    end
     local function offer(e,list)
         local groups={}
-        for _,r in ipairs(list) do
+        for _,r in TRSpace.ordered(list) do
             if not r.auto and not e.seen[r.id] then
                 local user=env.user(r)
                 local p=groups[user]
@@ -145,8 +202,8 @@ function new(env)
             end
         end
         for _,p in pairs(groups) do
-            local ok,err=pcall(env.prompt,e,p)
-            if not ok then env.error(err); a.answer(e.id,p.key,p.user,{},false,true) end
+            if away[p.user] then a.answer(e.id,p.key,p.user,{},false,true)
+            else deliver(e,p) end
         end
     end
     local function step(e)
@@ -166,7 +223,7 @@ function new(env)
         for id in pairs(e.seen) do if not e.accepted[id] then skip[id]=true end end
         local list=a.query(e,skip)
         local eligible={}
-        for _,r in ipairs(list) do eligible[r.id]=r end
+        for _,r in TRSpace.ordered(list) do eligible[r.id]=r end
         for id,r in pairs(e.accepted) do
             if eligible[id]~=r then
                 e.accepted[id]=nil
@@ -207,7 +264,7 @@ function new(env)
             if not ok then return false,why end
         end
         if action=="decline" then
-            for _,p in pairs(e.prompts) do for _,r in ipairs(p.rows) do e.seen[r.id]="declined" end end
+            for _,p in pairs(e.prompts) do for _,r in TRSpace.ordered(p.rows) do e.seen[r.id]="declined" end end
         else
             e.abort=action~="abort"
             if e.job then

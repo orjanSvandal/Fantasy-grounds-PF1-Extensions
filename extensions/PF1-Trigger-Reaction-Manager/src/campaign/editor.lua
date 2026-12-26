@@ -15,7 +15,7 @@ local function actions(r,producerOnly)
         if not actor or not (Session.IsHost or ActorManager.isOwner(actor)) then return end
         if producerOnly and path~=TRManager.executor(r) then return end
         local relationship=TRRecords.relation(r.owner,path) or "other"
-        for _,choice in ipairs(PF1AutoDamageRecords.listActions(actor)) do
+        for _,choice in TRSpace.ordered(PF1AutoDamageRecords.listActions(actor)) do
             if choice.value~="off" and (not producerOnly or choice.value:find("^%a+:")) then
                 local text=ActorManager.getDisplayName(actor).."   /   "..choice.label
                 items[#items+1]={label=text,side=relationship,actor=path,value=choice.value}
@@ -64,11 +64,11 @@ end
 local function showResults(r)
     local phases=PF1TR.catalog[r.event]
     local ops=phases and phases[r.phase]
-    local allow=type(ops)=="table" and next(ops)~=nil
+    local allow=r.event=="attack" and r.phase=="before" or type(ops)=="table" and next(ops)~=nil
     resultlabels.setVisible(allow)
     mode.setVisible(allow)
     local conditional=allow and r.mode=="conditional"
-    for _,control in ipairs({passlabel,faillabel,pass,fail}) do control.setVisible(conditional) end
+    for _,control in TRSpace.ordered({passlabel,faillabel,pass,fail}) do control.setVisible(conditional) end
     local linked=allow and r.mode~="none" and r.link~=""
     producer.setVisible(linked)
     producername.setVisible(linked)
@@ -83,7 +83,13 @@ function refresh()
     local options={}
     if type(ops)=="table" then for op in pairs(ops) do options[#options+1]=op end end
     table.sort(options)
+    local defense=r.event=="attack" and r.phase=="before"
     local allow=#options>0
+    ready=false
+    mode.initialize(defense and "Raise AC to check" or "Replace result|Conditional",
+        defense and "defense" or "replace|conditional","Do not modify")
+    mode.refreshSourceData()
+    mode.refreshDisplay()
     local label,flow=TRNative.triggerLabel(r.event,r.phase,ops)
     selected.setValue(label)
     selected.setTooltipText(label.."   /   "..flow)
@@ -95,14 +101,19 @@ function refresh()
     local results={}
     if r.event=="attack" or r.event=="cmb" or r.event=="manual" then results={"hit","miss"} end
     if r.event=="save" or r.event=="manual" then results[#results+1]="success"; results[#results+1]="failure" end
-    if beforeResult(r.phase) then results={} end
+    if beforeResult(r.phase) and not defense then results={} end
     outcome.setVisible(#results>0)
-    original.setVisible(#results>0)
-    initialize(outcome,results,"Any result")
+    original.setVisible(#results>0 and not defense)
+    if r.phase=="preliminary" and r.event=="attack" then
+        outcome.initialize("Hit|Miss|Always","hit|miss|always","Any result")
+        outcome.refreshSourceData()
+        outcome.refreshDisplay()
+    else initialize(outcome,results,(defense or r.event=="cmb") and "Always" or "Any result") end
+    ready=true
     local link=r.link~="" and r.link or "Manual"
     local value=r.producer~="" and r.producer or "Linked record"
     if r.link~="" then
-        for _,item in ipairs(actions(r,true)) do
+        for _,item in TRSpace.ordered(actions(r,true)) do
             if item.value==r.producer then value=item.label end
             if item.value==r.link then link=item.label end
         end
@@ -111,7 +122,7 @@ function refresh()
     linkname.setTooltipText(link)
     producername.setValue(value)
     producername.setTooltipText(value)
-    notice.setValue(TRManager.unavailable(r) or (allow and "Override requires one designated verdict" or "No outcome changes for this phase"))
+    notice.setValue(TRManager.unavailable(r) or (defense and "Decision before comparison. Use one linked check for AC." or allow and "Override requires one designated verdict" or "No outcome changes for this phase"))
 end
 function onInit()
     local node=getDatabaseNode()
@@ -122,6 +133,21 @@ function onInit()
         "Reaction owner|Event target|Original targets|No target|Manual CT selection","owner|target|original|none|manual")
     ready=true
     refresh()
+end
+-- Always is the existing blind gate. Keep legacy unrestricted preliminary
+-- rows at their original timing until the user explicitly chooses Always.
+function changeOutcome(value)
+    if not ready then return end
+    local r=TRRecords.readReaction(getDatabaseNode())
+    if r.event~="attack" then return end
+    if r.phase=="preliminary" and value=="always" or
+        r.phase=="before" and (value=="hit" or value=="miss") then
+        ready=false
+        set("phase",value=="always" and "before" or "preliminary")
+        set("outcome",value=="always" and "" or value)
+        set("mode","")
+        refresh()
+    end
 end
 function triggerPicker()
     local rows={}
@@ -134,9 +160,10 @@ function triggerPicker()
         end
     end
     choose("Choose when to react",rows,function(item)
+        ready=false
         set("event",item.event)
         set("phase",item.phase)
-        for _,k in ipairs({"pass","fail","mode","outcome"}) do set(k,"") end
+        for _,k in TRSpace.ordered({"pass","fail","mode","outcome"}) do set(k,"") end
         refresh()
     end)
 end
@@ -161,7 +188,7 @@ function addCondition()
     local rows={}
     for k,def in pairs(PF1TR.conditions) do
         local outcomeField=k=="result" or k=="originalResult"
-        if (not def.events or def.events[r.event]) and (not outcomeField or outcome.isVisible())
+        if (not def.events or def.events[r.event]) and (not outcomeField or not beforeResult(r.phase) and outcome.isVisible())
             and (not def.available or def.available())
             and not (k=="critical" and beforeResult(r.phase)) then
             rows[#rows+1]={label=def.label or k,value=k}
@@ -182,7 +209,7 @@ function statistic()
     local title
     if r.range=="ability" then
         title="Choose an ability modifier"
-        for index,key in ipairs(DataCommon.abilities) do
+        for index,key in TRSpace.ordered(DataCommon.abilities) do
             local bonus=TRSpace.abilityModifier(r.owner,key)
             local value=bonus and string.format("%+d",bonus) or "unavailable"
             local name=key:gsub("^%l",string.upper)
@@ -191,13 +218,13 @@ function statistic()
         end
     elseif r.range=="caster" then
         title="Choose a spellcasting class"
-        for _,node in ipairs(DB.getChildList(r.owner..".spellset") or {}) do
+        for _,node in TRSpace.ordered(DB.getChildList(r.owner..".spellset") or {}) do
             local path="spellset."..DB.getName(node)
             rows[#rows+1]={label=DB.getValue(node,"label","Class").."   CL "..DB.getValue(node,"cl",0).." / "..path,value=path}
         end
     elseif r.range=="ranks" then
         title="Choose a skill for its ranks"
-        for _,node in ipairs(DB.getChildList(r.owner..".skilllist") or {}) do
+        for _,node in TRSpace.ordered(DB.getChildList(r.owner..".skilllist") or {}) do
             local text=DB.getValue(node,"label","")
             local sub=DB.getValue(node,"sublabel","")
             if sub~="" then text=text.." ("..sub..")" end

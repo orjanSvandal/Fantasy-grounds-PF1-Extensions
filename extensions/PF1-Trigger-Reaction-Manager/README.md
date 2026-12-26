@@ -1,12 +1,12 @@
 # PF1 Trigger & Reaction Manager
 
-Current version: 0.1.5
+Current version: 0.1.6
 
 Preview for Fantasy Grounds Unity with PFRPG and 3.5E. The automated checks use Lua, native source references and simulated tabletop services. Live host/client testing is outstanding. Start with a disposable campaign. [Public API and architecture](API.md) · [Verification and tabletop test plan](TESTING.md)
 
 ## Install and try it
 
-Build with `python3 tools/build.py build PF1-Trigger-Reaction-Manager` or use the matching release asset. Put the single .ext in the Fantasy Grounds data folder under extensions. Remove older copies. Enable **PF1 Trigger & Reaction Manager** when loading the campaign. Check for the 0.1.5 announcement.
+Build with `python3 tools/build.py build PF1-Trigger-Reaction-Manager` or use the matching release asset. Put the single .ext in the Fantasy Grounds data folder under extensions. Remove older copies. Enable **PF1 Trigger & Reaction Manager** when loading the campaign. Check for the 0.1.6 announcement.
 
 1. Put the character in the Combat Tracker (CT). Open the character sheet's **Combat → Reactions** window. The GM can also activate an NPC and use `/trmanage`. NPC entries belong to that CT instance. PC definitions persist on the character.
 2. Add a reaction, name it and leave Automatic unchecked for Ask. Choose **manual / test**, **All** for both relationships and no link. Set a round limit of one. Choose Conditional, success → miss, failure → unchanged. Enable it.
@@ -108,10 +108,18 @@ Use [Geometry Manager API v1](../PF1-Map-Geometry-Manager/API.md#mounted-combat)
 - **Power Words Condition** also accepts the six additional roles, for example `[OWNER_MOUNT.HP] < [OWNER_MOUNT.HPMAX] * 0.5` or `[SOURCE_RIDER.HD] > [TARGET.HD]`. See the [role table](API.md#rider-and-mount).
 - If the Geometry API is absent, new mounted options are hidden. A saved selector displays **Needs Geo** and keeps its stored key. A required missing partner blocks the reaction. Existing explicit actor filters remain fixed. No migration or automatic retargeting of older reactions occurs.
 
+### Always and a defensive check
+
+For an attack, choose **After rolling, before defence (Always)** or select **Always** from the provisional Hit / Miss selector. This switches to the blind gate. Switching between these timings clears result handling. Existing **Any result** on a provisional attack still runs after comparison. Remove incompatible result or critical conditions when changing timing.
+
+For Defensive Rider, start with **Add Trigger → Blank reaction**, choose Ask, Enemy source and Self or Owner mount target. For Self, restrict to mounted use if required with an appropriate condition. Choose Always, **Raise AC to check**, destination Event source and one linked Skill Checks Ride action on the rider. Use the same Stored Roll setup below, with no damage or side effects. The numerical check total applies even if the linked comparison fails. The attack total supplied at this stage excludes adjustments calculated later by the ruleset. The prompt omits the total and result. The check itself may report its comparison after acceptance.
+
+The native host attack uses the higher of effective AC and the designated check total for this target. A natural 20 and critical confirmation still follow native rules. The sheet is unchanged. Unavailable numeric results leave AC unchanged. With manual resolution the GM can adjust AC before continuing. The gate cannot hide dice shown by a 3D client or pause an attack already resolved on another machine.
+
 ### Mounted Combat preset
 
 1. On the rider, create a Skill Checks weapon action for a normal **Ride** skill roll. Set its opponent to **Stored Roll**, choose **TARGET.TOTAL** and set the target modifier to **+1**. Turn off that weapon's own damage link. Enable Auto Damage and Skill Checks.
-2. In Reactions choose **Mounted Combat**. The preset starts disabled and opens the ordinary action picker. Select the rider's configured Ride action. Leave **Return verdict from** on Linked record for a direct check. Verify the link and enable the reaction. The preset does not create or inspect the Ride formula. Without a working automatic link, use the existing manual workflow.
+2. In Reactions choose **Add Trigger → Mounted Combat**. The preset starts disabled and opens the ordinary action picker. Select the rider's configured Ride action. Leave **Return verdict from** on Linked record for a direct check. Verify the link and enable the reaction. The preset does not create or inspect the Ride formula. Without a working automatic link, use the existing manual workflow.
 3. On a host-resolved preliminary attack hit against the active mount, the rider gets an Ask prompt once available. The action targets **Event source**, the attacker, whose original total Auto Damage supplies to TARGET.TOTAL. A fixed DC succeeds on equality, so adding one requires Ride to exceed the integer attack total. Success changes the attack to miss. Failure leaves it unchanged. Accepting and starting the check costs one use per round even on failure. Declining costs nothing.
 
 An attack of 24 against AC 20 is negated by Ride 28. Ride 24 or 19 leaves the original hit. Native rules determine the preliminary verdict, including threats and fumbles. Only an intercepted host attack can be changed. An already published client attack cannot be paused retroactively.
@@ -157,6 +165,10 @@ Ask rows are grouped per controller. Check each Yes independently. Unticked mean
 | /trdecline ID, /trabort ID | Decline outstanding offers, or abandon the running reaction. Already dispatched effects and costs remain. |
 | /trresume ID, /trcancel ID | Skip remaining reactions and continue with the last valid verdict, or request cancellation where supported. Recover children first. |
 | /trreset REACTION [period] | Reset day, round, turn, once or all four. Native AoO remains under CT control. |
+| /trdeny PROMPT ROW | Decline one numbered choice from /trpending. The remaining prompt gets a new key. Unsaved selections reset to saved defaults. |
+| /trdenyplayer PLAYER | Decline all current prompts for this exact player name. |
+| /trdenyall | Decline all current player prompts. GM decisions and started jobs stay open. |
+| /traway on PLAYER, /traway off PLAYER | Automatically decline future Ask decisions for that owner until switched off or the session ends. Use /trdenyplayer for existing prompts. Automatic actions are unaffected. |
 | /trallow REACTION [off] | Grant the configured cross-actor link or revoke it. Review the record before granting. |
 | /trtest [result] [total], /trsync | Simulate an event using active actor and first CT target, or restore geometry registrations. Test links can spend real resources and execute real actions. |
 | /trstats, /trstats reset | Read or reset session event and queue counts. |

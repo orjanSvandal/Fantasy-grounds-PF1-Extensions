@@ -44,7 +44,7 @@ function triggerLabel(kind,phase,ops)
     local when=timing[phase] or phase
     local flow=type(ops)=="table" and "Waits for reactions" or "Continues"
     if kind=="attack" or kind=="cmb" then
-        if phase=="before" then when="After rolling, before defence"
+        if phase=="before" then when="After rolling, before defence (Always)"
         elseif phase=="preliminary" then when="Hit or miss before chat" end
     elseif kind=="save" and phase=="preliminary" then when="Success or failure before effects"
     elseif kind=="movement" and phase=="leave" then flow="Only guided moves wait" end
@@ -56,7 +56,12 @@ end
 -- The replay branch is keyed by roll table, never by actor or last result.
 function onInit()
     if not Session.IsHost or not ActionAttack or not ActionsManager or not ActionsManager.getResultHandler then return end
-    for _,kind in ipairs({"attack","grapple"}) do
+    if GameManager and GameManager.addEventFunction then
+        GameManager.addEventFunction("onPF1AttackCheckResolved",function(...)
+            if TRManager and TRManager.captureCheck then TRManager.captureCheck(...) end
+        end)
+    end
+    for _,kind in TRSpace.ordered({"attack","grapple"}) do
         local previous=ActionsManager.getResultHandler(kind)
         if previous and (previous==ActionAttack.onAttack or previous==ActionAttack.onGrapple) then
             ActionsManager.registerResultHandler(kind,function(s,t,r,...)
@@ -85,7 +90,7 @@ local function compare(s,t,r)
         if roll~=r then return post(source,target,roll,...) end
     end
     GameManager.callEventFunctions=function(name,...)
-        if name=="onAttackPostResolve" and select(3,...)==r then return end
+        if name=="onAttackPostResolve" and ({...})[3]==r then return end
         return events(name,...)
     end
     local ok,why=pcall(ActionAttack.onAttack,s,t,r)
@@ -122,7 +127,7 @@ local function context(kind,phase,s,t,r)
     elseif kind=="spell" then e.level=tonumber((r.sActionPath or ""):match("%.levels%.level(%d+)%."))
     elseif kind=="damage" then
         e.types={}
-        for _,clause in ipairs(r.clauses or {}) do
+        for _,clause in TRSpace.ordered(r.clauses or {}) do
             for name in (clause.dmgtype or ""):lower():gmatch("[^,%s]+") do e.types[name]=true end
         end
     end
@@ -149,7 +154,7 @@ local function override(e,r)
     end
     r.bCritThreat=false
     local messages={}
-    for _,v in ipairs(r.aMessages or {}) do
+    for _,v in TRSpace.ordered(r.aMessages or {}) do
         if not v:match("HIT%]") and not v:match("MISS%]") and not v:match("CRITICAL") and not v:match("MISS CHANCE") then
             messages[#messages+1]=v
         end
@@ -164,11 +169,13 @@ local function canCompare(kind,t,r)
         and not r.sPF1ACPath and not (r.sDesc or ""):find("[PF1AC ",1,true)
 end
 
-local waiting={}
+local waiting,minimumAC={},{}
 local function gate(previous,kind,phase,s,t,r,...)
     if waiting[r] then return end
     waiting[r]=true
-    local args={n=select("#",...),...}
+    local args={...}
+    local count=select and select("#",...) or #args
+    local expand=unpack or table.unpack
     local started,lease,message
     local data=PF1AutoDamageData
     local function resume(e)
@@ -181,12 +188,12 @@ local function gate(previous,kind,phase,s,t,r,...)
                 TRManager.report("Actor removed, discarded pending "..kind)
                 return
             end
-            previous(s,t,r,unpack(args,1,args.n))
+            if expand and count>0 then previous(s,t,r,expand(args,1,count)) else previous(s,t,r) end
             if (kind~="attack" and kind~="cmb") or (kind=="cmb" and not DataCommon.isPFRPG()) then
                 notify(kind,"final",s,t,r)
             end
         end)
-        prepared[r],waiting[r]=nil,nil
+        prepared[r],waiting[r],minimumAC[r]=nil,nil,nil
         if lease then data.release(lease) end
         if not good then TRManager.report(why) end
     end
@@ -198,6 +205,10 @@ local function gate(previous,kind,phase,s,t,r,...)
             if not message then error("Native comparison did not yield a message") end
         end
         local e=context(kind,stage,s,t,r)
+        if stage=="before" then
+            e.result,e.defense,e.critical=nil,nil,nil
+            if not e.total and ActionsManager.total then e.total=ActionsManager.total(r) end
+        end
         e.validate=allow
         r.sTRAction=e.action or api.id()
         e.action=r.sTRAction
@@ -205,6 +216,7 @@ local function gate(previous,kind,phase,s,t,r,...)
     end
     local function afterBefore(e)
         if started then return end
+        if e.minimumAC and t and kind=="attack" then minimumAC[r]=e.minimumAC end
         if e.abort or not canCompare(kind,t,r) then return resume() end
         if (s and not DB.findNode(actor(s) or "")) or not DB.findNode(actor(t) or "") then return resume() end
         publish("preliminary",resume)
@@ -231,17 +243,30 @@ local function attackKind(r)
 end
 function install(a)
     api=a
+    -- The ruleset adds nDefEffectsBonus immediately after this call. Apply
+    -- the floor to effective AC only for this exact suspended target roll.
+    wrap(ActorManager35E,"getDefenseValue",function(old,s,t,r,...)
+        local floor=minimumAC[r]
+        if not floor then return old(s,t,r,...) end
+        local ac,atk,def,miss=old(s,t,r,...)
+        local bonus=r.nDefEffectsBonus or 0
+        if r.nDefenseVal and floor>r.nDefenseVal+bonus then
+            r.nDefenseVal=floor-bonus
+            ac=r.nDefenseVal
+        end
+        return ac,atk,def,miss
+    end)
     -- Preserve all actual targets before CoreRPG splits an each-target roll.
     if GameManager.addEventFunction then
         GameManager.addEventFunction("onActionPostTargeting",function(_,groups,rolls)
             if not groups or not rolls or #groups<2 then return end
             local ids
-            for _,roll in ipairs(rolls) do
+            for _,roll in TRSpace.ordered(rolls) do
                 if api.available[kinds[roll.sType]] then
                     if not ids then
                         ids={}
-                        for _,group in ipairs(groups) do
-                            for _,target in ipairs(group) do ids[#ids+1]=actor(target) end
+                        for _,group in TRSpace.ordered(groups) do
+                            for _,target in TRSpace.ordered(group) do ids[#ids+1]=actor(target) end
                         end
                     end
                     roll.sTRTargets=table.concat(ids,"|")
@@ -253,7 +278,7 @@ function install(a)
         local kind=kinds[r.sType]
         if kind and api.available[kind] and targets and #targets>1 then
             local ids={}
-            for _,target in ipairs(targets) do ids[#ids+1]=actor(target) end
+            for _,target in TRSpace.ordered(targets) do ids[#ids+1]=actor(target) end
             r.sTRTargets=table.concat(ids,"|")
         end
         return old(r,s,targets,...)

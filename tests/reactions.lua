@@ -278,6 +278,40 @@ print("Spatial restrictions, freshness, registration and transition tests passed
 
 -- A 105-actor encounter. Time the hook's empty check separately from full
 -- publication. Track provider reads so an empty path regression fails CI.
+do
+    a=engine()
+    local before,prior=aoo,#runs
+    local ended=0
+    local function resume() ended=ended+1 end
+    reaction("a",{player="Ada",costs={round=1}})
+    reaction("b",{player="Ben",costs={day=1}})
+    reaction("gm",{player=""})
+    local x,y=event(),event()
+    a.publish(x,resume)
+    a.publish(y,resume)
+    assert(a.declinePlayers("Ada")==2 and ended==0)
+    assert(a.declinePlayers()==2 and ended==0)
+    assert(a.declinePlayers()==0 and not x.finished and not y.finished)
+    a.resume(x.id,"decline")
+    a.resume(y.id,"decline")
+    assert(ended==2 and #runs==prior and aoo==before and a.saved.a.ready and a.saved.b.ready)
+    a.remove("gm")
+    a.remove("b")
+    local child=event()
+    reaction("parent",{event="manual",phase="test",auto=true,launch=function(parent,done)
+        child.parent=parent.id
+        a.publish(child,resume)
+        done("success")
+    end})
+    local parent={event="manual",phase="test"}
+    a.publish(parent,resume)
+    assert(not parent.finished and not child.finished)
+    assert(a.declinePlayers()==1 and child.finished and parent.finished and ended==4)
+    assert(a.setAway("Ada",true))
+    a.publish(event(),resume)
+    assert(ended==5 and a.saved.a.ready and #runs==prior+1)
+    print("GM multi-player, nested continuation and resource preservation passed")
+end
 local function bench(label,n,fn)
     collectgarbage()
     local started=os.clock()

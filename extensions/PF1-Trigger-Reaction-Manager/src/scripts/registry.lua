@@ -21,7 +21,7 @@ function new(env)
         if kind == "once" then return key .. "/" .. e.source end
         return key
     end
-    for _, kind in ipairs({"day","round","turn","once"}) do
+    for _, kind in TRSpace.ordered({"day","round","turn","once"}) do
         local period = kind
         a.resources[kind] = {
             count=function(r,e) return env.count(pool(r),period,e and e.source) end,
@@ -114,6 +114,9 @@ function new(env)
         local copy={}
         for k,v in pairs(r) do copy[k]=v end
         r=copy
+        if r.event=="attack" and r.outcome=="always" and (r.phase=="preliminary" or r.phase=="before") then
+            r.phase,r.outcome="before",""
+        end
         r.ready=nil
         r.conditionErrors=nil
         r.costs=r.costs or {}
@@ -179,10 +182,11 @@ function new(env)
         if not ok then env.error(err) end
         return ok
     end
+    local filters={"source","target"}
     function a.eligible(r,e,token)
         if a.saved[r.id]~=r or not r.enabled or (not r.ready and not token) then return false,"disabled, changed or exhausted" end
         if e.candidates and not e.candidates[r.id] then return false,"outside active reach" end
-        for _,key in ipairs({"source","target"}) do
+        for _,key in TRSpace.ordered(filters) do
             local filter=r[key]
             if filter and filter~="all" then
                 local match,reason
@@ -191,13 +195,13 @@ function new(env)
                 if not match then return false,reason or key.." relationship" end
             end
         end
-        if not env.live(r.owner,e) then return false,"actor unavailable" end
         if r.outcome and r.outcome~="" and r.outcome~=(r.original and e.originalResult or e.result) then
             return false,"result changed or unavailable"
         end
+        if not env.live(r.owner,e) then return false,"actor unavailable" end
         local ok,why=a.usage(r,e,token and token.keys)
         if not ok then return false,why end
-        for _,c in ipairs(r.conditions or {}) do
+        for _,c in TRSpace.ordered(r.conditions or {}) do
             local def=a.conditions[c.kind]
             if not def or (def.events and not def.events[e.event]) then return false,"unsupported "..c.kind end
             local pass,detail=def.test(c,r,e)

@@ -25,16 +25,10 @@
                 <font>pf1tr_dialog_title</font>
                 <readonly />
             </stringcontrol>
-            <pf1tr_dialog_button name="mounted">
-                <bounds>310,21,155,26</bounds>
-                <text>Mounted Combat</text>
-                <tooltip text="Add a disabled preset and choose the rider's configured Ride check" />
-                <script>function onButtonPress() window.add(nil,true) end</script>
-            </pf1tr_dialog_button>
             <pf1tr_dialog_primary name="create">
-                <bounds>475,21,85,26</bounds>
-                <text>Add</text>
-                <script>function onButtonPress() window.add() end</script>
+                <bounds>427,21,133,26</bounds>
+                <text>Add Trigger</text>
+                <script>function onButtonPress() window.choosePreset() end</script>
             </pf1tr_dialog_primary>
             <pf1tr_dialog_button name="refreshrows">
                 <bounds>572,21,75,26</bounds>
@@ -215,6 +209,7 @@
             </stringcontrol>
             <pf1tr_cycler name="outcome">
                 <bounds>374,91,108,20</bounds>
+                <script>function onValueChanged() window.changeOutcome(getValue()) end</script>
                 <parameters>
                     <defaultlabel>Any result</defaultlabel>
                 </parameters>

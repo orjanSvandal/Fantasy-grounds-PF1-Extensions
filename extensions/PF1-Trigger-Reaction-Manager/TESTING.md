@@ -62,7 +62,7 @@ With Geometry 0.9.1 compare executor movement with manual drags. Check pre-depar
 
 ### Condition editor and host acceptance in FGU, outstanding
 
-Repeat on PFRPG and 3.5E. Use an owned level 10 PC with 40 maximum HP, a second player PC with six Ride ranks, and an undead NPC with 9 HD on the CT. Connect the second player. Load Power Words 2.1.0 and Trigger & Reaction Manager 0.1.5. Use Ask with no usage limit and decline each prompt unless specified.
+Repeat on PFRPG and 3.5E. Use an owned level 10 PC with 40 maximum HP, a second player PC with six Ride ranks, and an undead NPC with 9 HD on the CT. Connect the second player. Load Power Words 2.1.0 and Trigger & Reaction Manager 0.1.6. Use Ask with no usage limit and decline each prompt unless specified.
 
 1. Open an existing reaction. Confirm its legacy damage, condition, required or forbidden rows still display and behave as before. Check Native Condition and Power Words Condition in Add condition on damage, attack and a turn event. Only Native Condition needs the subject selector. Save, reopen and duplicate. Check the original text on both records.
 2. On the level 10 owner choose damage / apply with Target Self. Add Owner `IF: prone; IFT: TYPE(undead)`. Give the owner Prone. Deal damage directly from the undead NPC. Expect a prompt before HP changes. Decline, verify a single application, then target a different PC or remove Prone and expect no prompt. Repeat with Source `IF: TYPE(undead); IFT: prone` and Target `IF: prone; IFT: TYPE(undead)`.
@@ -83,3 +83,14 @@ Automated Lua coverage uses Geometry 0.9.1's token fixture, live API scripts and
 3. Change riders, dismount, reselect, teleport the pair together, split it through Geometry, remove each token or CT record and reload. Verify the live status at each step. Compare a mounted native condition, a Power Words comparison and a linked action targeting the active partner. Check a range boundary using a large mount.
 4. Move the pair past a defender with active reach, two native AoOs and the documented leave configuration. Decline one offer and accept the other. Verify target, one CT charge and one token move. Repeat with only one exposed member, one remaining AoO, a five-foot step, teleport, cancellation and a manual drag. Check for duplicate offers after commit.
 5. Reload without Geometry, then with a version lacking mountedStatus. Verify hidden new controls, preserved saved keys, no partner-dependent executions, and ordinary non-mounted reactions. Restore Geometry and recheck after map reload.
+
+## 0.1.6 stabilization
+
+The standalone pause harness hides ipairs, select and unpack for Trigger Manager. The editor harness checks Always and Miss switching. Run tests/reactions.lua for mailbox rotation, nested GM recovery, session-local absence, target-specific comparison and stored Ride totals. Also run lua5.1 extensions/PF1-Skill-Checks/tests/public_api.lua from the repository root.
+
+Manual verification still required in PFRPG and 3.5E with two clients.
+
+1. Load prior Ask, hit, miss and unrestricted provisional definitions. Open Add Trigger with and without Geometry. Confirm blank creation, cancellation without a new record and disabled Mounted Combat with a Ride link.
+2. Use the defensive setup in README. Attack from the host with a total of 24 against AC 20. Check for a blind pause before comparison and damage. Try Ride 28, 24, 19 and decline. Expect only 28 to negate this hit. Check native natural 1 and 20, AC bonuses, concealment, confirmation, unrelated targets and a subsequent unrestricted attack.
+3. Give two players multiple Ask entries, including limited uses. Use /trpending and /trdeny PROMPT ROW. Confirm the old window closes, stale replies have no effect and the other player remains pending. Test /trdenyplayer and /trdenyall with nested actions. Verify one resume per action, unchanged AoO and uses and no disclosure of hidden totals.
+4. Toggle /traway on PLAYER, disconnect, reconnect, toggle off and restart the session. Confirm only future Ask decisions for that owner are declined while enabled. Test GM-only prompts, save choices, automatic actions and removed actors.

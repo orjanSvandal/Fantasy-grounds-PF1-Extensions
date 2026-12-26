@@ -9,14 +9,23 @@ local function sorted()
 end
 function move(node,direction)
     local items=sorted()
-    for i,item in ipairs(items) do
+    for i,item in TRSpace.ordered(items) do
         if DB.getPath(item)==DB.getPath(node) and items[i+direction] then
             items[i],items[i+direction]=items[i+direction],item
             break
         end
     end
-    for i,item in ipairs(items) do DB.setValue(item,"order","number",i) end
+    for i,item in TRSpace.ordered(items) do DB.setValue(item,"order","number",i) end
     entries.applySort()
+end
+function choosePreset()
+    local rows={{label="Blank reaction"}}
+    if TRSpace.mountedAvailable() then
+        rows[#rows+1]={label="Mounted Combat",preset=true}
+    end
+    Interface.openWindow("pf1tr_picker","").loadOptions("Add Trigger",rows,function(item)
+        add(nil,item.preset)
+    end)
 end
 function add(copy,preset)
     if preset and not TRSpace.mountedAvailable() then return end
@@ -30,7 +39,7 @@ function add(copy,preset)
     DB.setValue(item,"name","string",copy and (DB.getValue(copy,"name","").." copy") or "New reaction")
     if preset then
         local config=TRRecords.mountedCombat(DB.getPath(item),DB.getPath(root))
-        for _,key in ipairs({"name","event","phase","source","target","outcome","destination","mode","pass","fail"}) do
+        for _,key in TRSpace.ordered({"name","event","phase","source","target","outcome","destination","mode","pass","fail"}) do
             DB.setValue(item,key,"string",config[key])
         end
         DB.setValue(item,"round","number",config.costs.round)
@@ -40,12 +49,11 @@ function add(copy,preset)
     if preset and editor then editor.selectAction(false) end
 end
 function refresh()
-    for _,row in ipairs(entries.getWindows()) do row.refresh() end
+    for _,row in TRSpace.ordered(entries.getWindows()) do row.refresh() end
 end
 function onInit()
     local root=getDatabaseNode()
     heading.setValue("Reactions   /   "..ActorManager.getDisplayName(root))
-    mounted.setVisible(TRSpace.mountedAvailable() and ActorManager.isOwner(root))
     create.setVisible(ActorManager.isOwner(root))
     local c=TRManager.capabilities()
     status.setValue((c.links and "Auto Damage ready" or "Manual actions only")..

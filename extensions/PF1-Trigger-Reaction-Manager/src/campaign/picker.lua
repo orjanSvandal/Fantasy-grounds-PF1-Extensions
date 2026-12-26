@@ -9,7 +9,7 @@ function loadOptions(title,items,callback,filter)
     side.setVisible(filter~=nil)
     if filter then side.setValue(filter) end
     table.sort(items,function(a,b) return (a.sort or a.label)<(b.sort or b.label) end)
-    for _,item in ipairs(items) do
+    for _,item in TRSpace.ordered(items) do
         local row=matches.createWindow()
         row.item=item
         row.select.setVisible(not showTiming)

@@ -3,7 +3,7 @@ function setData(data)
     if TRPrompt.isClosed(data.key) then close(); return end
     current=data
     summary.setValue(data.summary)
-    for _,item in ipairs(data.rows) do
+    for _,item in TRSpace.ordered(data.rows) do
         local row=choices.createWindow()
         row.reaction=item.id
         row.yes.setValue(item.yes and 1 or 0)
@@ -18,7 +18,7 @@ function submit(action)
     local data=current
     if not data then return end
     local selected={}
-    for _,row in ipairs(choices.getWindows()) do
+    for _,row in TRSpace.ordered(choices.getWindows()) do
         if action=="reset" then row.yes.setValue(0) end
         selected[row.reaction]=action~="decline" and row.yes.getValue()==1
     end

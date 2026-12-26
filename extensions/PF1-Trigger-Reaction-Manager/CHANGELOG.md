@@ -1,5 +1,13 @@
 # Trigger & Reaction Manager changelog
 
+## 0.1.6
+
+- Share deterministic iteration across host scripts and window controls in restricted Lua environments. Reduce repeated CT lookups and skip mounted queries for ordinary Power Words conditions.
+- Add Always for attacks before defence and an optional linked check minimum AC. Retain the original dice and the native comparison. Existing unrestricted preliminary reactions keep their timing.
+- Move Mounted Combat under Add Trigger.
+- Add GM commands for individual, per-player and session-wide pending declines and temporary away status. Invalidate replaced mailboxes.
+- Test restricted globals, attack timing, defensive totals and nested prompt recovery. Live Fantasy Grounds verification remains pending.
+
 ## 0.1.5
 
 - Resolve rider and mount roles from Geometry mountedStatus for filters, condition subjects, Power Words, action destinations and spatial endpoints.

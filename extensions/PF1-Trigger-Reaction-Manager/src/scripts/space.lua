@@ -4,7 +4,7 @@ local function arrayNext(t, i)
     local value = t[i]
     if value ~= nil then return i, value end
 end
-local function ipairs(t)
+function ordered(t)
     return arrayNext, t, 0
 end
 
@@ -14,18 +14,33 @@ function service()
     if PF1MapGeometry and PF1MapGeometry.version==1 then return PF1MapGeometry end
 end
 local function register(r,g)
+    if not g then return end
     local actor=TRRecords.ct(r.owner)
-    if not g or not actor or actor=="" then return end
+    if not actor or actor=="" then return end
     local current=g.getActor(actor)
     local key="pf1tr."..r.id
     if current and (not current.registrations or not current.registrations[key]) then
         if g.registerReaction(actor,key,r.id,{index=true}) then r.registered=actor end
     end
 end
+-- Only active reach consumers need to reconcile off-map tokens and remaps.
+local scheduled=false
+local function schedule()
+    if scheduled or not next(registrations) or not service() or not Timer or not Timer.start then return end
+    scheduled=true
+    Timer.start(3,function()
+        scheduled=false
+        if not PF1TR.api or not next(registrations) then return end
+        local ok,why=pcall(sync)
+        if not ok then TRManager.report(why); return end
+        schedule()
+    end)
+end
 function reach(r,ready)
     if not (r.event=="movement" and r.phase~="move" or r.range=="reach") then return end
     if ready then
         registrations[r.id]=r
+        schedule()
         local ok,why=pcall(register,r,service())
         if not ok then TRManager.report(why) end
     else
@@ -117,7 +132,7 @@ function geometry(r,e,token)
             if not max or d>max then return false,reason or "Outside range" end
         end
     end
-    for _,kind in ipairs({"sight","effect"}) do
+    for _,kind in ordered({"sight","effect"}) do
         if r[kind] then
             local pass,err=g.measure(a.map,owner,dest,kind)
             if not pass then return false,err or "Blocked "..kind end
@@ -152,7 +167,7 @@ local function beforeMovement(m,resume)
     local api=PF1TR.api
     if not api or not api.has("movement","leave") or m.freshness~="valid" or not m.transitionID then return end
     local batch={transition=m,handled={},queue={}}
-    for _,id in ipairs(movers(m)) do
+    for _,id in ordered(movers(m)) do
         local member=m.members and m.members[id] or m
         local candidates={}
         for actor,keys in pairs(member.exposure or {}) do
@@ -201,12 +216,12 @@ local function committed(api,m,mover,prior)
     if not m.exact or m.freshness~="valid" then return end
     if not (api.has("movement","enter") or api.has("movement","leave") or api.has("movement","through")) then return end
     local seen={enter={},leave={},through={}}
-    for _,step in ipairs(m.transitions) do
+    for _,step in ordered(m.transitions) do
         local member=step.members and step.members[mover]
         local sets={enter={},leave={},through={}}
         local g=service()
         if not g then return end
-        for _,phase in ipairs({"enter","leave"}) do
+        for _,phase in ordered({"enter","leave"}) do
             if api.has("movement",phase) or api.has("movement","through") then
                 local cells=phase=="enter" and step.entered or step.departed
                 local hits,state
@@ -258,7 +273,7 @@ function movement(m)
     else prior=nil end
     if not api or not api.available.movement then return end
     if not m.members then return committed(api,m,m.id,prior and prior.handled[m.id]) end
-    for _,id in ipairs(movers(m)) do
+    for _,id in ordered(movers(m)) do
         committed(api,m,id,prior and prior.handled[id])
     end
 end
@@ -292,6 +307,7 @@ function sync()
         end
     end
     if g then for _,r in pairs(registrations) do register(r,g) end end
+    schedule()
 end
 
 -- Each lookup is a fresh host snapshot. Never use the retained selection.
@@ -302,8 +318,8 @@ end
 local bases={"owner","source","target"}
 local labels={owner="Owner",source="Source",target="Target"}
 local roles={}
-for _,base in ipairs(bases) do
-    for _,kind in ipairs({"mount","rider"}) do
+for _,base in ordered(bases) do
+    for _,kind in ordered({"mount","rider"}) do
         roles[base.."_"..kind]={base=base,kind=kind}
     end
 end
@@ -343,10 +359,10 @@ function matchRole(filter,path,r,e)
 end
 function addRoles(actors,r,e)
     if not mountedAvailable() then return end
-    for _,base in ipairs(bases) do
+    for _,base in ordered(bases) do
         local s=status(base,r,e)
         if s then
-            for _,kind in ipairs({"mount","rider"}) do
+            for _,kind in ordered({"mount","rider"}) do
                 local id=s[kind]
                 if id and DB.findNode(id) then
                     actors[(base.."_"..kind):upper()]=ActorManager.resolveActor(id)
@@ -367,9 +383,9 @@ function rolePicker(control,node,key,default,names,values,filter)
             values=values.."|"..value
         end
     end
-    for _,base in ipairs(bases) do
+    for _,base in ordered(bases) do
         if base~=filter then
-            for _,kind in ipairs({"mount","rider"}) do
+            for _,kind in ordered({"mount","rider"}) do
                 local value=base.."_"..kind
                 local label=labels[base].." "..kind
                 append(value,label)

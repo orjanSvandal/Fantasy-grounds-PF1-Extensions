@@ -159,12 +159,18 @@ DB.getChildList=function() return {} end
 DB.setValue=function(n,key,_,value) n[key]=value end
 ActorManager.isOwner=function(n) return n==rootNode end
 Interface={openWindow=function(name,node)
+    if name=="pf1tr_picker" then
+        return {loadOptions=function(title,rows,pick)
+            assert(title=="Add Trigger" and #rows==2 and rows[2].label=="Mounted Combat")
+            pick(rows[2])
+        end}
+    end
     assert(name=="pf1tr_edit" and node==saved)
     return {selectAction=function(output) picked=not output end}
 end}
 load("list","campaign/list.lua")
 list.getDatabaseNode=function() return rootNode end
-list.add(nil,true)
+list.choosePreset()
 local created=TRRecords.readReaction(saved)
 assert(picked and created.target=="owner_mount" and created.costs.round==1 and not created.enabled)
 assert(created.mode=="conditional" and created.pass=="miss" and created.fail=="unchanged")

@@ -86,6 +86,10 @@ for _,name in ipairs({"PFRPG","3.5E"}) do
     assert(picker.matchesFilter(phases[2]) and not picker.matchesFilter(phases[3]))
     picker.pick(phases[3])
     assert(rec.phase=="preliminary" and editor.mode.visible and not editor.pass.visible)
+    editor.changeOutcome("always")
+    assert(rec.phase=="before" and rec.outcome=="" and editor.mode.visible and not editor.original.visible)
+    editor.changeOutcome("miss")
+    assert(rec.phase=="preliminary" and rec.outcome=="miss")
     rec.mode="conditional"
     editor.refreshResults()
     assert(editor.pass.visible and editor.passlabel.visible and editor.fail.visible and editor.faillabel.visible)

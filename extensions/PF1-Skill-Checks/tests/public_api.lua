@@ -236,6 +236,7 @@ end
 -- Run the optional provider's real native wrapper and queue with manual offers.
 Session.RulesetName = "PFRPG"
 local function reaction(file) return loadManager("Trigger-Reaction-Manager", file) end
+TRSpace = reaction("space")
 TRRegistry, PF1TR, TRNative = reaction("registry"), reaction("engine"), reaction("native")
 TRManager = { parentFor = noop, ancestry = noop, report = error }
 local api = PF1TR.new({ error = error, user = function() return "GM" end,

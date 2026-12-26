@@ -7,7 +7,8 @@ end
 
 local function powerWords(c,actors,e,r)
     if not hasPowerWords() then return nil,"Power Words API v1 unavailable" end
-    TRSpace.addRoles(actors,r,e)
+    local text=(c.value or ""):lower()
+    if text:find('_mount',1,true) or text:find('_rider',1,true) then TRSpace.addRoles(actors,r,e) end
     return PF1StatEffects.evaluateCondition(c.value,actors)
 end
 
@@ -28,7 +29,7 @@ local function validateAtom(atom,actor,other)
             return "Unknown native descriptor: "..arg
         end
     elseif parse then
-        for _,part in ipairs(StringManager.splitByPattern(arg,",",true,true)) do
+        for _,part in TRSpace.ordered(StringManager.splitByPattern(arg,",",true,true)) do
             if not next(parse(part) or {}) then return "Unknown native parameter: "..part end
         end
     elseif fn==q.onFactionCheck then
@@ -77,7 +78,7 @@ local function native(c,actors,e,r)
     local clauses=EffectManager.parseEffect(c.value)
     if #clauses==0 then return nil,"Empty native condition" end
     local pass=true
-    for _,text in ipairs(clauses) do
+    for _,text in TRSpace.ordered(clauses) do
         if not text:match("^@?%w+:") then text="IF: "..text end
         local kind,body=text:match("^(IFT?):%s*(.*)$")
         if not kind or body=="" or DiceManager.isDiceString(body:match("^([%.%w%+%-]+)")) then
@@ -90,8 +91,8 @@ local function native(c,actors,e,r)
         end
         local comp=EffectManager.parseEffectCompSimple(text)
         if #comp.remainder==0 then return nil,"Empty native predicate" end
-        for _,phrase in ipairs(StringManager.splitByPattern(table.concat(comp.remainder," OR "),"%s+OR%s+",true,true)) do
-            for _,atom in ipairs(StringManager.splitByPattern(phrase,"%s+AND%s+",true,true)) do
+        for _,phrase in TRSpace.ordered(StringManager.splitByPattern(table.concat(comp.remainder," OR "),"%s+OR%s+",true,true)) do
+            for _,atom in TRSpace.ordered(StringManager.splitByPattern(phrase,"%s+AND%s+",true,true)) do
                 local err=validateAtom(atom,tested,opponent)
                 if err then return nil,err end
             end

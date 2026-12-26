@@ -3,7 +3,9 @@ local root="extensions/PF1-Trigger-Reaction-Manager/src/"
 local native=os.getenv("FG_NATIVE")
 local function noop() end
 local function loadScript(name,path)
-    local env=setmetatable({},{__index=_G})
+    local env=setmetatable({},{__index=function(_,k)
+        if not path:find(root,1,true) or k~="ipairs" and k~="select" and k~="unpack" then return _G[k] end
+    end})
     _G[name]=env
     setfenv(assert(loadfile(path..".lua")),env)()
     return env
@@ -165,6 +167,8 @@ for _,name in ipairs({"PFRPG","3.5E"}) do
     assert(PF1AutoDamageData.isActive(context))
     assert(roll.nTotal==24 and not roll.sResult and throws==h+1 and comparisons==m)
     assert(chat==c and damage==d and completed==n and defender.aoo==0)
+    local summary=dialogs.pf1tr_prompt.data.summary
+    assert(not summary:find("total") and not summary:find("HIT") and not summary:find("MISS"))
     local id=answer("guard",true)
     local w=assert(dialogs.pf1tr_manual)
     assert(w.proceed.visible and not w.start.visible and not w.hit.visible and w.hint.text:find("1 AoO spent"))

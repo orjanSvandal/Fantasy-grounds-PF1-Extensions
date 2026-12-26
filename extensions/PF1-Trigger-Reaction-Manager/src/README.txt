@@ -1,4 +1,4 @@
-PF1 Trigger & Reaction Manager 0.1.5
+PF1 Trigger & Reaction Manager 0.1.6
 
 Preview for PFRPG and 3.5E. Place this .ext in the Fantasy Grounds extensions
 folder, enable it and add the reaction owner to the Combat Tracker. Open Combat
@@ -22,9 +22,14 @@ Power Words Condition, for example [SOURCE.HD] > [OWNER.HD] - 5. The host
 checks every required row. Saved expressions require a compatible provider.
 
 Geometry with mountedStatus enables rider and mount selectors and the
-Mounted Combat preset. On the rider link a Skill Checks Ride action against
+Add Trigger > Mounted Combat preset. On the rider link a Skill Checks Ride action against
 Stored Roll TARGET.TOTAL with target modifier +1 and no damage link. Enable
 the preset after selecting the action. Only the active mount qualifies.
+
+For a blind attack decision choose Always. Raise AC to check uses the
+designated linked Skill Checks total before the native comparison.
+GM /trpending lists /trdeny PROMPT ROW. Use /trdenyplayer PLAYER or
+/trdenyall for pending choices and /traway on|off PLAYER for future ones.
 
 Full guide, API, limitations and test plan
 https://github.com/orjanSvandal/Fantasy-grounds-PF1-Extensions/tree/main/extensions/PF1-Trigger-Reaction-Manager

@@ -61,3 +61,24 @@ assert(e.finished and ack==1 and decline==2)
 User.getActiveUsers=function() return {} end
 assert(TRPrompt.user(r)=="")
 print("Host mailboxes, private prompt fields, saved defaults and stale replies passed")
+
+-- Individual GM declines rotate the mailbox and invalidate outstanding replies.
+User.getActiveUsers=function() return {"Ada"} end
+a.register({id="second",name="Other",owner=id,event="test",phase="rolled",enabled=true})
+e,p=publish()
+local old=p.key
+assert(a.declinePlayers(nil,old,1)==1 and not e.finished)
+assert(TRPrompt.isClosed(old) and a.declinePlayers(nil,old,1)==0)
+respond(false,true)
+assert(not e.finished and ack==1)
+p=messages[tonumber(delivered)]
+assert(p.key~=old and #p.rows==1 and p.rows[1].id=="second")
+assert(a.declinePlayers("Other")==0 and a.declinePlayers("Ada")==1)
+assert(e.finished and ack==1 and decline==3)
+a.setAway("Ada",true)
+User.getActiveUsers=function() return {} end
+e=publish()
+assert(e.finished and decline==4 and ack==1 and not next(e.prompts))
+a.setAway("Ada",false)
+assert(TRPrompt.user(r)=="")
+print("Individual decline, stale mailbox, named player and absent owner passed")

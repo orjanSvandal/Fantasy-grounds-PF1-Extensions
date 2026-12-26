@@ -48,7 +48,7 @@ Publish only on the host. Use canonical CT path strings for roles, with characte
 | registerResource(kind,provider) | Register a positive limit key before use. count(r,e) returns used and optional maximum, or nil and reason. spend(r,e) commits one. Optional reset(r,source) clears it. Use refreshOwner(path) after external changes. |
 | capabilities() | host, links, checks, geometry, mounted and powerWords booleans for the current session. |
 
-A definition needs id, owner (sheet or NPC CT path), event, phase and enabled=true. Optional keys include name, description, priority, order, auto, source and target (self, ally, enemy, all or a mounted relationship), outcome, original boolean, conditions array of {kind,who,value}, costs keyed by day, round, turn, once or aoo, and pool. For geometry use range (unlimited, static, bab, level, ranks, ability, caster, reach), endpoint, base, minimum, rate, stat, sight and effect. For `range="ability"`, pass a lowercase ruleset ability key such as `stat="dexterity"`. The ruleset supplies the current signed modifier. Missing selections and scores fail the range check. Editor records use stat_ranks, stat_ability and stat_caster internally and still read legacy skill or class values from stat. For execution use link and producer (relative Auto Damage values), executor path, destination (source, target, owner, original, none, manual), mode (none, replace, conditional), pass and fail. Omit link for manual resolution. Supply a stable ID in your own namespace.
+A definition needs id, owner (sheet or NPC CT path), event, phase and enabled=true. Optional keys include name, description, priority, order, auto, source and target (self, ally, enemy, all or a mounted relationship), outcome, original boolean, conditions array of {kind,who,value}, costs keyed by day, round, turn, once or aoo, and pool. For geometry use range (unlimited, static, bab, level, ranks, ability, caster, reach), endpoint, base, minimum, rate, stat, sight and effect. For `range="ability"`, pass a lowercase ruleset ability key such as `stat="dexterity"`. The ruleset supplies the current signed modifier. Missing selections and scores fail the range check. Editor records use stat_ranks, stat_ability and stat_caster internally and still read legacy skill or class values from stat. For execution use link and producer (relative Auto Damage values), executor path, destination (source, target, owner, original, none, manual), mode (none, replace, conditional, defense), pass and fail. Omit link for manual resolution. Supply a stable ID in your own namespace.
 
 ### Condition adapters
 
@@ -119,3 +119,22 @@ The 3.5E attack adapter installs an inner result branch before tabletop wrappers
 For host attacks and CMB, `beforeRoll` is a notification in `ActionsManager.roll`. The existing `before` phase now receives a continuation inside `resolveAction`, after native total calculation. No result change is available at this point. A subsequent `preliminary` event shares the action ID and Auto Damage lease with the first pause. The two events have independent event IDs. Recovery via `/trresume` at the first pause skips the second gate.
 
 Geometry executor departures can supply a continuation for `movement / leave`. Check `e.continue` at runtime. No result override is supported. The event carries the provider transition in `e.transition`, with the source footprint in `e.location`. A matching committed transition suppresses only previously processed departure candidates. Other movement notifications retain their committed semantics. Shutdown and provider cancellation invalidate queued decisions.
+
+## Host additions in 0.1.6
+
+The existing v1 API accepts an attack with phase `before` and empty outcome for Always. Registration also normalizes `outcome="always"` on attack/before or attack/preliminary to that gate. Empty preliminary outcomes retain their original timing. The UI writes the canonical form.
+
+```lua
+PF1TR.api.register({
+    id="demo.defend",owner=sheetPath,enabled=true,event="attack",phase="before",
+    source="enemy",target="owner_mount",destination="source",auto=false,
+    link=selectedCheck,mode="defense"
+})
+```
+
+Auto Damage seeds the private link context with the attack dice and pre-comparison total. Skill Checks supplies the numeric result via onPF1AttackCheckResolved for the designated record in that context. Only a completed unambiguous link can set the event's minimumAC. The per-roll floor is consumed by native host defence calculation. No geometry, stat or link API change is required. Use a direct non-reversed check. Missing numeric results cannot change AC.
+
+Host-only `PF1TR.api` methods are local to the running session.
+
+- `declinePlayers()` snapshots outstanding player prompts. Pass a player name to restrict the snapshot or use `declinePlayers(nil, promptKey, rowNumber)` for one 1-based row. Returns the number declined, zero for stale identifiers. Replacement prompts have new keys. If ownership changes or the recipient disconnects, remaining rows go to the GM.
+- `setAway(name, boolean)` returns true for a nonempty name. `isAway(name)` reports the current setting. This affects future Ask decisions only. An absent owner flagged away is declined before fallback to GM. No player RPC exposes these methods.

@@ -170,6 +170,30 @@ assert(not threat.bCritThreat and threat.sResult=="miss")
 local n=#applied
 local fumble=attack("attack",1,11)
 assert(#applied==n+1 and not next(api.pending()))
+config.phase,config.outcome,config.mode="before","","defense"
+api.register(config)
+for _,v in ipairs({28,24,19}) do
+    rideTotal=v
+    local count=comparisons
+    local roll=attack()
+    assert(prompt.e.total==24 and not prompt.e.result and comparisons==count)
+    answer(true)
+    assert(roll.nDefenseVal==math.max(20,v),table.concat(errors,"; ").." AC "..tostring(roll.nDefenseVal))
+    assert(roll.nTotal==24 and comparisons==count+1 and roll.sResult==(v>24 and "miss" or "hit"))
+end
+config.phase,config.outcome,config.mode="preliminary","always","defense"
+api.register(config)
+local missed=attack("attack",5,15)
+assert(prompt.e.phase=="before" and not missed.sResult)
+answer(false)
+assert(missed.sResult=="miss" and missed.nDefenseVal==20)
+config.outcome,config.mode="miss","none"
+api.register(config)
+local provisional=attack("attack",5,15)
+assert(prompt.e.result=="miss" and prompt.e.phase=="preliminary")
+answer(false)
+assert(provisional.sResult=="miss")
+config.phase,config.outcome,config.mode="preliminary","hit","conditional"
 config.event="cmb"
 api.register(config)
 local cmb=attack("grapple")

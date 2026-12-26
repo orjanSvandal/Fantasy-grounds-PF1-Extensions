@@ -24,21 +24,26 @@ function owner(v)
 end
 function relation(a,b)
     if not a or not b then return end
-    if a==b or ct(a) and ct(a)==ct(b) then return "self" end
-    local x,y=ActorManager.getFaction(ct(a)),ActorManager.getFaction(ct(b))
+    if a==b then return "self" end
+    local left,right=ct(a),ct(b)
+    if left and left==right then return "self" end
+    local x,y=ActorManager.getFaction(left),ActorManager.getFaction(right)
     if x and x~="" and x==y then return "ally" end
     if x=="friend" and y=="foe" or y=="friend" and x=="foe" then return "enemy" end
 end
 function present(r)
-    return ct(r.owner)~=nil and ct(r.owner)~=""
+    local id=ct(r.owner)
+    return id~=nil and id~=""
 end
 function status(r,why)
-    if not r.owner:match("^charsheet%.") or not DB.findNode(r.id) then return end
-    local path=r.owner..".pf1trstatus."..DB.getName(DB.findNode(r.id))
+    local node=r.owner:match("^charsheet%.") and DB.findNode(r.id)
+    if not node then return end
+    local path=r.owner..".pf1trstatus."..DB.getName(node)
     if DB.getValue(path,"")~=why then DB.setValue(path,"string",why) end
 end
 function live(path,e)
-    return ct(path) and DB.findNode(ct(path)) and
+    local id=ct(path)
+    return id and DB.findNode(id) and
         (not e.source or DB.findNode(e.source)) and (not e.target or DB.findNode(e.target))
 end
 function key(value)
@@ -68,7 +73,7 @@ function useAoO(r)
     ActionAttack.handleApplyAoO({sSourceNode=ct(r.owner)})
 end
 function ranks(path,name)
-    for _,node in ipairs(DB.getChildList(path..".skilllist") or {}) do
+    for _,node in TRSpace.ordered(DB.getChildList(path..".skilllist") or {}) do
         local label=DB.getValue(node,"label","")
         local sub=DB.getValue(node,"sublabel","")
         if sub~="" then label=label.." ("..sub..")" end
@@ -93,12 +98,12 @@ function readReaction(node)
         local old=(r.range=="caster" and class) or (r.range=="ranks" and not class and r.stat)
         r.stat=read(node,"stat_"..r.range,old or "")
     end
-    for _,k in ipairs({"enabled","auto","original","effect","sight"}) do r[k]=read(node,k,0)==1 end
-    for _,k in ipairs({"day","round","turn","once","aoo"}) do
+    for _,k in TRSpace.ordered({"enabled","auto","original","effect","sight"}) do r[k]=read(node,k,0)==1 end
+    for _,k in TRSpace.ordered({"day","round","turn","once","aoo"}) do
         local n=read(node,k,0)
         if n>0 then r.costs[k]=n end
     end
-    for _,row in ipairs(DB.getChildList(node,"conditions") or {}) do
+    for _,row in TRSpace.ordered(DB.getChildList(node,"conditions") or {}) do
         table.insert(r.conditions,{kind=read(row,"kind",""),who=read(row,"who","owner"),value=read(row,"value","")})
     end
     return r
@@ -127,7 +132,7 @@ function conditions(a)
             return tostring(e[field]):lower()==c.value:lower()
         end})
     end
-    for _,k in ipairs({"required","forbidden","hp","ranks","actor","condition","originalResult","result"}) do
+    for _,k in TRSpace.ordered({"required","forbidden","hp","ranks","actor","condition","originalResult","result"}) do
         local field=k
         a.registerCondition(field,{test=function(c,r,e)
             if field=="originalResult" or field=="result" then
@@ -159,7 +164,7 @@ local function update(node)
     if root and DB.findNode(root) then api.register(readReaction(DB.findNode(root))) end
 end
 local function scan(path)
-    for _,node in ipairs(DB.getChildList(path..".pf1tr") or {}) do update(node) end
+    for _,node in TRSpace.ordered(DB.getChildList(path..".pf1tr") or {}) do update(node) end
 end
 local lastHealth={}
 local function health(node)
@@ -202,7 +207,7 @@ end
 function install(a)
     api=a
     for _,node in pairs(CombatManager.getCombatantNodes()) do mapActor(DB.getPath(node)) end
-    for _,prefix in ipairs({"charsheet","combattracker.list"}) do
+    for _,prefix in TRSpace.ordered({"charsheet","combattracker.list"}) do
         local base=prefix..".*"
         local list=base..".pf1tr"
         DB.addHandler(list,"onChildAdded",function(_,node) update(node) end)
@@ -214,11 +219,11 @@ function install(a)
             lastHealth[id]=nil
             if linked[id] then mapActor(id,true) end
         end)
-        for _,node in ipairs(DB.getChildList(prefix) or {}) do scan(DB.getPath(node)) end
+        for _,node in TRSpace.ordered(DB.getChildList(prefix) or {}) do scan(DB.getPath(node)) end
     end
     DB.addHandler("combattracker.list.*.link","onAdd",ctChanged)
-    for _,field in ipairs({"aoo","aoomax","link"}) do DB.addHandler("combattracker.list.*."..field,"onUpdate",ctChanged) end
-    for _,field in ipairs({"combattracker.list.*.wounds","combattracker.list.*.hp","combattracker.list.*.nonlethal",
+    for _,field in TRSpace.ordered({"aoo","aoomax","link"}) do DB.addHandler("combattracker.list.*."..field,"onUpdate",ctChanged) end
+    for _,field in TRSpace.ordered({"combattracker.list.*.wounds","combattracker.list.*.hp","combattracker.list.*.nonlethal",
         "charsheet.*.hp.wounds","charsheet.*.hp.total","charsheet.*.hp.nonlethal"}) do DB.addHandler(field,"onUpdate",health) end
     CombatManager.setCustomAddCombatantEffectHandler(function(node) fire("effect","added",node) end)
     CombatManager.setCustomDeleteCombatantEffectHandler(function(node) fire("effect","removed",node) end)

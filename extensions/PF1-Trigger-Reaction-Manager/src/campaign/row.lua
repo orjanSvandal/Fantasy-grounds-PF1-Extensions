@@ -32,7 +32,7 @@ function click(action)
     elseif action=="copy" then windowlist.window.add(node)
     elseif action=="remove" then DB.deleteNode(node)
     elseif action=="reset" and Session.IsHost then
-        for _,kind in ipairs({"day","round","turn","once"}) do PF1TR.api.reset(kind,nil,DB.getPath(node)) end
+        for _,kind in TRSpace.ordered({"day","round","turn","once"}) do PF1TR.api.reset(kind,nil,DB.getPath(node)) end
         windowlist.window.refresh()
     else windowlist.window.move(node,action=="up" and -1 or 1) end
 end

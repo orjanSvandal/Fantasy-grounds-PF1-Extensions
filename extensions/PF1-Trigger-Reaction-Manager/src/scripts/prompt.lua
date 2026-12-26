@@ -10,7 +10,8 @@ end
 function user(r)
     if not r.owner:match("^charsheet%.") then return "" end
     local who=DB.getOwner(DB.findNode(r.owner))
-    for _,name in ipairs(User.getActiveUsers() or {}) do if name==who then return name end end
+    if who and PF1TR.api and PF1TR.api.isAway(who) then return who end
+    for _,name in TRSpace.ordered(User.getActiveUsers() or {}) do if name==who then return name end end
     return ""
 end
 local function display(data)
@@ -43,10 +44,10 @@ local function summary(e,gm)
     local visible=gm or (not e.secret and ActionsManager.getShowResultToPlayer(e.source,e.target)
         and (not e.source or ActorManager.isVisible(e.source)) and (not e.target or ActorManager.isVisible(e.target)))
     if visible then
-        for _,key in ipairs({"source","target"}) do
+        for _,key in TRSpace.ordered({"source","target"}) do
             if e[key] then fields[#fields+1]=key.." "..ActorManager.getDisplayName(e[key]) end
         end
-        if gm or (e.phase~="before" and not OptionsManager.isOption("REVL","off")) then
+        if e.phase~="before" and (gm or not OptionsManager.isOption("REVL","off")) then
             if e.total then fields[#fields+1]="total "..e.total end
             if e.result then fields[#fields+1]=e.result:upper() end
         end
@@ -56,7 +57,7 @@ local function summary(e,gm)
 end
 local function model(e,p,gm)
     local data={key=p.key,id=e.id,summary=summary(e,gm),rows={}}
-    for _,r in ipairs(p.rows) do
+    for _,r in TRSpace.ordered(p.rows) do
         local _,cost=PF1TR.api.usage(r,e)
         data.rows[#data.rows+1]={id=r.id,name=r.name,description=r.description,cost=cost,
             yes=DB.getValue(preference(r,p.user),0)==1}
@@ -106,7 +107,7 @@ local function receive(node)
 end
 function install()
     if Session.IsHost then
-        for _,node in ipairs(DB.getChildList("pf1trmail") or {}) do DB.deleteNode(node) end
+        for _,node in TRSpace.ordered(DB.getChildList("pf1trmail") or {}) do DB.deleteNode(node) end
         DB.addHandler("pf1trmail.*.reply","onUpdate",receive)
     else
         OOBManager.registerOOBMsgHandler(message,function(msg)
