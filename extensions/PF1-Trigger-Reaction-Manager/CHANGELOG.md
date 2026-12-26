@@ -1,5 +1,9 @@
 # Trigger & Reaction Manager changelog
 
+## 0.1.10
+
+- **HOTFIX:** Report rejected State snapshot field paths, types and depths without changing validation or reaction behavior. Live Unity diagnosis pending.
+
 ## 0.1.9
 
 - Expose State timings and properties, named conditions, historical Power Words and exact producer evidence in the existing editor. Register external picker metadata on either peer.

@@ -1,14 +1,16 @@
 -- Host-only, transient facts. Never expose a producer's tables to a condition
 -- or keep an actor, token, DB node or callback in the historical record.
-local function copy(v,depth)
+-- HOTFIX 0.1.10: report the rejected field without relaxing validation.
+local function copy(v,depth,path)
+    path=path or "state"
     local kind=type(v)
     if kind=="string" or kind=="boolean" or kind=="nil" then return v end
     if kind=="number" and math.abs(v)<math.huge then return v end
-    if kind~="table" or (depth or 0)>=12 then error("Invalid or recursive state data") end
+    if kind~="table" or (depth or 0)>=12 then error("Invalid or recursive state data at "..path.."; type="..kind.."; depth="..tostring(depth or 0)) end
     local t={}
     for k,x in pairs(v) do
-        if type(k)~="string" and type(k)~="number" then error("Invalid state key") end
-        t[k]=copy(x,(depth or 0)+1)
+        if type(k)~="string" and type(k)~="number" then error("Invalid state key at "..path.."; type="..type(k)) end
+        t[k]=copy(x,(depth or 0)+1,path.."."..tostring(k))
     end
     return t
 end
