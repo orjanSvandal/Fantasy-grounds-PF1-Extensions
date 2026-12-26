@@ -1,8 +1,8 @@
 # Power Words changelog
 
-## 2.2.1 (HOTFIX)
+## 2.2.1
 
-- Defer lookup of the ordered iterator fallback until use, avoiding nil PF1StatCompat during Fantasy Grounds script initialization. No intended effect or Cast behavior changes. Live Unity verification pending.
+- **HOTFIX:** Defer lookup of the ordered iterator fallback until use, avoiding nil PF1StatCompat during Fantasy Grounds script initialization. No intended effect or Cast behavior changes. Live Unity verification pending.
 
 ## 2.2.0
 
