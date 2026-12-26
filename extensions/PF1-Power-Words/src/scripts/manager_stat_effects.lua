@@ -1,7 +1,10 @@
 -- Host-side HP, Hit Dice and ability checks for ordinary effect labels. Numeric
 -- tests happen once before an effect is applied. The saved effect contains
 -- the native label, duration and targeting fields used by other extensions.
-local ipairs = ipairs or PF1StatCompat.ordered
+-- HOTFIX 2.2.1: resolve the fallback only when iteration is requested.
+local ipairs = ipairs or function(list)
+    return PF1StatCompat.ordered(list)
+end
 local bInstalled, bStatusRegistered
 local sLastApplication, sApplicationHooks
 local tAbilities = { STR = "strength", DEX = "dexterity", CON = "constitution",

@@ -1,6 +1,6 @@
 # Power Words
 
-Current version: 2.2.0
+Current version: 2.2.1
 
 Copy the .ext to the Fantasy Grounds data folder under `extensions/`. Replace any earlier copy before enabling it. See [installation](../../README.md#installation).
 
