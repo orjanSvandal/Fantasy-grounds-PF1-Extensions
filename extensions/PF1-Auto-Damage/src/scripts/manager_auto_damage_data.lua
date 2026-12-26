@@ -1,4 +1,7 @@
-local ipairs = ipairs or PF1AutoDamageRecords.ordered
+-- HOTFIX 1.6.2: resolve the fallback only when iteration is requested.
+local ipairs = ipairs or function(list)
+    return PF1AutoDamageRecords.ordered(list)
+end
 -- Session-local action data. Native rolls carry only opaque identifiers.
 local tContexts, tThrows, tWaiting, tSamples, tListeners = {}, {}, {}, {}, {}
 local rBatch, rResult, sActive, sDispatch, sLocalPrefix

@@ -1,4 +1,7 @@
-local ipairs = ipairs or PF1AutoDamageRecords.ordered
+-- HOTFIX 1.6.2: resolve the fallback only when iteration is requested.
+local ipairs = ipairs or function(list)
+    return PF1AutoDamageRecords.ordered(list)
+end
 -- Roll & Link is a private roll type. It uses the normal dice tray and chat
 -- transport but does not consume the user's modifier stack or targets.
 local sRollType = "pf1adrolllink"

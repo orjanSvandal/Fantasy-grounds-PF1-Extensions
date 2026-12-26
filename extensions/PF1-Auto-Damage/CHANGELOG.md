@@ -1,5 +1,9 @@
 # Auto Damage changelog
 
+## 1.6.2 (HOTFIX)
+
+- Defer lookup of the ordered iterator fallback until use, avoiding nil PF1AutoDamageRecords during Fantasy Grounds script initialization. No intended action behavior changes. Live Unity verification pending.
+
 ## 1.6.1
 
 - Retain a verified weapon or NPC component in its live action context for optional host repeatAttack dispatch. Keep the parent swing suspended during child work.

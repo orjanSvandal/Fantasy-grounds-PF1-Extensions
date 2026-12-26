@@ -1,4 +1,7 @@
-local ipairs = ipairs or PF1AutoDamageRecords.ordered
+-- HOTFIX 1.6.2: resolve the fallback only when iteration is requested.
+local ipairs = ipairs or function(list)
+    return PF1AutoDamageRecords.ordered(list)
+end
 -- Keep native Cast, attack, spell resistance, and save results associated
 -- with the same caster, target and action. The host joins these results even
 -- when Fantasy Grounds dispatches a player's save on another client.

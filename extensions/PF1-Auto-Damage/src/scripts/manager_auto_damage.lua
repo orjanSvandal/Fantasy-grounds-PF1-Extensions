@@ -1,4 +1,7 @@
-local ipairs = ipairs or PF1AutoDamageRecords.ordered
+-- HOTFIX 1.6.2: resolve the fallback only when iteration is requested.
+local ipairs = ipairs or function(list)
+    return PF1AutoDamageRecords.ordered(list)
+end
 -- Pathfinder 1E and 3.5E share these native attack and damage managers.
 -- This controller observes their results and queues normal ruleset rolls.
 -- It never calculates, applies, or changes a creature's damage itself.
