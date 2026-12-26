@@ -1,6 +1,7 @@
 -- Host-only, transient facts. Never expose a producer's tables to a condition
 -- or keep an actor, token, DB node or callback in the historical record.
 -- HOTFIX 0.1.10: report the rejected field without relaxing validation.
+-- HOTFIX 0.1.11: identify every root copy call; preserve rejection behavior.
 local function copy(v,depth,path)
     path=path or "state"
     local kind=type(v)
@@ -87,9 +88,9 @@ function install(a,env)
         if not record then return nil,"Expired or unknown state event" end
         local owner=reaction and record.owners[reaction]
         if reaction and not owner then return nil,"Unknown state candidate" end
-        local h=copy(record.data)
+        local h=copy(record.data,0,"history.data")
         h.roles={SOURCE=h.source,TARGET=h.target,OWNER=owner,SELF=owner}
-        h.changed=copy(record.changed)
+        h.changed=copy(record.changed,0,"history.changed")
         return h
     end
     function state.read(id,reaction,role,phase,property)
@@ -108,11 +109,11 @@ function install(a,env)
         if role=="SUBJECT" or (actor and actor==h.target) then values=h[phase]
         elseif actor and h.actors and h.actors[actor] then values=h.actors[actor][phase] end
         if not values or values[property]==nil then return nil,"Uncaptured state input" end
-        return copy(values[property])
+        return copy(values[property],0,"read.property."..tostring(property))
     end
 
     local function snapshot(c,endpoint)
-        local h=copy(c)
+        local h=copy(c,0,"publish.envelope")
         if h.actors then
             for actor,points in pairs(h.actors) do
                 if not valid(actor) or type(points)~="table" then error("Invalid historical actor") end
@@ -216,9 +217,9 @@ function install(a,env)
         h.parentAction=h.parentAction or (parent and parent.action)
         h.parentReaction=h.parentReaction or (parent and parent.job and parent.job.r.id)
         local e={id=id,event="state",phase=h.phase,category=h.category,candidates=candidates,
-            source=h.source,target=h.target,action=h.action,parent=h.parent,ancestors=copy(h.ancestors),
-            secret=h.secret~=false,total=h.total,dice=copy(h.dice),attack=h.attack,
-            map=h.map,location=copy(h.location),targets=h.target and {h.target} or {},
+            source=h.source,target=h.target,action=h.action,parent=h.parent,ancestors=copy(h.ancestors,0,"publish.ancestors"),
+            secret=h.secret~=false,total=h.total,dice=copy(h.dice,0,"publish.dice"),attack=h.attack,
+            map=h.map,location=copy(h.location,0,"publish.location"),targets=h.target and {h.target} or {},
             validate=function(event,op) return event.phase=="before" and op=="cancel" end}
         live[receipt]=true
         snapshots[id]={data=h,changed=changed,owners=owners,receipt=receipt}

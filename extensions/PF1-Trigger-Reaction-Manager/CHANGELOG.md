@@ -1,5 +1,9 @@
 # Trigger & Reaction Manager changelog
 
+## 0.1.11
+
+- **HOTFIX:** Label root State copy call sites to identify Fantasy Grounds undefined values. Preserve existing validation and behavior for diagnosis before Codex review.
+
 ## 0.1.10
 
 - **HOTFIX:** Report rejected State snapshot field paths, types and depths without changing validation or reaction behavior. Live Unity diagnosis pending.
