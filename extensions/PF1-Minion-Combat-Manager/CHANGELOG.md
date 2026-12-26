@@ -1,5 +1,13 @@
 # Minion Combat Manager changelog
 
+## 0.4.0
+
+- Replace the raw-weight priority table with normalized tactical utility, a -1 HP defeat boundary, path-cost and raw-damage policies, engagement memory and ten editable templates. Migrate earlier saved templates on read.
+- Price exposed departures, native weapon threats, residual lethal risk, standing, combined conditions, allied initiative and enemy response. Charge Acrobatics only on threatened departures and remove minimum skill thresholds.
+- Evaluate Trip, Dirty Trick (Blinded), spellcaster Grapple, maintenance, damage, pinning and Feint in the common pipeline. Add two independent opt-in house rules and an optional TRM opportunity event.
+- Rank verified groups before truncation. Recheck remaining action availability during execution. Keep provider failures distinct from budget limits.
+- Add simulated coverage and document approximations, outstanding live checks and missing provider contracts.
+
 ## 0.3.2
 
 - Keep eligible Acrobatics routes when the same guard also registers unrelated triggers. Restrict successful suppression to verified departure AoOs.

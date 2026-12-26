@@ -1,42 +1,67 @@
--- Numeric switches make the same bounded schema usable in the editor and DB.
+-- Percentages are stored as integers. Choice fields use zero-based codes.
 fields={
-    {"kill","Defeat probability",100},{"damage","Raw damage",10},{"effective","Effective damage",10},
-    {"near","Proximity",10},{"melee","Prefer melee",10},{"ranged","Prefer ranged",10},
-    {"flank","Seek flank",1},{"sneak","Seek precision",1},{"cover","Avoid cover",10},
-    {"risk","Avoid exposure",10},{"distance","Preferred ft",120},{"minimum","Min skill %",100},
-    {"single","Single attacks",1},{"full","Full attacks",1},{"step","Five-foot steps",1},
-    {"move","Move and attack",1},{"approach","Approach",1},{"away","Move away",1},
-    {"exposed","Allow exposure",1},{"acro","Acrobatics",1},{"fast","Full speed",1},
-    {"allowMelee","Allow melee",1},{"allowRanged","Allow ranged",1},{"count","Choices",20,1},
-    {"charge","Charge preview only",1},{"nearest","Nearest priority",1}
+ {"rule","Target rule",2,0,{"Utility","Raw damage","Nearest"},"Strict priority before scoring"},
+ {"eff","Damage efficiency",100,0,nil,"Percent of damage capped at remaining HP"},
+ {"finish","Defeat value",200,0,nil,"Percent of a reference turn for reaching -1 HP"},
+ {"knee","Defeat threshold",100,1,nil,"Chance at which defeat receives full proportional weight"},
+ {"persist","Persistence",100,0,nil,"Maximum switching cost in percent of one turn"},
+ {"style","Combat style",2,0,{"Adaptive","Melee","Ranged"},"Approach or keep distance from the closest enemy"},
+ {"position","Style strength",100,0,nil,"Value of a complete positional improvement"},
+ {"policy","Route policy",2,0,{"Strict safe","Calculated","Free"},"Strict rejects even conditional departures"},
+ {"limit","Max fall risk",100,0,nil,"Reject higher probability of falling to reactions"},
+ {"protect","Self protection",300,0,nil,"Price of losing all current HP, in percent of a turn"},
+ {"team","Teamwork",100,0,nil,"Share of extra allied damage"},
+ {"control","Control",100,0,nil,"Share of enemy output prevented"},
+ {"horizon","Forecast",2,0,{"Now","Response","Next turn"},"Include allies and enemy response, then own follow-up"},
+ {"single","Single attacks",1},{"full","Full attacks",1},{"step","Five-foot steps",1},
+ {"move","Move and attack",1},{"approach","Approach",1},{"away","Move away",1},
+ {"allowMelee","Allow melee",1},{"allowRanged","Allow ranged",1},{"count","Visible groups",20,1}
 }
-local standard={kill=15,damage=1,effective=3,near=1,melee=2,ranged=0,flank=1,sneak=1,
-    cover=1,risk=3,distance=0,minimum=70,single=1,full=1,step=1,move=1,approach=1,away=0,
-    exposed=1,acro=0,fast=0,allowMelee=1,allowRanged=1,count=5,charge=0,nearest=0}
+local order={"High","Moderate","Low","Animal","Mindless","Rogue","Ranged","Skirmisher","Defensive","Aggressive"}
 local presets={
-    Mindless={nearest=1,risk=0,flank=0,sneak=0,cover=0},
-    ["Standard Melee"]={},Aggressive={risk=0,damage=4,kill=25,charge=1},
-    Defensive={risk=8,exposed=0,away=1,cover=5},
-    Rogue={acro=1,fast=1,minimum=60,kill=25},
-    Ranged={ranged=8,melee=0,distance=30,away=1,cover=4},
-    Skirmisher={ranged=4,distance=20,away=1,acro=1,risk=6,fast=1}
+ High={0,100,95,60,6,0,0,1,12,100,85,90,2},
+ Moderate={0,65,35,70,30,1,20,1,15,100,35,40,1},
+ Low={0,15,8,85,75,1,20,1,20,80,5,10,1},
+ Animal={1,0,0,70,0,0,0,0,0,0,0,0,0},
+ Mindless={2,0,0,70,0,0,0,2,100,0,0,0,0},
+ Rogue={0,90,65,65,12,0,0,1,10,110,70,65,2},
+ Ranged={0,75,45,70,15,2,80,1,8,120,30,45,1},
+ Skirmisher={0,70,40,70,10,2,95,1,12,110,30,45,2},
+ Defensive={0,85,35,75,25,0,0,0,5,180,60,90,1},
+ Aggressive={0,35,55,60,10,1,55,1,30,45,15,20,1}
 }
-local function copy(name,settings)
+local function copy(name,settings,base)
     local result={name=name}
-    for _,f in ipairs(fields) do
-        local k=f[1]
-        result[k]=math.max(f[4] or 0,math.min(f[3],math.floor(tonumber(settings[k]) or standard[k])))
+    base=base or presets[name] or presets.Moderate
+    for i,f in ipairs(fields) do
+        local v=tonumber(settings[f[1]]) or base[i] or (f[1]=="count" and 5 or 1)
+        result[f[1]]=math.max(f[4] or 0,math.min(f[3],math.floor(v)))
     end
     return result
 end
 
-local function default(n)
-    if n.intelligence and n.intelligence<=2 then return "Mindless" end
-    if n.sneak then return "Rogue" end
-    if n.ranged and not n.melee then return "Ranged" end
-    return "Standard Melee"
+function default(n)
+    local i=n.intelligence or 0
+    return i>=16 and "High" or i>=10 and "Moderate" or i>=3 and "Low" or i>=1 and "Animal" or "Mindless"
 end
 
+-- Convert in memory. Leave the original string untouched until an explicit save.
+function migrate(name,v)
+    local b=v.nearest==1 and "Mindless" or v.exposed==0 and "Defensive" or
+        v.acro==1 and "Rogue" or presets[name] and name or "Moderate"
+    local sum=(v.damage or 0)+(v.effective or 0)
+    if sum>0 then
+        v.eff=math.floor(100*(v.effective or 0)/sum+.5)
+        v.finish=math.floor(100*(v.kill or 0)/(10*sum)+.5)
+    end
+    local diff=(v.melee or 0)-(v.ranged or 0)
+    v.style=diff>0 and 1 or diff<0 and 2 or 0
+    v.position=math.min(100,math.abs(diff)*10)
+    if v.exposed==0 then v.policy=0 end
+    local t=copy(name,v,presets[b])
+    t.legacy=true
+    return t
+end
 local function path(group,key)
     return "pf1mcm."..group..".k"..key:gsub(".",function(c) return string.format("%02x",c:byte()) end)
 end
@@ -46,7 +71,7 @@ local function typePath(node)
     return path("types",source~="" and "record/"..source or "name/"..name)
 end
 local function encode(t)
-    local data={t.name}
+    local data={t.name,"schema=2"}
     for _,f in ipairs(fields) do data[#data+1]=f[1].."="..t[f[1]] end
     return table.concat(data,"|")
 end
@@ -55,13 +80,21 @@ local function read(node,key)
     local name=data:match("^([^|]+)|")
     if name then
         local values={}
-        for k,v in data:gmatch("|(%a+)=(%d+)") do values[k]=v end
+        for k,v in data:gmatch("|(%a+)=(%d+)") do values[k]=tonumber(v) end
+        assert(not values.schema or values.schema<=2,"Unsupported tactical template schema")
+        if values.schema~=2 then return migrate(name,values) end
         return copy(name,values)
     end
 end
 function get(name)
-    if presets[name] then return copy(name,presets[name]) end
-    return read(DB.findNode(path("custom",name)))
+    if name=="Standard Melee" then name="Moderate" end
+    if presets[name] then return copy(name,{}) end
+    local t=read(DB.findNode(path("custom",name)))
+    if not t and name:match(" %- legacy$") then
+        t=read(DB.findNode(path("custom",name:gsub(" %- legacy$",""))))
+        if t then t.name=name end
+    end
+    return t
 end
 function resolve(n)
     local node=DB.findNode(n.id)
@@ -69,23 +102,31 @@ function resolve(n)
     return read(node,"mcm.tactics") or (group and read(DB.findNode(group))) or get(default(n))
 end
 function names()
-    local list={"Mindless","Standard Melee","Aggressive","Defensive","Rogue","Ranged","Skirmisher"}
+    local list={}
+    for _,name in ipairs(order) do list[#list+1]=name end
     local root=DB.findNode("pf1mcm.custom")
     local custom={}
     if root then
         for _,node in ipairs(DB.getChildList(root)) do
             local t=read(node)
-            if t then custom[#custom+1]=t.name end
+            if t then custom[#custom+1]=presets[t.name] and t.name.." - legacy" or t.name end
         end
     end
     table.sort(custom)
     for _,name in ipairs(custom) do list[#list+1]=name end
     return list
 end
+local function write(node,key,data)
+    local old=DB.getValue(node,key,"")
+    if old~="" and not old:find("|schema=2|",1,true) and DB.getValue(node,key.."_v1","")=="" then
+        DB.setValue(node,key.."_v1","string",old)
+    end
+    DB.setValue(node,key,"string",data)
+end
 function save(name,settings)
-    assert(Session.IsHost and not presets[name] and #name<=32 and name:match("^%w[%w _%-]*$"),"Use a unique custom name (1-32 letters, digits, spaces or dashes)")
+    assert(Session.IsHost and name~="Standard Melee" and not presets[name] and #name<=32 and name:match("^%w[%w _%-]*$"),"Use a unique custom name (1-32 letters, digits, spaces or dashes)")
     local t=copy(name,settings)
-    DB.setValue(assert(DB.createNode(path("custom",name))),"settings","string",encode(t))
+    write(assert(DB.createNode(path("custom",name))),"settings",encode(t))
     return t
 end
 function remember(n,t,group)
@@ -94,7 +135,7 @@ function remember(n,t,group)
     local data=t and encode(copy(t.name,t)) or ""
     if group then
         local key=assert(typePath(node),"No NPC identity")
-        DB.setValue(assert(DB.createNode(key)),"settings","string",data)
-        if t then DB.setValue(node,"mcm.tactics","string","") end
-    else DB.setValue(node,"mcm.tactics","string",data) end
+        write(assert(DB.createNode(key)),"settings",data)
+        if t then write(node,"mcm.tactics","") end
+    else write(node,"mcm.tactics",data) end
 end

@@ -1,0 +1,146 @@
+-- Host-only native actions. Keep the listener until a target-specific verdict
+-- (or the damage application receipt) arrives. No inference from elapsed time.
+function available()
+    local d=PF1AutoDamageData
+    return d and d.actorId and d.getValue and d.onResolved and d.offResolved and
+        ActionsManager and ActionsManager.actionDirect and ActionAttack and ActionAttack.getGrappleRoll
+        and EffectManager and EffectManager.addEffectByTable
+end
+
+local function add(actor,label,n,rounds,targets)
+    local node=assert(EffectManager.addEffectByTable(actor.native,{sName=label,sSource=n.id,
+        nDuration=rounds or 0,nInit=n.init or 0,sTargets=targets}),"Cannot apply "..label)
+    return DB.getPath(node)
+end
+
+local function field(id,key)
+    return DB.getValue(DB.findNode(id),"mcm."..key,"")
+end
+local function set(id,key,value)
+    DB.setValue(DB.findNode(id),"mcm."..key,"string",value or "")
+end
+
+function held(n,t)
+    return field(n.id,"holding")==t.id and n.state.bound and t.state.bound and
+        DB.findNode(field(n.id,"grip")) and DB.findNode(field(n.id,"held"))
+end
+
+local function remove(actor,path)
+    local node=path~="" and DB.findNode(path)
+    if node then EffectManager.removeEffectByNode(actor.native,node) end
+end
+
+function release(n)
+    local target=field(n.id,"holding")
+    if target=="" then return end
+    remove(n,field(n.id,"grip"))
+    if DB.findNode(target) then
+        local t={native=ActorManager.resolveActor(target)}
+        remove(t,field(n.id,"held"))
+        remove(t,field(n.id,"pin"))
+    end
+    for _,k in ipairs({"grip","held","pin","holding"}) do set(n.id,k) end
+end
+
+function stand(n)
+    assert(n.state.stand,"Cannot stand")
+    EffectManager.removeCondition(n.native,"Prone")
+    assert(not MCMActor.read(n.id).state.prone,"Prone is still active")
+end
+
+local function native(e,n,t,roll,callback)
+    local d=PF1AutoDamageData
+    local source,target=d.actorId(n.native),d.actorId(t.native)
+    e.nativeSequence=(e.nativeSequence or 0)+1
+    local marker="[MCM "..e.id.."."..e.nativeSequence.."."..roll.sType.."]"
+    roll.sDesc=roll.sDesc.." "..marker
+    local listening=true
+    local receive
+    local function stop()
+        listening=false
+        d.offResolved(receive)
+    end
+    receive=function(id,s,v)
+        if not listening or source~=s or target~=v then return end
+        local function read(k) return d.getValue(id,s,k,v) end
+        if read("TYPE")~=roll.sType or not (read("DESCRIPTION") or ""):find(marker,1,true) then return end
+        local result=read("RESULT")
+        if roll.sType=="damage" then
+            if read("DAMAGEAPPLIED")==nil then return end
+            result="success"
+        elseif not result then return end
+        stop()
+        local won=result=="hit" or result=="critical hit" or result=="success"
+        if not won and result~="miss" and result~="failure" and result~="fumble" then
+            return callback({status="error",message="Uncertain native result "..result})
+        end
+        callback({status="resolved",success=won,total=read("TOTAL"),dc=roll.nDefenseVal})
+    end
+    assert(d.onResolved(receive),"Action data unavailable")
+    e.cancelCheck=stop
+    ActionsManager.actionDirect(n.native,roll.sType,{roll},{{t.native}})
+end
+
+function dispatch(e,n,t,m,callback)
+    if m.kind=="Feint" then
+        assert(MCMSpecial.feintDC(t)==m.dc and n.bluff,"Feint data changed")
+        local done=false
+        local stop=PF1SkillChecks.execute({source=n.native,target=t.native,skill="Bluff",dc=m.dc,
+            modifier=m.modifier,opposed=false},function(result)
+            if not done then done=true; callback(result) end
+        end)
+        if not done then e.cancelCheck=assert(stop,"No Feint handle") end
+        return
+    end
+    assert(available() and t.cmd and n.cmb==e.npc.cmb,"Maneuver data changed")
+    if m.maintain then assert(held(n,t),"Grapple ended") end
+    if m.kind=="Grapple" then assert(t.caster and not t.state.bound and not n.state.bound,"Invalid grapple") end
+    if m.kind=="Trip" then assert(not t.state.prone,"Already prone") end
+    if m.kind=="Blind" then assert(not t.state.conditions.Blinded,"Already blinded") end
+    local _,_,s=MCMPlan.recheck(n,e.action)
+    -- Geo 0.9.1's automatic modifier hook explicitly handles sType
+    -- "attack" only. Native CMB uses "grapple".
+    local mod=m.bonus+(s[m.slot].flank and 2 or 0)-s[m.slot].cover
+    local roll=ActionAttack.getGrappleRoll(n.native,{modifier=mod,range="M",label=m.kind})
+    native(e,n,t,roll,callback)
+end
+
+function apply(e,n,t,m,result,callback)
+    local a=e.action
+    local margin=result.margin or result.total and result.total-(result.dc or t.cmd or m.dc)
+    if not result.success then
+        if m.backfire and margin and margin<=-10 and not n.state.prone then add(n,"Prone",n) end
+        if m.maintain then release(n) end
+    elseif m.kind=="Trip" then
+        add(t,"Prone",n)
+    elseif m.kind=="Blind" then
+        local duration=1
+        if m.greater then duration=DiceManager.evalDie("d4") end
+        add(t,"Blinded",n,duration+math.floor(math.max(0,margin or 0)/5))
+    elseif m.kind=="Feint" then
+        a.feinted,a.extended=true,m.extended
+        if m.shared then add(t,"@CA",n,1) end
+        if m.alone then set(n.id,"feint",t.id) end
+    elseif m.kind=="Grapple" then
+        set(n.id,"holding",t.id)
+        set(n.id,"grip",add(n,"Grappled",n))
+        set(n.id,"held",add(t,"Grappled",n))
+    elseif m.kind=="Pin" then
+        set(n.id,"pin",add(t,"Pinned",n,1))
+    elseif m.kind=="Damage" then
+        local ref=MCMPlan.recheck(n,a)
+        local dmg=ref.steps[1].damage
+        dmg.label=dmg.label or ref.label
+        return native(e,n,t,ActionDamageD20.getRoll(n.native,dmg),callback)
+    end
+    callback(result)
+end
+
+function start(n,a)
+    local id=field(n.id,"feint")
+    if id~="" then
+        if id==a.target and a.attack and a.attack.hasMelee then a.feinted=true end
+        set(n.id,"feint")
+    end
+    if not (a.special and a.special.maintain) and field(n.id,"holding")~="" then release(n) end
+end

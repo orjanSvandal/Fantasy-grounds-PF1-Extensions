@@ -257,179 +257,181 @@
                 <script>function onSelect(value) MCMUI.editTemplate(value) end</script>
             </combobox>
             <stringcontrol name="label0">
-                <bounds>22,54,218,24</bounds>
-                <font>pf1mcm_dialog_body</font><readonly /><static text="Defeat probability" /><multilinespacing>19</multilinespacing>
+                <bounds>22,54,136,24</bounds>
+                <font>pf1mcm_dialog_body</font><readonly /><static text="Target rule" />
             </stringcontrol>
-            <numbercontrol name="setting1">
-                <bounds>243,54,44,22</bounds>
-                <frame name="pf1mcm_dialog_button_frame" />
-                <font>pf1mcm_dialog_body</font>
-            </numbercontrol>
+            <combobox name="setting1">
+                <bounds>158,54,130,22</bounds>
+                <sourceless /><unsorted /><listmaxsize>3</listmaxsize><color>#F1F5F9</color><frame name="pf1mcm_dialog_button_frame" /><font>pf1mcm_dialog_body</font>
+            </combobox>
             <stringcontrol name="label1">
                 <bounds>22,80,218,24</bounds>
-                <font>pf1mcm_dialog_body</font><readonly /><static text="Raw damage" /><multilinespacing>19</multilinespacing>
+                <font>pf1mcm_dialog_body</font><readonly /><static text="Damage efficiency" />
             </stringcontrol>
             <numbercontrol name="setting2">
-                <bounds>243,80,44,22</bounds>
-                <frame name="pf1mcm_dialog_button_frame" />
-                <font>pf1mcm_dialog_body</font>
+                <bounds>240,80,48,22</bounds>
+                <frame name="pf1mcm_dialog_button_frame" /><font>pf1mcm_dialog_body</font>
             </numbercontrol>
             <stringcontrol name="label2">
                 <bounds>22,106,218,24</bounds>
-                <font>pf1mcm_dialog_body</font><readonly /><static text="Effective damage" /><multilinespacing>19</multilinespacing>
+                <font>pf1mcm_dialog_body</font><readonly /><static text="Defeat value" />
             </stringcontrol>
             <numbercontrol name="setting3">
-                <bounds>243,106,44,22</bounds>
-                <frame name="pf1mcm_dialog_button_frame" />
-                <font>pf1mcm_dialog_body</font>
+                <bounds>240,106,48,22</bounds>
+                <frame name="pf1mcm_dialog_button_frame" /><font>pf1mcm_dialog_body</font>
             </numbercontrol>
             <stringcontrol name="label3">
                 <bounds>22,132,218,24</bounds>
-                <font>pf1mcm_dialog_body</font><readonly /><static text="Proximity" /><multilinespacing>19</multilinespacing>
+                <font>pf1mcm_dialog_body</font><readonly /><static text="Defeat threshold" />
             </stringcontrol>
             <numbercontrol name="setting4">
-                <bounds>243,132,44,22</bounds>
-                <frame name="pf1mcm_dialog_button_frame" />
-                <font>pf1mcm_dialog_body</font>
+                <bounds>240,132,48,22</bounds>
+                <frame name="pf1mcm_dialog_button_frame" /><font>pf1mcm_dialog_body</font>
             </numbercontrol>
             <stringcontrol name="label4">
                 <bounds>22,158,218,24</bounds>
-                <font>pf1mcm_dialog_body</font><readonly /><static text="Prefer melee" /><multilinespacing>19</multilinespacing>
+                <font>pf1mcm_dialog_body</font><readonly /><static text="Persistence" />
             </stringcontrol>
             <numbercontrol name="setting5">
-                <bounds>243,158,44,22</bounds>
-                <frame name="pf1mcm_dialog_button_frame" />
-                <font>pf1mcm_dialog_body</font>
+                <bounds>240,158,48,22</bounds>
+                <frame name="pf1mcm_dialog_button_frame" /><font>pf1mcm_dialog_body</font>
             </numbercontrol>
             <stringcontrol name="label5">
-                <bounds>22,184,218,24</bounds>
-                <font>pf1mcm_dialog_body</font><readonly /><static text="Prefer ranged" /><multilinespacing>19</multilinespacing>
+                <bounds>22,184,136,24</bounds>
+                <font>pf1mcm_dialog_body</font><readonly /><static text="Combat style" />
             </stringcontrol>
-            <numbercontrol name="setting6">
-                <bounds>243,184,44,22</bounds>
-                <frame name="pf1mcm_dialog_button_frame" />
-                <font>pf1mcm_dialog_body</font>
-            </numbercontrol>
+            <combobox name="setting6">
+                <bounds>158,184,130,22</bounds>
+                <sourceless /><unsorted /><listmaxsize>3</listmaxsize><color>#F1F5F9</color><frame name="pf1mcm_dialog_button_frame" /><font>pf1mcm_dialog_body</font>
+            </combobox>
             <stringcontrol name="label6">
                 <bounds>22,210,218,24</bounds>
-                <font>pf1mcm_dialog_body</font><readonly /><static text="Seek flank" /><multilinespacing>19</multilinespacing>
+                <font>pf1mcm_dialog_body</font><readonly /><static text="Style strength" />
             </stringcontrol>
-            <pf1mcm_choice_checkbox name="setting7"><bounds>248,210,20,20</bounds></pf1mcm_choice_checkbox>
+            <numbercontrol name="setting7">
+                <bounds>240,210,48,22</bounds>
+                <frame name="pf1mcm_dialog_button_frame" /><font>pf1mcm_dialog_body</font>
+            </numbercontrol>
             <stringcontrol name="label7">
-                <bounds>22,236,218,24</bounds>
-                <font>pf1mcm_dialog_body</font><readonly /><static text="Seek precision" /><multilinespacing>19</multilinespacing>
+                <bounds>22,236,136,24</bounds>
+                <font>pf1mcm_dialog_body</font><readonly /><static text="Route policy" />
             </stringcontrol>
-            <pf1mcm_choice_checkbox name="setting8"><bounds>248,236,20,20</bounds></pf1mcm_choice_checkbox>
+            <combobox name="setting8">
+                <bounds>158,236,130,22</bounds>
+                <sourceless /><unsorted /><listmaxsize>3</listmaxsize><color>#F1F5F9</color><frame name="pf1mcm_dialog_button_frame" /><font>pf1mcm_dialog_body</font>
+            </combobox>
             <stringcontrol name="label8">
                 <bounds>22,262,218,24</bounds>
-                <font>pf1mcm_dialog_body</font><readonly /><static text="Avoid cover" /><multilinespacing>19</multilinespacing>
+                <font>pf1mcm_dialog_body</font><readonly /><static text="Max fall risk" />
             </stringcontrol>
             <numbercontrol name="setting9">
-                <bounds>243,262,44,22</bounds>
-                <frame name="pf1mcm_dialog_button_frame" />
-                <font>pf1mcm_dialog_body</font>
+                <bounds>240,262,48,22</bounds>
+                <frame name="pf1mcm_dialog_button_frame" /><font>pf1mcm_dialog_body</font>
             </numbercontrol>
             <stringcontrol name="label9">
                 <bounds>22,288,218,24</bounds>
-                <font>pf1mcm_dialog_body</font><readonly /><static text="Avoid exposure" /><multilinespacing>19</multilinespacing>
+                <font>pf1mcm_dialog_body</font><readonly /><static text="Self protection" />
             </stringcontrol>
             <numbercontrol name="setting10">
-                <bounds>243,288,44,22</bounds>
-                <frame name="pf1mcm_dialog_button_frame" />
-                <font>pf1mcm_dialog_body</font>
+                <bounds>240,288,48,22</bounds>
+                <frame name="pf1mcm_dialog_button_frame" /><font>pf1mcm_dialog_body</font>
             </numbercontrol>
             <stringcontrol name="label10">
                 <bounds>22,314,218,24</bounds>
-                <font>pf1mcm_dialog_body</font><readonly /><static text="Preferred ft" /><multilinespacing>19</multilinespacing>
+                <font>pf1mcm_dialog_body</font><readonly /><static text="Teamwork" />
             </stringcontrol>
             <numbercontrol name="setting11">
-                <bounds>243,314,44,22</bounds>
-                <frame name="pf1mcm_dialog_button_frame" />
-                <font>pf1mcm_dialog_body</font>
+                <bounds>240,314,48,22</bounds>
+                <frame name="pf1mcm_dialog_button_frame" /><font>pf1mcm_dialog_body</font>
             </numbercontrol>
             <stringcontrol name="label11">
                 <bounds>22,340,218,24</bounds>
-                <font>pf1mcm_dialog_body</font><readonly /><static text="Min skill %" /><multilinespacing>19</multilinespacing>
+                <font>pf1mcm_dialog_body</font><readonly /><static text="Control" />
             </stringcontrol>
             <numbercontrol name="setting12">
-                <bounds>243,340,44,22</bounds>
-                <frame name="pf1mcm_dialog_button_frame" />
-                <font>pf1mcm_dialog_body</font>
+                <bounds>240,340,48,22</bounds>
+                <frame name="pf1mcm_dialog_button_frame" /><font>pf1mcm_dialog_body</font>
             </numbercontrol>
             <stringcontrol name="label12">
-                <bounds>22,366,218,24</bounds>
-                <font>pf1mcm_dialog_body</font><readonly /><static text="Single attacks" /><multilinespacing>19</multilinespacing>
+                <bounds>22,366,136,24</bounds>
+                <font>pf1mcm_dialog_body</font><readonly /><static text="Forecast" />
             </stringcontrol>
-            <pf1mcm_choice_checkbox name="setting13"><bounds>248,366,20,20</bounds></pf1mcm_choice_checkbox>
+            <combobox name="setting13">
+                <bounds>158,366,130,22</bounds>
+                <sourceless /><unsorted /><listmaxsize>3</listmaxsize><color>#F1F5F9</color><frame name="pf1mcm_dialog_button_frame" /><font>pf1mcm_dialog_body</font>
+            </combobox>
             <stringcontrol name="label13">
                 <bounds>312,54,218,24</bounds>
-                <font>pf1mcm_dialog_body</font><readonly /><static text="Full attacks" /><multilinespacing>19</multilinespacing>
+                <font>pf1mcm_dialog_body</font><readonly /><static text="Single attacks" />
             </stringcontrol>
-            <pf1mcm_choice_checkbox name="setting14"><bounds>538,54,20,20</bounds></pf1mcm_choice_checkbox>
+            <pf1mcm_choice_checkbox name="setting14">
+                <bounds>530,54,20,22</bounds>
+
+            </pf1mcm_choice_checkbox>
             <stringcontrol name="label14">
                 <bounds>312,80,218,24</bounds>
-                <font>pf1mcm_dialog_body</font><readonly /><static text="Five-foot steps" /><multilinespacing>19</multilinespacing>
+                <font>pf1mcm_dialog_body</font><readonly /><static text="Full attacks" />
             </stringcontrol>
-            <pf1mcm_choice_checkbox name="setting15"><bounds>538,80,20,20</bounds></pf1mcm_choice_checkbox>
+            <pf1mcm_choice_checkbox name="setting15">
+                <bounds>530,80,20,22</bounds>
+
+            </pf1mcm_choice_checkbox>
             <stringcontrol name="label15">
                 <bounds>312,106,218,24</bounds>
-                <font>pf1mcm_dialog_body</font><readonly /><static text="Move and attack" /><multilinespacing>19</multilinespacing>
+                <font>pf1mcm_dialog_body</font><readonly /><static text="Five-foot steps" />
             </stringcontrol>
-            <pf1mcm_choice_checkbox name="setting16"><bounds>538,106,20,20</bounds></pf1mcm_choice_checkbox>
+            <pf1mcm_choice_checkbox name="setting16">
+                <bounds>530,106,20,22</bounds>
+
+            </pf1mcm_choice_checkbox>
             <stringcontrol name="label16">
                 <bounds>312,132,218,24</bounds>
-                <font>pf1mcm_dialog_body</font><readonly /><static text="Approach" /><multilinespacing>19</multilinespacing>
+                <font>pf1mcm_dialog_body</font><readonly /><static text="Move and attack" />
             </stringcontrol>
-            <pf1mcm_choice_checkbox name="setting17"><bounds>538,132,20,20</bounds></pf1mcm_choice_checkbox>
+            <pf1mcm_choice_checkbox name="setting17">
+                <bounds>530,132,20,22</bounds>
+
+            </pf1mcm_choice_checkbox>
             <stringcontrol name="label17">
                 <bounds>312,158,218,24</bounds>
-                <font>pf1mcm_dialog_body</font><readonly /><static text="Move away" /><multilinespacing>19</multilinespacing>
+                <font>pf1mcm_dialog_body</font><readonly /><static text="Approach" />
             </stringcontrol>
-            <pf1mcm_choice_checkbox name="setting18"><bounds>538,158,20,20</bounds></pf1mcm_choice_checkbox>
+            <pf1mcm_choice_checkbox name="setting18">
+                <bounds>530,158,20,22</bounds>
+
+            </pf1mcm_choice_checkbox>
             <stringcontrol name="label18">
                 <bounds>312,184,218,24</bounds>
-                <font>pf1mcm_dialog_body</font><readonly /><static text="Allow exposure" /><multilinespacing>19</multilinespacing>
+                <font>pf1mcm_dialog_body</font><readonly /><static text="Move away" />
             </stringcontrol>
-            <pf1mcm_choice_checkbox name="setting19"><bounds>538,184,20,20</bounds></pf1mcm_choice_checkbox>
+            <pf1mcm_choice_checkbox name="setting19">
+                <bounds>530,184,20,22</bounds>
+
+            </pf1mcm_choice_checkbox>
             <stringcontrol name="label19">
                 <bounds>312,210,218,24</bounds>
-                <font>pf1mcm_dialog_body</font><readonly /><static text="Acrobatics" /><multilinespacing>19</multilinespacing>
+                <font>pf1mcm_dialog_body</font><readonly /><static text="Allow melee" />
             </stringcontrol>
-            <pf1mcm_choice_checkbox name="setting20"><bounds>538,210,20,20</bounds></pf1mcm_choice_checkbox>
+            <pf1mcm_choice_checkbox name="setting20">
+                <bounds>530,210,20,22</bounds>
+
+            </pf1mcm_choice_checkbox>
             <stringcontrol name="label20">
                 <bounds>312,236,218,24</bounds>
-                <font>pf1mcm_dialog_body</font><readonly /><static text="Full speed" /><multilinespacing>19</multilinespacing>
+                <font>pf1mcm_dialog_body</font><readonly /><static text="Allow ranged" />
             </stringcontrol>
-            <pf1mcm_choice_checkbox name="setting21"><bounds>538,236,20,20</bounds></pf1mcm_choice_checkbox>
+            <pf1mcm_choice_checkbox name="setting21">
+                <bounds>530,236,20,22</bounds>
+
+            </pf1mcm_choice_checkbox>
             <stringcontrol name="label21">
                 <bounds>312,262,218,24</bounds>
-                <font>pf1mcm_dialog_body</font><readonly /><static text="Allow melee" /><multilinespacing>19</multilinespacing>
+                <font>pf1mcm_dialog_body</font><readonly /><static text="Visible groups" />
             </stringcontrol>
-            <pf1mcm_choice_checkbox name="setting22"><bounds>538,262,20,20</bounds></pf1mcm_choice_checkbox>
-            <stringcontrol name="label22">
-                <bounds>312,288,218,24</bounds>
-                <font>pf1mcm_dialog_body</font><readonly /><static text="Allow ranged" /><multilinespacing>19</multilinespacing>
-            </stringcontrol>
-            <pf1mcm_choice_checkbox name="setting23"><bounds>538,288,20,20</bounds></pf1mcm_choice_checkbox>
-            <stringcontrol name="label23">
-                <bounds>312,314,218,24</bounds>
-                <font>pf1mcm_dialog_body</font><readonly /><static text="Choices" /><multilinespacing>19</multilinespacing>
-            </stringcontrol>
-            <numbercontrol name="setting24">
-                <bounds>533,314,44,22</bounds>
-                <frame name="pf1mcm_dialog_button_frame" />
-                <font>pf1mcm_dialog_body</font>
+            <numbercontrol name="setting22">
+                <bounds>530,262,48,22</bounds>
+                <frame name="pf1mcm_dialog_button_frame" /><font>pf1mcm_dialog_body</font>
             </numbercontrol>
-            <stringcontrol name="label24">
-                <bounds>312,340,218,24</bounds>
-                <font>pf1mcm_dialog_body</font><readonly /><static text="Charge preview only" /><multilinespacing>19</multilinespacing>
-            </stringcontrol>
-            <pf1mcm_choice_checkbox name="setting25"><bounds>538,340,20,20</bounds></pf1mcm_choice_checkbox>
-            <stringcontrol name="label25">
-                <bounds>312,366,218,24</bounds>
-                <font>pf1mcm_dialog_body</font><readonly /><static text="Nearest priority" /><multilinespacing>19</multilinespacing>
-            </stringcontrol>
-            <pf1mcm_choice_checkbox name="setting26"><bounds>538,366,20,20</bounds></pf1mcm_choice_checkbox>
             <stringcontrol name="message">
                 <bounds>22,397,570,44</bounds>
                 <font>pf1mcm_dialog_body</font><readonly /><multilinespacing>19</multilinespacing>

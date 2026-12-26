@@ -1,0 +1,369 @@
+-- Regression fixture with real Minion, geometry, NPC alternatives and synthetic
+-- CT data. Native rolls and UI remain explicit, inspectable seams.
+local root="extensions/PF1-Minion-Combat-Manager/"
+local function load(name,path)
+    local env={}
+    _G[name]=env
+    setfenv(assert(loadfile(path)),env)()
+    setmetatable(env,{__index=_G})
+end
+for _,dir in ipairs({"extensions/PF1-Map-Geometry-Manager/",root}) do
+    local fp=assert(io.open(dir.."src/extension.xml"))
+    for name,path in fp:read("*a"):gmatch('<script name="(.-)" file="(.-)"') do load(name,dir.."src/"..path) end
+    fp:close()
+end
+load("PF1AutoDamageRecords","extensions/PF1-Auto-Damage/src/scripts/manager_auto_damage_records.lua")
+local function eq(a,b) assert(math.abs(a-b)<1e-7,tostring(a).." ~= "..tostring(b)) end
+Session={IsHost=true}
+DataCommon={isPFRPG=function() return true end}
+local db={}
+DB={findNode=function(id) return db[id] end,getPath=function(n) return n.id end,
+    getValue=function(n,k,d) if k=="sourcelink" then return "npc","" end; return n[k] or d end,
+    getChildList=function(n,k) return n[k] or {} end,setValue=function(n,k,_,v) n[k]=v end}
+ActorManager={resolveActor=function(n) return db[n] or n end,isPC=function() return false end,isRecordType=function() return true end}
+ActorHealthManager={isDyingOrDead=function() return false end,getHealthStatus=function() return "OK" end,isDyingOrDeadStatus=function() return false end}
+local f=MCMTemplates
+for i,v in pairs({[0]="Mindless",[1]="Animal",[2]="Animal",[3]="Low",[9]="Low",[10]="Moderate",[15]="Moderate",[16]="High"}) do
+    assert(f.default({intelligence=i})==v)
+end
+assert(f.default({})=="Mindless" and #f.names()==10 and #f.fields==22)
+local u=MCMUtility
+eq(u.direct(f.get("High"),{expected=50,effective=3,kill=.3},10),.4425)
+eq(u.direct(f.get("High"),{expected=50,effective=3,kill=0},10),.3)
+eq(u.direct(f.get("Animal"),{expected=50,effective=3,kill=.3},10),5)
+local p={template=f.get("High"),base=10,inReach={},canHit={},families={}}
+local old={actor="a",attack={},target="x",family="blade",outcome={expected=6,effective=6,kill=0}}
+local new={actor="a",attack={},target="y",family="bow",outcome={expected=11,effective=11,kill=0}}
+p.engaged,p.inReach.x,p.canHit.x,p.families.blade=true,true,true,true
+u.remember(old,true)
+p.template=f.get("Moderate")
+eq(u.score(p,new),80)
+assert(u.score(p,new)>u.score(p,old))
+p.template=f.get("Low")
+assert(u.score(p,new)<u.score(p,old))
+p.canHit.x=nil
+eq(u.score(p,new),85)
+u.forget("a")
+local loss,fall=MCMStats.incoming({{chance=.25,damage={[10]=.5,[11]=.5}}},10)
+eq(loss,.25); eq(fall,.125)
+local function st(s,l) return MCMEconomy.state({speed=30,effects=s},l) end
+assert(st("staggered").chargeBudget==30 and st("staggered").charge and not st("staggered").full)
+assert(st("prone; staggered").stand and not st("prone; staggered").charge)
+assert(not st("staggered",{move=true}).standard and not st("prone; pinned").stand)
+assert(st("prone").react and not st("grappled").react and not st("stunned").standard)
+assert(not st("dazed").move and not st("unconscious").react and st("grappled").standard)
+local spent={}
+MCMEconomy.spend(spent,"move")
+assert(st("",spent).step and st("",spent).standard and not st("",spent).full)
+MCMEconomy.spend(spent,"step")
+MCMEconomy.spend(spent,"swift")
+assert(not st("",spent).step and not st("",spent).swift and st("",spent).free)
+print("Template boundaries, overkill, persistence, fall probability and combined restrictions passed")
+
+local map=MGRegistry.register({id="arena",bounds={left=0,top=0,right=30,bottom=26}})
+local function put(id,x,y,side)
+    local n=db[id] or {id=id,hp=40,ac_final=16,ac_flatfooted=12,grapple=9,cmd=18,speed="30 ft.",
+        name=id,type="humanoid",intelligence=16,babgrp="+5",wisdom=12,effects={},
+        attacks={{id=id.."1",value="dagger"},{id=id.."2",value="swords"}}}
+    db[id]=n
+    n.friendfoe=side or "friend"
+    MGRegistry.put({map=map.id,id=id,token=id,x=x,y=y,record=n,size=1,base=5,faction=n.friendfoe},0,nil,true)
+    return n
+end
+local n,t=put("a",5,5,"foe"),put("x",6,5)
+n.initresult,t.initresult=18,9
+n.feats,n.skills,n.specialattacks="Improved Trip, Quick Dirty Trick, Improved Feint","Bluff +14","Sneak Attack +2d6"
+CombatManager2={parseAttackLine=function(_,line)
+    local a={label="dagger",range="M",count=1,modifier="+8"}
+    local b={label="sword",range="M",count=1,modifier="+3",offhand=true}
+    local d={label="blade",clauses={{dice={"d6"},modifier=3,mult=2}}}
+    if line=="dagger" then return {a},{d},{{1}} end
+    return {a,b},{d,d},{{1,2}}
+end}
+local events={}
+local function effects(actor,e)
+    local v={label=e.sName,id="fx"..(#events+1),rounds=e.nDuration}
+    events[#events+1]=v
+    db[v.id]=v
+    actor.effects[#actor.effects+1]=v
+    return v
+end
+EffectManager={addEffectByTable=effects,removeCondition=function(actor) actor.effects={} end,
+    removeEffectByNode=function(actor,v)
+        db[v.id]=nil
+        for i,x in ipairs(actor.effects) do if x==v then table.remove(actor.effects,i); break end end
+    end}
+local rules={}
+OptionsManager={getOption=function(key) return rules[key] or "off" end}
+local advances,selected,errors,hits,listener,record,miss,wait,callback=0,nil,{},{},nil,{}
+CombatManager={getActiveCT=function() return n end,nextActor=function() advances=advances+1 end}
+Comm={addChatMessage=function(m) errors[#errors+1]=m.text end}
+MCMUI.select=function(e) selected=e end
+MCMUI.status=function() end
+MCMUI.closeExecution=function() end
+PF1TR={version=1,api={pending=function() return {} end,subscribe=function() end,query=function() return {} end}}
+PF1SkillChecks={apiVersion=1,execute=function(req,cb)
+    assert(req.dc==16 and req.skill=="Bluff" and req.modifier==0 and not req.opposed)
+    callback=cb
+    if not wait then cb({status="resolved",success=true}) end
+    return function() cb({status="cancelled"}) end
+end}
+PF1AutoDamage={npcReady=function() return true end,awaitingChoice=function() return false end,
+    executeNPCStep=function(src,dst,step,full,cb)
+        assert(src==n and dst==t)
+        hits[#hits+1]=step
+        callback=cb
+        if not wait then cb("hit"); cb("duplicate") end
+        return "hit"
+    end}
+PF1AutoDamageData={actorId=function(actor) return actor.id end,getValue=function(_,_,key) return record[key] end,
+    onResolved=function(fn) listener=fn; return true end,offResolved=function(fn) if listener==fn then listener=nil end end}
+ActionAttack={getGrappleRoll=function(_,a) return {sType="grapple",sDesc=a.label,nMod=a.modifier} end}
+ActionDamageD20={getRoll=function() return {sType="damage",sDesc="Grapple"} end}
+local previousRoll={}
+ActionsManager={actionDirect=function(src,kind,rolls,dest)
+    assert(src==n and dest[1][1]==t and listener)
+    record={TYPE=kind,DESCRIPTION=rolls[1].sDesc,RESULT=miss and "miss" or "hit",TOTAL=miss and 8 or 24}
+    local fn=listener
+    if previousRoll[kind] then
+        local current=record
+        record=previousRoll[kind]
+        fn(1,"a","x")
+        assert(listener,"stale receipt incorrectly resolved a later native action")
+        record=current
+    end
+    previousRoll[kind]=record
+    fn(1,"wrong","x")
+    assert(listener)
+    if kind=="damage" then fn(1,"a","x"); assert(listener); record.DAMAGEAPPLIED=6 end
+    fn(1,"a","x"); fn(1,"a","x")
+end}
+local settings=f.get("High")
+settings.count,settings.step,settings.move,settings.away,settings.approach=20,0,0,0,0
+local function start()
+    selected=nil
+    hits={}
+    MCMRun.start("a",false,settings)
+    assert(selected,table.concat(errors," / "))
+end
+local function find(kind,slot,full)
+    for i,a in ipairs(selected.plan.actions) do
+        local m=a.special
+        if m and m.kind==kind and m.slot==(slot or 1) and not not a.attack.full==(full or false) then return i,a end
+    end
+end
+local function choose(kind,slot,full)
+    local i,a=find(kind,slot,full)
+    assert(i,kind.." missing")
+    local old=advances
+    MCMRun.choose(selected.id,i)
+    assert(#errors==0,table.concat(errors," / "))
+    assert(wait or advances==old+1)
+    return a
+end
+n["mcm.tactics"]="Saved|damage=1|effective=3|kill=15|single=0|nearest=0|exposed=0"
+local legacy=f.resolve(n)
+assert(legacy.eff==75 and legacy.single==0 and legacy.policy==0 and not n["mcm.tactics"]:find("schema"))
+n["mcm.tactics"]=nil
+start()
+assert(not find("Grapple") and not find("Blind",2,true))
+local _,first=find("Trip",1,true)
+local _,second=find("Trip",2,true)
+assert(first.special.bonus-second.special.bonus==5 and first.outcome.expected>0)
+choose("Trip",1,true)
+assert(#hits==1 and t.effects[1].label=="Prone")
+start()
+assert(not find("Trip"))
+MCMRun.cancel("test")
+t.effects={}
+miss=true
+start(); choose("Trip")
+assert(n.effects[1].label=="Prone")
+n.effects={}
+rules.MCM_NOBACKFIRE="on"
+rules.MCM_REPLACE="on"
+start(); choose("Trip")
+assert(#n.effects==0)
+miss=false
+start(); choose("Blind",2,true)
+assert(#hits==1 and t.effects[1].label=="Blinded" and t.effects[1].rounds==2)
+t.effects={}
+wait=true
+start(); choose("Feint")
+MCMRun.control("pause")
+local stale=callback
+stale({status="resolved",success=true})
+assert(#hits==0)
+wait=false
+MCMRun.control("resume")
+assert(#hits==1 and #hits[1].damage.clauses==2 and hits[1].attack.label:find("CA"))
+stale({status="resolved",success=true})
+assert(#hits==1)
+n.feats="Two-Weapon Feint, Improved Two-Weapon Feint"
+start(); choose("Feint",1,true)
+assert(#hits==1 and #hits[1].damage.clauses==2)
+t.specialattacks="Spells prepared"
+rules.MCM_REPLACE="off"
+start(); choose("Grapple")
+assert(n["mcm.holding"]=="x" and #hits==0)
+start(); choose("Damage")
+assert(#hits==0 and record.DAMAGEAPPLIED==6)
+start(); choose("Pin")
+assert(t.effects[2].label=="Pinned")
+miss=true
+start(); choose("Maintain")
+assert(#t.effects==0 and #n.effects==0)
+miss=false
+n.effects={{label="Prone"},{label="Staggered"}}
+start()
+for _,a in ipairs(selected.plan.actions) do assert(not a.attack or not a.attack.full and not a.stand) end
+MCMRun.cancel("test")
+n.effects={}
+wait=true
+start()
+local ran=false
+for i,a in ipairs(selected.plan.actions) do
+    if a.attack and a.attack.full and not a.special then
+        MCMRun.choose(selected.id,i)
+        assert(#hits==1)
+        n.effects={{label="Staggered"}}
+        callback("first")
+        assert(#hits==1 and #errors==0)
+        ran=true; break
+    end
+end
+assert(ran)
+n.effects={}
+local before=advances
+start()
+for i,a in ipairs(selected.plan.actions) do
+    if a.attack and a.attack.full and not a.special then
+        MCMRun.choose(selected.id,i)
+        ActorHealthManager.isDyingOrDead=function(actor) return actor==t end
+        callback("final damage")
+        assert(#hits==1 and #errors==0)
+        ActorHealthManager.isDyingOrDead=function() return false end
+        break
+    end
+end
+assert(advances==before+1)
+print("Native maneuver bridge, slot costs, options, Feint, grapple, pin, damage and interruption passed")
+n.effects={}
+wait=false
+n.feats,n.skills,n.specialattacks="","",""
+t.specialattacks=""
+local seq=0
+local function plan(name)
+    seq=seq+1
+    return MCMPlan.generate(MCMActor.read("a"),{auto=true,id=100+seq},f.get(name))
+end
+-- The shorter footprint distance requires crossing expensive ground.
+put("x",8,5)
+put("y",5,9)
+assert(PF1MapGeometry.setTerrainProvider(map.id,function(_,x) return x==7 and 5 or 1 end))
+local paths=plan("Mindless")
+assert(paths.byID.x.distance<paths.byID.y.distance)
+assert(paths.costs.x>paths.costs.y and paths.actions[1].target=="y")
+PF1MapGeometry.setTerrainProvider(map.id,nil)
+t.ac_final=35
+db.y.ac_final=5
+assert(plan("Animal").actions[1].target=="y")
+put("x",6,5)
+t.ac_final,t.hp=12,1
+assert(plan("High").actions[1].target=="x")
+local search=PF1MapGeometry.tacticalSearch
+PF1MapGeometry.tacticalSearch=function(actor,opt)
+    opt.maxUniqueResults=1
+    local result=assert(search(actor,opt))
+    result.status,result.reason="inconclusive","search limit"
+    return result
+end
+local limited=plan("Moderate")
+assert(limited.actions[1].attack and limited.reason=="search limit")
+PF1MapGeometry.tacticalSearch=search
+MGRegistry.remove("y")
+n.attacks={{id="bow",value="bow"}}
+local parse=CombatManager2.parseAttackLine
+CombatManager2.parseAttackLine=function(actor,line)
+    if line~="bow" then return parse(actor,line) end
+    return {{label="longbow",range="R",modifier="+8",count=1}},{{clauses={{dice={"d8"},modifier=4,mult=2}}}},{{1}}
+end
+put("x",8,5)
+t.hp=50
+local ranged=plan("Ranged")
+local best=ranged.actions[1]
+assert(best.path and best.attack and best.scenarios[1].distance>ranged.byID.x.distance and best.position>0)
+CombatManager2.parseAttackLine=parse
+n.attacks={{id="a1",value="dagger"},{id="a2",value="swords"}}
+put("x",6,5)
+t.ac_final=16
+local ally=put("ally",7,5,"foe")
+ally.initresult=14
+start()
+local _,team=find("Trip",1,true)
+assert(team and team.ally>0)
+MCMRun.cancel("test")
+ally.initresult=4
+start()
+local _,late=find("Trip",1,true)
+assert(late.ally<team.ally)
+MCMRun.cancel("test")
+local risk={npc=MCMActor.read("a"),self=MCMActor.target("a"),byID={x=MCMActor.target("x")}}
+local guard=risk.byID.x
+local function weapon(id,mod,damage)
+    return {weaponPath="charsheet.pc.weaponlist."..id,key=id,line="blade",profiles={{type="melee"}},
+        steps={{attack={modifier=mod},damage={clauses={{modifier=damage,mult=2}}}}}}
+end
+guard.attacks={weapon("fast",9,6),weapon("heavy",0,8)}
+local linked=MCMDanger.profile(risk,guard,"attack:weaponlist.heavy")
+local fallback=MCMDanger.profile(risk,guard)
+assert(linked.expected<fallback.expected and not fallback.fallback)
+guard.attacks={}
+risk.threats={}
+assert(MCMDanger.profile(risk,guard).fallback)
+t.aoomax,t.aoo=1,1
+assert(not MCMDanger.available("x"))
+print("Verified route cost, raw prey, defeat, bounded search, spacing, allied initiative and linked threats passed")
+
+-- Standing commits the move before a legal step, and waits for a provider
+-- acknowledgement. No movement leave event is synthesized.
+MGRegistry.remove("ally")
+t.aoo=0
+n.effects={{label="Prone"}}
+put("x",7,5)
+settings.step=1
+local release
+PF1TR.api.has=function(event,phase) return event=="mcm_provoke" and phase=="stand" end
+PF1TR.api.publish=function(event,resume)
+    assert(event.source=="a" and event.phase=="stand")
+    release=resume
+    return 101
+end
+MGNative.commitStep=function(_,pos) put("a",pos.x,pos.y,"foe"); return true end
+start()
+local step
+for i,a in ipairs(selected.plan.actions) do
+    if a.stand and a.movement=="step" and not a.special then step=i end
+end
+MCMRun.choose(selected.id,assert(step))
+assert(#hits==0 and #n.effects==1 and release)
+release({}); release({})
+assert(#hits==1 and #n.effects==0,table.concat(errors," / "))
+t.specialattacks="Spells known"
+n.feats="Greater Grapple, Improved Grapple, Rapid Grappler"
+start(); choose("Grapple")
+start()
+local rapid
+for i,a in ipairs(selected.plan.actions) do
+    if a.special and a.special.follow then rapid=i; break end
+end
+local old=advances
+MCMRun.choose(selected.id,assert(rapid))
+assert(#hits==1 and advances==old+1,table.concat(errors," / "))
+print("Standing opportunity, step plus standard, Greater Grapple and Rapid Grappler passed")
+
+ActorManager35E={getAbilityBonus=function(actor,key) return key=="dexterity" and 4 or -2 end}
+n.skills,n.dexterity,n.charisma="",18,6
+local untrained=MCMActor.read("a")
+assert(untrained.acrobatics==4 and untrained.bluff==-2)
+print("Untrained native skill bonuses and stale same-type receipts passed")

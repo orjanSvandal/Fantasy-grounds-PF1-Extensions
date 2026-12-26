@@ -1,0 +1,147 @@
+-- Never reserve or spend a reaction while inspecting a route.
+local function usable(t)
+    if not t or not t.state.react then return false end
+    local node=DB.findNode(t.id)
+    local max=DB.getValue(node,"aoomax",nil)
+    return not max or DB.getValue(node,"aoo",0)<max
+end
+
+function query(plan,tr)
+    local risks={}
+    local api=PF1TR and PF1TR.api
+    for _,exposure in ipairs({tr.conditionalExposure or {},tr.movementExposure or {}}) do
+        for id,regs in pairs(exposure) do
+            local t=plan.byID[id]
+            if usable(t) then
+                for key,data in pairs(regs) do
+                    local verified=false
+                    if api and api.query and type(data)=="string" and key=="pf1tr."..data then
+                        local event={event="movement",phase="leave",source=plan.npc.id,map=plan.npc.map,
+                            location=tr.from,transition=tr,candidates={[data]=true},metadata=tr}
+                        for _,r in ipairs(api.query(event)) do
+                            if r.id==data and r.costs and (r.costs.aoo or 0)>0 and
+                                (r.owner==id or ActorManager.getCTNodeName and ActorManager.getCTNodeName(ActorManager.resolveActor(r.owner))==id) then
+                                risks[#risks+1]={id=id,target=t,key=key,link=r.link,priority=r.priority or 0}
+                                verified=true
+                            end
+                        end
+                        if not verified and MCMTurn.traceAcro() then MCMTurn.acro(plan.owner,"No eligible leave AoO",key) end
+                    else
+                        risks[#risks+1]={id=id,target=t,priority=-1}
+                    end
+                end
+            end
+        end
+    end
+    table.sort(risks,function(a,b)
+        if a.id~=b.id then return a.id<b.id end
+        if a.priority~=b.priority then return a.priority>b.priority end
+        return (a.key or "")<(b.key or "")
+    end)
+    return risks
+end
+
+function routines(t)
+    if not t.inspected then
+        t.inspected=true
+        local ok,list=pcall(MCMActor.routines,t)
+        t.attacks=ok and list or {}
+    end
+    return t.attacks
+end
+
+-- A single opportunity attack never inherits the whole full-attack routine.
+function profile(plan,t,link,defender)
+    defender=defender or plan.self
+    local key=t.id.."/"..defender.id.."/"..(link or "")
+    plan.threats=plan.threats or {}
+    if plan.threats[key] then return plan.threats[key] end
+    local best,match
+    local path=link and link:match("^attack:(.+)")
+    for _,ref in ipairs(routines(t)) do
+        local exact=path and ref.weaponPath and ref.weaponPath:sub(-#path)==path
+        if exact or ref.equipped~=false then
+            for i,p in ipairs(ref.profiles) do
+                if p.type=="melee" then
+                    local one={key=ref.key.."/"..i,line=ref.line,steps={ref.steps[i]},profiles={p}}
+                    local ok,out=pcall(MCMStats.evaluate,{},t,one,defender,{},false)
+                    if ok and not out.unknown then
+                        if not best or out.expected>best.expected then best=out end
+                        if exact then match=out; break end
+                    end
+                end
+            end
+        end
+    end
+    best=match or best
+    if not best then
+        local d=math.max(1,math.ceil((defender.hp or 10)*.2))
+        best={expected=.5*d,partial=true,fallback=true,distribution={[0]=.5,[d]=.5}}
+    end
+    plan.threats[key]=best
+    return best
+end
+
+function prepare(plan,a,row)
+    a.provocations={}
+    if not a.path or row.kind=="step" then return true end
+    if not next(row.conditionalExposure) and not next(row.movementExposure) then return true end
+    local v=PF1MapGeometry.validatePath(plan.npc.id,row.path,row.options)
+    if not v or not v.valid or v.freshness~="valid" then return false end
+    local route={transitions={},terrainStatus=v.terrainStatus}
+    for _,tr in ipairs(v.transitions) do
+        local risks=query(plan,tr)
+        route.transitions[#route.transitions+1]={mcmThreats=risks,index=tr.index,to=tr.to,terrain=tr.terrain,cost=tr.cost}
+        for _,risk in ipairs(risks) do
+            local old=a.provocations[risk.id]
+            if not old or (risk.link or "")~="" and (old.link or "")=="" then a.provocations[risk.id]=risk end
+        end
+    end
+    if next(a.provocations) and plan.template.policy==0 then return false end
+    local checks,fast,cost=MCMAcrobatics.requirements(plan,row,route)
+    a.checks,a.fast,a.cost=checks,fast,cost or row.cost
+    a.safe=not next(a.provocations)
+    for _,c in ipairs(checks or {}) do a.provocations[c.id].chance=c.chance end
+    return true
+end
+
+function estimate(plan,a)
+    local d,used,last={},{},{}
+    local function include(t,link,chance)
+        if not usable(t) then return end
+        local node=DB.findNode(t.id)
+        local remaining=DB.getValue(node,"aoomax",1)-DB.getValue(node,"aoo",0)
+        local hit=profile(plan,t,link)
+        a.fallback=a.fallback or hit.fallback
+        if (used[t.id] or 0)>=remaining then
+            -- A successful skill check can leave the last reaction available
+            -- for a separate provocation later in the same combination.
+            local prior=last[t.id]
+            if prior and prior.chance<1 and chance==1 then
+                local mixed={}
+                for x,p in pairs(prior.damage) do mixed[x]=p*prior.chance end
+                for x,p in pairs(hit.distribution) do mixed[x]=(mixed[x] or 0)+p*(1-prior.chance) end
+                prior.chance,prior.damage=1,mixed
+            end
+            return
+        end
+        d[#d+1]={chance=chance,damage=hit.distribution}
+        last[t.id]=d[#d]
+        used[t.id]=(used[t.id] or 0)+1
+    end
+    for _,risk in pairs(a.provocations or {}) do include(risk.target,risk.link,1-(risk.chance or 0)) end
+    for id in pairs(a.attackRisk or {}) do include(plan.byID[id],nil,1) end
+    if a.stand then
+        local g=PF1MapGeometry
+        local cells=g.squares(plan.npc.map,plan.npc.id)
+        for id in pairs(g.threats(plan.npc.map,cells,false) or {}) do include(plan.byID[id],nil,1) end
+    end
+    if a.special and a.special.provokes then include(plan.byID[a.target],nil,1) end
+    a.loss,a.fall=MCMStats.incoming(d,math.max(1,plan.self.hp or plan.npc.hp))
+    return a.fall*100<=plan.template.limit+1e-8
+end
+
+function available(id)
+    local node=DB.findNode(id)
+    return node and DB.getValue(node,"aoo",0)<DB.getValue(node,"aoomax",1)
+end

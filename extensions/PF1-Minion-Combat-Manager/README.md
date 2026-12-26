@@ -1,12 +1,12 @@
 # PF1 Minion Combat Manager
 
-Current version: 0.3.2
+Current version: 0.4.0
 
 Host automation for hostile PFRPG NPCs. This is a test build. Back up the campaign and run the [live checks](TESTING.md) before using it in play.
 
 ## Getting started
 
-Copy the compressed extensions from `dist/` to the Fantasy Grounds data folder under `extensions/`. Remove older copies. Enable PF1 Minion Combat Manager, Map & Geometry Manager 0.8.1, Auto Damage 1.5.1 and Trigger & Reaction Manager 0.1.4. Enable Skill Checks 1.5.0 for Acrobatics. See [dependencies and integration contracts](DEPENDENCIES.md).
+Copy the compressed extensions from `dist/` to the Fantasy Grounds data folder under `extensions/`. Remove older copies. Enable PF1 Minion Combat Manager, Map & Geometry Manager 0.9.1, Auto Damage 1.5.1 and Trigger & Reaction Manager 0.1.4. Enable Skill Checks 1.6.1 for Acrobatics and Feint. See [dependencies and integration contracts](DEPENDENCIES.md).
 
 Set Auto Damage on Hit to **Always** for unattended turns. **Ask** waits for decisions. **Off** disables automation. Open the square-grid map on the host, use feet and check geometry with `/mgstatus`. Refresh with `/mgrefresh` after door or toggleable wall edits. Use Trigger & Reaction Manager to configure actual reactions.
 
@@ -20,7 +20,7 @@ Each recommendation groups the same target and native routine by action type. St
 
 ## Reviewing a turn
 
-Both modes use the same template, scoring, Geometry request and executor. Automatic asks for one result. Semi-automatic starts with five groups by default and adds **End turn**. **More choices** extends the existing ordered search. Changes to settings, combat inputs or geometry require a new plan. An inconclusive objective stops the search at its priority. Earlier confirmed options remain available.
+Both modes use the same template, scoring, Geometry request and executor. Automatic selects the highest-ranked verified result within the search budget. Semi-automatic starts with five groups by default and adds **End turn**. **More choices** extends the existing ordered search. Changes to settings, combat inputs or geometry require a new plan. Search limits retain earlier confirmed options. End turn is available when no positive utility remains.
 
 Hover over a recommendation to inspect damage, effective damage, defeat chance, cover, flanking, precision, cost and exposure. An asterisk flags an incomplete estimate. Hover also previews the route on the host map, with blue footprints and a gold destination. Enable `/mgoverlay hover` if necessary. Safe movement concerns registered departure threats only. An attack can still provoke. Conditional routes show the opponent and estimated success percentage of each required check.
 
@@ -32,23 +32,24 @@ In **Tactics**, choose a template from the dropdown and edit its weights and swi
 
 The host resolves `mcm.tactics` on the CT entry before `pf1mcm.types` by source link or normalized name, then the default. Custom presets live in `pf1mcm.custom`. Control mode and spell acknowledgement stay in `mcm.mode` and `mcm.ack`. Execution IDs and temporary choices are session-local.
 
-| Template | Policy |
-| --- | --- |
-| Mindless | Nearest target by footprint distance, CT path breaks ties. Stationary full then single, step full then single, normal single, double approach. Uses normal routes. |
-| Standard Melee | Balances expected and effective damage, defeat probability, proximity and exposure. |
-| Aggressive | Greater raw damage and defeat weights, accepts exposure. |
-| Defensive | Rejects ordinary exposed movement, prefers clear attacks and permits retreat. |
-| Rogue | Seeks flank and precision opportunities and permits Acrobatics. |
-| Ranged | Favors ranged profiles and a 30 ft distance. |
-| Skirmisher | Favors distance, lower exposure, Acrobatics and repositioning. |
+See [Scoring, defaults and worked examples](SCORING.md) for the new priority table. The GM can assign any template to any creature. INT only determines the initial default. INT 16+ uses High, 10–15 Moderate, 3–9 Low, 1–2 Animal and zero or absent INT Mindless. Five specialist presets remain available.
 
-Intelligence at most 2 selects Mindless. Otherwise recognized Sneak Attack selects Rogue, ranged-only selects Ranged and other NPCs default to Standard Melee. Nearest priority bypasses statistical ranking. Other templates weight raw damage, HP-capped damage and defeat probability, add the weapon preference, and subtract proximity cost per five feet, cover AC cost, distance deviation and movement risk. Safe routes win equivalent ties. Extra movement when already in range incurs a repositioning cost. Positioning follows attack opportunities. Allowed attack types, movement modes, exposure and minimum check probability constrain candidates. Full routines and precision benefit through damage distributions.
+Legacy snapshots and custom templates are converted in memory. Check the route policy, switching cost and combat style in Tactics. Saving writes schema 2 and retains the previous original in a sibling field ending in `_v1`. Old custom names colliding with new presets appear with a ` - legacy` suffix. Back up the campaign before switching versions.
+
+## Combat actions
+
+The planner considers replacing a melee attack with Trip, using Dirty Trick to inflict Blinded, initiating Grapple against identified spellcasters, maintaining its own grapples, dealing grapple damage, pinning and using Bluff to Feint. These appear only with relevant statistics and supported native routines. Inspect the action cost and slot before selecting a recommendation. See the [provider notes](DEPENDENCIES.md) for reactions and the [acceptance checks](TESTING.md) before unattended play.
+
+Two independent campaign options under Minion Combat Manager default to Off.
+
+* **Allow maneuvers in place of melee attacks** allows Dirty Trick and grapple initiation in ordinary melee slots. Trip already permits replacement. Feint follows its own feats. Grapple maintenance uses its own action.
+* **Ignore special maneuver failure consequences** suppresses reverse Trip on failure by ten. The original failed action still costs its slot. Ordinary opportunity attacks, failed maintenance and reaction processing continue.
 
 ## Checking Acrobatics
 
-Rogue and Skirmisher enable Acrobatics by default. In Tactics, check **Acrobatics**, **Min skill %** and **Full speed**. Nearest priority ignores exposure. An eligible enemy needs a ready Trigger & Reaction Manager movement / leave reaction with a native AoO cost. Geometric reach alone cannot identify a check to suppress. A safe path, a step or an attack without movement may rank ahead of a conditional route.
+Utility templates with Calculated or Free movement consider Acrobatics automatically. Strict safe excludes exposed departures. An eligible enemy needs a ready Trigger & Reaction movement / leave action with a native AoO cost. The mover needs a listed Acrobatics modifier or a known Dexterity score for the native untrained bonus. A safe route or five-foot step can rank ahead of the conditional route.
 
-Use `/mcm acro on` for focused host console diagnostics and `/mcm acro off` to stop. General debugging includes these events. Both start disabled. Check the extracted modifier, template, DC estimates, conditional objective count, grouped position, selected route, verdicts and lease cleanup. See [the one-guard reproduction](TESTING.md#acrobatics-and-template-reproduction-for-032).
+Use `/mcm acro on` for focused host console diagnostics and `/mcm acro off` to stop. General debugging includes these events. Both start disabled. Check the extracted modifier, template, DC estimates, conditional objective count, grouped position, selected route, verdicts and lease cleanup. See [the one-guard reproduction](TESTING.md#acrobatics-and-template-reproduction-for-040).
 
 ## Estimation and execution
 
@@ -57,23 +58,26 @@ Use `/mcm acro on` for focused host console diagnostics and `/mcm acro off` to s
 - `stats.lua` convolves discrete dice and attack distributions. Natural 1 and 20, threat and confirmation, native critical multipliers, misses, concealment, unconditional DR, simple typed resistance, temporary HP and the entire routine contribute to the estimate. Hypothetical flat-footed, touch, flanking and ordinary defenses remain separate. Unknown inputs are flagged. Dice and outcome caches expire with the plan.
 - For clear Sneak Attack dice, a qualifying melee flank or supported flat-footed state allows one added precision clause per hit, limited to 30 ft for ranged attacks. Precision does not multiply on a critical. The clause is attached only to a freshly parsed step delivered to Auto Damage. Concealment, supported immunities, ambiguous native extra dice, existing precision or a linked Sneak Attack effect prevent automatic additions. No global effect, independent roll or HP write is used.
 - `templates.lua`, `objectives.lua` and `plan.lua` order plausible scenarios, ask Geometry for legal results and price the returned component distances, penalties, cover and flanks again. A five-foot step can precede a native full routine or single. Ordinary movement permits a single. A double move only positions. Approach uses a bounded future attack position. Away considers all opponents.
-- `acrobatics.lua` estimates checks from listed Acrobatics and CMD. Half speed is budgeted before searching. Full speed adds 10 to the DC and each additional opponent adds 2 in departure order. Only selected conditional routes roll. A failed verdict leaves that opponent's AoOs live on the same route. Success applies narrowly scoped, temporary Geometry leases.
+- `acrobatics.lua` estimates checks from listed Acrobatics and CMD. Each threatened departure costs twice its ordinary cost. Other transitions keep their ordinary cost. Full speed adds 10 to the DC and each additional opponent adds 2 in departure order. Only selected conditional routes roll. A failed verdict leaves that opponent's AoOs live on the same route. Success applies narrowly scoped, temporary Geometry leases.
 - `executor.lua` serializes checks, validates the locked route again, executes movement, rechecks each attack and waits for Auto Damage context and reaction completion before advancing once. `turn.lua` and `ui.lua` own host events and dialogs. Use `/mcm debug on` for detailed console diagnostics and `/mcm debug off` to disable them.
 
 ## Combat modifiers
 
 The host queries CoreRPG effects with expiration disabled, passing the other actor and native attack filters. It combines ATK, DMG, AC, confirmation, typed bonuses, common conditions, concealment, immunities and simple DR or resistance with the printed attack. Queries and probability distributions are cached only for this plan. Live components get fresh eligibility checks. An unrelated DMG bonus no longer disables Sneak Attack.
 
-Cover reduces hit probability. For each category enabled for this attacker, Geo 0.8.1 owns native application. Native partial or ordinary cover subtracts 2 or 4 from attack. The defender only adds any excess effect cover beyond the roll tag. When automatic cover is disabled, Minion supplies the missing penalty unless a manual cover key is selected. Flanking, range penalties and firearm Touch AC each follow their own Geo option. Minion supplies only disabled categories on the freshly parsed step. Firearm Touch AC preserves Deadly Aim eligibility.
+Cover reduces hit probability. For each category enabled for this attacker, Geo 0.9.1 owns native application. Native partial or ordinary cover subtracts 2 or 4 from attack. The defender only adds any excess effect cover beyond the roll tag. When automatic cover is disabled, Minion supplies the missing penalty unless a manual cover key is selected. Flanking, range penalties and firearm Touch AC each follow their own Geo option. Minion supplies only disabled categories on the freshly parsed step. Firearm Touch AC preserves Deadly Aim eligibility.
 
 Power Attack and Deadly Aim require a recognized feat and positive BAB. The optional Power Words 2.1.0 expression is `1 + [SOURCE.BAB] // 4`. The same calculation works from the NPC BAB field alone. Every legal combination is scored before search and again at the returned position. Mindless enables applicable feats. The first native attack applies named one-round effects at the actor’s initiative. A mixed routine receives its common damage bonus through the effect and the component-specific remainder through fresh native damage clauses. The effects remain active on abort once an attack has started.
 
 ## Known limitations
 
 * No live FGU verification yet. Host-only PFRPG. Use a fresh turn with no prior manual actions. The providers cannot account for unrelated manual actions, ammunition, reloads, head switching, every special weapon rule or all movement already spent.
-* Charge is manual. **Charge preview only** estimates the hypothetical +2 attack against ordinary defenses for a single melee routine. It does not certify the route or apply the continuing AC penalty. No spellcasting, multi-target allocation, advanced special abilities or statistical AoO damage.
+* Charge remains manual. No automated mounted combat, spells, new monster abilities, multi-target allocation, random selection or campaign lethality adjustments.
 * Native conditions that depend on position see the live token during planning. Geometry handles hypothetical cover and flanking. Exotic bypass combinations, global effect changes while the picker is open, unusual critical dice, unlabeled off-hand attacks and custom immunity exceptions may need manual review. Reopen tactics after such changes. Handedness uses explicit labels, native Strength multipliers and common weapon classifications. A routine containing touch attacks conservatively skips activation for that attack family. Only the common mixed bonus persists for independent attacks outside the routine.
 * Estimates model supported native numbers. Conditional effects, hidden modifiers, defense substitutions, unusual damage types, precision already folded into unlabelled base dice, immunity exceptions and changes during roll reactions can alter outcomes. Verify ambiguous NPCs manually. Flanks use Geometry partner reach and supported ability checks. Range penalties are applied to fresh steps. Geo handles enabled automatic modifiers. Avoid stacking equivalent manual modifiers or third-party adjustments.
-* Land movement assumes ordinary terrain when Geometry has no terrain data. Acrobatics excludes known difficult or unavailable terrain, observed movement restrictions and enemy-occupied spaces. Explicitly check armor, load, special terrain and conditions that the stat block omits. A missing skill, CMD, provider or verifiable AoO registration excludes that conditional option.
+* Land movement assumes ordinary terrain when Geometry has no terrain data. Acrobatics excludes known difficult or unavailable terrain, observed movement restrictions and enemy-occupied spaces. Explicitly check armor, load, special terrain and conditions that the stat block omits. A missing skill, provider or verifiable AoO registration excludes that conditional option. Missing CMD gives a conservative 0% estimate. The provider still decides a selected check.
 * Bounded Geometry searches can be inconclusive. Stale routes, failed checks at the API level, interrupted actions, removed targets or NPC death return control to the GM. No partial attack retry. Missing door updates require a manual Geometry refresh.
 * Technical watchdogs need an asynchronous `Timer.start`. Movement allows 60 ticks without progress, other technical waits 120. Pauses and recognized prompts suspend accounting. Without timers, use `/mcm stop` for missing callbacks. Elapsed time never acknowledges an action.
+* Maneuvers currently require a native melee routine and usable CMB/CMD. The planner considers one intervention per routine. It can substitute Trip, Quick Dirty Trick at the first full-attack slot, Two-Weapon Feint or a permitted house-rule replacement. Improved Feint and Greater Grapple can use a move, Rapid Grappler can chain a swift damage attempt, and dropping an owned grapple is free. Direct attacks can use other native offensive feats. Arbitrary third-party action grants and simultaneous combinations of multiple optional feats are outside the supported data.
+* Grapples are tracked for pairs initiated here. Damage uses a recognized light, dagger, natural or unarmed attack. Check hand availability, size categories sharing a footprint, additional legs, airborne or unusual bodies, spell levels, special senses and printed maneuver-specific bonuses. Remove a Dirty Trick condition manually if the target spends an action removing it. The planner estimates this choice. Ordinary external inputs cannot establish all these facts.
+* Opportunity attacks for standing, provoking maneuvers and Greater Trip require explicit TRM registrations. Review [missing contracts](DEPENDENCIES.md#missing-public-contracts) before using these mechanics. Verify any interrupted native action before continuing manually.

@@ -130,6 +130,36 @@ function target(id,actor)
         if element then t.resist[element]=math.max(t.resist[element] or 0,tonumber(amount)) end
     end
     if fx~="" or props:find("resist") or props:find("immun") then t.partial=true end
+    t.feats=field(n,"feats"):lower()
+    if sheet and ActorManager35E and ActorManager35E.hasFeat and ActorManager35E.hasFeat(native,"Combat Reflexes") then
+        t.feats=t.feats.." combat reflexes"
+    end
+    t.traits=traits.." "..field(n,"specialabilities"):lower().." "..field(n,"senses"):lower()
+    t.speed=number(sheet,"speed.final") or tonumber(field(n,"speed"):match("^%s*(%d+)"))
+    local spells=(field(n,"specialattacks").." "..field(n,"text").." "..field(n,"specialqualities")):lower()
+    t.caster=(sheet and #DB.getChildList(sheet,"spellclasslist")>0) or #DB.getChildList(n,"spellclasslist")>0
+        or spells:find("spellcasting")~=nil or spells:find("spells prepared")~=nil
+        or spells:find("spells known")~=nil or field(n,"spells")~=""
+    t.bab=number(sheet,"attackbonus.base") or tonumber(field(n,"babgrp"):match("[+-]?%d+"))
+    t.wis=number(sheet,"abilities.wisdom.bonus") or (tonumber(field(n,"wisdom")) and math.floor((tonumber(field(n,"wisdom"))-10)/2))
+    t.sense=tonumber(field(n,"skills"):lower():match("sense motive%s*([+-]%d+)"))
+    if sheet then
+        for _,v in pairs(DB.getChildList(sheet,"skilllist")) do
+            if DB.getValue(v,"label",""):lower()=="sense motive" then t.sense=number(v,"total") end
+        end
+    end
+    t.intelligence=number(sheet,"abilities.intelligence.score") or tonumber(field(n,"intelligence"))
+    t.concentration=tonumber(spells:match("concentration%s*([+-]%d+)"))
+    t.cmb=number(n,"grapple") or number(sheet,"attackbonus.grapple.total")
+    t.init=number(n,"initresult")
+    t.body=PF1MapGeometry.getActor(id)
+    if ActorCommonManager and ActorCommonManager.getSize then
+        t.sizeCategory=ActorCommonManager.getSize(native,{bIgnoreExpire=true})
+    end
+    t.disabled=ActorHealthManager.STATUS_DISABLED~=nil and
+        ActorHealthManager.getHealthStatus(n)==ActorHealthManager.STATUS_DISABLED
+    t.state=MCMEconomy.state(t)
+    if t.body then t.x,t.y,t.map=t.body.x,t.body.y,t.body.map end
     if actor then t.distance=assert(PF1MapGeometry.measure(actor.map,actor.id,id,"distance")) end
     return t
 end
@@ -159,7 +189,7 @@ end
 -- A condition mentioned in an IFT filter or an effect title is not a
 -- condition on the mover. Only query native conditions that occur in the CT.
 local function restriction(native,fx,speed,traits)
-    for _,condition in ipairs({"Prone","Entangled","Grappled","Staggered","Exhausted","Pinned"}) do
+    for _,condition in ipairs({"Prone","Entangled","Grappled","Exhausted","Pinned"}) do
         local term=condition:lower()
         if fx:find(term,1,true) then
             if EffectManager and EffectManager.hasCondition then
@@ -197,11 +227,68 @@ function read(id)
         intelligence=tonumber(field(node,"intelligence")),hp=DB.getValue(node,"hp",0)-DB.getValue(node,"wounds",0),health=ActorHealthManager.getHealthStatus(node),
         acrobatics=acro and tonumber((acro:gsub("%s",""))),effectKey=signature,effects=fx,
         caster=caster(node),entries={},attacks={}}
+    npc.feintTarget=field(node,"mcm.feint")
+    npc.bluff=tonumber((skills:gsub("([+-])%s+","%1"):match("%f[%a]bluff%s*([+-]%d+)")))
+    -- Skill Checks also accepts standard untrained skills. Require a real
+    -- ability score so a missing sheet field cannot create a guessed bonus.
+    local function untrained(ability)
+        if ActorManager35E and ActorManager35E.getAbilityBonus and tonumber(field(node,ability)) then
+            return ActorManager35E.getAbilityBonus(npc.native,ability)
+        end
+    end
+    npc.acrobatics=npc.acrobatics or untrained("dexterity")
+    npc.bluff=npc.bluff or untrained("charisma")
+    npc.cmb=number(node,"grapple") or tonumber(field(node,"babgrp"):match("CMB%s*([+-]%d+)"))
+    npc.init=number(node,"initresult")
+    npc.temporary=number(node,"hptemp") or 0
     npc.restricted=restriction(npc.native,fx,speed,traits)
     if count and tonumber(count)>0 and tonumber(count)<=50 and tonumber(sides)<=100 and tonumber(sides)>1 then
         npc.sneak={count=tonumber(count),sides=tonumber(sides)}
     end
     MCMFeats.inspect(npc,field(node,"babgrp"),field(node,"feats"))
+    npc.state=MCMEconomy.state(npc)
     entries(npc,node)
     return npc
+end
+
+
+-- Read the same structures as a PC weapon button without constructing a roll.
+function routines(t)
+    if t.attacks then return t.attacks end
+    local body=t.body or {}
+    local src={id=t.id,native=t.native,entries={},attacks={},baseReach=body.base or 5,reach=body.effective or 5}
+    local node=DB.findNode(t.id)
+    if node and not ActorManager.isPC(t.native) then entries(src,node) end
+    local sheet=ActorManager.getCreatureNode and ActorManager.getCreatureNode(t.native)
+    if sheet and CharManager and CharManager.getWeaponAttackRollStructures then
+        for _,w in pairs(DB.getChildList(sheet,"weaponlist")) do
+            local _,atk=CharManager.getWeaponAttackRollStructures(w)
+            local _,dmg=CharManager.getWeaponDamageRollStructures(w)
+            if atk and dmg and not atk.cm then
+                local kind=atk.range=="R" and "ranged" or "melee"
+                local b=DB.getValue(sheet,"attackbonus.base",0)+ActorManager35E.getAbilityBonus(t.native,atk.stat)
+                    +DB.getValue(w,"bonus",0)
+                for _,k in ipairs({"size","misc","temporary"}) do b=b+DB.getValue(sheet,"attackbonus."..kind.."."..k,0) end
+                local steps={}
+                local count=math.min(12,math.max(1,DB.getValue(w,"attacks",1)))
+                for j=1,count do
+                    local a={}
+                    for k,v in pairs(atk) do a[k]=v end
+                    a.modifier=b+DB.getValue(w,"attack"..j.."modifier",0)-5*(j-1)
+                    steps[j]={attack=a,damage=dmg}
+                end
+                local ref=MCMWeapons.routine(src,{steps=steps,label=atk.label},atk.label,DB.getPath(w))
+                if ref then
+                    ref.full=count>1
+                    ref.weaponPath=DB.getPath(w)
+                    local _,link=DB.getValue(w,"shortcut","","")
+                    local item=link and link~="" and DB.findNode(link)
+                    ref.equipped=(not item or DB.getValue(item,"carried",2)==2) and DB.getValue(w,"carried",2)==2
+                    src.attacks[#src.attacks+1]=ref
+                end
+            end
+        end
+    end
+    t.attacks=src.attacks
+    return t.attacks
 end

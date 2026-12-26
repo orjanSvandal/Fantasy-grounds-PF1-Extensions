@@ -10,6 +10,8 @@ lua5.1 tests/map_geometry_perf.lua
 lua5.1 tests/reactions.lua
 lua5.1 tests/minion.lua
 lua5.1 extensions/PF1-Minion-Combat-Manager/tests/tactics.lua
+lua5.1 extensions/PF1-Minion-Combat-Manager/tests/effects.lua
+lua5.1 extensions/PF1-Minion-Combat-Manager/tests/redesign.lua
 python3 tools/build.py validate PF1-Minion-Combat-Manager
 python3 tools/build.py build PF1-Minion-Combat-Manager
 python3 tools/build.py verify PF1-Minion-Combat-Manager
@@ -17,15 +19,15 @@ python3 tools/build.py verify PF1-Minion-Combat-Manager
 
 With FG_NATIVE set, also run `lua5.1 extensions/PF1-Map-Geometry-Manager/tests/attack.lua "$FG_NATIVE"`.
 
-## Acrobatics and template reproduction for 0.3.2
+## Acrobatics and template reproduction for 0.4.0
 
 Run the tactical fixture above. It loads the real TRM registry and reach adapter, Geo movement and suppression, and Skill Checks public execution and completion. The skill roll, CT, token writes and attack results are simulated. With FG_NATIVE set, it also exercises the CoreRPG combo box and selection scripts using a simulated widget.
 
 1. In a PFRPG test campaign put a hostile NPC at (5,5), a friendly guard at (4,5) and a second friendly target at (9,5) on clear five-foot squares. Use a speed of 30 ft, a melee single attack, Acrobatics +12 and guard CMD 15. Give the guard high AC and the second target low AC.
 2. Enable a TRM movement / leave reaction on the guard with source Enemy, target All, Active reach against source, one native AoO cost and an available CT AoO. Also enable an unrelated movement / enter trigger. Run `/mcm acro on` and open the host console.
-3. Check the selected template is visible before clicking. Open the list, scroll to Skirmisher and the last saved template, then select Rogue. In Tactics set Acrobatics to 1, minimum to 70, full speed and nearest priority to 0. Apply and choose Semi-automatic. Expand alternatives or request more if needed. Pick the 15 ft conditional move and attack against the second target. Expect 90% before selection and no skill roll until selection.
+3. Check the selected template is visible before clicking. Open the list, scroll to Skirmisher and the last saved template, then select Rogue. In Tactics select Utility and Calculated movement. Apply and choose Semi-automatic. Expand alternatives or request more if needed. Pick the 15 ft conditional move and attack against the second target. Expect a 20 ft cost for one threatened departure and 90% before selection and no skill roll until selection.
 4. Restore the original state between attempts. With unmodified rolls a 3 or higher succeeds. Verify suppression of only the guard’s leave AoO on departure 1, original route execution and release. A 1 or 2 fails. Verify the normal AoO opportunity remains, resolve it and check the same route continues if legal. Try Automatic with the same settings. If Automatic prefers another action, inspect the priority log with `/mcm debug on`.
-5. Remove the leave reaction, exhaust AoOs, remove the modifier or raise the minimum to 95 separately. Check rejection reasons and no check. Restore the initial setup and try `Acrobatics + 12` and a target-only Prone filter. Verify no false restriction. Turn off logging with `/mcm acro off` and `/mcm debug off`.
+5. Remove the leave reaction, exhaust AoOs, remove the modifier and its ability score, or choose Strict safe separately. Check rejection reasons and no check. Restore the initial setup and try `Acrobatics + 12` and a target-only Prone filter. Verify no false restriction. Turn off logging with `/mcm acro off` and `/mcm debug off`.
 
 ## Geo 0.8.1 acceptance checks for 0.3.1
 
@@ -39,7 +41,7 @@ Set FG_NATIVE to a private directory containing CoreRPG and 3.5E subdirectories 
 
 ## Startup regression
 
-The tactical fixture loads Minion scripts without Lua globals and restores them before the first weapon lookup. In FGU, remove older copies, start a PFRPG campaign with 0.3.2 and confirm the startup announcement appears without an MCMWeapons error. Check a longbow and a longspear on successive NPC turns.
+The tactical fixture loads Minion scripts without Lua globals and restores them before the first weapon lookup. In FGU, remove older copies, start a PFRPG campaign with 0.4.0 and confirm the startup announcement appears without an MCMWeapons error. Check a longbow and a longspear on successive NPC turns.
 
 ## Dialog and route regression checks
 
@@ -67,7 +69,7 @@ The package fixture runs real Geometry and Auto Damage alternative expansion aga
 2. Photograph the first recommendation. Restore the same state and compare automatic selection with debug enabled. Try More choices twice, then change AC, movement speed, the weapon row and Geometry. Verify compatible searches extend and stale suggestions cannot execute. Force a search limit and check higher-priority uncertainty is reported.
 3. Compare single, iterative, ranged full and natural routines against different AC, temporary HP, DR, concealment, cover and range increments. Verify mixed reach at the exact destination. Confirm that a double move never attacks. Check the manual charge preview never dispatches.
 4. Use a rogue with Sneak Attack +2d6 absent from the CT attack. Test a flank, Flat-Footed, Uncanny Dodge, concealed and immune targets and ranged shots at 30 and 35 ft. Inspect the native damage clauses on a confirmed critical, on each hit and with a separate DMG precision effect. Verify one precision contribution at most. Check that no prediction touches the target or rolls dice.
-5. Give two enemies independent TRM movement leave AoOs. Use known Acrobatics and CMD. Compare normal safe, exposed, conditional half-speed and full-speed routes. Verify the second opponent gets +2 DC and full speed adds 10. No roll before choosing. Let a reaction override the apparent verdict. Check final success, mixed success, cancellation and an error. Verify the same route, unrelated triggers, independent suppression, step exemption and subsequent movers.
+5. Give two enemies independent TRM movement leave AoOs. Use known Acrobatics and CMD. Compare normal safe, exposed, slowed-departure and full-speed routes. Verify the second opponent gets +2 DC and full speed adds 10. No roll before choosing. Let a reaction override the apparent verdict. Check final success, mixed success, cancellation and an error. Verify the same route, unrelated triggers, independent suppression, step exemption and subsequent movers.
 6. Pause during each check, between checks, on movement and during linked damage. Resume or abort, delete a reactor, disable timers and change initiative. Verify completed work never repeats, owned leases are released and technical failure never advances. Disable Skill Checks and verify ordinary movement still works.
 
 Live FGU results are pending. Do not treat parser fixtures, Lua mocks or archive verification as a tabletop run.
@@ -85,3 +87,17 @@ Live checks still required in FGU:
 3. Compare low and high AC with BAB +8, a greataxe, one-handed and off-hand attacks, primary and secondary natural weapons and a longbow. Confirm the chosen effect expires next turn. Test pre-existing effects, mixed routines, Mindless and touch exclusions.
 4. Check flanking and denied Dexterity with Sneak Attack, unrelated DMG, existing precision, Uncanny Dodge, Improved Uncanny Dodge and ranged distance. Verify one precision contribution per eligible hit even on a critical.
 5. Select a saved template from the dropdown on the initial dialog, use Remember and group settings, then repeat for a single turn. Expand the first full-attack group, hover alternative routes, select a non-primary choice and test pause, resume and abort.
+
+## 0.4.0 tactics and maneuver acceptance
+
+Run the redesign fixture with the other checks. Its provider receipts, skill verdicts, CT and effect writes are simulated. The tactical fixture uses real Geo algorithms. No result here establishes that native host OOB receipts, desktop controls or multiplayer prompts worked in a running campaign.
+
+1. Back up a 0.3 campaign. Open a saved custom template, verify permissions and visible groups, inspect the conversion notice, save it and reload. Test both type and individual overrides on an animal and a mindless NPC. Verify all five default INT bands before overrides.
+2. Compare exact 0 HP and −1 results. Repeat the examples in SCORING.md, then add a large ATK, AC or DMG effect. Force a costly detour to a physically nearer target. Verify Mindless selects the lower path cost. Confirm Animal never crosses a registered threat to improve raw damage. Compare first recommendations in both modes and test a low search budget.
+3. Use a humanoid with known CMB, two melee slots, Bluff and Sneak Attack. Compare Trip in slots one and two. Add melee and ranged allies before and after the target in initiative. Check Prone, Staggered, both together, Grappled, Pinned, Dazed and Stunned. Apply Staggered during the first attack. No new action may appear after the full-round commitment.
+4. With both options off, fail Trip by ten and inspect the reverse condition. Repeat with each option separately and together. Confirm Dirty Trick is limited to Blinded. Check the duration against the native margin, then repeat with Greater and Quick Dirty Trick. Check the registered mcm_provoke callbacks described in DEPENDENCIES.md before relying on nonmovement AoOs.
+5. Compare Feint with Improved, Greater, Two-Weapon and Improved Two-Weapon Feint. Check next melee hit eligibility, missed first attacks, critical precision and skill verdict changes. Pause before resolution and abort during a second attempt. Stale callbacks must leave initiative and actions alone.
+6. Compare a known spellcaster, a fighter and a creature with only spell-like abilities. Initiate Grapple against the caster. Verify owner-specific effect removal, maintenance, pin, Greater Grapple move cost and Rapid Grappler follow-up. Delay and duplicate the native damage receipt. Check a failed maintenance, external escape and manual CT removal.
+7. With a Speed 30 mover leave two threats on one 5 ft transition. It costs 10 ft total. Add 25 ft of clear movement and verify the +10 DC and unchanged route. Compare a 0% chance, missing equipment, a linked weapon and exhausted AoO resources. Check only successful registrations and transitions receive leases.
+
+Three interleaved runs of five plans each on the same eight-opponent, four-routine scenario measured 38.9, 32.8 and 35.2 ms/plan for 0.3.2 and 40.8, 38.4 and 36.5 ms/plan for 0.4.0. Median CPU time rose about 9% while objectives fell from 432 to 309. Timings vary by map and machine. The fixture excludes the desktop and expensive native result callbacks.

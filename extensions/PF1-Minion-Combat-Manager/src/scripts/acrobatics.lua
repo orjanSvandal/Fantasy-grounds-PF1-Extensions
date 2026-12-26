@@ -22,96 +22,62 @@ local function probability(n,t,adjust)
     return math.max(0,math.min(1,(21+n.acrobatics-t.cmd-adjust)/20))
 end
 
-function policy(plan,fast)
+function policy(plan)
     local n,f=plan.npc,plan.template
     local ok,why=available()
-    if not fast and MCMTurn.traceAcro() then
-        MCMTurn.acro(plan.owner,"Planning",string.format("%s acro=%d fast=%d minimum=%d%% nearest=%d bonus=%s speed=%s restricted=%s",
-            f.name,f.acro,f.fast,f.minimum,f.nearest,tostring(n.acrobatics),tostring(n.speed),tostring(n.restricted or false)))
+    if MCMTurn.traceAcro() then
+        MCMTurn.acro(plan.owner,"Planning",f.name.." policy="..f.policy.." bonus="..tostring(n.acrobatics).." restriction="..tostring(n.restricted))
         MCMTurn.acro(plan.owner,"Providers",why or "Skill Checks, Geo and TRM available")
     end
     if not ok then return reject(plan,why) end
-    if f.acro==0 then return reject(plan,"template disabled") end
-    if f.nearest==1 then return reject(plan,"nearest priority ignores exposure") end
+    if f.rule~=0 or f.policy==0 then return reject(plan,"strict target or safe policy") end
     if not n.acrobatics then return reject(plan,"missing Acrobatics modifier") end
     if n.restricted or not n.speed or n.speed<=0 then return reject(plan,"movement restriction or missing speed") end
-    if MCMTurn.traceAcro() then
-        for _,t in ipairs(plan.targets) do
-            local actor=PF1MapGeometry.getActor(t.id)
-            local dc=fast and 10 or 0
-            local chance=probability(n,t,dc)*100
-            local why=not (actor and next(actor.registrations or {})) and "no active registration"
-                or not t.cmd and "missing CMD" or chance<f.minimum and "below threshold" or "eligible for search"
-            MCMTurn.acro(plan.owner,fast and "Full speed" or "Half speed",
-                string.format("%s CMD=%s DC=%s chance=%.0f%% %s",t.id,tostring(t.cmd),tostring(t.cmd and t.cmd+dc),chance,why))
-        end
-    end
     return function(_,reactor,key,data)
-        local t=plan.byID[reactor.id]
-        return type(data)=="string" and key=="pf1tr."..data and t and t.cmd
-            and probability(n,t,fast and 10 or 0)*100>=f.minimum or false
+        return type(data)=="string" and key=="pf1tr."..data and plan.byID[reactor.id]~=nil
     end
 end
 
-local function verify(n,tr,id,key,data)
-    local list=PF1TR.api.query({event="movement",phase="leave",source=n.id,map=n.map,location=tr.from,
-        transition=tr,candidates={[data]=true},metadata=tr})
-    for _,r in ipairs(list) do
-        if r.id==data and key=="pf1tr."..r.id and r.costs and (r.costs.aoo or 0)>0 then
-            if r.owner==id or (ActorManager.getCTNodeName and
-                ActorManager.getCTNodeName(ActorManager.resolveActor(r.owner))==id) then return true end
-        end
-    end
-end
-
-function requirements(plan,row,fast)
-    local n=plan.npc
-    local v,why=PF1MapGeometry.validatePath(n.id,row.path,row.options)
-    if not v or not v.valid or v.freshness~="valid" or v.terrainStatus=="unavailable" then
-        return reject(plan,why or (v and v.reason) or "invalid route or terrain unavailable")
-    end
-    local checks,byID={},{}
+-- A verified departure is charged once even if multiple reactors cover it.
+function requirements(plan,row,v)
+    if not plan.slow or not v or v.terrainStatus=="unavailable" then return end
+    local checks,byID,extra={},{},0
     for _,tr in ipairs(v.transitions) do
-        if tr.terrain~=1 then return reject(plan,"nonstandard terrain") end
-        local occupants=PF1MapGeometry.occupants(n.map,tr.to)
-        if not occupants then return reject(plan,"occupancy unavailable") end
+        if tr.terrain~=1 then return reject(plan,"terrain") end
+        local occupants=PF1MapGeometry.occupants(plan.npc.map,tr.to)
+        if not occupants then return end
         for id,body in pairs(occupants) do
-            if id~=n.id and body.faction~=n.faction then return reject(plan,"enemy occupies route") end
+            if id~=plan.npc.id and body.faction~=plan.npc.faction then return reject(plan,"occupied route") end
         end
-        local ids={}
-        for id in pairs(tr.conditionalExposure) do ids[#ids+1]=id end
-        table.sort(ids)
-        for _,id in ipairs(ids) do
-            -- Geo also registers enter, through and reach-dependent triggers.
-            -- Only a verified leave AoO incurs a check or receives a lease.
-            for key,data in pairs(tr.conditionalExposure[id]) do
-                if verify(n,tr,id,key,data) then
-                    local check=byID[id]
-                    if not check then
-                        local t=plan.byID[id]
-                        local dc=(fast and 10 or 0)+2*#checks
-                        local p=probability(n,t,dc)
-                        if not t or not t.cmd then return reject(plan,"missing CMD for "..id) end
-                        if MCMTurn.traceAcro() then
-                            MCMTurn.acro(plan.owner,"Leave AoO",string.format("%s %s CMD=%d DC=%d chance=%.0f%%",id,key,t.cmd,t.cmd+dc,p*100))
-                        end
-                        if p*100<plan.template.minimum then return reject(plan,"adjusted chance below minimum") end
-                        check={id=id,name=t.name,adjust=dc,chance=p,registrations={}}
-                        byID[id]=check
-                        checks[#checks+1]=check
-                    end
-                    local indices=check.registrations[key] or {}
-                    indices[#indices+1]=tr.index
-                    check.registrations[key]=indices
-                elseif MCMTurn.traceAcro() then
-                    MCMTurn.acro(plan.owner,"No eligible leave AoO",key)
+        local any=false
+        for _,risk in ipairs(tr.mcmThreats or {}) do
+            if risk.key then
+                local check=byID[risk.id]
+                if not check then
+                    check={id=risk.id,name=risk.target.name,adjust=2*#checks,registrations={}}
+                    checks[#checks+1]=check
+                    byID[risk.id]=check
                 end
+                local indices=check.registrations[risk.key] or {}
+                indices[#indices+1]=tr.index
+                check.registrations[risk.key]=indices
+                any=true
             end
         end
+        if any then extra=extra+tr.cost end
     end
-    if #checks==0 then return reject(plan,"no qualifying leave AoO on route") end
-    MCMTurn.acro(plan.owner,"Accepted route",row.id.." checks="..#checks)
-    return checks
+    if #checks==0 then return end
+    local fast=row.cost+extra>row.options.budget
+    for _,c in ipairs(checks) do
+        local t=plan.byID[c.id]
+        c.adjust=c.adjust+(fast and 10 or 0)
+        c.chance=probability(plan.npc,t,c.adjust)
+        if MCMTurn.traceAcro() then
+            MCMTurn.acro(plan.owner,"Leave AoO",string.format("%s CMD=%s DC=%s chance=%.0f%%",c.id,tostring(t.cmd),
+                tostring(t.cmd and t.cmd+c.adjust),c.chance*100))
+        end
+    end
+    return checks,fast,fast and row.cost or row.cost+extra
 end
 
 function dispatch(n,check,callback)

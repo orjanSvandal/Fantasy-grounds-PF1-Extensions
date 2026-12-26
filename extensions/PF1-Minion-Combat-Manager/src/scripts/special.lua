@@ -1,0 +1,353 @@
+-- One intervention per routine. Each branch retains the native attack slot
+-- and compares the same initiative window before and after the intervention.
+local function copy(v)
+    local r={}
+    for k,x in pairs(v) do r[k]=x end
+    return r
+end
+local function has(a,name)
+    return (a.feats or ""):find(name,1,true)~=nil
+end
+local function prob(bonus,dc,skill)
+    local p=(21+bonus-dc)/20
+    return math.max(skill and 0 or .05,math.min(skill and 1 or .95,p))
+end
+local function between(n,t,ally)
+    if not (n.init and t.init and ally.init) then return false end
+    if n.init>t.init then return n.init>ally.init and ally.init>t.init end
+    return n.init<t.init and (ally.init<n.init or ally.init>t.init)
+end
+
+-- Attack opportunity after movement. Only forecast known routines, and
+-- distinguish a single swing from unrestricted iterative output.
+function response(plan,t,d)
+    local st=t.state
+    if not st.standard then return 0,0 end
+    plan.responses=plan.responses or {}
+    local key=t.id.."/"..d
+    local prior=plan.responses[key]
+    if prior then return prior[1],prior[2],prior[3] end
+    local best,single,prone=0,0,0
+    for _,r in ipairs(MCMDanger.routines(t)) do
+        local p=r.profile
+        local here=d>=(p.min or 0) and d<=r.max
+        local move=st.walk and st.full and d<=r.max+st.remaining
+        local charge=false
+        if not here and not move and st.charge and r.melee and d<=st.chargeBudget+r.max
+            and d==t.distance and PF1MapGeometry.chargeOptions then
+            local report=PF1MapGeometry.chargeOptions(t.id,{targets={plan.npc.id},profiles={p},
+                speed=st.speed,maximum=st.chargeBudget,budget=st.chargeBudget})
+            for _,row in pairs(report and report.charges or {}) do
+                if row.available then charge=true end
+            end
+        end
+        local possible=here or move or charge
+        if possible and r.equipped~=false then
+            local one={key=r.key.."/first",line=r.line,steps={r.steps[1]},profiles={r.profiles[1]}}
+            t.forecast=t.forecast or {}
+            if MCMEconomy.weapon(st,one,false) then
+                local out=MCMStats.compare(t.forecast,t,one,plan.self,{distance=d,charge=charge})
+                single=math.max(single,out.effective or 0)
+                if here and MCMEconomy.weapon(st,r,false) then
+                    out=MCMStats.compare(t.forecast,t,r,plan.self,{distance=d})
+                    best=math.max(best,out.effective or 0)
+                    if r.melee or r.profiles[1].name:find("crossbow") then
+                        local down=MCMStats.compare(t.forecast,t,r,plan.self,{distance=d,penalty=r.melee and -4 or 0})
+                        prone=math.max(prone,down.effective or 0)
+                    end
+                end
+            end
+        end
+    end
+    best=math.max(best,single)
+    plan.responses[key]={best,single,prone}
+    return best,single,prone
+end
+
+local function change(s,kind,melee)
+    local x=copy(s)
+    if kind=="Trip" then x.penalty=(x.penalty or 0)+(melee and 4 or -4)
+    elseif kind=="Blind" then x.denied=true; x.penalty=(x.penalty or 0)+2
+    elseif kind=="Feint" and melee then x.denied=true
+    elseif kind=="Flank" and melee then x.flank=true end
+    return x
+end
+
+local function support(plan,t)
+    plan.support=plan.support or {}
+    if plan.support[t.id] then return plan.support[t.id] end
+    local result={}
+    plan.helpers=plan.helpers or {}
+    for _,id in ipairs(plan.partners) do
+        local ally=plan.helpers[id]
+        if not ally then
+            local ok,value=pcall(MCMActor.read,id)
+            ally=ok and value or false
+            plan.helpers[id]=ally
+        end
+        if ally and (ally.state.react or between(plan.npc,t,ally)) then
+            local distance=PF1MapGeometry.measure(ally.map,id,t.id,"distance")
+            local b={id=id,base=0,Trip=0,Blind=0,Flank=0,Feint=0,aoo=0}
+            local ctx={}
+            for _,r in ipairs(ally.attacks) do
+                if distance and distance<=r.max and distance>=r.profile.min then
+                    local geo=PF1MapGeometry.hypothetical(id,{x=ally.x,y=ally.y,size=ally.size},{targets={t.id},profiles=r.profiles})
+                    local at=geo and geo.targets and geo.targets[t.id]
+                    local s={}
+                    for i,p in ipairs(r.profiles) do
+                        local x=at and at.profiles[p.id]
+                        if not x or not x.valid or x.cover.kind=="total" then break end
+                        s[i]={distance=distance,cover=x.cover.kind=="none" and 0 or x.cover.kind=="partial" and 2 or 4,
+                            penalty=x.penalty or 0,denied=t.denied}
+                    end
+                    if #s==#r.steps then
+                        local out=MCMStats.compare(ctx,ally,r,t,s)
+                        if ally.state.react and r.melee and not r.full and MCMDanger.available(id) then
+                            b.aoo=math.max(b.aoo,out.effective or 0)
+                        end
+                        if between(plan.npc,t,ally) and MCMEconomy.weapon(ally.state,r,false) then
+                            b.base=math.max(b.base,out.effective or 0)
+                            for _,kind in ipairs({"Trip","Blind","Flank","Feint"}) do
+                                local nextS={}
+                                for i,v in ipairs(s) do nextS[i]=change(v,kind,r.profiles[i].type=="melee") end
+                                b[kind]=math.max(b[kind],MCMStats.compare(ctx,ally,r,t,nextS).effective or 0)
+                            end
+                        end
+                    end
+                end
+            end
+            result[#result+1]=b
+        end
+    end
+    plan.support[t.id]=result
+    return result
+end
+
+function position(plan,a,t)
+    if plan.template.horizon==0 or plan.template.rule~=0 then return end
+    local d=a.scenarios[1].distance or t.distance
+    a.response,a.single,a.down=response(plan,t,d)
+    a.defense=response(plan,t,t.distance)-a.response
+    if a.flank then
+        a.ally=0
+        for _,b in ipairs(support(plan,t)) do
+            if a.partners[b.id] then a.ally=a.ally+b.Flank-b.base end
+        end
+    end
+end
+
+function feintDC(t)
+    local base=t.bab and t.wis and (t.bab+t.wis)
+    if not base and not t.sense then return end
+    return 10+math.max(base or -100,t.sense or -100)
+end
+
+local function combatModifiers(plan,t,r)
+    local fx=MCMEffects.snapshot(plan.cache,plan.npc,t,r.profiles[1])
+    -- Native CMB skips the ordinary Grappled attack penalty.
+    local bonus,dc=fx.atk+(plan.npc.state.bound and 2 or 0),0
+    if EffectManager and EffectManager.getBonusMod then
+        local x={rTarget=t.native,bIgnoreExpire=true,tFilter={"melee"}}
+        local y={rTarget=plan.npc.native,bIgnoreExpire=true,tFilter={"melee"}}
+        bonus=bonus+(EffectManager.getBonusMod(plan.npc.native,"CMB",x) or 0)
+            +(EffectManager.getBonusMod(t.native,"@CMB",y) or 0)
+        dc=EffectManager.getBonusMod(t.native,"CMD",y) or 0
+    end
+    return bonus,dc,fx
+end
+
+local function proposals(plan,a,t)
+    local n,r=plan.npc,a.attack
+    local list={}
+    local c=t.state.conditions
+    local traits=t.traits or ""
+    local bonus,dc,fx
+    local function offer(kind,cost,slot,extra)
+        if not MCMEconomy.cost(n.state,cost) then return end
+        if cost=="move" and (r.full or a.stand or a.movement=="normal" or not n.state.full) then return end
+        if cost=="standard" and r.full then return end
+        local m={kind=kind,cost=cost,slot=slot or 1,alone=cost=="standard"}
+        if kind=="Feint" then
+            m.dc=feintDC(t)
+            if not m.dc then return end
+            m.modifier=(t.intelligence or 3)<=2 and -8 or traits:find("humanoid") and 0 or -4
+            m.bonus=n.bluff+m.modifier
+            m.extended=has(n,"greater feint") or cost=="replace" and has(n,"improved two-weapon feint")
+            m.shared=has(n,"greater feint")
+        else
+            local name=kind=="Blind" and "dirty trick" or kind=="Trip" and "trip" or "grapple"
+            local improved=has(n,"improved "..name)
+            m.maintain=kind=="Pin" or kind=="Damage" or kind=="Maintain"
+            m.provokes=not improved and not m.maintain and t.state.react
+            m.bonus=n.cmb+(extra or 0)+(improved and 2 or 0)+(has(n,"greater "..name) and name~="grapple" and 2 or 0)
+            if cost=="replace" then
+                m.bonus=m.bonus+r.steps[slot].attack.modifier-r.steps[1].attack.modifier
+            end
+            if not bonus then bonus,dc,fx=combatModifiers(plan,t,r) end
+            local legs=tonumber(traits:match("(%d+)%s+legs")) or (traits:find("quadruped") and 4 or 2)
+            m.legs=kind=="Trip" and math.max(0,legs-2)*2 or 0
+            m.bonus=m.bonus-m.legs
+            m.dc=t.cmd+dc
+            m.modifier=bonus+(a.flank and 2 or 0)-math.max(fx.cover,a.cover.ac)
+            m.greater=kind=="Blind" and has(n,"greater dirty trick")
+            m.greaterTrip=kind=="Trip" and has(n,"greater trip")
+            m.backfire=kind=="Trip" and not plan.rules.noBackfire
+        end
+        m.chance=prob(m.bonus+(kind=="Feint" and 0 or m.modifier),m.dc,kind=="Feint")
+        list[#list+1]=m
+    end
+    if r.profiles[1].type=="melee" and n.bluff and PF1SkillChecks and PF1SkillChecks.apiVersion==1 and PF1SkillChecks.execute
+        and not t.denied and not c.Blinded and t.intelligence~=0 and not traits:find("mindless") then
+        local improved=has(n,"improved feint") and n.state.full and not a.stand and a.movement~="normal"
+        offer("Feint",improved and "move" or "standard")
+        if has(n,"two-weapon feint") and r.full and #r.steps>1 and
+            (r.steps[2].attack.offhand or r.line:lower():find("off.hand") or r.profiles[1].name~=r.profiles[2].name) then
+            offer("Feint","replace",1)
+        end
+    end
+    if not n.cmb or not t.cmd or not MCMResolve.available() or traits:find("incorporeal") or traits:find("swarm") then return list end
+    local snapshot=MCMEffects.snapshot(plan.cache,n,t,r.profiles[1])
+    if snapshot.conceal>0 or snapshot.immune.all then return list end
+    local held=MCMResolve.held(n,t)
+    if held and r.melee then
+        local cost=has(n,"greater grapple") and not r.full and n.state.full and "move" or "standard"
+        if a.movement=="stationary" then
+            offer("Maintain",cost,nil,5)
+            if not c.Pinned then offer("Pin",cost,nil,5) end
+            local p=r.profiles[1]
+            if (p.category=="natural" or p.name=="unarmed strike" or p.name=="dagger" or r.steps[1].attack.light)
+                and ActionDamageD20 and ActionDamageD20.getRoll then offer("Damage",cost,nil,5) end
+        end
+    end
+    local sizeOK=(t.body.size or 1)<=math.max(2,n.size*2)
+    if t.sizeCategory and plan.self.sizeCategory then
+        sizeOK=sizeOK and t.sizeCategory<=plan.self.sizeCategory+1
+    end
+    local trip=not snapshot.immune.trip and not c.Prone and not traits:find("cannot be tripped") and not traits:find("immune to trip")
+        and not traits:find("legless") and not traits:find("ooze") and sizeOK
+    local blind=not snapshot.immune.blinded and not snapshot.immune.blind and not c.Blinded and not traits:find("blindsight") and not traits:find("sightless")
+        and not traits:find("immune to blind")
+    local grab=not snapshot.immune.grapple and not snapshot.immune.grappled and t.caster and not t.state.bound and not n.state.bound and not traits:find("freedom of movement")
+        and a.scenarios[1].distance<=(n.baseReach or n.reach or 0)
+    if r.melee then
+        if blind then offer("Blind","standard") end
+        if grab then offer("Grapple","standard") end
+    end
+    for i,p in ipairs(r.profiles) do
+        if p.type=="melee" and (i<=3 or i==#r.steps) then
+            if trip then offer("Trip","replace",i) end
+            if blind and (plan.rules.replace or i==1 and r.full and has(n,"quick dirty trick")) then offer("Blind","replace",i) end
+            if grab and plan.rules.replace then offer("Grapple","replace",i) end
+        end
+    end
+    return list
+end
+
+local function branch(plan,a,t,m)
+    local before,after={},{}
+    local r=a.attack
+    local first=true
+    for i,v in ipairs(a.scenarios) do
+        local skip=m.alone or m.cost=="replace" and i==m.slot
+        local eligible=not skip and (m.cost~="replace" or i>m.slot)
+        local melee=r.profiles[i].type=="melee"
+        before[i]=copy(v)
+        before[i].skip=skip
+        after[i]=before[i]
+        if eligible and (m.kind~="Feint" or (first or m.extended) and melee) then
+            after[i]=change(v,m.kind,melee)
+            if melee then first=false end
+        end
+    end
+    local miss=MCMStats.compare(plan.cache,plan.npc,r,t,before)
+    local hit=MCMStats.compare(plan.cache,plan.npc,r,t,after)
+    if miss.unknown or hit.unknown then return end
+    if m.kind=="Damage" then hit=MCMStats.withDamage(plan.cache,plan.npc,r,t,hit) end
+    if not hit then return end
+    local b=copy(a)
+    b.special,b.family=m,m.kind
+    b.outcome=MCMStats.mix(miss,hit,m.chance)
+    if m.kind=="Trip" and m.backfire then
+        local reverse={}
+        for i,s in ipairs(before) do
+            reverse[i]=copy(s)
+            if i>m.slot and not plan.npc.state.prone then reverse[i].penalty=(s.penalty or 0)-4 end
+        end
+        local severe=MCMStats.compare(plan.cache,plan.npc,r,t,reverse)
+        local chance=math.max(0,math.min(1-m.chance,(m.dc-10-m.bonus-m.modifier)/20))
+        miss=MCMStats.mix(miss,severe,chance/(1-m.chance))
+        b.outcome=MCMStats.mix(miss,hit,m.chance)
+    end
+    local alive=m.chance*(1-(hit.kill or 0))
+    local denial,extra,follow=0,0,0
+    local output,single=a.response or 0,a.single or 0
+    if m.kind=="Trip" then
+        local stand=t.state.move and (t.state.one and 0 or single) or 0
+        local prone=a.down or 0
+        local rise=stand>=prone and t.state.move
+        denial=output-math.max(prone,stand)
+        for _,ally in ipairs(support(plan,t)) do
+            extra=extra+ally.Trip-ally.base+(rise and ally.aoo or 0)
+        end
+        if rise and plan.npc.state.react and MCMDanger.available(plan.npc.id) then
+            follow=MCMDanger.profile(plan,plan.self,nil,t).expected
+        end
+
+    elseif m.kind=="Blind" then
+        local blind=output*(t.blindFight and .75 or .5)
+        local remove=m.greater and 0 or t.state.full and single or 0
+        denial=output-math.max(blind,remove)
+        m.duration=(m.greater and 2.5 or 1)+math.max(0,math.floor((10.5+m.bonus-m.dc)/5))
+        for _,ally in ipairs(support(plan,t)) do extra=extra+ally.Blind-ally.base end
+        if m.duration>1 and blind>remove then follow=(hit.effective-miss.effective) end
+    elseif m.kind=="Feint" then
+        if m.shared then for _,ally in ipairs(support(plan,t)) do extra=extra+ally.Feint-ally.base end end
+        if m.alone then
+            local base=MCMStats.compare(plan.cache,plan.npc,r,t,a.scenarios)
+            local nextHit=MCMStats.compare(plan.cache,plan.npc,r,t,{change(a.scenarios[1],"Feint",true)})
+            follow=nextHit.effective-base.effective
+        end
+    else
+        local dc=10+(plan.npc.cmb or 0)+(t.spellLevel or 0)
+        local fail=t.concentration and 1-prob(t.concentration,dc,true) or .5
+        local escape=t.cmb and plan.self.cmd and prob(t.cmb,plan.self.cmd) or .5
+        local spell=t.caster and math.max(output,plan.base) or 0
+        local after=math.max(single,spell*(1-fail))
+        if m.kind=="Pin" or t.state.conditions.Pinned then after=0 end
+        denial=math.max(output,spell)-math.max(after,escape*single)
+        if m.kind=="Grapple" and plan.npc.state.react and MCMDanger.available(plan.npc.id) then
+            local lost=MCMDanger.profile(plan,plan.self,nil,t)
+            if not lost.fallback then denial=denial-lost.expected*(1-escape) end
+        end
+    end
+    local room=math.max(0,(t.hp or math.huge)-hit.effective)
+    b.ally=(a.ally or 0)+alive*math.min(room,extra)
+    b.control=(b.control or 0)+alive*denial
+    b.futureValue=alive*math.min(math.max(0,room-math.max(0,extra)),follow)
+    return b
+end
+
+function generate(plan,a,t)
+    local items={}
+    if plan.template.rule~=0 or not a.attack.hasMelee then return items end
+    for _,m in ipairs(proposals(plan,a,t)) do
+        local item=branch(plan,a,t,m)
+        if item then
+            items[#items+1]=item
+            if m.maintain and m.cost=="move" and plan.npc.state.swift and has(plan.npc,"rapid grappler")
+                and m.kind=="Damage" then
+                local again=copy(m)
+                again.cost="swift"
+                local combined=copy(item)
+                combined.special=copy(m)
+                combined.special.follow=again
+                local success=MCMStats.compare(plan.cache,plan.npc,a.attack,t,a.scenarios)
+                local once=MCMStats.withDamage(plan.cache,plan.npc,a.attack,t,success)
+                local twice=MCMStats.withDamage(plan.cache,plan.npc,a.attack,t,once)
+                combined.outcome=MCMStats.mix(success,MCMStats.mix(once,twice,again.chance),m.chance)
+                items[#items+1]=combined
+            end
+        end
+    end
+    return items
+end

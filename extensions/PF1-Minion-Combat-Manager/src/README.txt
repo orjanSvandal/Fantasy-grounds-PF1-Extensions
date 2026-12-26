@@ -1,7 +1,7 @@
-PF1 Minion Combat Manager 0.3.2
-Host test build for PFRPG. Enable Map & Geometry Manager 0.8.1, Auto Damage
-1.5.1 and Trigger & Reaction Manager 0.1.4. Add Skill Checks 1.5.0 for
-Acrobatics. Use Auto Damage Always for unattended turns. Open a square-grid
+PF1 Minion Combat Manager 0.4.0
+Host test build for PFRPG. Enable Map & Geometry Manager 0.9.1, Auto Damage
+1.5.1 and Trigger & Reaction Manager 0.1.4. Add Skill Checks 1.6.1 for
+Acrobatics and Feint. Use Auto Damage Always for unattended turns. Open a square-grid
 map and refresh Geometry manually after door or toggleable wall changes.
 Power Words 2.1.0 is optional. Select a template directly in Minion Control.
 Use +N to expand grouped alternatives, including Power Attack and Deadly Aim.
@@ -9,9 +9,19 @@ Geo handles enabled range, firearm Touch AC, cover and flank modifiers.
 M changes hostile NPC control. Semi-automatic and automatic use the same
 tactics. Hover for estimates and route previews. An asterisk marks incomplete
 data. Use Tactics beside the initial dropdown. More choices continues the search.
-Charge preview is statistical only. Check special weapons, terrain, armor,
+Charge remains manual. Check special weapons, terrain, armor,
 conditions and precision effects manually. No live FGU verification yet.
 Pause waits for a safe boundary. Abort or /mcm stop returns manual control.
 Native actions may still finish. A missing timer disables automatic timeouts.
 Use /mcm acro on or /mcm acro off for focused Acrobatics diagnostics.
 Use /mcm debug on or /mcm debug off. See README, DEPENDENCIES and TESTING.
+
+INT selects High, Moderate, Low, Animal or Mindless initially. GM choices
+override this. Defeat means -1 HP. Review migrated settings before use.
+Utility templates consider Acrobatics without a skill threshold. Only
+threatened departures cost extra movement. Inspect risk before confirming.
+Trip, Dirty Trick (Blinded), Feint and Grapple use native rolls. The two
+campaign options for extra replacements and ignoring reverse Trip start off.
+Check special AoO registrations, grapple effects and maneuver modifiers with
+the GM. Movement triggers alone do not authorize standing or maneuver AoOs.
+See SCORING.md and DEPENDENCIES.md in the source package for limits.

@@ -30,6 +30,7 @@ function cancel(reason,failed)
 end
 
 function removed(id)
+    MCMUtility.forget(id)
     local e=live
     if not e or not e.action then return end
     if e.action.target==id then return cancel("Target removed",true) end
@@ -161,6 +162,7 @@ local function finish(e)
         boundary(e,function()
             fresh(e)
             assert(not e.action.target or DB.findNode(e.action.target),"Target removed")
+            MCMUtility.remember(e.action,e.succeeded)
             release(e)
             MCMTurn.log(e,"Advance turn")
             local ok,why=pcall(CombatManager.nextActor)
@@ -169,12 +171,108 @@ local function finish(e)
     end)
 end
 
-local function attack(e,index)
+-- A departure has its own Geo/TRM event. A stand or maneuver has no
+-- departure. Publish the exact PF1 opportunity for registered responders.
+local function provoke(e,phase,source,target,fn)
+    local api=PF1TR.api
+    if not api.publish or not api.has or not api.has("mcm_provoke",phase) then return fn() end
+    stage(e,"Waiting for reactions")
+    local done=false
+    local id,why=api.publish({event="mcm_provoke",phase=phase,source=source,target=target,map=e.npc.map,
+        metadata={kind=e.action.special and e.action.special.kind,execution=e.id}},function(event)
+        if done or live~=e then return end
+        done=true
+        deferred(e,function()
+            assert(not event.cancelled and not event.abort,"Opportunity interrupted")
+            boundary(e,fn)
+        end)
+    end)
+    assert(id,why)
+end
+
+local attack
+local function maneuver(e,n,index,m)
+    local a=e.action
+    if m.provokes and not e.provoked then
+        e.provoked=true
+        return provoke(e,"maneuver",n.id,a.target,function() attack(e,index) end)
+    end
+    local _,t=MCMPlan.recheck(n,a)
+    assert(MCMEconomy.cost(MCMEconomy.state(n,e.spent),m.cost) or
+        m.cost=="replace" and e.spent.full,"Maneuver no longer available")
+    if m.cost=="replace" then MCMEconomy.spend(e.spent,a.attack.full and "full" or "standard")
+    else MCMEconomy.spend(e.spent,m.cost) end
+    e.specialDone=true
+    stage(e,m.kind)
+    local done=false
+    MCMResolve.dispatch(e,n,t,m,function(result)
+        if done or live~=e then return end
+        done,e.cancelCheck=true,nil
+        deferred(e,function()
+            assert(result.status=="resolved" and type(result.success)=="boolean",result.message or result.status)
+            boundary(e,function()
+                local now=fresh(e)
+                assert(MCMActor.opponent(t.id,now.map),"Maneuver target lost")
+                local target=MCMActor.target(t.id,now)
+                stage(e,"Resolving "..m.kind)
+                local applied=false
+                MCMResolve.apply(e,now,target,m,result,function(receipt)
+                    if applied or live~=e then return end
+                    applied,e.cancelCheck=true,nil
+                    deferred(e,function()
+                        assert(receipt.status=="resolved",receipt.message or "Missing result")
+                        e.succeeded=result.success
+                        boundary(e,function()
+                            if result.success and m.follow then
+                                local current=fresh(e)
+                                if MCMEconomy.state(current,e.spent).swift and MCMResolve.held(current,MCMActor.target(t.id)) then
+                                    return maneuver(e,current,index,m.follow)
+                                end
+                            end
+                            local function advance()
+                                if m.alone then return finish(e) end
+                                attack(e,index+(m.cost=="replace" and 1 or 0))
+                            end
+                            if result.success and m.greaterTrip then return provoke(e,"greaterTrip",t.id,n.id,advance) end
+                            advance()
+                        end)
+                    end)
+                end)
+            end)
+        end)
+    end)
+end
+
+attack=function(e,index)
     local a=e.action
     if not a.attack or index>#a.attack.steps then return finish(e) end
     local npc=fresh(e)
     assert(npc.x==a.destination.x and npc.y==a.destination.y,"Unexpected attack position")
+    local targetNode=DB.findNode(a.target)
+    if e.spent.standard and targetNode and ActorHealthManager.isDyingOrDead(targetNode) then
+        -- We reached this boundary only after the previous component and
+        -- its reactions completed. Do not retarget the remaining full attack.
+        MCMTurn.log(e,"Resolved target defeat",a.target)
+        return finish(e)
+    end
     assert(MCMActor.opponent(a.target,npc.map),"Target removed or ineligible")
+    if not MCMEconomy.remaining(npc,e.spent,a.attack) then
+        MCMTurn.log(e,"Remaining action restricted",index)
+        if not e.spent.standard and not e.replanned and npc.state.standard then
+            e.replanned=true
+            npc.state=MCMEconomy.state(npc,e.spent)
+            local plan=MCMPlan.generate(npc,e,e.plan.template)
+            local nextAction=MCMUtility.select(plan)
+            if nextAction and nextAction.attack and not nextAction.path and not nextAction.stand then
+                e.plan,e.action,e.specialDone=plan,nextAction,false
+                return attack(e,1)
+            end
+        end
+        return finish(e)
+    end
+    if a.special and not e.specialDone and a.special.slot==index then return maneuver(e,npc,index,a.special) end
+    MCMEconomy.spend(e.spent,a.attack.full and "full" or "standard")
+    e.spent.slot=index
     local ref,step=MCMPlan.dispatchStep(npc,a,index)
     stage(e,"Attack "..index.."/"..#ref.steps)
     MCMTurn.log(e,"Native dispatch",step.label)
@@ -184,6 +282,8 @@ local function attack(e,index)
         done=true
         deferred(e,function()
             assert(not problem,problem)
+            local target=DB.findNode(a.target) and MCMActor.target(a.target)
+            if target and target.hp and e.startHP and target.hp<e.startHP then e.succeeded=true end
             MCMTurn.log(e,"Auto Damage complete",id)
             boundary(e,function() attack(e,index+1) end)
         end)
@@ -203,7 +303,9 @@ local function move(e,npc)
     local a=e.action
     stage(e,"Movement validation")
     if a.attack then MCMPlan.recheck(npc,a,true) end
-    local budget=assert(npc.speed,"Speed unavailable")
+    local st=MCMEconomy.state(npc,e.spent)
+    assert(MCMEconomy.legal(st,a),"Movement restricted")
+    local budget=st.remaining
     if a.movement=="step" then
         assert(budget>5 and a.attack and a.cost==5,"Invalid five-foot step")
         budget=5
@@ -225,7 +327,10 @@ local function move(e,npc)
         opt.snapshot,opt.safe,opt.conditional=nil,false,nil
     end
     opt.allowed=function(_,event)
-        return active(e) and event.freshness=="valid" and MCMActor.opponent(a.target,npc.map)~=nil
+        local current=MCMEconomy.state(npc,e.spent)
+        local allowance=current.remaining*(a.movement=="double" and 2 or 1)
+        return active(e) and MCMEconomy.legal(current,a) and a.cost<=allowance
+            and event.freshness=="valid" and MCMActor.opponent(a.target,npc.map)~=nil
             and (not a.checks or (event.terrain==1 and event.terrainStatus~="unavailable")),
             "Actor, geometry or target changed"
     end
@@ -257,6 +362,7 @@ local function move(e,npc)
         MCMAcrobatics.release(e)
         deferred(e,function()
             assert(result.status=="completed",result.reason or result.status)
+            MCMEconomy.spend(e.spent,a.movement,a.cost)
             MCMTurn.log(e,"Movement complete",result.cost)
             boundary(e,function()
                 local now=fresh(e)
@@ -305,6 +411,7 @@ end
 
 local function execute(e,a)
     e.action=a
+    e.spent={}
     stage(e,"Action selected")
     if a.checks then MCMTurn.acro(e,"Locked route",a.options.execution.." cost="..a.cost.." checks="..#a.checks) end
     MCMTurn.log(e,"Selected",MCMUI.describe(a).." / "..MCMUI.detail(a))
@@ -313,8 +420,21 @@ local function execute(e,a)
         if a.kind=="end" then return finish(e) end
         assert(MCMPlan.current(e.plan,npc),"Stale plan")
         assert(MCMActor.opponent(a.target,npc.map),"Invalid target")
-        if a.checks then checks(e,1)
-        elseif a.path then move(e,npc) else attack(e,1) end
+        e.startHP=e.plan.byID[a.target].hp
+        MCMResolve.start(npc,a)
+        local function proceed()
+            if a.checks then checks(e,1)
+            elseif a.path then move(e,fresh(e)) else attack(e,1) end
+        end
+        if a.stand then
+            provoke(e,"stand",npc.id,nil,function()
+                stage(e,"Stand up")
+                MCMResolve.stand(fresh(e))
+                MCMEconomy.spend(e.spent,"move")
+                a.stand=nil
+                deferred(e,function() boundary(e,proceed) end)
+            end)
+        else proceed() end
     end)
 end
 
@@ -375,7 +495,7 @@ function start(actor,auto,template)
                 e.plan=MCMPlan.generate(n,e,template)
                 MCMTurn.log(e,"Planning ms",math.floor((os.clock()-startTime)*1000))
                 for _,a in ipairs(e.plan.actions) do MCMTurn.log(e,"Available",MCMUI.describe(a).." / "..MCMUI.detail(a)) end
-                if auto then execute(e,assert(e.plan.actions[1],e.plan.reason or "No supported action"))
+                if auto then execute(e,assert(MCMUtility.select(e.plan),e.plan.reason or "No supported action"))
                 else
                     stage(e,"GM selection")
                     MCMUI.select(e)
