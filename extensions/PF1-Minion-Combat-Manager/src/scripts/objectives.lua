@@ -5,21 +5,21 @@ local function allowed(f,ref)
 end
 
 local function modes(plan)
-    local f,s=plan.template,plan.npc.speed or 0
+    local f,st=plan.template,plan.npc.state
     local list={{kind="stationary",budget=0,policy="normal"}}
-    if s>5 and f.step==1 then list[#list+1]={kind="step",budget=5,policy="normal"} end
-    if s>0 then
+    if (st.step or st.stand and st.speed>5) and f.step==1 then
+        list[#list+1]={kind="step",budget=5,policy="normal"}
+    end
+    if st.remaining>0 and st.walk then
         for _,kind in ipairs({"normal","double"}) do
-            local budget=s*(kind=="double" and 2 or 1)
-            local function add(policy,cost,fast)
-                list[#list+1]={kind=kind,policy=policy,budget=cost,fast=fast}
+            local function add(policy)
+                list[#list+1]={kind=kind,policy=policy,budget=st.remaining*(kind=="double" and 2 or 1)}
             end
-            if f.nearest==0 or f.exposed==0 then add("safe",budget) end
-            if plan.slow and f.nearest==0 then
-                add(plan.slow,budget/2,false)
-                if plan.fast then add(plan.fast,budget,true) end
+            if kind=="normal" or st.full then
+                if f.policy~=2 then add("safe") end
+                if plan.slow then add(plan.slow) end
+                if f.policy~=0 then add("normal") end
             end
-            if f.exposed==1 then add("normal",budget) end
         end
     end
     return list
@@ -31,9 +31,9 @@ local function record(plan,t,ref,m,goal,score,rank,cover,flank,limit,out)
     local o={id=id,target=t.id,profile=ref and ref.key,movement=m.kind,goal=goal,
         budget=m.budget,threatPolicy=m.policy,cover=cover,flanking=flank,maxDistance=limit}
     if goal=="away" then o.targets=plan.ids end
-    if goal=="approach" then o.lookahead=math.max(t.distance,plan.npc.speed*2) end
+    if goal=="approach" then o.lookahead=math.max(t.distance+plan.npc.speed,plan.npc.speed*2) end
     plan.objectives[index]=o
-    plan.meta[id]={index=index,target=t,attack=ref,fast=m.fast,rank=rank,score=score,outcome=out}
+    plan.meta[id]={index=index,target=t,attack=ref,rank=rank,score=score,outcome=out}
 end
 
 -- Prior to search only the live shot has a real anchor. Use its Geo
@@ -49,7 +49,6 @@ local function baseline(plan,t,ref)
             if MCMWeapons.usable(shot) then live[i]=shot else live.valid=false end
         end
     end
-    live.bounds[plan.template.distance]=true
     if plan.npc.sneak then live.bounds[30]=true end
     return live
 end
@@ -85,9 +84,8 @@ function variants(plan,t,ref,scenario)
     local list={}
     for i,feat in ipairs(plan.choices[ref.key]) do
         local out=MCMStats.compare(plan.cache,plan.npc,ref,t,scenario,feat)
-        local priced=(f.sneak==0 and out.base) or out
-        local value=f.damage*priced.expected+f.effective*(priced.effective or 0)+f.kill*(priced.kill or 0)
-        list[i]={outcome=out,feat=feat,index=i,value=f.nearest==1 and i or value}
+        local value=MCMUtility.direct(f,out,plan.base)
+        list[i]={outcome=out,feat=feat,index=i,value=f.rule==2 and i or value}
     end
     if #list>1 then
         table.sort(list,function(a,b) return a.value>b.value or a.value==b.value and a.index<b.index end)
@@ -95,40 +93,35 @@ function variants(plan,t,ref,scenario)
     return list
 end
 
-local grades={{"none",0},{"partial",2},{"any",4}}
 local function attacks(plan,t,ref,m,live)
-    local f,n=plan.template,plan.npc
-    local stationary=m.kind=="stationary"
-    local step=m.kind=="step"
-    if m.kind=="double" or (m.kind=="normal" and (ref.full or f.move==0))
+    local n,f=plan.npc,plan.template
+    local st=n.state
+    local stationary,step=m.kind=="stationary",m.kind=="step"
+    if m.kind=="double" or m.kind=="normal" and (ref.full or f.move==0 or not st.full)
         or live.distance>ref.max+2*m.budget+(ref.hasMelee and 5 or 0) then return end
-    local seek=ref.hasMelee and #plan.partners>0 and not t.noFlank and
-        (f.flank==1 or (f.sneak==1 and n.sneak))
-    for _,d in ipairs(distances(live,ref,m)) do
-        for mask=seek and 1 or 0,0,-1 do
-            local flank=mask==1
-            for _,grade in ipairs(f.cover>0 and grades or {{"any",0}}) do
-                local key=table.concat({t.id,ref.key,grade[2],mask},"/")
-                local best=plan.prices[key]
-                if not best then
-                    best=variants(plan,t,ref,assumptions(live,ref,t,grade[2],flank))[1]
-                    plan.prices[key]=best
-                end
-                local out=best.outcome
-                local score=best.value
-                    -f.near*live.distance/5+(ref.melee and f.melee or f.ranged)-f.cover*grade[2]
-                if not out.unknown and not ref.melee and f.distance>0 then score=score-math.abs(math.min(d,live.distance+2*m.budget)-f.distance)/5 end
-                if m.kind=="normal" then
-                    local risk=m.policy=="safe" and 0 or (m.fast~=nil and .5 or 1)
-                    score=score-f.risk*risk
-                    if live.distance<=ref.max and live.distance>=ref.profile.min then score=score-f.risk*2 end
-                end
-                -- Ties prefer no movement. Without usable stats keep a native
-                -- stationary routine, or a normal single before an unpriced step.
-                local rank=stationary and (ref.full and 1 or 2) or step and (ref.full and 3 or 4) or 5
-                if out.unknown and step and f.nearest==0 then rank=6 end
-                local goal=not out.unknown and not ref.melee and f.distance>0 and not stationary and "furthest" or "minimum"
-                record(plan,t,ref,m,goal,score,rank,grade[1],flank,not ref.melee and d or nil,out)
+    if not (MCMEconomy.weapon(st,ref,false) or st.stand and st.full and MCMEconomy.weapon(st,ref,true)) then return end
+    local function request(goal,grade,flank,d)
+        local key=table.concat({t.id,ref.key,flank and 1 or 0},"/")
+        local v=plan.prices[key]
+        if not v then
+            v=variants(plan,t,ref,assumptions(live,ref,t,0,flank))[1]
+            plan.prices[key]=v
+        end
+        local rank=stationary and (ref.full and 1 or 2) or step and (ref.full and 3 or 4) or 5
+        record(plan,t,ref,m,goal,v.value,rank,grade,flank,d,v.outcome)
+    end
+    if stationary then
+        if live.valid then request("minimum","any",false) end
+        return
+    end
+    request("minimum","any",false)
+    if f.rule==2 and ref.melee then return end
+    if ref.melee and #plan.partners>0 and not t.noFlank then request("minimum","any",true) end
+    if not ref.melee then
+        request("minimum","none",false)
+        for _,limit in ipairs(distances(live,ref,m)) do
+            if f.style~=0 or limit<ref.max then
+                request(f.style==2 and "furthest" or f.style==1 and "closest" or "minimum","any",false,limit)
             end
         end
     end
@@ -137,52 +130,49 @@ end
 function build(plan)
     local f,n=plan.template,plan.npc
     plan.choices,plan.prices={},{}
-    plan.slow=MCMAcrobatics.policy(plan,false)
-    if f.fast==1 then plan.fast=MCMAcrobatics.policy(plan,true) end
+    plan.slow=MCMAcrobatics.policy(plan)
     local movement=modes(plan)
     for _,ref in ipairs(n.attacks) do
         plan.choices[ref.key]=MCMFeats.alternatives(n,ref)
         if allowed(f,ref) then plan.profiles[#plan.profiles+1]=ref.profile end
     end
     for i,t in ipairs(plan.targets) do
+        local approaches={}
         for _,ref in ipairs(n.attacks) do
             if allowed(f,ref) then
                 local live=baseline(plan,t,ref)
                 local hypothetical={}
                 plan.estimates[t.id.."/"..ref.key]=hypothetical
-                for _,kind in ipairs(live.valid and {"normal","denied","touch","flank"} or {}) do
-                    local scenario=assumptions(live,ref,t,0,false)
-                    for _,component in ipairs(scenario) do component[kind]=true end
-                    hypothetical[kind]=MCMStats.compare(plan.cache,n,ref,t,scenario)
-                end
-                if f.charge==1 and ref.melee and not ref.full then
-                    hypothetical.charge=MCMStats.compare(plan.cache,n,ref,t,{charge=true,denied=t.denied})
-                end
-                for _,m in ipairs(movement) do
-                    attacks(plan,t,ref,m,live)
-                    if f.approach==1 and (m.kind=="double" or (f.nearest==0 and m.kind=="normal")) then
-                        local rank=m.kind=="double" and 7 or 8
-                        record(plan,t,ref,m,"approach",-t.distance,rank)
+                if live.valid and live.distance<=ref.max+2*n.state.speed+5 then
+                    local cases={"normal","denied"}
+                    if MCMTurn.debugEnabled() or not ref.melee then cases[#cases+1]="touch" end
+                    if MCMTurn.debugEnabled() or ref.hasMelee and #plan.partners>0 then cases[#cases+1]="flank" end
+                    for _,kind in ipairs(cases) do
+                        local scenario=assumptions(live,ref,t,0,false)
+                        for _,component in ipairs(scenario) do component[kind]=true end
+                        hypothetical[kind]=MCMStats.compare(plan.cache,n,ref,t,scenario)
                     end
                 end
+                local k=table.concat({ref.profile.type,ref.profile.min or 0,ref.max},"/")
+                for _,m in ipairs(movement) do
+                    attacks(plan,t,ref,m,live)
+                    if not approaches[k] and f.approach==1 and (m.kind=="double" or m.kind=="normal") then
+                        record(plan,t,ref,m,"approach",0,m.kind=="double" and 7 or 8)
+                    end
+                end
+                approaches[k]=true
             end
         end
-        if i==1 and f.away==1 then
+        if i==1 and f.away==1 and f.rule==0 then
             for _,m in ipairs(movement) do
-                if m.kind=="normal" or m.kind=="double" then
-                    record(plan,t,nil,m,"away",0,7)
-                end
+                if m.kind=="normal" or m.kind=="double" then record(plan,t,nil,m,"away",0,9) end
             end
         end
     end
     table.sort(plan.objectives,function(x,y)
         local a,b=plan.meta[x.id],plan.meta[y.id]
-        if f.nearest==1 then
-            if a.target~=b.target then return a.target.order<b.target.order end
-        else
-            if (a.rank>=7)~=(b.rank>=7) then return a.rank<7 end
-            if a.score~=b.score then return a.score>b.score end
-        end
+        if (a.rank>=7)~=(b.rank>=7) then return a.rank<7 end
+        if a.score~=b.score then return a.score>b.score end
         if a.rank~=b.rank then return a.rank<b.rank end
         return a.index<b.index
     end)

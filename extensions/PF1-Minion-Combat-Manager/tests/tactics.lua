@@ -40,7 +40,7 @@ local single=estimate()
 approx(single.components[1].hit,.5)
 approx(single.components[1].critical,.05)
 approx(single.expected,1.375)
-approx(single.kill,.45*.5+.05*15/16)
+approx(single.kill,.45*.25+.05*13/16)
 approx(single.effective,.45*2.25+.05*47/16)
 local sneak=estimate({denied=true})
 approx(sneak.expected-sneak.base.expected,.6*3.5)
@@ -59,9 +59,10 @@ ref.steps[2]=component(-5)
 local full=estimate()
 approx(full.components[2].hit,.25)
 approx(full.expected,1.375*1.5)
--- Enumerate non-defeat outcomes with total damage 0, 1, or 2.
+-- Enumerate non-defeat outcomes with total damage 0 through 3.
 local p0,p1,p2=.5,.45/4,.45/4+.05/16
-approx(full.kill,1-((p0+p1+p2)*.75+(p0+p1)*p1/2+p0*p2/2))
+local p3=.45/4+.05*2/16
+approx(full.kill,1-((p0+p1+p2+p3)*.75+(p0+p1+p2)*p1/2+(p0+p1)*p2/2+p0*p3/2))
 local flanked=estimate({flank=true})
 approx(flanked.expected-flanked.base.expected,(.6+.35)*3.5)
 n.effects="dmg: 1d6 precision"
@@ -129,18 +130,19 @@ target.effects,target.hptemp,target.wounds={{label="Flat-footed"}},nil,nil
 assert(actor.sneak.count==2)
 local templates=MCMTemplates
 local template=templates.resolve(actor)
-assert(template.name=="Rogue")
-template.minimum=70
-template.exposed=0
+assert(template.name=="Mindless")
+template=templates.get("Rogue")
+template.persist=7
+template.policy=1
 template.count=1
 node("pf1mcm.custom")
 template=templates.save("Acrobat",template)
-assert(templates.names()[8]=="Acrobat")
+assert(templates.names()[11]=="Acrobat")
 templates.remember(actor,template,true)
 node("second").source=mover.source
-assert(templates.resolve({id="second"}).minimum==70)
+assert(templates.resolve({id="second"}).persist==7)
 templates.remember(actor,templates.get("Mindless"))
-assert(templates.resolve(actor).nearest==1)
+assert(templates.resolve(actor).rule==2)
 templates.remember(actor,nil)
 assert(templates.resolve(actor).name=="Acrobat")
 local calls,cancels,hits,issues,advanced,moved,pending,paused,selection,listener
@@ -223,21 +225,22 @@ assert(a.checks[1].id=="guard1" and a.checks[2].id=="guard2")
 approx(a.checks[1].chance,.9)
 approx(a.checks[2].chance,.8)
 local fast=templates.get("Rogue")
-fast.minimum,fast.exposed=25,0
-put("victim",11,5)
+assert(a.cost==20 and not a.fast)
+put("victim",12,5)
 local sprint=MCMPlan.generate(actor,{id=103,auto=true},fast).actions[1]
 assert(sprint.fast and sprint.checks[1].adjust==10 and sprint.checks[2].adjust==12)
 assert(sprint.cost>actor.speed/2 and sprint.cost<=actor.speed)
-fast.minimum=35
+db.guard1.cmd=100
 local limited=MCMPlan.generate(actor,{id=104,auto=true},fast).actions[1]
-assert(not limited or not limited.fast)
+assert(limited.fast and limited.checks[1].chance==0)
+db.guard1.cmd=15
 put("victim",9,5)
 assert(not g.isCurrent(semi.report))
 semi=MCMPlan.generate(actor,{id=105,auto=false})
 a=semi.actions[1]
 local context=semi.report.context
 MCMPlan.more(semi)
-assert(semi.report.context==context and #semi.actions==3 and #calls==0)
+assert(semi.report.context==context and #semi.groups==2 and #semi.actions>=3 and #calls==0)
 target.hp=20
 assert(not MCMPlan.current(semi,actor))
 target.hp=24
@@ -342,9 +345,9 @@ do
     assert(events.Planning:find("bonus=12") and events["Leave AoO"]:find("chance=90%%"))
     local guard=db.guard1
     guard.cmd=nil
-    assert(not recommendation() and events["Half speed"])
+    assert(recommendation()[1].chance==0)
     guard.cmd=25
-    assert(not recommendation())
+    assert(recommendation()[1].chance==.4)
     guard.cmd=15
     mover.skills=""
     assert(not recommendation() and events.Rejected=="missing Acrobatics modifier")
@@ -427,7 +430,7 @@ assert(attacker.power==3)
 local axe,bow,claws=unpack(attacker.attacks)
 local function best(r,ac,template)
     local settings=templates.get(template or "Standard Melee")
-    local plan={npc=attacker,template=settings,choices={[r.key]=MCMFeats.alternatives(attacker,r)},cache={}}
+    local plan={base=MCMStats.reference(attacker),npc=attacker,template=settings,choices={[r.key]=MCMFeats.alternatives(attacker,r)},cache={}}
     return MCMObjectives.variants(plan,{id="test",ac=ac,hp=100},r,{})[1].feat.key
 end
 assert(best(axe,5)=="Power Attack" and best(axe,26)=="")
@@ -462,7 +465,8 @@ local window=setmetatable({close=function() end},{__index=function(w,k)
     local c={}
     c.setItems=function(items) c.items=items end
     c.setDefaultIndex=function(i) c.default=i end
-    c.setIndex=function(i) c.value=c.items[i] end
+    c.setIndex=function(i) c.value=c.items[i]; c.index=i end
+    c.getIndex=function() return c.index end
     c.refreshDisplay=function() c.display=c.value end
     c.setValue=function(v) c.value=v end
     c.getValue=function() return c.value or 0 end
@@ -474,7 +478,7 @@ local window=setmetatable({close=function() end},{__index=function(w,k)
 end})
 Interface={openWindow=function() return window end}
 MCMUI.configure(mover,false,true)
-assert(window.tactics.items[8]=="Acrobat" and window.tactics.display=="Acrobat" and window.tactics.default==8)
+assert(window.tactics.items[11]=="Acrobat" and window.tactics.display=="Acrobat" and window.tactics.default==11)
 window.tactics.setValue("Ranged")
 MCMUI.pickTemplate("Ranged")
 MCMUI.edit()
@@ -612,7 +616,7 @@ if root then
     window.tactics=c
     MCMUI.configure(mover,false,true)
     assert(displayed=="Defensive" and c.getValue()=="Defensive")
-    c.setIndex(8)
+    c.setIndex(11)
     assert(displayed=="Acrobat")
     MCMUI.edit()
     assert(window.template.display=="Acrobat")

@@ -67,8 +67,9 @@ end
 
 function describe(a)
     if a.kind=="end" then return "End turn" end
-    local text=""
-    if a.movement=="step" then text=a.attack.full and "5 ft step and full attack " or "5 ft step and attack "
+    if a.kind=="stand" then return "Stand up" end
+    local text=a.stand and "Stand up and " or ""
+    if a.movement=="step" then text=text..(a.attack.full and "5 ft step and full attack " or "5 ft step and attack ")
     elseif a.path then text=(a.movement=="double" and "Double move " or "Move ")..a.cost.." ft " end
     if a.attack then
         if a.movement~="step" then
@@ -77,6 +78,14 @@ function describe(a)
         text=text..name(a.target).." with "..a.attack.label
     elseif a.kind=="away" then text=text.."away from opponents"
     else text=text.."towards "..name(a.target) end
+    if a.special then
+        local m=a.special
+        local label=m.kind=="Blind" and "Dirty Trick (Blinded)" or m.kind
+        if m.alone then text=(a.path and "Move "..a.cost.." ft and " or "")..label.." vs "..name(a.target)
+        else text=label.." ("..(m.cost=="replace" and "slot "..m.slot or m.cost)..") + "..text end
+        if m.follow then text=text.." | Rapid Grappler (swift)" end
+        if m.provokes then text=text.." | Provokes" end
+    end
     if a.feat and a.feat.key~="" then text=text.." | "..a.feat.key end
     if a.unknownRisk then text=text.." | Incomplete threats" end
     if a.movementRisk and next(a.movementRisk) then text=text.." | Unsafe - movement AoO" end
@@ -94,6 +103,11 @@ end
 function detail(a)
     if a.kind=="end" then return "Advance without another action" end
     local parts={}
+    if a.score then parts[1]=string.format("Score %.1f",a.score) end
+    if a.special then parts[#parts+1]="Success "..percent(a.special.chance) end
+    if a.loss and a.loss>0 then
+        parts[#parts+1]="HP risk "..percent(a.loss).." / fall "..percent(a.fall)..(a.fallback and " (estimate)" or "")
+    end
     local out=a.outcome
     if out then
         if out.unknown then parts[#parts+1]="Damage and defeat unknown"
@@ -117,13 +131,13 @@ function detail(a)
     if a.path then
         parts[#parts+1]=a.distance.." ft / cost "..a.cost
         if a.checks then
-            parts[#parts+1]=a.fast and "Conditional full speed" or "Conditional half speed"
+            parts[#parts+1]=a.fast and "Conditional full speed" or "Conditional slowed departures"
             for _,c in ipairs(a.checks) do parts[#parts+1]=c.name.." "..percent(c.chance) end
         else parts[#parts+1]=a.safe and "Safe movement" or "Exposed movement" end
     end
     if out then parts[#parts+1]=next(a.attackRisk) and "Attack AoO" or "No attack AoO" end
-    if a.chargePreview then
-        parts[#parts+1]=string.format("Hypothetical charge %.1f dmg (manual)",a.chargePreview)
+    if a.teamPoints and (a.teamPoints~=0 or a.controlPoints~=0 or a.futurePoints~=0) then
+        parts[#parts+1]=string.format("Allies %+.1f / control %+.1f / next %+.1f",a.teamPoints,a.controlPoints,a.futurePoints)
     end
     return table.concat(parts,"  |  ")
 end
@@ -263,10 +277,11 @@ local function showTemplate(t)
     populate(w.template,t)
     for i,f in ipairs(MCMTemplates.fields) do
         local c=w["setting"..i]
-        c.setValue(t[f[1]])
-        c.setTooltipText(f[2].." ("..(f[4] or 0).."-"..f[3]..")")
+        if f[5] then c.setItems(f[5]); c.setIndex(t[f[1]]+1); c.refreshDisplay()
+        else c.setValue(t[f[1]]) end
+        c.setTooltipText((f[6] or f[2])..(f[5] and "" or " ("..(f[4] or 0).."-"..f[3]..")"))
     end
-    w.message.setValue("Higher weights give higher priority. Nearest priority uses Mindless ordering.")
+    w.message.setValue(t.legacy and "Converted 0.3 settings. Check style, persistence and route risk before saving." or "Weights are percentages of a reference turn. Hover a field for details.")
 end
 
 function editTemplate(value)
@@ -288,7 +303,11 @@ function settings(command)
     local function apply()
         local t={name=editor.name}
         for i,f in ipairs(MCMTemplates.fields) do
-            local value=w["setting"..i].getValue()
+            local field=w["setting"..i]
+            local value=field.getValue()
+            if f[5] then
+                for j,label in ipairs(f[5]) do if label==value then value=j-1; break end end
+            end
             assert(value>=(f[4] or 0) and value<=f[3] and value%1==0,"Check "..f[2].." bounds")
             t[f[1]]=value
         end

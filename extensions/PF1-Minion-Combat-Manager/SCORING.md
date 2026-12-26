@@ -1,0 +1,74 @@
+# Tactical scoring in 0.4.0
+
+## Decision order
+
+The host collects the active NPC and opponents, applies conditions, classifies native alternatives, then orders inexpensive objectives. Geo verifies attack positions and paths. Minion rechecks returned component eligibility, prices complete routines and candidate interventions, enforces risk limits, groups alternatives, orders each group and ranks its best member. Selection and execution are separate. The automatic selector is deterministic. End turn has utility zero when all verified utility actions are negative. Missing dependencies, stale positions and failed native work retain manual recovery.
+
+## Score
+
+One reference turn B is the largest expected ordinary native routine against synthetic AC equal to its highest bonus plus nine. Thus the best swing hits on 9+ (60%). Iterative offsets, base damage and critical profiles remain. Optional feats, precision and combat effects stay out of B. With no usable positive routine B defaults to one to keep incomplete alternatives sortable. Actual targets always use their own defenses.
+
+For each component with adjusted attack bonus b, AC c and minimum threat face r, use h = clamp((21+b−c)/20, .05, .95). Confirmed critical probability is min(h,(21−r)/20) times the confirmation hit probability. Multiply both hit and critical mass by visibility. Mix misses, normal damage and critical damage, integrating supported modifier dice. Convolve all components. Extra precision dice enter qualifying hits once. Feat variants use the complete routine. Primary, secondary, off-hand and two-handed differences remain in the existing feat adapter.
+
+Let H be remaining HP including temporary HP. X is the uncapped mean after mitigation. Y = E[min(damage,H)]. The absorbing bin is H+1, so p = Pr(damage ≥ H+1). Exactly zero HP contributes no defeat probability. Missing HP has no defeat award. For a maneuver, mix the success and failure distributions before computing the defeat response.
+
+Use fractions for all percentages. With s = 1 − Pr(fall before completing), p′ = s p and g(q) = q min(1,q/τ), utility is
+
+    U = 100 [ s ((1−η) X + η Y)/B + K g(p′)
+              + s ( Z + (T A + C E + J)/B ) − R L − P W ]
+
+* A estimates incremental allied effective damage in the initiative window, including supported standing opportunities and losses to allied ranged attacks against prone targets. E estimates the reduction in the best enemy response. For conditions, the successful, surviving branch weights the difference. A lost move and lost full attack are represented by the same output difference. J is incremental own follow-up at the next opportunity. Current routine follow-ups are already in X and Y.
+* Z starts at S times the change in position index. Ranged uses x/(x+v) where x is the nonnegative distance beyond the nearest operative enemy's reach and v its available speed, with a five-foot floor and actor speed fallback. Melee uses v/(v+c) where c is the Geo approach cost. A moving shot estimates remaining c from the footprint distance change once a route exists. Adaptive has no style term. Same-direction position, forecast defense and own follow-up benefits use the larger magnitude where they overlap. Range penalties are already in damage.
+* W is the fraction of three switches made. Leaving a legal engagement for a target outside reach, leaving the previous still-available opponent and changing a still-available successful action family each cost a third. Session memory updates on completion. A previous target that is no longer attackable adds no target or family penalty.
+* L = E[min(incoming,own HP)] / own HP. Incoming damage convolves each eligible opportunity distribution with zero for successful Acrobatics. The upper bin gives the chance of reaching −1. Apply the fall ceiling before ranking. The same opponent normally receives one departure opportunity per movement. CT limits also cap additional provocations.
+* Raw sorts on X alone, subject to safety and legality. Nearest sorts by minimum verified route cost to an attack position, including the full future cost of a truncated approach. Ties use stable target identity. Within that target use stationary full/single, step full/single, moving single and approach. Unknown damage can demote an unpriced step. Neither strict rule uses utility bonuses.
+
+## Priority table
+
+| Control | Values | Meaning |
+|---|---|---|
+| Target rule | Utility, Raw damage, Nearest | Strict ordering policy |
+| Damage efficiency η | 0–100 | Share of HP-capped damage |
+| Defeat value K | 0–200 | Percent of one reference turn per certain defeat |
+| Defeat threshold τ | 1–100 | Probability where the quadratic response becomes linear |
+| Persistence P | 0–100 | Maximum switching cost |
+| Combat style | Adaptive, Melee, Ranged | Selects position index |
+| Style strength S | 0–100 | Weight of a full position change |
+| Route policy | Strict safe, Calculated, Free | Strict requires safe departures. Calculated also requests detours. Free prioritizes ordinary paths. |
+| Max fall risk | 0–100 | Hard ceiling across estimated provocations |
+| Self protection R | 0–300 | Cost for losing all current HP |
+| Teamwork T | 0–100 | Share of incremental allied output |
+| Control C | 0–100 | Share of incremental enemy denial |
+| Forecast | Now, Response, Next turn | Direct only, plus allies and enemy response, plus own next opportunity |
+
+Eight independent permissions default on for single attacks, full attacks, five-foot steps, move and attack, approach, move away, melee and ranged. Visible groups defaults to 5, range 1–20. This display limit cannot reduce the automatic search budget.
+
+| Template | Rule | η | K | τ | P | Style | S | Route | Fall | R | T | C | Forecast |
+|---|---|---:|---:|---:|---:|---|---:|---|---:|---:|---:|---:|---|
+| High | Utility | 100 | 95 | 60 | 6 | Adaptive | 0 | Calculated | 12 | 100 | 85 | 90 | Next turn |
+| Moderate | Utility | 65 | 35 | 70 | 30 | Melee | 20 | Calculated | 15 | 100 | 35 | 40 | Response |
+| Low | Utility | 15 | 8 | 85 | 75 | Melee | 20 | Calculated | 20 | 80 | 5 | 10 | Response |
+| Animal | Raw | 0 | 0 | 70 | 0 | Adaptive | 0 | Strict safe | 0 | 0 | 0 | 0 | Now |
+| Mindless | Nearest | 0 | 0 | 70 | 0 | Adaptive | 0 | Free | 100 | 0 | 0 | 0 | Now |
+| Rogue | Utility | 90 | 65 | 65 | 12 | Adaptive | 0 | Calculated | 10 | 110 | 70 | 65 | Next turn |
+| Ranged | Utility | 75 | 45 | 70 | 15 | Ranged | 80 | Calculated | 8 | 120 | 30 | 45 | Response |
+| Skirmisher | Utility | 70 | 40 | 70 | 10 | Ranged | 95 | Calculated | 12 | 110 | 30 | 45 | Next turn |
+| Defensive | Utility | 85 | 35 | 75 | 25 | Adaptive | 0 | Strict safe | 5 | 180 | 60 | 90 | Response |
+| Aggressive | Utility | 35 | 55 | 60 | 10 | Melee | 55 | Calculated | 30 | 45 | 15 | 20 | Response |
+
+Migration retains the eight permissions and choice count. The legacy effective share becomes η. K is estimated using B₀ = 10 and the sum of old damage weights. When both were zero, preset defaults apply. The melee minus ranged preference sets style and its absolute magnitude times ten sets strength. Nearest and disabled exposure preserve strict rules. Other values come from the closest preset. Review old proximity, minimum skill, preferred distance, cover, charge, precision and flank settings as they no longer have individual controls.
+
+## Worked checks
+
+* At 3 HP a 1d4 weapon hitting 50% with 5% confirmed double critical has X = 1.375 and Y = 1.159375. Defeat requires 4 damage. Its probability is .45/4 + .05 × 13/16 = .153125.
+* High with B = 10 compares Y = 3 and p = .9 against Y = 10 and p = 0. Scores are 115.5 and 100. At p = .3 the first drops to 44.25. An Animal compares raw means alone, even if most damage would be overkill.
+* Scale B and ordinary damage tenfold with unchanged probabilities and the same relative result follows. A switch from 6 to 11 effective damage at B = 10 with all three persistence indicators scores 80 against 60 for Moderate and 35 against 60 for Low.
+* A safe step increasing excess range from 0 to 5 against speed 30 gains 80 × 5/35 = 11.43 points for Ranged. A lost iterative worth 2 at B = 10 costs 20 points. The step retaining the routine wins if otherwise equivalent.
+* One 5 ft threatened departure on a 15 ft route costs 20 ft. At +12 vs CMD 15 the success estimate is 90%. A 30 ft route with that departure needs full speed, DC 25 and 40%. A 25% exposure to equal chances of 10 or 11 damage at 10 HP gives L = .25 and fall = .125. The High limit rejects that route.
+* A Trip with 70% success, no defeat and 6 extra allied HP plus 4 denied HP contributes 100 × .7 × (.85 × 6 + .90 × 4)/10 = 60.9 High points before the lost attack, backfire and risk. An already prone target offers no Trip. Staggered targets cannot stand and attack, and may elect to fight prone. Compare that response before crediting denial.
+
+## Bounds and approximations
+
+One planning context owns member, effect, shot, distribution, reaction and response caches. The initial Geo request asks for 16–64 distinct rows (two per opponent for utility/raw or four for nearest, within those bounds) and up to 4096 search states per tree. More choices reuses compatible contexts. One intervention is priced per routine, limited to the first three and final melee slots, plus an eligible Rapid Grappler follow-up. No multi-round tree or speculative skill dispatch is used.
+
+Forecasts compare known ordinary routines, currently available reactions, footprint bands, movement and a bounded charge check. Enemy repositioning after hypothetical moves, exact cover along future responses, unknown initiative ties, opposing resource choices, player actions already spent outside Minion and shared opportunities are estimates. Ally differences are aggregated against remaining HP instead of simulating every ally's rolls. A projected approach discounts the next attack by relative movement speeds. Grapple uses concentration against 10 + grappler CMB + available spell level, with zero for an unknown level, and a one-reference-turn spell proxy when weapon output is lower. Unknown concentration and escape probabilities use 50%. These heuristics change the ranking only.

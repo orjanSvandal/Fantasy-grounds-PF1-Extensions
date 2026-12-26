@@ -10,7 +10,13 @@ end
 local function collect(n,template,e)
     local plan={npc=n,template=template,owner=e,partners=partners(n),targets={},byID={},ids={},cache={},
         profiles={},objectives={},meta={},estimates={},actions={},seen={},cursor=0,groups={},groupIndex={}}
-    local parts={n.id,n.effectKey,tostring(n.hp),n.feats,tostring(n.power),tostring(n.speed),tostring(n.acrobatics),tostring(n.restricted),
+    plan.rules=MCMEconomy.options()
+    plan.pool,plan.inReach,plan.canHit,plan.families,plan.meleeCosts,plan.costs={},{},{},{},{},{}
+    plan.self=MCMActor.target(n.id)
+    plan.self.attacks=n.attacks
+    local parts={tostring(plan.rules.replace),tostring(plan.rules.noBackfire),tostring(n.cmb),tostring(n.bluff),
+        n.feintTarget or "",n.id,n.effectKey,tostring(n.hp),n.feats,tostring(n.power),tostring(n.speed),
+        tostring(n.acrobatics),tostring(n.restricted),tostring(n.temporary),tostring(n.init),tostring(plan.self.ac),tostring(plan.self.sizeCategory),
         tostring(n.intelligence),n.sneak and n.sneak.count.."d"..n.sneak.sides or "",table.concat(plan.partners,",")}
     for _,r in ipairs(n.entries) do parts[#parts+1]=r.key..r.line end
     for _,ref in ipairs(n.attacks) do
@@ -29,9 +35,15 @@ local function collect(n,template,e)
     for i,t in ipairs(plan.targets) do
         t.order=i
         plan.ids[i]=t.id
-        for _,k in ipairs({"id","distance","hp","ac","flat","touch","cmd","effectKey","uncanny","blindFight","conceal","noFlank","noPrecision","noCrit","dr","denied"}) do
+        local node=DB.findNode(t.id)
+        parts[#parts+1]=tostring(DB.getValue(node,"aoo",0)).."/"..tostring(DB.getValue(node,"aoomax",1))
+        for _,k in ipairs({"id","distance","sizeCategory","caster","speed","feats","traits","bab","sense","wis","init","hp","ac","flat","touch","cmd","effectKey","uncanny","blindFight","conceal","noFlank","noPrecision","noCrit","dr","denied"}) do
             parts[#parts+1]=tostring(t[k])
         end
+    end
+    for _,id in ipairs(plan.partners) do
+        local ally=MCMActor.target(id)
+        parts[#parts+1]=ally.effectKey..tostring(ally.hp)..tostring(ally.init)
     end
     plan.signature=table.concat(parts,"|")
     return plan
@@ -86,6 +98,11 @@ local function details(n,ref,t,destination,allies,cache,candidate)
         penalty=math.min(penalty,scenarios[i].penalty)
         for key,data in pairs(r.attackExposure or {}) do risks[key]=data end
     end
+    if n.feintTarget==t.id then
+        for i,p in ipairs(ref.profiles) do
+            if p.type=="melee" then scenarios[i].denied=true; break end
+        end
+    end
     return scenarios,worst,flank,penalty,risks
 end
 
@@ -122,6 +139,11 @@ function dispatchStep(n,a,index)
     local penalty=automatic("PF1MG_RANGE",n) and 0 or s.penalty
     step.attack.modifier=step.attack.modifier+penalty-cover+(flank and 2 or 0)
     MCMFeats.apply(n,a,ref,index)
+    if a.feinted and ref.profiles[index].type=="melee" then
+        s.denied=true
+        step.attack.label=(step.attack.label or "").." [CA]"
+        if not a.extended then a.feinted=nil end
+    end
     if MCMStats.precision(n,ref,index,t,s,fx) then
         local clauses=step.damage.clauses
         local dice={}
@@ -149,88 +171,150 @@ local function materialize(plan,r)
     local a={actor=n.id,target=t.id,attack=ref,kind=kind,movement=r.kind,options=r.options,
         destination=r.destination,path=move and r.path or nil,snapshot=plan.report,cost=r.cost,distance=r.distance,
         movementRisk=r.movementExposure,safe=not next(r.movementExposure) and not next(r.conditionalExposure)}
-    if meta.fast~=nil then
-        a.checks=MCMAcrobatics.requirements(plan,r,meta.fast)
-        if not a.checks then return end
-        a.fast=meta.fast
-    end
-    if ref then
-        local s
-        s,a.cover,a.flank,a.penalty,a.attackRisk=details(n,ref,t,r.destination,plan.partners,plan.cache,r)
-        if not s then return end
-        a.variants=MCMObjectives.variants(plan,t,ref,s)
-        a.scenarios=s
-        local preview=plan.estimates[t.id.."/"..ref.key].charge
-        if preview and not preview.unknown then a.chargePreview=preview.expected end
-    end
-    local key={t.id,kind,r.kind,ref and ref.key or "",tostring(a.fast)}
+    a.rank,a.meleeGoal=meta.rank,meta.attack and meta.attack.hasMelee
+    a.routeCost=r.future and r.future.cost or r.cost
+    local key={t.id,kind,r.kind,meta.attack and meta.attack.key or ""}
     for _,p in ipairs(r.path) do key[#key+1]=p.x..","..p.y end
     local signature=table.concat(key,"/")
-    if plan.seen[signature] then
-        if a.checks then MCMTurn.acro(plan.owner,"Duplicate route",r.id) end
-        return
+    if plan.seen[signature] then return end
+    if not MCMDanger.prepare(plan,a,r) then return end
+    if not ref and r.future and plan.template.horizon==2 then
+        local nextS=details(n,meta.attack,t,r.future.destination,plan.partners,plan.cache)
+        if nextS then
+            local nextOut=MCMStats.compare(plan.cache,n,meta.attack,t,nextS)
+            local remaining=math.max(0,r.future.cost-r.cost)
+            if remaining<=n.state.speed and (not meta.attack.full or remaining==0) then
+                a.futureValue=(nextOut.effective or 0)*n.state.speed/(n.state.speed+t.state.speed)
+            end
+        end
+    end
+    if ref then
+        a.scenarios,a.cover,a.flank,a.penalty,a.attackRisk=details(n,ref,t,r.destination,plan.partners,plan.cache,r)
+        if not a.scenarios then return end
+        a.family=ref.profiles[1].name
+        a.partners=r.partners
     end
     plan.seen[signature]=true
     return a
 end
 
-local function append(plan,a)
-    local key=a.target.."/"..(a.attack and a.attack.key or a.kind.."/"..a.movement)
-    if a.attack and a.movement=="normal" then key=key.."/move" end
-    local group=plan.groupIndex[key]
-    if not group then
-        group={key=key,indices={}}
-        plan.groupIndex[key]=group
-        plan.groups[#plan.groups+1]=group
+local function clone(x)
+    local y={}
+    for k,v in pairs(x) do y[k]=v end
+    return y
+end
+
+local function admit(plan,a)
+    if not MCMEconomy.legal(plan.npc.state,a) or not MCMDanger.estimate(plan,a) then return end
+    local id=a.target
+    if a.routeCost and a.kind~="away" then
+        plan.costs[id]=math.min(plan.costs[id] or math.huge,a.routeCost)
+        if a.meleeGoal then plan.meleeCosts[id]=math.min(plan.meleeCosts[id] or math.huge,a.routeCost) end
     end
-    if a.checks and MCMTurn.traceAcro() then
-        MCMTurn.acro(plan.owner,"Recommendation",key.." position="..(#group.indices+1).." checks="..#a.checks)
+    if a.attack then
+        plan.canHit[id],plan.families[a.family]=true,true
+        if not a.path and a.attack.hasMelee then plan.engaged,plan.inReach[id]=true,true end
     end
-    local variants=a.variants or {{}}
-    a.variants=nil
-    for _,v in ipairs(variants) do
-        local item={}
-        for k,value in pairs(a) do item[k]=value end
-        item.feat,item.outcome,item.power=v.feat,v.outcome,plan.npc.power
-        plan.actions[#plan.actions+1]=item
-        group.indices[#group.indices+1]=#plan.actions
-        if plan.owner.auto then break end
+    a.serial=#plan.pool+1
+    a.order=a.order or 1
+    plan.pool[a.serial]=a
+end
+
+local function price(plan,a)
+    local ref,n=a.attack,plan.npc
+    if not ref then
+        if a.kind=="approach" and plan.canHit[a.target] and (not a.meleeGoal or plan.meleeCosts[a.target]) then return end
+        return admit(plan,a)
     end
+    if not MCMEconomy.legal(n.state,a) then return end
+    local t=plan.byID[a.target]
+    local variants=MCMObjectives.variants(plan,t,ref,a.scenarios)
+    MCMSpecial.position(plan,a,t)
+    for i,v in ipairs(variants) do
+        local item=clone(a)
+        item.order,item.feat,item.outcome,item.power=i,v.feat,v.outcome,n.power
+        if v.outcome.unknown and a.movement=="step" then item.rank=6 end
+        admit(plan,item)
+    end
+    for _,item in ipairs(MCMSpecial.generate(plan,a,t)) do admit(plan,item) end
+end
+
+local function expand(plan,a)
+    price(plan,a)
+    if a.attack and not a.attack.full and plan.npc.state.stand and plan.npc.state.full then
+        local b=clone(a)
+        b.stand,b.scenarios=true,{}
+        for i,v in ipairs(a.scenarios) do
+            local s=clone(v)
+            if a.attack.profiles[i].type=="melee" then s.penalty=s.penalty+4 end
+            b.scenarios[i]=s
+        end
+        price(plan,b)
+    end
+end
+
+local function rank(plan,total)
+    local groups,index={},{}
+    for _,item in ipairs(plan.pool) do
+        item.score=MCMUtility.score(plan,item)
+        local key=item.target.."/"..(item.attack and item.attack.key or item.kind.."/"..item.movement)
+        if item.attack and item.movement=="normal" then key=key.."/move" end
+        if item.special then key=key.."/"..item.special.kind end
+        local g=index[key]
+        if not g then g={key=key,items={},indices={}}; groups[#groups+1]=g; index[key]=g end
+        g.items[#g.items+1]=item
+    end
+    local function better(x,y) return MCMUtility.better(plan,x,y) end
+    for _,g in ipairs(groups) do table.sort(g.items,better) end
+    table.sort(groups,function(x,y) return better(x.items[1],y.items[1]) end)
+    plan.actions,plan.groups={},{}
+    for i=1,math.min(total,#groups) do
+        local g=groups[i]
+        plan.groups[i]=g
+        for _,item in ipairs(g.items) do
+            plan.actions[#plan.actions+1]=item
+            g.indices[#g.indices+1]=#plan.actions
+            if item.checks then MCMTurn.acro(plan.owner,"Recommendation",g.key.." checks="..#item.checks) end
+            if plan.owner.auto then break end
+        end
+    end
+    return #groups>total
 end
 
 local function fill(plan,total)
     local report=plan.report
-    while report do
-        while plan.cursor<#report.results and #plan.groups<total do
-            plan.cursor=plan.cursor+1
-            local row=report.results[plan.cursor]
-            local a=materialize(plan,row)
-            MCMTurn.log(plan.owner,"Geometry "..row.id,a and a.kind or "incompatible or duplicate")
-            if a then append(plan,a) end
-        end
-        if #plan.groups>=total or report.complete or report.status=="inconclusive" then break end
-        report=assert(PF1MapGeometry.continueTactical(report.context,#report.results+total-#plan.groups))
-        plan.report=report
+    while report and plan.cursor<#report.results do
+        plan.cursor=plan.cursor+1
+        local row=report.results[plan.cursor]
+        local a=materialize(plan,row)
+        if a then expand(plan,a) end
     end
-    if MCMTurn.traceAcro() and plan.slow then
-        local requested,shown=0,0
-        for _,o in ipairs(plan.objectives) do
-            if type(o.threatPolicy)=="function" then requested=requested+1 end
-        end
-        for _,a in ipairs(plan.actions) do if a.checks then shown=shown+1 end end
-        local stop=not report and "no objectives" or report.reason or
-            (#plan.groups>=total and "recommendation limit" or "search exhausted")
-        MCMTurn.acro(plan.owner,"Search",string.format("conditional objectives=%d recommendations=%d %s",requested,shown,stop))
+    -- A page can consist entirely of rows rejected by local legality/risk.
+    -- Give the same cursor one additional bounded page in both modes.
+    if #plan.pool==0 and report and not report.complete and not report.reason and not plan.extended then
+        plan.extended=true
+        plan.report=assert(PF1MapGeometry.continueTactical(report.context,#report.results+16))
+        return fill(plan,total)
     end
     plan.reason=report and report.reason
-    plan.more=report and not report.complete and not report.reason
+    plan.more=rank(plan,total) or report and not report.complete and not report.reason
+    if plan.slow then MCMTurn.acro(plan.owner,"Search","rows="..plan.cursor.." alternatives="..#plan.pool) end
     if plan.reason then MCMTurn.log(plan.owner,"Search inconclusive",plan.reason) end
-    if not plan.owner.auto then plan.actions[#plan.actions+1]={actor=plan.npc.id,kind="end",cost=0} end
+    if plan.owner.auto and plan.template.rule==0 and plan.actions[1] and plan.actions[1].score<0 then
+        plan.actions={}
+    end
+    if not plan.owner.auto or #plan.actions==0 and (report and report.freshness=="valid" or
+        not report and (#plan.npc.attacks>0 or plan.npc.state.blocked)) then
+        plan.actions[#plan.actions+1]={actor=plan.npc.id,kind="end",cost=0}
+    end
 end
 
 function more(plan)
     if not plan.more then return end
-    table.remove(plan.actions)
+    local r=plan.report
+    if r and not r.complete and not r.reason then
+        plan.report=assert(PF1MapGeometry.continueTactical(r.context,#r.results+plan.template.count))
+    end
     fill(plan,#plan.groups+plan.template.count)
 end
 
@@ -247,11 +331,16 @@ function generate(n,e,template)
     for _,t in ipairs(plan.targets) do
         MCMTurn.log(e,t.id,"AC "..tostring(t.ac).." HP "..tostring(t.hp).." CMD "..tostring(t.cmd))
     end
+    plan.base=MCMStats.reference(n)
     MCMObjectives.build(plan)
+    if n.state.stand and plan.targets[1] and EffectManager and EffectManager.removeCondition then
+        admit(plan,{actor=n.id,target=plan.targets[1].id,stand=true,kind="stand",movement="stationary",
+            rank=9,cost=0,defense=0})
+    end
     local total=e.auto and 1 or f.count
     if #plan.objectives>0 then
-        local options={speed=n.speed or 0,objectives=plan.objectives,profiles=plan.profiles,
-            partners=plan.partners,maxUniqueResults=total,execution="mcm/"..e.id}
+        local options={speed=n.state.speed,objectives=plan.objectives,profiles=plan.profiles,
+            partners=plan.partners,maxUniqueResults=math.min(64,math.max(16,#plan.targets*(f.rule==2 and 4 or 2))),maxStates=4096,execution="mcm/"..e.id}
         if MCMTurn.debugEnabled() then
             for key,outcomes in pairs(plan.estimates) do
                 for kind,value in pairs(outcomes) do

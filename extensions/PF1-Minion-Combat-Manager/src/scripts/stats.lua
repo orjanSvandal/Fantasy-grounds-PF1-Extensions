@@ -183,15 +183,20 @@ end
 
 function evaluate(ctx,n,ref,t,scenarios,without,feat)
     ctx.dice,ctx.parts=ctx.dice or {},ctx.parts or {}
-    local cap=t.hp or math.huge
+    local cap=t.hp and t.hp+1 or math.huge
     local out={components={},distribution={[0]=1},expected=0,partial=t.partial or not t.hp or (n.effects or "")~=""}
     for i=1,#ref.steps do
         local s=scenarios[i] or scenarios
-        local fx=MCMEffects.snapshot(ctx,n,t,ref.profiles[i])
-        local bonus,ambiguous=precision(n,ref,i,t,s,fx)
-        if ambiguous then out.partial=true; out.ambiguous=true end
-        bonus=bonus and not without
-        local c=component(ctx,n,ref,t,i,s,bonus,fx,feat)
+        local c,bonus,ambiguous
+        if s.skip then
+            c={hit=0,critical=0,mean=0,damage={[0]=1}}
+        else
+            local fx=MCMEffects.snapshot(ctx,n,t,ref.profiles[i])
+            bonus,ambiguous=precision(n,ref,i,t,s,fx)
+            if ambiguous then out.partial=true; out.ambiguous=true end
+            bonus=bonus and not without
+            c=component(ctx,n,ref,t,i,s,bonus,fx,feat)
+        end
         if not c then out.unknown=true; out.partial=true; return out end
         out.components[i]=c
         out.sneak=out.sneak or bonus
@@ -201,6 +206,7 @@ function evaluate(ctx,n,ref,t,scenarios,without,feat)
     end
     out.effective=mean(out.distribution)
     out.kill=t.hp and (out.distribution[cap] or 0)
+    out.effective=out.effective-(out.kill or 0)
     return out
 end
 
@@ -210,7 +216,7 @@ function compare(ctx,n,ref,t,scenarios,feat)
     for i,p in ipairs(ref.profiles) do
         local s=scenarios[i] or scenarios
         parts[#parts+1]=table.concat({s.denied and 1 or 0,s.touch and 1 or 0,s.flank and 1 or 0,
-            s.charge and 1 or 0,s.cover or 0,s.penalty or 0,
+            s.skip and 1 or 0,s.charge and 1 or 0,s.cover or 0,s.penalty or 0,
             p.type=="ranged" and s.distance and s.distance<=30 and 1 or 0},",")
     end
     local key=table.concat(parts,"/")
@@ -219,4 +225,54 @@ function compare(ctx,n,ref,t,scenarios,feat)
     if n.sneak and outcome.sneak then outcome.base=evaluate(ctx,n,ref,t,scenarios,true,feat) end
     ctx.outcomes[key]=outcome
     return outcome
+end
+
+-- A fixed baseline for the whole decision. Never substitute this AC for a target.
+function reference(n)
+    local best,ctx=0,{}
+    local neutral={id="reference",effects=""}
+    for _,ref in ipairs(n.attacks or {}) do
+        local top
+        for _,step in ipairs(ref.steps) do
+            local b=tonumber(step.attack.modifier)
+            if b then top=math.max(top or b,b) end
+        end
+        if top then
+            local t={id="base/"..ref.key,ac=top+9,touch=top+9}
+            local out=evaluate(ctx,neutral,ref,t,{},true)
+            if not out.unknown then best=math.max(best,out.expected) end
+        end
+    end
+    return best>0 and best or 1
+end
+
+function incoming(distributions,hp)
+    local total={[0]=1}
+    for _,v in ipairs(distributions) do
+        local d={[0]=1-v.chance}
+        add(d,v.damage,v.chance)
+        total=combine(total,d,hp+1)
+    end
+    local fall=total[hp+1] or 0
+    return (mean(total)-fall)/math.max(1,hp),fall,total
+end
+
+function mix(a,b,p)
+    local d={}
+    add(d,a.distribution,1-p)
+    add(d,b.distribution,p)
+    return {expected=a.expected*(1-p)+b.expected*p,effective=a.effective*(1-p)+b.effective*p,
+        kill=a.kill and b.kill and a.kill*(1-p)+b.kill*p,distribution=d,
+        sneak=a.sneak or b.sneak,partial=a.partial or b.partial}
+end
+
+-- Grapple damage has no second attack roll and cannot critically hit.
+function withDamage(ctx,n,ref,t,prior)
+    local fx=MCMEffects.snapshot(ctx,n,t,ref.profiles[1])
+    local d=damage(ctx.dice,ref.steps[1],false,nil,fx,0)
+    if not d then return end
+    local cap=t.hp and t.hp+1 or math.huge
+    local dist=combine(prior.distribution,d,cap)
+    local kill=t.hp and (dist[cap] or 0)
+    return {expected=prior.expected+mean(d),effective=mean(dist)-(kill or 0),distribution=dist,kill=kill}
 end
