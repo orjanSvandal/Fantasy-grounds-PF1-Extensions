@@ -1,15 +1,25 @@
 # Combat Rewind
 
-Current version: 1.4.2
+Current version: 1.5.0
 
 Copy the .ext to the Fantasy Grounds data folder under `extensions/`. Replace any earlier copy before enabling it. See [installation](../../README.md#installation).
 
-Enable **Feature: PF1 Combat Rewind** in PFRPG or 3.5E. Open the rewind menu from the GM Combat Tracker, a configured spell Cast action, or `/rewind`. Rewind to one of the available recent initiative snapshots. The host can approve requests, with Ask and Auto choices in Options.
+Enable **Feature: PF1 Combat Rewind** in PFRPG or 3.5E. Open the rewind menu from the GM Combat Tracker, a configured spell Cast action, or `/rewind`. Choose a recent initiative checkpoint. The host holds history and offers in memory. No other extension is required.
 
-The host holds recent history and pending offers in memory. Snapshots capture selected combat state including initiative, health, effects, token position and spell resources. Cast configuration uses `pf1rw_*` fields, approval uses `PF1RW_APPROVAL`, and player requests use a character-sheet field and out-of-band messages. The snapshot is limited to the fields implemented in `manager_rewind_state.lua`.
+## Before approving
 
-The extension wraps `CombatManager.onInitChangeEvent`, `CombatManager.onTurnStartEvent` and `SpellManager.onSpellAction`, and observes Combat Tracker round and active updates. It registers its own rewind result handler. No other extension is required. Spell Targeting excludes rewind Cast actions via `pf1rw_cast`. No public extension API is documented. Test overlapping initiative and resource handlers on a disposable campaign.
+**Only rewind between completed actions.** Pause new input on every peer. Ask players to confirm they have no outstanding actions. The host cannot inspect all remote dice, map previews or deferred callbacks.
 
-## Host restoration query
+1. Finish rolls, opposed checks, attacks, damage, saves, effects, linked actions and Cast follow-ups, including player responses. Let all results and receipts arrive. Cancel remaining manual rolls in their own windows.
+2. Resolve both GM and player reactions, including children. Check `/trpending`. Let the original action finish after a decline. Use [Trigger Manager recovery](../PF1-Trigger-Reaction-Manager/README.md) only for the operation it supports.
+3. Finish Full Attacks or cancel the sequence in Auto Damage (`/autofullattack stop` on the executing peer). Resolve any confirmation or new-target choice. Let already dispatched rolls finish. Release external leases. Clearing a data context alone cannot recall dice.
+4. Finish or abort Minion turns (`/mcm stop`), including paused choices, maneuvers and Acrobatics. Wait for the executor's remaining work. Finish or cancel guided movement through its controller and accept or cancel native planned movement. Release temporary threat restrictions through their owners.
+5. Finish or dismiss every targeting, teleport, placement and wall preview, including pending destinations and GM decisions. Finish checks started through the Skill Checks API or have their caller cancel them. Wait for independent effects and messages.
 
-From 1.4.2, optional observers can call `PF1CombatRewind.isRestoring()` on the host. It returns true during synchronous checkpoint application, rollback and turn-start replay. The query exposes no snapshots and does not cover dice or callbacks delivered later. Combat Rewind has no dependency on Trigger & Reaction Manager.
+If uncertain, decline and retry when idle. The host checks observable work again at approval. A rejected request leaves gameplay and costs alone. The GM always reviews their own requests. Automatic player approval remains available standalone. With Auto Damage, Power Words, Skill Checks, Spell Targeting, Geometry Manager or Minion loaded, player requests require GM review even with Automatic selected. These providers have work the host cannot fully query. The option itself stays unchanged.
+
+## Scope
+
+Checkpoints cover the same tracker roster, health, effects and targets, initiative, selected resources, existing tokens and supported reaction and geometry state. Retain token IDs and open the same maps. Restore original wall panel selections before rewinding. Changes to the CT roster, some mounted states and missing records can prevent rewind. Displaced or replaced ordinary tokens still require manual placement. Wall records, map layers and native sight are outside the checkpoint.
+
+See the [host API](API.md), [compatibility report, manual checks and provider priorities](COMPATIBILITY.md) and [changelog](CHANGELOG.md).

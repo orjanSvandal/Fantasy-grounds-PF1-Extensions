@@ -19,7 +19,7 @@ function loadMenu(view)
     tTurns, tCosts = {}, { ["No automatic cost"] = 0 }
     local turns, costs = {}, { "No automatic cost" }
     local focusedTurn
-    for _, choice in ipairs(view.order) do
+    for _, choice in PF1RewindState.ordered(view.order) do
         local label = choice.name
         if type(label) == "string" and type(choice.id) == "string" then
             local suffix, n = label, 2
@@ -29,7 +29,7 @@ function loadMenu(view)
             if choice.id == view.focus and (locked or choice.id ~= view.current) then focusedTurn = suffix end
         end
     end
-    for index, cost in ipairs(view.costs) do
+    for index, cost in PF1RewindState.ordered(view.costs) do
         if type(cost.label) == "string" then
             local label, n = cost.label, 2
             while tCosts[label] do label, n = cost.label .. " (" .. n .. ")", n + 1 end

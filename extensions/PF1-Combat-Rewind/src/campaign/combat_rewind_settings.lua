@@ -6,7 +6,7 @@ local tModes = { { "current", "Retry active turn" }, { "previous", "Active creat
 function loadAction(path, preset, costs)
     actionPath = path
     local labels, selected = {}, tModes[1][2]
-    for i, mode in ipairs(tModes) do
+    for i, mode in PF1RewindState.ordered(tModes) do
         labels[i] = mode[2]
         if preset and preset.mode == mode[1] then selected = mode[2] end
     end
@@ -14,7 +14,7 @@ function loadAction(path, preset, costs)
     scope.setValue(selected)
     resources = {}
     local choices, selection = { sFree }, sFree
-    for _, cost in ipairs(costs) do
+    for _, cost in PF1RewindState.ordered(costs) do
         local label, n = cost.label, 2
         while resources[label] do label, n = cost.label .. " (" .. n .. ")", n + 1 end
         resources[label] = cost
@@ -42,7 +42,7 @@ end
 function save()
     if not actionPath then return end
     local mode, label = nil, scope.getValue()
-    for _, choice in ipairs(tModes) do if label == choice[2] then mode = choice[1]; break end end
+    for _, choice in PF1RewindState.ordered(tModes) do if label == choice[2] then mode = choice[1]; break end end
     local cost = resources[payment.getValue()]
     local ok, reason = PF1RewindCast.savePreset(actionPath, mode, cost and cost.key or "", tonumber(amount.getValue()))
     if ok then close() else status.setValue(reason) end

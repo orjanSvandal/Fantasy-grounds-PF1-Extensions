@@ -179,7 +179,7 @@
 
     <windowclass name="pf1rw_approval">
         <frame>pf1rw_dialog_panel_frame</frame>
-        <placement><size width="510" height="233" /><nosave /></placement>
+        <placement><size width="510" height="273" /><nosave /></placement>
         <script file="campaign/combat_rewind_approval.lua" />
         <sheetdata>
             <pf1rw_dialog_close name="exit" />
@@ -198,12 +198,16 @@
             <stringcontrol name="payment">
                 <bounds>18,147,474,34</bounds><font>pf1rw_dialog_hint</font><multilinespacing>16</multilinespacing><readonly />
             </stringcontrol>
+            <stringcontrol name="safety">
+                <bounds>18,183,474,38</bounds><font>pf1rw_dialog_hint</font><multilinespacing>16</multilinespacing><readonly />
+                <static text="Approve only after all players and the GM finish or cancel rolls, reactions, targeting, movement and automatic turns." />
+            </stringcontrol>
             <pf1rw_dialog_button name="decline">
-                <bounds>287,189,95,29</bounds><text>Decline</text>
+                <bounds>287,229,95,29</bounds><text>Decline</text>
                 <script>function onButtonPress() window.answer(false) end</script>
             </pf1rw_dialog_button>
             <pf1rw_dialog_primary name="approve">
-                <bounds>392,189,100,29</bounds><text>Approve</text>
+                <bounds>392,229,100,29</bounds><text>Approve</text>
                 <script>function onButtonPress() window.answer(true) end</script>
             </pf1rw_dialog_primary>
         </sheetdata>

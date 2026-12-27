@@ -1,10 +1,20 @@
 -- Snapshots contain plain values and paths. Holding database or token
 -- handles across turns would leave stale references after an effect expires.
 local tCTHealth = { "hp", "hptotal", "hptemp", "wounds", "nonlethal", "status", "stable", "deathsavefail", "deathsavesuccess" }
-local tCTCombat = { "initresult", "initrolled", "aoo", "immediate", "reaction", "tokenvis" }
+local tCTCombat = { "initresult", "initrolled", "aoo", "aoomax", "space", "reach", "immediate", "reaction", "tokenvis" }
 local tSpellLists = { "spellset", "itemspellset", "weaponspellset", "otherspellset" }
 local tAbilities = { "strength", "dexterity", "constitution", "intelligence", "wisdom", "charisma" }
 local tLeafTypes = { number = true, string = true, formattedtext = true, dice = true, windowreference = true }
+
+-- Some FG script environments omit ipairs. Keep array order in the UI too.
+local function advance(t, i)
+    i = i + 1
+    if t[i] ~= nil then return i, t[i] end
+end
+
+function ordered(t)
+    return advance, t, 0
+end
 
 local function children(node, field)
     if not node then return {} end
@@ -31,7 +41,7 @@ local function captureNode(node)
     local kind = DB.getType(node)
     if kind == "node" then
         local entries = {}
-        for _, child in ipairs(children(node)) do entries[DB.getName(child)] = captureNode(child) end
+        for _, child in ordered(children(node)) do entries[DB.getName(child)] = captureNode(child) end
         return { kind = kind, entries = entries }
     end
     assert(tLeafTypes[kind], "An unsupported database field is in the combat state.")
@@ -40,21 +50,41 @@ local function captureNode(node)
 end
 
 local function captureFields(output, node, fields)
-    for _, field in ipairs(fields) do output[DB.getPath(node, field)] = captureNode(DB.getChild(node, field)) end
+    for _, field in ordered(fields) do output[DB.getPath(node, field)] = captureNode(DB.getChild(node, field)) end
 end
 
-local function captureToken(node)
+local function captureToken(node, verify)
     local token = CombatManager.getTokenFromCT and CombatManager.getTokenFromCT(node)
     if not token then return end
     local container = token.getContainerNode()
     if not container then return end
     local x, y = token.getPosition()
-    return { map = DB.getPath(container), id = token.getId(), x = x, y = y,
+    local planned = verify and Token and Token.getPlannedMovementDistance and Token.getPlannedMovementDistance(token)
+    return { planned = planned and planned > 0, map = DB.getPath(container), id = token.getId(), x = x, y = y,
         height = token.getHeight and token.getHeight(), facing = token.getOrientation and token.getOrientation() }
 end
 
 local function tokenMatches(a, b)
     return a and b and a.map == b.map and a.id == b.id
+end
+
+local function geometry()
+    if PF1MapGeometry and PF1MapGeometry.version == 1 then return PF1MapGeometry end
+end
+
+local function captureGeometry(path, actor)
+    local g = geometry()
+    local a = g and g.getActor and actor.token and g.getActor(path)
+    if not a then return end
+    if g.switchProfile and a.config then actor.profile = a.config.active end
+    if not g.mountedStatus then return end
+    local status = assert(g.mountedStatus(path))
+    actor.mount, actor.rider, actor.selected = status.mount, status.rider, status.selected
+    if actor.mount and g.mountedMovement then
+        local b = assert(g.mountedMovement(path))
+        actor.move = { spent = b.spent, mode = b.mode }
+        if b.limit ~= b.speed then actor.move.limit = b.limit end
+    end
 end
 
 function costLabel(cost, count)
@@ -63,16 +93,16 @@ function costLabel(cost, count)
 end
 
 local function scanSpellcasting(creature, fields, costs, ctPath)
-    for _, list in ipairs(tSpellLists) do
-        for _, group in ipairs(children(creature, list)) do
+    for _, list in ordered(tSpellLists) do
+        for _, group in ordered(children(creature, list)) do
             if fields then captureFields(fields, group, { "pointsused" }) end
             if costs and DB.getValue(group, "castertype", "") == "points" then
                 costs[#costs + 1] = { kind = "points", name = DB.getValue(group, "label", "Spell pool"),
                     path = DB.getPath(group, "pointsused"), count = 2, action = ctPath and (ctPath .. ".immediate") }
             end
-            for _, level in ipairs(children(group, "levels")) do
+            for _, level in ordered(children(group, "levels")) do
                 if fields then captureFields(fields, level, { "totalcast", "totalprepared", "maxprepared" }) end
-                for _, spell in ipairs(children(level, "spells")) do
+                for _, spell in ordered(children(level, "spells")) do
                     if fields then captureFields(fields, spell, { "cast", "prepared" }) end
                     if costs and (list == "itemspellset" or DB.getChild(spell, "cast")) then
                         costs[#costs + 1] = { kind = "uses", name = DB.getValue(spell, "name", "Ability"),
@@ -87,7 +117,7 @@ end
 function listSpellCosts(sheet, ctPath, fields)
     local costs = {}
     scanSpellcasting(sheet, fields, costs, ctPath)
-    for _, cost in ipairs(costs) do cost.label = costLabel(cost, cost.count) end
+    for _, cost in ordered(costs) do cost.label = costLabel(cost, cost.count) end
     table.sort(costs, function(a, b)
         if a.label == b.label then return a.path < b.path end
         return a.label:lower() < b.label:lower()
@@ -98,13 +128,20 @@ end
 local function captureResources(state, sheet, ctPath)
     local fields = state.fields
     state.costs[DB.getPath(sheet)] = listSpellCosts(sheet, ctPath, fields)
-    for _, item in ipairs(children(sheet, "inventorylist")) do captureFields(fields, item, { "count" }) end
-    for _, weapon in ipairs(children(sheet, "weaponlist")) do captureFields(fields, weapon, { "ammo", "ammoused" }) end
+    for _, item in ordered(children(sheet, "inventorylist")) do captureFields(fields, item, { "count" }) end
+    for _, weapon in ordered(children(sheet, "weaponlist")) do captureFields(fields, weapon, { "ammo", "ammoused" }) end
 end
 
-function capture(round, activePath)
+-- TR v1 persists usage under its host data root. Keep the counter tree
+-- opaque: no pool/source key decoding, definitions, grants, mail or settings.
+local counters = "pf1trdata.counters"
+
+function capture(round, activePath, verify)
     local state = { round = round, active = activePath, actors = {}, health = {}, fields = {}, effects = {}, costs = {} }
-    for _, ct in ipairs(children(DB.findNode("combattracker.list"))) do
+    if PF1TR and PF1TR.version == 1 and PF1TR.api then
+        state.usage = captureNode(DB.findNode(counters))
+    end
+    for _, ct in ordered(children(DB.findNode("combattracker.list"))) do
         local key = DB.getPath(ct)
         local class, linked = DB.getValue(ct, "link", "", "")
         local actor = ActorManager.resolveActor(ct)
@@ -116,14 +153,18 @@ function capture(round, activePath)
             if CombatManager.isCTHidden then hidden = CombatManager.isCTHidden(ct)
             else hidden = DB.getValue(ct, "tokenvis", 0) ~= 1 end
         end
-        state.actors[key] = { class = class, linked = linked, sheet = sheetPath, token = captureToken(ct),
-            hidden = hidden, name = DB.getValue(ct, "name", "Combatant") }
+        state.actors[key] = { class = class, linked = linked, sheet = sheetPath, token = captureToken(ct, verify),
+            hidden = hidden, name = DB.getValue(ct, "name", "Combatant"), wall = DB.getValue(ct, "pf1wd_wall", "") }
+        local entry = state.actors[key]
+        captureGeometry(key, entry)
         captureFields(state.fields, ct, tCTCombat)
+        -- Geo owns the rider's temporary size and its pre-mount space.
+        if entry.mount then state.fields[key .. ".space"] = nil end
         captureFields(state.health, ct, tCTHealth)
         captureFields(state.effects, ct, { "effects", "targets" })
         if sheet and not state.costs[sheetPath] then
             captureFields(state.health, sheet, { "hp" })
-            for _, ability in ipairs(tAbilities) do
+            for _, ability in ordered(tAbilities) do
                 local entry = DB.getChild(sheet, "abilities." .. ability)
                 if entry then captureFields(state.health, entry, { "damage", "drain" }) end
             end
@@ -152,12 +193,47 @@ local function rosterMatches(a, b)
     return true
 end
 
+local function resetsMovement(saved, path)
+    return saved.initiative and path == saved.active and saved.initiative.activeBefore ~= path
+end
+
 function canRestore(saved, live)
     if not rosterMatches(saved, live) then return nil, "The Combat Tracker roster changed since that turn." end
+    for path, actor in pairs(saved.actors) do
+        local now = live.actors[path]
+        local a, b = actor.token, now.token
+        if b and b.planned then return nil, "Approve or cancel planned token movement first." end
+        -- Wall Draw applies proxy wounds to the currently selected panel.
+        if actor.wall ~= now.wall or (actor.wall ~= "" and
+            (not tokenMatches(a, b) or a.x ~= b.x or a.y ~= b.y or a.height ~= b.height)) then
+            return nil, "Restore the original Wall Draw panel selection and marker before rewinding."
+        end
+        if actor.mount or actor.rider or now.mount or now.rider then
+            if not tokenMatches(a, b) then return nil, "A rider or mount token changed maps or is missing." end
+            local g = geometry()
+            if not (g and g.setMount and g.mountedStatus and g.mountedMovement and g.resetMountedMovement) then
+                return nil, "Mounted rewind requires Geometry Manager movement and relationship support."
+            end
+            -- setMount(on) creates a GM grant. Never silently grant a PC
+            -- permission, or substitute a different saved mount selection.
+            if actor.mount ~= now.mount and (actor.sheet or actor.selected ~= now.selected) then
+                return nil, "Re-establish the original mount and rider pairing in Geometry Manager first."
+            end
+            if actor.move and actor.move.spent > 0 and
+                not resetsMovement(saved, path) and
+                (not equal(actor.move, now.move) or a.x ~= b.x or a.y ~= b.y or
+                    (saved.initiative and path == saved.initiative.activeBefore and path ~= live.active)) then
+                return nil, "Geometry Manager cannot restore this partially spent mounted movement allowance."
+            end
+        end
+    end
+    -- A mounted rider has no independent space field in this snapshot.
     -- Deleting an item or spell removes its owner record. Restoring its
     -- counter must never create an empty substitute for the deleted record.
     for path, value in pairs(saved.fields) do
-        if value and live.fields[path] == nil then return nil, "A tracked resource record is missing." end
+        if value and live.fields[path] == nil and not path:match("^combattracker%.list%.[^.]+%.space$") then
+            return nil, "A tracked resource record is missing."
+        end
     end
     return true
 end
@@ -169,10 +245,23 @@ local function keys(items)
     return sorted
 end
 
+-- State DB watches health updates, but deleting a previously absent leaf
+-- need not send an update. Use the public write boundary to rebase that CT.
+local healthLeaves = { hp = true, wounds = true, hptemp = true, nonlethal = true }
+local function deleteField(node, path)
+    local id, field = path:match("^(combattracker%.list%.[^.]+)%.([^.]+)$")
+    local st = PF1TR and PF1TR.api and PF1TR.api.state
+    if st and st.write and healthLeaves[field] then
+        st.write(id, "health", function() DB.deleteNode(node) end)
+    else
+        DB.deleteNode(node)
+    end
+end
+
 local function restoreNode(path, saved)
     local node = DB.findNode(path)
     if not saved then
-        if node then DB.deleteNode(node) end
+        if node then deleteField(node, path) end
         return
     end
     if node and DB.getType(node) ~= saved.kind then error("A tracked field changed data type.", 0) end
@@ -184,10 +273,10 @@ local function restoreNode(path, saved)
         end
         -- Update matching records in place so unchanged effects keep their
         -- identity. Populate labels last when rebuilding an expired effect.
-        for _, child in ipairs(children(node)) do
+        for _, child in ordered(children(node)) do
             if not saved.entries[DB.getName(child)] then DB.deleteNode(child) end
         end
-        for _, name in ipairs(keys(saved.entries)) do
+        for _, name in ordered(keys(saved.entries)) do
             if name ~= "label" then restoreNode(path .. "." .. name, saved.entries[name]) end
         end
         if saved.entries.label then restoreNode(path .. ".label", saved.entries.label) end
@@ -199,10 +288,37 @@ local function restoreNode(path, saved)
 end
 
 local function restoreFields(fields)
-    for _, path in ipairs(keys(fields)) do restoreNode(path, fields[path]) end
+    for _, path in ordered(keys(fields)) do restoreNode(path, fields[path]) end
 end
 
-local function restoreTokens(saved)
+local function dismountChanged(saved, g, before)
+    if not (g and g.mountedStatus) then return end
+    for path, actor in pairs(saved.actors) do
+        if actor.token and (not before or before.actors[path].mount) then
+            local now = g.mountedStatus(path)
+            if now and now.mount and now.mount ~= actor.mount then assert(g.setMount(path, "off")) end
+        end
+    end
+end
+
+local function reconcileRider(saved, path, actor, g)
+    local now = assert(g.mountedStatus(path))
+    if now.mount ~= actor.mount then now = assert(g.setMount(path, "on", actor.mount)) end
+    assert(now.mount == actor.mount and g.mountedStatus(actor.mount).rider == path,
+        "Mounted relationship could not be restored.")
+    local move = actor.move
+    local b = assert(g.mountedMovement(path))
+    local mode = b.mode ~= move.mode and move.mode or nil
+    if move.spent == 0 or resetsMovement(saved, path) then
+        if mode or b.spent ~= 0 or b.limit ~= (move.limit or b.speed) then
+            assert(g.resetMountedMovement(path, move.limit, mode))
+        end
+    else
+        assert(b.spent == move.spent and not mode, "Mounted movement expenditure changed.")
+    end
+end
+
+local function restoreTokens(saved, g)
     local skipped = 0
     for path, actor in pairs(saved.actors) do
         local original = actor.token
@@ -214,6 +330,18 @@ local function restoreTokens(saved)
             if original.height ~= nil and original.height ~= live.height and token.setHeight then token.setHeight(original.height) end
             if original.facing ~= nil and original.facing ~= live.facing and token.setOrientation then
                 token.setOrientation(original.facing)
+            end
+            local a = g and g.getActor and g.getActor(path)
+            if a then
+                if actor.profile and a.config.active ~= actor.profile then
+                    assert(g.switchProfile(path, actor.profile))
+                    a = assert(g.getActor(path))
+                    assert(a.config.active == actor.profile, "Reach profile could not be restored.")
+                end
+                -- Confirm native callbacks updated Geo before suppression ends.
+                assert(a.map == original.map and a.px == original.x and a.py == original.y
+                    and (original.height == nil or a.z == original.height),
+                    "Geometry Manager did not confirm the token position.")
             end
         elseif original or live then
             skipped = skipped + 1
@@ -230,7 +358,9 @@ function setActive(path)
     if path then DB.setValue(path .. ".active", "number", 1) end
 end
 
-function apply(saved)
+function apply(saved, before)
+    local g = geometry()
+    dismountChanged(saved, g, before)
     if DB.getValue("combattracker.round", 0) ~= saved.round then DB.setValue("combattracker.round", "number", saved.round) end
     -- Restore who was active just before the initiative transition. Do this
     -- before restoring records so any immediate field observers cannot leave
@@ -238,11 +368,20 @@ function apply(saved)
     if saved.initiative then setActive(saved.initiative.activeBefore)
     else setActive(saved.active) end
     restoreFields(saved.fields)
-    local skipped = restoreTokens(saved)
+    local skipped = restoreTokens(saved, g)
+    for path, actor in pairs(saved.actors) do
+        if actor.mount then reconcileRider(saved, path, actor, g) end
+    end
     -- Movement can re-evaluate auras. Restore the recorded effects and
     -- health after putting existing tokens back in position.
     restoreFields(saved.effects)
     restoreFields(saved.health)
+    if saved.usage ~= nil then
+        restoreNode(counters, saved.usage)
+        for path, actor in pairs(saved.actors) do
+            PF1TR.api.refreshOwner(actor.sheet or path)
+        end
+    end
     return skipped
 end
 

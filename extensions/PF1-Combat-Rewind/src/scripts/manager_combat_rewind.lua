@@ -45,7 +45,7 @@ end
 local function invalidateOffers(reason)
     nRevision = nRevision + 1
     tOffers, rHostOffer = {}, nil
-    for _, request in ipairs(tPending) do notify(request.user, reason) end
+    for _, request in PF1RewindState.ordered(tPending) do notify(request.user, reason) end
     tPending = {}
     closeWindow("pf1rw_approval")
 end
@@ -58,7 +58,7 @@ local function prune(round, active)
     -- can be dropped as soon as the other reachable starts are past it.
     local previous, acted = {}, {}
     local firstNeeded
-    for i, point in ipairs(tHistory) do
+    for i, point in PF1RewindState.ordered(tHistory) do
         if point.round == round - 1 then
             previous[point.active] = i
         else
@@ -177,7 +177,7 @@ local function label(point, visible)
 end
 
 local function requiresApproval()
-    return OptionsManager.getOption(sOption) ~= "auto"
+    return OptionsManager.getOption(sOption) ~= "auto" or PF1RewindSafety.needsReview()
 end
 
 local function makeOffer(payer, user, target, preset)
@@ -196,7 +196,7 @@ local function makeOffer(payer, user, target, preset)
         local resource
         if payer and preset.resource ~= "" then
             local path = payer .. "." .. preset.resource
-            for _, cost in ipairs(offer.costs) do
+            for _, cost in PF1RewindState.ordered(offer.costs) do
                 if cost.path == path then resource = cost; break end
             end
         end
@@ -244,7 +244,7 @@ end
 local function hasActiveIdentity(sheet, user)
     if not sheet then return false end
     local path = DB.getPath(sheet)
-    for _, identity in ipairs(User.getActiveIdentities(user) or {}) do
+    for _, identity in PF1RewindState.ordered(User.getActiveIdentities(user) or {}) do
         local active = clientSheet(identity)
         if active and DB.getPath(active) == path then return true end
     end
@@ -273,10 +273,10 @@ local function pack(offer)
         mode = offer.mode, lockedCost = offer.lockedCost and tostring(offer.lockedCost),
         fixedDestination = offer.fixedDestination, fixedLabel = offer.fixedLabel,
         total = tostring(#offer.order), costCount = tostring(#offer.costs) }
-    for i, choice in ipairs(offer.order) do
+    for i, choice in PF1RewindState.ordered(offer.order) do
         msg["choice" .. i], msg["label" .. i] = choice.id, choice.name
     end
-    for i, cost in ipairs(offer.costs) do msg["cost" .. i] = cost.label end
+    for i, cost in PF1RewindState.ordered(offer.costs) do msg["cost" .. i] = cost.label end
     return msg
 end
 
@@ -351,8 +351,13 @@ local function rewind(request)
     if request.user and not userOwnsActiveSheet(DB.findNode(request.offer.payer), request.user) then
         return nil, "The requesting character is no longer active for that player."
     end
+    -- Approval can come long after the menu opened. Check before charging
+    -- or writing anything, including for automatic player submissions.
+    local checked, idle, problem = pcall(PF1RewindSafety.check)
+    if not checked then return nil, "Could not verify outstanding combat actions." end
+    if not idle then return nil, problem end
     local wanted = request.choice.point
-    local ok, before = pcall(PF1RewindState.capture, roundNumber(), activePath())
+    local ok, before = pcall(PF1RewindState.capture, roundNumber(), activePath(), true)
     if not ok then return nil, "Could not verify the current combat state." end
     local canRestore, reason = PF1RewindState.canRestore(wanted, before)
     if not canRestore then return nil, reason end
@@ -360,7 +365,7 @@ local function rewind(request)
     if not undoCost then return nil, "That resource did not exist at the selected checkpoint." end
 
     bRestoring = true
-    local applied, result = pcall(PF1RewindState.apply, wanted)
+    local applied, result = pcall(PF1RewindState.apply, wanted, before)
     if not applied then
         undoCost()
         local recovered = pcall(PF1RewindState.apply, before)
@@ -378,7 +383,7 @@ local function rewind(request)
     -- Rewind costs belong to the action that switched timelines. Carry
     -- them into older retained checkpoints so rewinding twice cannot refund them.
     if request.cost then
-        for _, old in ipairs(tHistory) do if old ~= wanted then PF1RewindState.charge(old, request.cost) end end
+        for _, old in PF1RewindState.ordered(tHistory) do if old ~= wanted then PF1RewindState.charge(old, request.cost) end end
     end
     invalidateOffers("Another rewind changed the timeline. Open Combat Rewind to make a new request.")
     closeWindow("pf1rw_window")
@@ -440,7 +445,7 @@ local function submit(offer, pointID, costIndex)
     -- The campaign option controls player requests. The GM always reviews
     -- their own rewind in the approval window before restoring a checkpoint.
     if not request.user or requiresApproval() then
-        for _, pending in ipairs(tPending) do
+        for _, pending in PF1RewindState.ordered(tPending) do
             if pending.user == request.user then
                 if request.user then return nil, "The GM is already reviewing your rewind request." end
                 reviewNext()

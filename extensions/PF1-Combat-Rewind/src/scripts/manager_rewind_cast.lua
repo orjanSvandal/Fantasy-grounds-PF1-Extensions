@@ -32,7 +32,7 @@ function setup(node)
     local costs = PF1RewindState.listSpellCosts(sheet)
     if sheet then
         local prefix = DB.getPath(sheet) .. "."
-        for _, cost in ipairs(costs) do cost.key = cost.path:sub(#prefix + 1) end
+        for _, cost in PF1RewindState.ordered(costs) do cost.key = cost.path:sub(#prefix + 1) end
     end
     local key = DB.getPath(node)
     local editor = Interface.findWindow("pf1rw_cast_settings", "")
