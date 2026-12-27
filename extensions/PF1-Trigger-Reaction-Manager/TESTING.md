@@ -119,6 +119,14 @@ Manual checks required on both PFRPG and 3.5E, including a remote player and GM:
 3. Test host PC and NPC Full Attacks, a client-only attack, a second mapped enemy, hidden, blocked, distant and multiple selections. Inspect the original weapon or NPC attack and remaining sequence, including a nested check, another reaction, GM denial and a concurrent Combat Minion turn. Verify one use on launch, no use on invalid selection and no repeated swing.
 4. Add Prone directly, through an unrelated effect and after an actual Trip. Only adjudicate Greater Trip manually. Verify no implicit manoeuvre evidence. Check an active reach boundary, two eligible guards and the native AoO tracker.
 
+## Source weapon repeat in 0.1.14
+
+The cross-package tests exercise actual dispatch and historical conditions with simulated Unity services. Repeat the following live in both rulesets with a GM and owning client.
+
+1. Reopen a saved @attack and a new Cleaving Finish. With two identically named weapons, compare a linked melee hit, a direct melee roll, direct ranged damage and generic damage. Check paired NPC components, misses, nested reactions and Full Attack resumption. Verify Round 1, no AoO charge and unchanged thresholds.
+2. Compare the list, Use CT / map selection and Manual CT selection. Test minimum reach, elevation at and above the maximum, a mounted pair, large footprints, doors, cover, hidden or removed tokens and movement immediately before damage. Confirm the original is excluded. Submit multiple targets and decline via GM. Check no spend or duplicate resume. Check /trdebug on for unavailable map or source diagnostics.
+3. Repeat without Geometry and with older Auto Damage. No direct key means no direct repeat. Existing verified attacks should work with manual targeting.
+
 ## Verified repeat in 0.1.13
 
 Run `lua5.1 tests/reaction_targets.lua` for the real Geometry index, coverage queries, prompt model, dialog and mailbox with simulated tokens and controls. Run `tests/auto_damage.lua` with and without FG_NATIVE for the sequence and PC bonus comparison. See the [runtime review and live checklist](../../docs/runtime-hotfix-review.md).

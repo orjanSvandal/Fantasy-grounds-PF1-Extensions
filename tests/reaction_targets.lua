@@ -144,7 +144,47 @@ w.submit("confirm")
 assert(count==2 and finished==3 and #errors==1 and errors[1]:find("skipped"))
 ct[two].invisible=true
 assert(publish().finished and not shown and finished==4)
+MGRegistry.geometry(map,{})
+ct[two].invisible=false
+local g=PF1MapGeometry
+local height=g.getActor(one).z
+g.getActor(one).z=g.getActor(source).z+101
+local high=TRSpace.otherTargets(r,{target=original})
+assert(#high==1 and high[1]==two)
+g.getActor(one).z=height
+-- A movement rebuild elsewhere on the same map blocks melee eligibility.
+local delayed
+Timer={start=function(_,fn) delayed=fn end}
+local moving=PF1MapGeometry.getActor(source)
+moving.due,moving.scheduled=100000,true
+local waiting=publish()
+assert(not waiting.finished and not shown and delayed)
+moving.due,moving.scheduled=nil,nil
+delayed()
+assert(shown and not waiting.finished)
+assert(api.declinePlayers()==0)
+assert(api.resume(waiting.id))
+delayed()
+assert(waiting.finished and finished==5)
+Timer=nil
+local selection={original,two}
+TargetingManager={getFullTargets=function(who) assert(who==source); return selection end}
+local function useCT()
+    local pending=publish()
+    w,row,buttons=dialog(shown)
+    w.selectTarget(row,"ct")
+    w.submit("confirm")
+    assert(pending.finished)
+end
+useCT()
+assert(target==two and count==3 and #selection==2)
+selection={original,one,two}
+useCT()
+assert(count==3)
+selection={original}
+useCT()
+assert(count==3)
 PF1MapGeometry=nil
-assert(publish().finished and not shown and finished==5)
+assert(publish().finished and not shown and finished==9)
 assert(#errors==1)
 print("Geometry reach, multiple footprints, visibility, player and GM target dialog, stale choices and replay protection passed")

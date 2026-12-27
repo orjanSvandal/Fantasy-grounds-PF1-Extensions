@@ -930,6 +930,35 @@ do
         assert(not unknown.weaponPath)
         decline()
     end
+    local cfg=TRRecords.cleavingFinish("source",a.id)
+    cfg.enabled=true
+    PF1MapGeometry={version=1,getActor=function(id) return {id=id,map="test"} end,
+        registerReaction=noop,reach=function() return {status="valid",cells={{}}} end,
+        occupants=function() return {[b.id]=b,[c.id]=c} end,
+        attackEligibility=function() return {effective={cover="none"}} end}
+    api.register(cfg)
+    local function attempt(fn,expected)
+        reset()
+        local previous=#attacks
+        local uses=spent
+        fn()
+        receive()
+        local event=current("state","after")
+        local offered=prompt.p.alternates.source
+        assert((offered~=nil)==expected)
+        if expected then
+            assert(#offered==1 and offered[1]==c.id)
+            c.miss=true
+            accept("source")
+            c.miss=nil
+            assert(attacks[#attacks].target==c and attacks[#attacks].roll.sRange=="M")
+        else decline() end
+        assert(#attacks==previous+(expected and 1 or 0) and spent==uses+(expected and 1 or 0))
+        assert(not api.context(event))
+    end
+    attempt(function() direct(crossbow) end,false)
+    attempt(function() damage({label="Generic"}) end,false)
+    attempt(function() direct(sword) end,true)
     ActorManager.isPC,ActorManager.getCreatureNode=oldPC,oldCreature
     local _,components=CombatManager2.parseAttackLine(a,"pair")
     damage(components[2])
@@ -943,6 +972,10 @@ do
     damage(components[1])
     inspect(b,true)
     decline()
+    attempt(function() damage(components[2]) end,false)
+    attempt(function() damage(components[1]) end,true)
+    api.remove(cfg.id)
+    PF1MapGeometry=nil
     print("Direct PC and NPC weapon origins, mode, target isolation, replay and missing evidence passed")
 end
 

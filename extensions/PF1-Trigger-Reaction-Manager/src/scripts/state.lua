@@ -316,7 +316,12 @@ function repeatable(r,e)
         or r.event~="state" or r.phase~="after" or TRRecords.ct(r.owner)~=e.source
         or not e.source or (r.executor and r.executor~="" and r.executor~=r.owner) then return end
     local h=PF1TR.api.state.history(e.id,r.id)
-    if h and h.producer=="pf1ad" and h.context and h.context.attackRoll and h.context.repeatable then
-        return h.context
-    end
+    if not h or h.producer~="pf1ad" or h.source~=e.source or h.target~=e.target then return end
+    local x=h.context
+    if not x or not valid(x.autoDamage) then return end
+    -- Linked actions retain their verified key. A direct key authorizes
+    -- only its own damage application and never supplies an attack verdict.
+    if x.repeatable and valid(x.attackRoll) then return x,x.attackRoll end
+    if h.category=="health" and h.mechanism=="damage" and not x.attackRoll
+        and valid(x.weaponKey) and x.weaponKey==x.damageRoll then return x,x.weaponKey end
 end

@@ -15,7 +15,7 @@ function setData(data)
         row.yes.setValue(item.yes and 1 or 0)
         row.title.setValue(item.name.."    "..item.cost)
         row.targets.setVisible(item.targets~=nil)
-        row.targetscroll.setVisible(item.targets~=nil and #item.targets>2)
+        row.targetscroll.setVisible(item.targets~=nil and #item.targets>1)
         row.detail.setVisible(item.targets==nil)
         if item.targets then
             row.needsTarget=true
@@ -24,6 +24,9 @@ function setData(data)
                 option.index,option.label=i,label
                 option.pick.setTooltipText(label)
             end
+            local ct=row.targets.createWindow()
+            ct.index,ct.label="ct","Use CT / map selection"
+            ct.pick.setTooltipText("Select one other eligible enemy for the owner. Invalid selection declines this reaction.")
             selectTarget(row,#item.targets==1 and 1 or nil)
         else row.detail.setValue(item.description or "") end
     end

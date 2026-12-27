@@ -220,11 +220,15 @@ function new(env)
             end
             if not pass then return false,detail or (pass==nil and "missing "..c.kind or "failed "..c.kind) end
         end
-        if r.link=="@attack" and not TRState.repeatable(r,e) then return false,"Requires a verified owner attack" end
+        local origin
+        if r.link=="@attack" then
+            origin=TRState.repeatable(r,e)
+            if not origin then return false,"Missing owner attack or direct weapon key (Auto Damage 1.6.4)" end
+        end
         if r.destination=="otherReach" then
             if r.executor and r.executor~="" and r.executor~=r.owner then return false,"Requires owner reach" end
-            local ids=TRSpace.otherTargets(r,e)
-            if #ids==0 then return false,"No visible enemy in reach" end
+            local ids,why=TRSpace.otherTargets(r,e,origin)
+            if #ids==0 then return false,why or "No visible enemy in reach" end
             e.alternates=e.alternates or {}
             e.alternates[r.id]=ids
         end

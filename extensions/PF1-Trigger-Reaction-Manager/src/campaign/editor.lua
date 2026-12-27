@@ -137,7 +137,7 @@ function refresh()
     targeting.setVisible(not r.afterrecord)
     destination.setVisible(not r.afterrecord)
     if r.afterrecord then link="After Damage link / "..r.afterrecord
-    elseif r.link=="@attack" then link="Repeat verified attack"
+    elseif r.link=="@attack" then link="Repeat source weapon attack"
     elseif r.link~="" then
         for _,item in TRSpace.ordered(actions(r,true)) do
             if item.value==r.producer then value=item.label end
@@ -207,7 +207,7 @@ function selectAction(output)
     local rows=actions(r,output)
     table.insert(rows,{label=output and "Use linked record" or "Manual resolution",actor=r.owner,value=""})
     if not output and r.event=="state" and r.phase=="after" and TRState.canRepeat() then
-        rows[#rows+1]={label="Repeat verified attack",actor=r.owner,value="@attack"}
+        rows[#rows+1]={label="Repeat source weapon attack",actor=r.owner,value="@attack"}
     end
     local filter=r.target=="ally" and "ally" or ""
     if output or r.source=="enemy" or r.source=="self" then filter="" end

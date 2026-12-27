@@ -1,5 +1,11 @@
 # Trigger & Reaction Manager changelog
 
+## 0.1.14
+
+- Extend the saved @attack link to host-attributed direct weapon damage with Auto Damage 1.6.4. Keep verified replay and use the label Repeat source weapon attack.
+- Retry a pending Geometry reach calculation once before giving up. Check vertical separation and line of effect alongside the existing active weapon profile and melee cover.
+- Accept the owner's native CT or map selection as an optional prompt choice. Recheck the exact alternative before spending. Retain Manual CT selection and existing saved thresholds.
+
 ## 0.1.13
 
 - Replace Combat Tracker retargeting for Other enemy in reach with host-filtered choices in the reaction window. Recheck the chosen enemy before reserving a use and charge verified repeats on accepted dispatch.

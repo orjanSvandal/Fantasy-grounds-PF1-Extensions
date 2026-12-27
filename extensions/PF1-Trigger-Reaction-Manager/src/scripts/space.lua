@@ -417,35 +417,84 @@ end
 
 -- Raw reach includes attackable squares with cover. The threat index
 -- intentionally excludes them. Geometry owns the footprint and reach band.
-function otherTargets(r,e)
+-- Geometry's raw reach and cover are planar. Apply the same vertical
+-- ceiling as movement reach using the documented image and map units.
+local function attackable(g,owner,actor,reach,id)
+    local target,why=g.getActor(id)
+    if not target or target.map~=actor.map then return false,why or "Different maps" end
+    if (actor.z or 0)~=(target.z or 0) then
+        local map=g.getMap and g.getMap(actor.map)
+        if not map or not map.grid or map.grid<=0 or not map.units or not reach.effective then
+            return false,"Missing elevation scale"
+        end
+        if math.abs((actor.z or 0)-(target.z or 0))*map.units>reach.effective*map.grid then
+            return false,"Outside vertical reach"
+        end
+    end
+    local q,err=g.attackEligibility(owner,id,
+        {type="melee",min=reach.minimum,max=reach.effective,properties={range="M"}})
+    if not q or not q.effective or not q.effective.cover then return false,err or "Melee eligibility unavailable" end
+    if q.effective.cover=="total" then return false,"Total cover" end
+    if g.measure and not g.measure(actor.map,owner,id,"effect") then return false,"Line of effect blocked" end
+    return true
+end
+
+function otherTargets(r,e,origin)
     local ids={}
-    if not Session.IsHost or not canSelectOther() then return ids end
+    if not Session.IsHost or not canSelectOther() then return ids,"Geometry reach unavailable" end
     local owner,original=TRRecords.ct(r.owner),TRRecords.ct(e.target)
-    if not owner or not original or (r.link=="@attack" and e.attack~="melee") then return ids end
+    if not owner or not original then return ids,"Missing owner or affected CT actor" end
+    if origin and not (origin.MELEE==true or origin.attackType=="melee") then return ids,"Source weapon is not melee" end
     local g=service()
-    local actor=g.getActor(owner)
-    local reach=actor and g.reach(owner,"raw")
-    if not reach or reach.status~="valid" then return ids end
+    local actor,why=g.getActor(owner)
+    if not actor then return ids,why or "Owner not on host map" end
+    local reach,err=g.reach(owner,"raw")
+    if not reach or reach.status~="valid" and reach.status~="pending" then
+        return ids,"Owner reach: "..(err or reach and reach.status or "unavailable")
+    end
+    -- Even an unrelated moving creature can temporarily prevent the
+    -- map-wide melee eligibility query. Never replace it with raw reach.
+    if reach.status=="pending" or g.freshness and g.freshness(actor.map)=="pending" then
+        e.reachPending=true
+        return ids,"Geometry recalculating reach"
+    end
     local selected=e.selectedTargets and e.selectedTargets[r.id]
     local seen={[owner]=true,[original]=true}
     for _,cell in ordered(reach.cells or {}) do
-        local occupants=g.occupants(actor.map,cell)
-        if not occupants then return {} end
+        local occupants,problem=g.occupants(actor.map,cell)
+        if not occupants then return {},problem or "Occupancy unavailable" end
         for id in pairs(occupants) do
             if not seen[id] and (not selected or selected==id) then
                 seen[id]=true
-                if TRRecords.relation(owner,id)=="enemy" and visibleTarget(id)
-                    and not (ActorHealthManager and ActorHealthManager.isDyingOrDead and ActorHealthManager.isDyingOrDead(id)) then
-                    local q=g.attackEligibility(owner,id,{type="melee",properties={range="M"}})
-                    if q and q.effective and q.effective.cover and q.effective.cover~="total" then
-                        ids[#ids+1]=id
-                    end
+                if TRRecords.relation(owner,id)~="enemy" then why=why or "No hostile occupant"
+                elseif not visibleTarget(id) then why=why or "Alternative not visible"
+                elseif ActorHealthManager and ActorHealthManager.isDyingOrDead and ActorHealthManager.isDyingOrDead(id) then
+                    why=why or "Alternative dying or dead"
+                else
+                    local pass,reason=attackable(g,owner,actor,reach,id)
+                    if pass then ids[#ids+1]=id else why=reason end
                 end
             end
         end
     end
     table.sort(ids)
-    return ids
+    return ids,why
+end
+
+-- Only resolve an explicit CT request on the host. Map targeting writes
+-- the same native target list. Never modify it or trust a client actor ID.
+function selectedOther(r,e,ids)
+    local owner=ActorManager.resolveActor(TRRecords.ct(r.owner))
+    local selected
+    if not owner then return end
+    for _,actor in ordered(TargetingManager.getFullTargets(owner) or {}) do
+        local id=ActorManager.getCTNodeName(actor)
+        if id~=TRRecords.ct(e.target) then
+            if not id or selected then return end
+            selected=id
+        end
+    end
+    for _,id in ordered(ids) do if id==selected then return id end end
 end
 
 -- The engine refreshes candidates immediately before reservation. Reserving

@@ -169,8 +169,8 @@ local function execute(r,e,job,begin,done)
             end}
         local id,why
         if r.link=="@attack" then
-            local origin=TRState.repeatable(r,e)
-            if not origin or not target then return "No verified repeatable attack" end
+            local origin,weaponKey=TRState.repeatable(r,e)
+            if not origin or not target then return "No source weapon reference" end
             -- Reservation already excludes competing uses. Bind ancestry
             -- before native callbacks, charge only on accepted dispatch.
             if not r.producer or r.producer=="" then options.producer=origin.weaponPath end
@@ -181,7 +181,7 @@ local function execute(r,e,job,begin,done)
                 parents[key]=e.id
                 return true
             end
-            id,why=PF1AutoDamage.repeatAttack(actor,target,origin.autoDamage,origin.attackRoll,options,function(value,key,problem)
+            id,why=PF1AutoDamage.repeatAttack(actor,target,origin.autoDamage,weaponKey,options,function(value,key,problem)
                 if job.started then completed(value,key,problem)
                 else early={value=value,key=key,problem=problem} end
             end)

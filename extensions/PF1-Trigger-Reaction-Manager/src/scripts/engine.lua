@@ -135,8 +135,16 @@ function new(env)
                 if ids and choices[r.id]==true then
                     local index=type(targets)=="table" and targets[r.id] or nil
                     if index==nil and #ids==1 then index=1 end
-                    if type(index)~="number" or not ids[index] then return false end
-                    selected[r.id]=ids[index]
+                    if index=="ct" then
+                        selected[r.id]=TRSpace.selectedOther(r,e,ids)
+                        if not selected[r.id] then
+                            choices[r.id]=false
+                            if env.debug then env.debug(r.id.." declined: choose one eligible CT target") end
+                        end
+                    else
+                        if type(index)~="number" or not ids[index] then return false end
+                        selected[r.id]=ids[index]
+                    end
                 end
             end
             p.answering=true
@@ -246,7 +254,21 @@ function new(env)
         -- declined or executed entries, even if an outcome switches back.
         local skip={}
         for id in pairs(e.seen) do if not e.accepted[id] then skip[id]=true end end
+        e.reachPending=nil
         local list=a.query(e,skip)
+        -- Geometry defers reach rebuilds for one second after motion.
+        -- Retry once on the same event, before offering or spending.
+        if e.reachPending and not e.reachRetried and Timer and Timer.start then
+            e.reachRetried=true
+            local armed,inline=false,false
+            local ok,accepted=pcall(Timer.start,1.1,function()
+                if not armed then inline=true; return end
+                armed=false
+                if pending[e.id]==e then pump(e) end
+            end)
+            armed=ok and accepted~=false and not inline
+            if armed then return end
+        end
         local eligible={}
         for _,r in TRSpace.ordered(list) do eligible[r.id]=r end
         for id,r in pairs(e.accepted) do
