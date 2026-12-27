@@ -7,6 +7,7 @@ Run from the repository root with Lua 5.1 and Python 3.10+.
 ```sh
 lua5.1 tests/smoke.lua
 lua5.1 tests/reactions.lua
+lua5.1 tests/reaction_targets.lua
 FG_NATIVE=/tmp/fg-native-rulesets/current lua5.1 tests/reactions.lua
 lua5.1 extensions/PF1-Trigger-Reaction-Manager/tests/pause.lua
 FG_NATIVE=/tmp/fg-native-rulesets/current lua5.1 extensions/PF1-Trigger-Reaction-Manager/tests/pause.lua
@@ -117,3 +118,7 @@ Manual checks required on both PFRPG and 3.5E, including a remote player and GM:
 2. Run all [five recipes](STATE-SETUP.md). Reopen the picker, condition and target fields in different themes. Confirm values, After-only manual options and missing API diagnostics. Interrupt a native proposal, change mitigation, then verify committed values and a single continuation. Repeat restoration and actor setup tests above.
 3. Test host PC and NPC Full Attacks, a client-only attack, a second mapped enemy, hidden, blocked, distant and multiple selections. Inspect the original weapon or NPC attack and remaining sequence, including a nested check, another reaction, GM denial and a concurrent Combat Minion turn. Verify one use on launch, no use on invalid selection and no repeated swing.
 4. Add Prone directly, through an unrelated effect and after an actual Trip. Only adjudicate Greater Trip manually. Verify no implicit manoeuvre evidence. Check an active reach boundary, two eligible guards and the native AoO tracker.
+
+## Verified repeat in 0.1.13
+
+Run `lua5.1 tests/reaction_targets.lua` for the real Geometry index, coverage queries, prompt model, dialog and mailbox with simulated tokens and controls. Run `tests/auto_damage.lua` with and without FG_NATIVE for the sequence and PC bonus comparison. See the [runtime review and live checklist](../../docs/runtime-hotfix-review.md).

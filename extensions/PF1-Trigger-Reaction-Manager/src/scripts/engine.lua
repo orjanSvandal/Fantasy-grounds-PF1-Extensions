@@ -121,18 +121,33 @@ function new(env)
             done(nil,not ok and tostring(why) or why or "Execution did not start")
         end
     end
-    function a.answer(id,key,user,choices,save,gm)
+    function a.answer(id,key,user,choices,save,gm,targets)
         local e=pending[id]
         local p=e and e.prompts[key]
         if not p or p.answering or (not gm and user~=p.user) then return false end
         for _,r in TRSpace.ordered(p.rows) do
             if not gm and env.user(r)~=user then return false end
         end
-        if not save then p.answering=true end
+        local selected={}
+        if not save then
+            for _,r in TRSpace.ordered(p.rows) do
+                local ids=p.alternates and p.alternates[r.id]
+                if ids and choices[r.id]==true then
+                    local index=type(targets)=="table" and targets[r.id] or nil
+                    if index==nil and #ids==1 then index=1 end
+                    if type(index)~="number" or not ids[index] then return false end
+                    selected[r.id]=ids[index]
+                end
+            end
+            p.answering=true
+        end
         for _,r in TRSpace.ordered(p.rows) do
             local yes=choices[r.id]==true
             if save then env.save(r,p.user,yes)
-            elseif yes then e.accepted[r.id]=r; e.seen[r.id]="accepted"
+            elseif yes then
+                e.selectedTargets[r.id]=selected[r.id]
+                e.accepted[r.id]=r
+                e.seen[r.id]="accepted"
             else e.seen[r.id]="declined"; emit("declined",e,r) end
         end
         if not save then
@@ -174,7 +189,7 @@ function new(env)
                     e.prompts[key]=nil
                     if env.close then pcall(env.close,key) end
                     e.seen[r.id]="declined"
-                    local remaining={key=uid(),user=p.user,rows=p.rows}
+                    local remaining={key=uid(),user=p.user,rows=p.rows,alternates=p.alternates}
                     e.prompts[remaining.key]=remaining
                     emit("declined",e,r)
                     if e.prompts[remaining.key] then
@@ -189,18 +204,23 @@ function new(env)
         end
         return count
     end
+    local function automatic(e,r)
+        local ids=e.alternates[r.id]
+        return r.auto and (not ids or #ids==1)
+    end
     local function offer(e,list)
         local groups={}
         for _,r in TRSpace.ordered(list) do
-            if not r.auto and not e.seen[r.id] then
+            if not automatic(e,r) and not e.seen[r.id] then
                 local user=env.user(r)
                 local p=groups[user]
                 if not p then
-                    p={key=uid(),user=user,rows={}}
+                    p={key=uid(),user=user,rows={},alternates={}}
                     groups[user]=p
                     e.prompts[p.key]=p
                 end
                 p.rows[#p.rows+1]=r
+                p.alternates[r.id]=e.alternates[r.id]
                 e.seen[r.id]="offered"
                 a.stats.offered=a.stats.offered+1
                 emit("offered",e,r)
@@ -241,7 +261,10 @@ function new(env)
         end
         local r=list[1]
         if not r then finish(e); return end
-        if r.auto or e.accepted[r.id] then
+        if automatic(e,r) or e.accepted[r.id] then
+            if not e.accepted[r.id] and e.alternates[r.id] then
+                e.selectedTargets[r.id]=e.alternates[r.id][1]
+            end
             e.accepted[r.id]=nil
             start(e,r)
         else offer(e,list) end
@@ -296,6 +319,7 @@ function new(env)
         e.originalDefense=e.defense
         e.continue=continuation
         e.prompts,e.children,e.seen,e.accepted={},{},{},{}
+        e.alternates,e.selectedTargets={},{}
         local inherited=e.ancestors
         e.ancestors={}
         for id in pairs(inherited or {}) do e.seen[id],e.ancestors[id]="ancestor",true end

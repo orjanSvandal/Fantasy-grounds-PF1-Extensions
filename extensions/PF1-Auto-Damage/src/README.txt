@@ -1,4 +1,4 @@
-PF1 and 3.5E Auto Damage 1.6.2
+PF1 and 3.5E Auto Damage 1.6.3
 ===============================
 
 Replace the earlier Auto Damage .ext in the Fantasy Grounds Unity
@@ -38,7 +38,7 @@ level. Each stage uses the combatant and target from the initiating roll.
 * Weapon or spell Damage, After Damage. Choose a weapon attack or damage,
   a spell Cast or Damage action, or None. Use Power Words State in Reactions
   for thresholds. Saved numeric minimums migrate with Trigger Manager
-  0.1.9 and Power Words 2.2.0. The old value stays as a fallback. When
+  0.1.13 and Power Words 2.2.1. The old value stays as a fallback. When
   On Hit or On Spell Hit points to a different damage action, configure
   After Damage on the damage action that actually rolls.
 
@@ -151,8 +151,13 @@ multiplayer visibility, and the /pf1adcontextdebug command.
 1.4.1: Empty native Cast announcements no longer overwrite the latest
 resolved roll in the temporary action data register.
 
-With Trigger & Reaction Manager 0.1.9, health proposals and committed
+With Trigger & Reaction Manager 0.1.13, health proposals and committed
 health, effect and condition events can pause linked actions and Full
-Attack. Power Words 2.2.0 can evaluate the captured values on the host.
+Attack. Power Words 2.2.1 can evaluate the captured values on the host.
 Existing After Damage percentages still work. See the packaged action
 data API for timing, configuration and saved trigger migration.
+
+Repeat verified attack uses a fresh first attack with the same weapon or
+NPC component. The host must retain the hit and its damage application.
+For Cleaving Finish use Trigger & Reaction Manager 0.1.13 and choose
+the other enemy inside the reaction window. Normal CT targeting stays intact.

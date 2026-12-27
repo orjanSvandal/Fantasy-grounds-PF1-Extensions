@@ -1,20 +1,27 @@
 -- Host-only, transient facts. Never expose a producer's tables to a condition
 -- or keep an actor, token, DB node or callback in the historical record.
--- HOTFIX 0.1.10: report the rejected field without relaxing validation.
--- HOTFIX 0.1.11: identify every root copy call; preserve rejection behavior.
-local function copy(v,depth,path)
+-- Track only the current branch. Two fields may share a source table,
+-- but a back edge must never enter historical data.
+local function copy(v,depth,path,active)
     path=path or "state"
     local kind=type(v)
-    -- HOTFIX 0.1.12: FG reports absent optional values as undefined.
+    -- FG can report an absent optional field as undefined.
     if kind=="undefined" then return nil end
     if kind=="string" or kind=="boolean" or kind=="nil" then return v end
     if kind=="number" and math.abs(v)<math.huge then return v end
-    if kind~="table" or (depth or 0)>=12 then error("Invalid or recursive state data at "..path.."; type="..kind.."; depth="..tostring(depth or 0)) end
+    if kind~="table" or depth>=12 or (active and active[v]) then
+        error("Invalid or recursive state data at "..path.."; type="..kind.."; depth="..tostring(depth))
+    end
+    active=active or {}
+    active[v]=true
     local t={}
     for k,x in pairs(v) do
-        if type(k)~="string" and type(k)~="number" then error("Invalid state key at "..path.."; type="..type(k)) end
-        t[k]=copy(x,(depth or 0)+1,path.."."..tostring(k))
+        if type(k)~="string" and not (type(k)=="number" and math.abs(k)<math.huge) then
+            error("Invalid state key at "..path.."; type="..type(k))
+        end
+        t[k]=copy(x,depth+1,path.."."..tostring(k),active)
     end
+    active[v]=nil
     return t
 end
 

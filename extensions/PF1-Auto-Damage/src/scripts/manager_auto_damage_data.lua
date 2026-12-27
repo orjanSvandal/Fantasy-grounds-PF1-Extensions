@@ -212,6 +212,7 @@ end
 function initializeLink(id, options, callback)
     local context = tContexts[id]
     context.complete, context.producer = callback, options.producer
+    context.replay = options.replay
     context.parent, context.opportunity = options.parent, options.opportunity
     if options.seed then
         local seed = options.seed
@@ -222,12 +223,17 @@ function initializeLink(id, options, callback)
     end
 end
 
+function isReplay(id, key)
+    local replay = tContexts[id] and tContexts[id].replay
+    return replay and replay.key == key
+end
+
 -- A parsed NPC component never leaves the originating host context.
 function rememberAttack(id, actor, key, weapon, component)
     local context = tContexts[id]
     if not context or not key or not (weapon or component) then return end
     context.attacks = context.attacks or {}
-    context.attacks[key] = { actor = actorId(actor), weapon = weapon, component = component }
+    context.attacks[key] = { actor = actorId(actor), weapon = weapon, component = PF1AutoDamageRecords.copy(component) }
     return true
 end
 
@@ -610,7 +616,8 @@ local function finishThrow(key, job)
 end
 
 local function launched(key, job, ok, ...)
-    if not ok or (...) == false then finishThrow(key, job) end
+    if not ok or (...) == false then finishThrow(key, job)
+    elseif job.replay then job.replay.launched = true end
     if not ok then error((...), 0) end
     return ...
 end
@@ -632,6 +639,16 @@ local function launch(previous, source, targets, roll, ...)
         local id = participant(context, target)
         if id and not job.targets[id] then job.targets[id], job.remaining = true, (job.remaining or 0) + 1 end
     end)
+    -- CoreRPG actionDirect returns nil even if an inner roll is refused.
+    -- Check the final target group and acknowledge the initiating throw.
+    local replay = context.replay
+    if replay and not replay.key and roll.sType == "attack" then
+        if actorId(source) ~= replay.source or job.remaining ~= 1 or not job.targets[replay.target] then
+            release(job.lease)
+            return false
+        end
+        replay.key, job.replay = key, replay
+    end
     keepSample(key)
     if Session.IsHost and roll.sPF1ADDamageRecord then
         tSamples[key].source, tSamples[key].damagePath = actorId(source), roll.sPF1ADDamageRecord

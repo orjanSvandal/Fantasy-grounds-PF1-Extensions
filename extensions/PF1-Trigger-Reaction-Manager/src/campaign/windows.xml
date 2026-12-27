@@ -686,11 +686,34 @@
             </pf1tr_dialog_button>
         </sheetdata>
     </windowclass>
+    <windowclass name="pf1tr_target_choice">
+        <sizelimits><minimum height="28" /></sizelimits>
+        <sheetdata>
+            <pf1tr_dialog_button name="pick">
+                <bounds>2,1,444,25</bounds>
+                <script>
+                    function onButtonPress()
+                        local row=window.windowlist.window
+                        row.windowlist.window.selectTarget(row,window.index)
+                    end
+                </script>
+            </pf1tr_dialog_button>
+        </sheetdata>
+    </windowclass>
     <windowclass name="pf1tr_choice">
         <sizelimits>
-            <minimum height="62" />
+            <minimum height="86" />
         </sizelimits>
         <sheetdata>
+            <windowlist name="targets">
+                <bounds>34,24,451,58</bounds>
+                <class>pf1tr_target_choice</class>
+                <skipempty />
+            </windowlist>
+            <scrollbar_list name="targetscroll">
+                <anchored to="targets" />
+                <target>targets</target>
+            </scrollbar_list>
             <pf1tr_choice_checkbox name="yes">
                 <bounds>5,7,20,20</bounds>
             </pf1tr_choice_checkbox>

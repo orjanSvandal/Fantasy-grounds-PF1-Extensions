@@ -516,6 +516,31 @@ local function readAttackRoll(roll)
         order = tonumber((heading or ""):match("#(%d+)")) }
 end
 
+-- 3.5E/PFRPG CharManager builds the metadata. The sheet control adds
+-- calcAttackBonus(order) before calling ActionAttack. A host replay cannot
+-- depend on that window being open. Keep effect/target work in modAttack.
+function weaponAttack(node, order)
+    if not node or not CharManager or not CharManager.getWeaponAttackRollStructures then return end
+    order = order or 1
+    local actor, attack = CharManager.getWeaponAttackRollStructures(node, order)
+    if not actor or not attack then return end
+    attack.order = order
+    if attack.stat then
+        local sheet = ActorManager.getCreatureNode(actor)
+        if not sheet or not ActorManager35E or not ActorManager35E.getAbilityBonus then return end
+        local group = attack.cm and "grapple" or (attack.range == "R" and "ranged" or "melee")
+        local prefix = "attackbonus." .. group .. "."
+        attack.modifier = DB.getValue(sheet, "attackbonus.base", 0)
+            + ActorManager35E.getAbilityBonus(actor, attack.stat)
+            + DB.getValue(sheet, prefix .. "size", 0)
+            + DB.getValue(sheet, prefix .. "misc", 0)
+            + DB.getValue(sheet, prefix .. "temporary", 0)
+            + DB.getValue(node, "bonus", 0)
+            + DB.getValue(node, "attack" .. order .. "modifier", 0) - 5 * (order - 1)
+    end
+    return attack
+end
+
 function weaponRecordForRoll(actor, roll, modified)
     if isSpellRoll(roll) or (roll.sDesc or ""):find("[ACTION]", 1, true) then return end
     local attack = readAttackRoll(roll)
@@ -527,7 +552,7 @@ function weaponRecordForRoll(actor, roll, modified)
     -- Ambiguous records always require the marker from the original builder.
     local found
     for _, weapon in ipairs(children(sheet, "weaponlist")) do
-        local ok, _, candidate = pcall(CharManager.getWeaponAttackRollStructures, weapon, attack.order or 1)
+        local ok, candidate = pcall(weaponAttack, weapon, attack.order or 1)
         if ok and candidate and labelKey(candidate.label) == labelKey(attack.label)
             and (not attack.range or candidate.range == attack.range)
             and (candidate.touch == true) == attack.touch
@@ -634,16 +659,27 @@ local function isSameAttack(candidate, attack, ignoreBonus)
     return false
 end
 
+-- Native CT controls expand a slash list before getRoll. Preserve the
+-- first bonus of this component (not the first weapon in the routine).
+local function npcComponent(attack, damage)
+    local first = attack.pf1adFirst or modifiers(attack)[1]
+    if not first then return end
+    local single = copy(attack)
+    single.pf1adDamage = nil
+    single.modifier, single.order, single.count = first, 1, 1
+    return { attack = single, damage = damage, label = single.label }
+end
+
 function npcRoute(actor, attack, ignoreBonus)
     if attack.pf1adDamage then
         if attack.pf1adDamage.clauses and #attack.pf1adDamage.clauses > 0 then
-            return { damage = attack.pf1adDamage }
+            return { damage = attack.pf1adDamage, component = npcComponent(attack, attack.pf1adDamage) }
         end
         return
     end
     if not attack.label then return end
     local lines = npcLines(actor)
-    local found
+    local found, component, ambiguous
     for _, line in ipairs(lines) do
         local attacks, damages = parse(actor, line)
         for index, candidate in ipairs(attacks or {}) do
@@ -652,11 +688,18 @@ function npcRoute(actor, attack, ignoreBonus)
                 -- If the UI discarded the parser's exact identity, accept only
                 -- candidates that agree on all damage clauses and critical data.
                 if found and not sameDamage(found, damage) then return end
+                if found then ambiguous = true end
                 found = damage
+                component = npcComponent(candidate, damage)
             end
         end
     end
-    if found then return { damage = found } end
+    -- A post-modification label match can still supply damage, but cannot
+    -- establish which unmodified component the actor actually fired.
+    if found then
+        if ambiguous or ignoreBonus then component = nil end
+        return { damage = found, component = component }
+    end
 end
 
 function npcRouteForRoll(actor, roll, modified)
@@ -693,7 +736,7 @@ function npcChoices(actor, line)
                     for iterative, bonus in ipairs(bonuses) do
                         local step = copy(attack)
                         step.order = #bonuses > 1 and iterative or repetition
-                        step.modifier = bonus
+                        step.modifier, step.pf1adFirst = bonus, bonuses[1]
                         step.count = 1
                         steps[#steps + 1] = { attack = step, damage = damage, label = attack.label }
                     end

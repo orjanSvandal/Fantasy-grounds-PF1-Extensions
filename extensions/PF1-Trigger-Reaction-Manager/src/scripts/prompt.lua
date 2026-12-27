@@ -60,7 +60,16 @@ local function model(e,p,gm)
     local data={key=p.key,id=e.id,summary=summary(e,gm),rows={}}
     for _,r in TRSpace.ordered(p.rows) do
         local _,cost=PF1TR.api.usage(r,e)
-        data.rows[#data.rows+1]={id=r.id,name=r.name,description=r.destination=="otherReach" and "Select one other enemy within reach on the CT before confirming." or r.description,cost=cost,
+        local ids=p.alternates and p.alternates[r.id]
+        local names
+        if ids then
+            names={}
+            for i,id in TRSpace.ordered(ids) do
+                local name=TRSpace.visibleTarget(id) and ActorManager.getDisplayName(id)
+                names[i]=name and name~="" and name or "Unavailable"
+            end
+        end
+        data.rows[#data.rows+1]={id=r.id,name=r.name,description=r.description,cost=cost,targets=names,
             yes=DB.getValue(preference(r,p.user),0)==1}
     end
     return data
@@ -85,15 +94,15 @@ function inspect(id)
     if e.job and e.job.manual and not e.job.returned then openManual(e,e.job) end
     for _,p in pairs(e.prompts) do display(model(e,p,true)) end
 end
-function choose(data,choices,persist)
+function choose(data,choices,persist,targets)
     if Session.IsHost then
-        return PF1TR.api.answer(data.id,data.key,"",choices,persist,true)
+        return PF1TR.api.answer(data.id,data.key,"",choices,persist,true,targets)
     end
     if not data.mail or not data.mail:match("^pf1trmail%.id%-%d+$") or not DB.findNode(data.mail) or not DB.isOwner(DB.findNode(data.mail)) then
         TRManager.report("Decision mailbox unavailable. Ask the GM to inspect "..data.id)
         return false
     end
-    DB.setValue(data.mail..".reply","string",Utility.encodeJSON({key=data.key,choices=choices,save=persist}))
+    DB.setValue(data.mail..".reply","string",Utility.encodeJSON({key=data.key,choices=choices,save=persist,targets=targets}))
     return true
 end
 local function receive(node)
@@ -104,7 +113,7 @@ local function receive(node)
     local p=routes[msg.key]
     local parent=DB.getParent(node)
     if not p or p.mail~=DB.getPath(parent) or DB.getOwner(parent)~=p.user then return end
-    PF1TR.api.answer(p.id,p.key,p.user,msg.choices,msg.save==true)
+    PF1TR.api.answer(p.id,p.key,p.user,msg.choices,msg.save==true,false,msg.targets)
 end
 function install()
     if Session.IsHost then

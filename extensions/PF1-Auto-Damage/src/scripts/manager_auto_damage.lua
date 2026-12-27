@@ -143,7 +143,10 @@ end
 local function pairNPCRecords(previous, ...)
     local attacks, damages, combos = previous(...)
     if type(attacks) == "table" and type(damages) == "table" then
-        for index, attack in ipairs(attacks) do attack.pf1adDamage = damages[index] end
+        for index, attack in ipairs(attacks) do
+            attack.pf1adDamage = damages[index]
+            attack.pf1adFirst = tonumber((tostring(attack.modifier):match("[+-]?%d+")))
+        end
     end
     return attacks, damages, combos
 end
@@ -405,17 +408,19 @@ local function playLinkedAction(ticket)
     end
     if kind == "attack" then
         local node = route.path and DB.findNode(route.path)
-        local _, attack
-        if node and CharManager and CharManager.getWeaponAttackRollStructures then
-            _, attack = CharManager.getWeaponAttackRollStructures(node, 1)
-        end
+        local attack = PF1AutoDamageRecords.weaponAttack(node, 1)
         local manager = PF1AutoDamageRecords.attackManager()
         if attack and manager then
             local roll = manager.getRoll(ticket.source, attack)
-            if roll and (not ticket.begin or (roll.sType ~= "pf1attackcheckerror" and ticket.begin())) then
+            if ticket.replay and (not roll or roll.sType ~= "attack" or isSkillCheck(roll)) then
+                ticket.problem = "Weapon no longer produces a native attack"
+            elseif roll and (not ticket.begin or (roll.sType ~= "pf1attackcheckerror" and ticket.begin())) then
                 roll.bSecret, roll.bTower = ticket.bSecret, ticket.bTower
                 roll.sDesc = PF1AutoDamageAfter.withChain(roll.sDesc, trail)
-                ActionsManager.actionDirect(ticket.source, roll.sType, { roll }, { { target } })
+                local accepted = ActionsManager.actionDirect(ticket.source, roll.sType, { roll }, { { target } })
+                if accepted == false or (ticket.replay and not ticket.replay.launched) then
+                    ticket.problem = "Native weapon dispatch failed"
+                end
             end
         else
             tell("The linked weapon attack could not be built.")
@@ -490,6 +495,7 @@ function executeLink(source, target, value, options, completeLink)
     local id, lease = Data.acquire(nil, "external dispatch")
     local ticket = newAttempt(source, target, route, route.label, nil, id)
     ticket.bSecret, ticket.untargeted = options.secret, not target
+    ticket.replay = options.replay
     local started
     ticket.begin = function()
         if started then return true end
@@ -499,7 +505,9 @@ function executeLink(source, target, value, options, completeLink)
     end
     local ok, err = pcall(function()
         Data.initializeLink(id, options, function(result, key, problem)
-            if started and completeLink then completeLink(result, key, problem or ticket.problem) end
+            if started and completeLink and not (ticket.replay and ticket.problem) then
+                completeLink(result, key, problem or ticket.problem)
+            end
         end)
         playLink(ticket)
     end)
@@ -508,7 +516,7 @@ function executeLink(source, target, value, options, completeLink)
         complete(ticket, "failed")
     end
     Data.release(lease)
-    if not started then return nil, ticket.problem or "Action did not start" end
+    if not started or (ticket.replay and ticket.problem) then return nil, ticket.problem or "Action did not start" end
     return id
 end
 
@@ -749,6 +757,8 @@ local function observeResult(previous, kind, source, target, roll, ...)
         if (route or castGate or Data.isProducer(Data.getActiveContext(), id)) and not isSkillCheck(roll) then
             ticket = newAttempt(source, target, route, label)
             ticket.producer = tag == "W" and id or nil
+            ticket.component = route and route.component
+            ticket.replay = Data.isReplay(ticket.context, Data.rollKey(roll))
             ticket.castGate = castGate
             local trail = PF1AutoDamageAfter.chain(roll.sDesc)
             local phase = tag == "W" and PF1AutoDamageRecords.attackPhase(id) or "attack"
@@ -836,9 +846,19 @@ local function rememberNativeResult(source, target, roll)
 end
 
 local function observeNativeResolve(previous, source, target, roll, ...)
+    -- Native RMMT checks [FULL] at miss resolution. Protect the ordinary
+    -- target list only here, after attack modifiers and comparison.
+    if rResultFrame and rResultFrame.roll == roll and rResultFrame.ticket.replay
+        and (roll.sResult == "miss" or roll.sResult == "fumble") then
+        local desc = roll.sDesc
+        roll.sDesc = desc .. " [FULL]"
+        local ok, result = pcall(previous, source, target, roll, ...)
+        roll.sDesc = desc
+        if not ok then error(result) end
+        return result
+    end
     -- Another extension can call the ruleset resolver without the registered
-    -- result handler. Use the same hit path when that happens. An attack
-    -- already being observed finishes through the outer handler only.
+    -- result handler. An observed attack finishes through the outer handler.
     if not rResultFrame and enabled() and type(roll) == "table" and roll.sType == "attack" then
         if isSkillCheck(roll) then
             local desc = roll.sDesc
@@ -1188,24 +1208,31 @@ local function dispatchNPC(source, target, step, full, callback, options)
     local id, root = Data.acquire(nil, "NPC dispatch")
     local ticket = newAttempt(source, target, route, step.label, nil, id)
     ticket.externalNPC, ticket.component = true, step
+    ticket.replay = options and options.replay
     if options and options.secret then roll.bSecret = true end
-    if options and options.begin and not options.begin(id) then
-        complete(ticket)
-        Data.release(root)
-        return nil, "Reaction could not begin"
+    if options and options.begin then
+        local ok, accepted = pcall(options.begin, id)
+        if not ok or not accepted then
+            complete(ticket)
+            Data.release(root)
+            return nil, "Reaction could not begin"
+        end
     end
     Data.initializeLink(id, options or {}, function(_, key, problem)
         if problem then tAttempts[ticket.id], tDamage[ticket.id] = nil, nil end
+        if ticket.dispatchFailed then return end
         callback(key, problem or ticket.problem or (ticket.outcome == "failed" and "Damage application failed" or nil))
     end)
     setMarker(roll, "Q", ticket.id)
     Data.associate(root, source, roll, target)
     local ok, result = pcall(Data.dispatch, id, ActionsManager.actionDirect, source, "attack", { roll }, { { target } })
-    if not ok or result == false then
+    if not ok or result == false or (ticket.replay and not ticket.replay.launched) then
         ticket.problem = "Native NPC dispatch failed"
+        ticket.dispatchFailed = ticket.replay ~= nil
         complete(ticket)
     end
     Data.release(root)
+    if ticket.dispatchFailed then return nil, ticket.problem end
     return id
 end
 
@@ -1218,15 +1245,24 @@ end
 function repeatAttack(source, target, context, key, options, callback)
     if not Session.IsHost or not enabled() or not target then return nil, "Attack unavailable" end
     local weapon, component = Data.attackFor(context, source, key)
+    local request = {}
+    for name, value in pairs(options or {}) do request[name] = value end
+    request.replay = { source = Data.actorId(source), target = Data.actorId(target) }
+    if not request.replay.target or not ActorManager.getCTNode(target) then return nil, "Missing attack target" end
     if weapon then
-        local root = DB.getPath(ActorManager.getCreatureNode(source)) .. "."
+        local sheet = ActorManager.getCreatureNode(source)
+        if not sheet then return nil, "Weapon owner missing" end
+        local root = DB.getPath(sheet) .. "."
         if weapon:sub(1,#root) ~= root then return nil, "Weapon owner changed" end
-        return executeLink(source, target, "attack:" .. weapon:sub(#root+1), options, callback)
+        return executeLink(source, target, "attack:" .. weapon:sub(#root+1), request, callback)
     end
     if component and bTracksDamage then
-        return dispatchNPC(source, target, component, false, function(id, why)
-            callback(nil, id, why)
-        end, options or {})
+        local single = PF1AutoDamageRecords.copy(component)
+        single.attack.modifier = single.attack.pf1adFirst or single.attack.modifier
+        single.attack.order, single.attack.count = 1, 1
+        return dispatchNPC(source, target, single, false, function(id, why)
+            if callback then callback(nil, id, why) end
+        end, request)
     end
     return nil, "No verified attack component"
 end
@@ -1332,7 +1368,7 @@ function advance(sequence)
     local ticket = newAttempt(sequence.source, target, route, step.label, sequence)
     ticket.startedDown = downStatus(target)
     ticket.producer = step.weaponPath
-    ticket.component = step.attack and step.damage and step or nil
+    ticket.component = step.attack and step.damage and step or (route and route.component)
     ticket.swing = sequence.index
     Data.initializeLink(ticket.context, {}, function(_, _, problem) endSwing(ticket, problem) end)
     if step.weaponPath then

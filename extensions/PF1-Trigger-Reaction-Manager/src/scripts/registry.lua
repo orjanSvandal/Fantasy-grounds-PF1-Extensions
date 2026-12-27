@@ -221,7 +221,13 @@ function new(env)
             if not pass then return false,detail or (pass==nil and "missing "..c.kind or "failed "..c.kind) end
         end
         if r.link=="@attack" and not TRState.repeatable(r,e) then return false,"Requires a verified owner attack" end
-        if r.destination=="otherReach" and not TRSpace.canSelectOther() then return false,"Missing Geometry" end
+        if r.destination=="otherReach" then
+            if r.executor and r.executor~="" and r.executor~=r.owner then return false,"Requires owner reach" end
+            local ids=TRSpace.otherTargets(r,e)
+            if #ids==0 then return false,"No visible enemy in reach" end
+            e.alternates=e.alternates or {}
+            e.alternates[r.id]=ids
+        end
         if TRSpace.roleBase(r.destination) then
             local dest,reason=TRSpace.resolveRole(r.destination,r,e)
             if not dest then return false,reason end

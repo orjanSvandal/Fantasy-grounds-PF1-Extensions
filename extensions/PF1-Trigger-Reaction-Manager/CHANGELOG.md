@@ -1,5 +1,11 @@
 # Trigger & Reaction Manager changelog
 
+## 0.1.13
+
+- Replace Combat Tracker retargeting for Other enemy in reach with host-filtered choices in the reaction window. Recheck the chosen enemy before reserving a use and charge verified repeats on accepted dispatch.
+- Retain undefined normalization and field diagnostics. Reject cycles at the back edge and non-finite keys during State copying.
+- Test GM and owner dialogs against Geometry, including stale selections, hidden tokens and multiple occupied squares.
+
 ## 0.1.12
 
 - **HOTFIX:** Normalize Fantasy Grounds undefined values during State copying to nil. Live diagnostics identified publish.ancestors on both manual HP changes and attack damage. Preserve all other validation and diagnostic paths. Pending Codex review and live verification.

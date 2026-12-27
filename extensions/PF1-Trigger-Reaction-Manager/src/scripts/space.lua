@@ -400,33 +400,61 @@ end
 
 function canSelectOther()
     local g=service()
-    return g and g.attackEligibility and g.threats and g.squares
+    return g and g.getActor and g.reach and g.occupants and g.attackEligibility
 end
 
--- Read the reactor's native CT selection only when it is time to launch.
--- Its selected opponent must be different from the original affected actor.
-function otherTarget(r,e,actor)
-    if not canSelectOther() then return nil,"Needs Geometry attack and reach queries" end
-    local owner=TRRecords.ct(r.owner)
-    local original=TRRecords.ct(e.target)
-    local target,id
-    for _,candidate in ordered(TargetingManager.getFullTargets(actor) or {}) do
-        local path=ActorManager.getCTNodeName(candidate)
-        if path~=original then
-            if target then return nil,"Choose only one other enemy" end
-            target,id=candidate,path
+function visibleTarget(id)
+    local node=DB.findNode(id)
+    if not node or not ActorManager.isVisible(id) then return false end
+    if CombatManager and CombatManager.getTokenFromCT then
+        local token=CombatManager.getTokenFromCT(node)
+        if not token or not token.isVisible then return false end
+        local rendered,setting=token.isVisible()
+        if not rendered or setting==false then return false end
+    end
+    return true
+end
+
+-- Raw reach includes attackable squares with cover. The threat index
+-- intentionally excludes them. Geometry owns the footprint and reach band.
+function otherTargets(r,e)
+    local ids={}
+    if not Session.IsHost or not canSelectOther() then return ids end
+    local owner,original=TRRecords.ct(r.owner),TRRecords.ct(e.target)
+    if not owner or not original or (r.link=="@attack" and e.attack~="melee") then return ids end
+    local g=service()
+    local actor=g.getActor(owner)
+    local reach=actor and g.reach(owner,"raw")
+    if not reach or reach.status~="valid" then return ids end
+    local selected=e.selectedTargets and e.selectedTargets[r.id]
+    local seen={[owner]=true,[original]=true}
+    for _,cell in ordered(reach.cells or {}) do
+        local occupants=g.occupants(actor.map,cell)
+        if not occupants then return {} end
+        for id in pairs(occupants) do
+            if not seen[id] and (not selected or selected==id) then
+                seen[id]=true
+                if TRRecords.relation(owner,id)=="enemy" and visibleTarget(id)
+                    and not (ActorHealthManager and ActorHealthManager.isDyingOrDead and ActorHealthManager.isDyingOrDead(id)) then
+                    local q=g.attackEligibility(owner,id,{type="melee",properties={range="M"}})
+                    if q and q.effective and q.effective.cover and q.effective.cover~="total" then
+                        ids[#ids+1]=id
+                    end
+                end
+            end
         end
     end
-    if not id or id==owner or not original or not ActorManager.isVisible(target)
-        or TRRecords.relation(owner,id)~="enemy" then return nil,"Select another visible enemy on the CT" end
-    local g=service()
-    local a=g.getActor(owner)
-    if not a or a.status~="valid" then return nil,"Owner reach unavailable" end
-    local cells=g.squares(a.map,id)
-    if not cells then return nil,"Target footprint unavailable" end
-    local hits,status=g.threats(a.map,cells,false)
-    if not hits or status~="valid" or not hits[owner] then return nil,"Target outside threatened reach" end
-    local query=g.attackEligibility(owner,id,{type="melee"})
-    if not query or not query.effective or query.effective.cover=="total" then return nil,"Attack blocked or pending" end
-    return target
+    table.sort(ids)
+    return ids
+end
+
+-- The engine refreshes candidates immediately before reservation. Reserving
+-- the last use can itself remove an NPC's indexed reach registration.
+function otherTarget(r,e,actor)
+    local id=e.selectedTargets and e.selectedTargets[r.id]
+    if not id or ActorManager.getCTNodeName(actor)~=TRRecords.ct(r.owner) then return nil,"Missing reaction target" end
+    for _,candidate in ordered(e.alternates[r.id] or {}) do
+        if candidate==id and visibleTarget(id) then return ActorManager.resolveActor(id) end
+    end
+    return nil,"Reaction target no longer eligible"
 end

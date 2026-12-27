@@ -103,7 +103,7 @@ After tabletop initialization, use these on the host. Keep returned tables local
 
 ## State Change in 1.6.0
 
-Use Auto Damage 1.6.1 and Trigger & Reaction Manager (TRM) 0.1.9 together on the host. Power Words 2.2.0 is optional. TRM 0.1.7 has State v1 but lacks the observer handoff, deferred final notification and discarded-roll callback. Upgrade both packages for the blocking After path. TRM now includes a State picker and saves conditions on the actor.
+Use Auto Damage 1.6.3 and Trigger & Reaction Manager (TRM) 0.1.13 together on the host. Power Words 2.2.1 is optional. TRM 0.1.7 has State v1 but lacks the observer handoff, deferred final notification and discarded-roll callback. Upgrade both packages for the blocking After path. TRM now includes a State picker and saves conditions on the actor.
 
 ### Producer timing and lifetime
 
@@ -159,6 +159,12 @@ tr.register({
 ### Verified attack replay in 1.6.1
 
 On either peer check `PF1AutoDamage.supportsState()` for the installed d20 health hooks. On the host call `PF1AutoDamage.repeatAttack(source, target, context, key, options, callback)` using native actors and a verified open event's `h.context.autoDamage` and `h.context.attackRoll` when `h.context.repeatable` is true. The reference is private to that action context and owner. Missing, expired or mismatched references return nil and a reason. An accepted call returns the new link ID. Use the executeLink options and callback(result, id, problem) contract including begin, parent, seed and secret. The weapon branch resolves the current relative record through executeLink. A parsed NPC component uses a new single-target ticket and returns no verdict. No lookup by name, new Full Attack or automatic transfer to a new target occurs. The caller validates target and reach. Client-only evidence is insufficient.
+
+#### Native dispatch in 1.6.3
+
+Cleaving Finish starts a single attack at the first bonus for the verified weapon or component, including after a later iterative swing. The host rebuilds the PC action from the current record. The shared ruleset exposes the weapon metadata separately from its sheet control's bonus calculation. The adapter applies BAB, the selected ability, size, miscellaneous and temporary bonuses, weapon bonus, per-slot adjustment and iterative penalty. Ordinary linked weapon attacks use the same builder. For NPCs the host keeps the parsed first bonus, attack metadata and matching damage together. Edits to an NPC line after the triggering roll take effect on the next ordinary attack.
+
+Native `ActionAttack.getRoll` and explicit-target `ActionsManager.actionDirect` generate new dice, apply current modifiers and run the normal comparison, confirmation, concealment and damage links. Geometry options govern automatic modifiers. The repeat protects the CT list from native remove-on-miss. It has a separate roll key, seed and completion barrier. A refused or missing native throw returns nil and a reason without completion, even if `begin` already authorized dispatch. Keep reservations until dispatch returns. A miss or declined damage link after launch still counts as an attack. No automatic retry occurs.
 
 ### Migrating After Damage
 

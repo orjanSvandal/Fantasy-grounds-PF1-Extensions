@@ -171,7 +171,26 @@ local function execute(r,e,job,begin,done)
         if r.link=="@attack" then
             local origin=TRState.repeatable(r,e)
             if not origin or not target then return "No verified repeatable attack" end
-            id,why=PF1AutoDamage.repeatAttack(actor,target,origin.autoDamage,origin.attackRoll,options,completed)
+            -- Reservation already excludes competing uses. Bind ancestry
+            -- before native callbacks, charge only on accepted dispatch.
+            if not r.producer or r.producer=="" then options.producer=origin.weaponPath end
+            local pending,early
+            options.begin=function(key)
+                if e.job~=job or job.returned or pending then return false end
+                pending=key
+                parents[key]=e.id
+                return true
+            end
+            id,why=PF1AutoDamage.repeatAttack(actor,target,origin.autoDamage,origin.attackRoll,options,function(value,key,problem)
+                if job.started then completed(value,key,problem)
+                else early={value=value,key=key,problem=problem} end
+            end)
+            if not id and pending then parents[pending]=nil end
+            if id and not job.started and not begin() then
+                parents[id]=nil
+                return "Repeat attack reservation lost"
+            end
+            if early then completed(early.value,early.key,early.problem) end
         else id,why=PF1AutoDamage.executeLink(actor,target or nil,r.link,options,completed) end
         if not id then
             if not job.started then return why end

@@ -2,6 +2,7 @@
 local root="extensions/PF1-Trigger-Reaction-Manager/src/"
 local function load(name,path)
     local scope=setmetatable({},{__index=function(_,key)
+        if key=="type" then return function(v) return v==nil and "undefined" or type(v) end end
         if key~="ipairs" and key~="unpack" and key~="select" then return _G[key] end
     end})
     _G[name]=scope
@@ -259,3 +260,32 @@ a.enable("observe",true)
 update(t,"wounds",4)
 assert(last().before.hp==9 and scans==scansBefore)
 print("Unattributed pool, false/zero, expired parents, error cleanup and local reactivation passed")
+
+-- Invalid history fails before claiming the receipt or offering a prompt.
+item.key="validation"
+local function reject(context,part)
+    item.context=context
+    local ok,why=st.publish(item)
+    assert(not ok and why:find(part,1,true),tostring(why))
+    assert(not next(a.pending()))
+end
+local circular={}
+circular.self=circular
+reject(circular,"publish.envelope.context.self; type=table; depth=2")
+reject({callback=noop},"publish.envelope.context.callback; type=function")
+reject({total=math.huge},"type=number")
+reject({bad=0/0},"type=number")
+reject({[{}]=true},"Invalid state key")
+reject({[math.huge]=true},"Invalid state key")
+local deep={}
+for i=1,12 do deep={child=deep} end
+reject(deep,"depth=12")
+local shared={hp=2}
+item.context={left=shared,right=shared,tag="undefined"}
+local verified=assert(st.publish(item))
+local history=st.history(verified)
+history.context.left.hp=100
+assert(history.context.right.hp==2 and st.history(verified).context.left.hp==2)
+assert(history.context.tag=="undefined" and not history.ancestors and not history.location and not history.dice)
+assert(a.declinePlayers()==1)
+print("FG undefined fields, path diagnostics, unsafe history rejection and detached snapshots passed")

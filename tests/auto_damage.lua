@@ -1,12 +1,18 @@
 -- Real host registry, State observer, native gates, link dispatch, queue and
 -- Power Words. Simulate CT links, a dice engine and native mitigation.
 local function script(name, file)
+    -- FG hides other script packages until initialization. An absent
+    -- field may compare equal to nil while type reports "undefined".
+    local loading=true
     local env = setmetatable({}, { __index = function(_, key)
+        if loading and (key:match("^PF1") or key:match("^TR")) then return end
+        if key=="type" then return function(v) return v==nil and "undefined" or type(v) end end
         if key ~= "ipairs" and key ~= "select" and key ~= "unpack" and key ~= "os"
             and key ~= "require" and key ~= "setmetatable" then return _G[key] end
     end })
     _G[name] = env
     setfenv(assert(loadfile(file)), env)()
+    loading=false
     return env
 end
 local function packageScripts(name)
@@ -67,20 +73,41 @@ ActionsManager = {getResultHandler=function(k) return handlers[k] end,
     registerResultHandler=function(k,f) handlers[k]=f end,
     actionDirect=function(s,_,rs,targets)
         GameManager.callEventFunctions("onActionPostTargeting",s,targets,rs)
-        for _,r in ipairs(rs) do ActionsManager.roll(s,targets[1],r) end
+        for _,r in ipairs(rs) do
+            if r.sType=="attack" then r.nMod=r.nMod+(targets[1][1].effect or 0) end
+            ActionsManager.roll(s,targets[1],r)
+        end
     end, roll=function(s,targets,r)
         if r.sType=="attack" then attacks[#attacks+1]={source=s,target=targets[1],roll=r}
         else rolls=rolls+1 end
         ActionsManager.resolveAction(s,targets[1],r)
     end, resolveAction=function(s,t,r) handlers[r.sType](s,t,r) end}
-CharManager = {getWeaponAttackRollStructures=function(n) return a,{label=n.name,range="M"} end,
-    getWeaponDamageRollStructures=function() return a,{label="Blade",clauses={{}}} end}
+CharManager = {getWeaponAttackRollStructures=function(n) return a,{label=n.name,range="M",stat=n.stat,crit=n.critatkrange} end,
+    getWeaponDamageRollStructures=function(n) return a,{label=n.name,clauses={{}}} end}
 ActionCore = {isActionText=noop}
 ActionAttack = {getRoll=function(_,act)
-    return {sType="attack",sDesc=act.label,sRange=act.range,nTotal=25,aDice={{type="d20",result=17}}}
+    return {sType="attack",sDesc=act.label,sRange=act.range,nMod=act.modifier or 0,nCrit=act.crit,order=act.order,nTotal=25,aDice={{type="d20",result=17}}}
 end}
 ActionAttack.handleApplyAoO=function(msg) node(msg.sSourceNode).aoo=node(msg.sSourceNode).aoo+1 end
-handlers.attack=function(_,_,r) r.sResult=r.sDesc:match("^Bite") and "crit" or "hit" end
+local removed=0
+ActionAttack.onAttackResolve=function(s,t,r)
+    if r.sResult=="miss" and not r.sDesc:find("[FULL]",1,true) then removed=removed+1 end
+end
+handlers.attack=function(s,t,r)
+    if t.miss then
+        r.sResult="miss"
+        return ActionAttack.onAttackResolve(s,t,r)
+    end
+    r.sResult=r.sDesc:match("^Bite") and "crit" or "hit"
+    if t.threat then
+        r.bCritThreat=true
+        ActionsManager.roll(s,{t},{sType="critconfirm",sDesc="Confirmation",nMod=r.nMod,nTotal=40,aDice={{result=17}}})
+    end
+end
+handlers.critconfirm=function(_,_,r) r.sResult="crit" end
+CombatManager2={parseAttackLine=function()
+    return {{label="Claw",range="M",modifier="+18/+13"}},{{label="Claw damage",clauses={{}}}},{{1}}
+end}
 ActionDamageD20 = {getRoll=function(_,act)
     return {sType="damage",sDesc=act.label,nTotal=12,nMod=4,aDice={{type="d8",result=8}}}
 end, notifyApplyDamage=function(s,t,r)
@@ -321,7 +348,10 @@ api.remove("crossing")
 api.remove("observe")
 do
     local targets=TargetingManager.getFullTargets
+    local nearby={[c.id]=c}
     PF1MapGeometry={version=1,getActor=function() return {status="valid",map="map"} end,
+        reach=function(id,level) assert(id==a.id and level=="raw"); return {status="valid",cells={{},{}}} end,
+        occupants=function(map) assert(map=="map"); return nearby end,
         registerReaction=noop,squares=function(_,id) assert(id==c.id); return {} end,
         threats=function() return {[a.id]=true},"valid" end,
         attackEligibility=function() return {effective={cover="none"}} end}
@@ -386,6 +416,161 @@ do
     receive()
     assert(completed==1 and not ad.repeatAttack(a,c,original,proof.attackRoll,{},noop))
     TargetingManager.getFullTargets=targets
+    -- Reproduce the actual sheet contract: CharManager returns metadata,
+    -- the weapon window supplies the bonus, and getRoll defaults to zero.
+    local oldPC,oldCreature=ActorManager.isPC,ActorManager.getCreatureNode
+    local pc={id="charsheet.spear",["attackbonus.base"]=13,["attackbonus.melee.size"]=-1,
+        ["attackbonus.melee.misc"]=2,["attackbonus.melee.temporary"]=1,ability=6}
+    local spear={id=pc.id..".weaponlist.longspear",name="Longspear",bonus=2,attack1modifier=1,
+        attack2modifier=-1,stat="strength",critatkrange=19,properties="reach"}
+    nodes[pc.id],nodes[spear.id]=pc,spear
+    ActorManager.isPC=function(v) return path(v)==a.id end
+    ActorManager.getCreatureNode=function(v) if path(v)==a.id then return pc end return oldCreature(v) end
+    ActorManager35E={getAbilityBonus=function(actor,stat) assert(actor==a and stat=="strength"); return pc.ability end}
+    local records=PF1AutoDamageRecords
+    assert(records.weaponAttack(spear,1).modifier==24 and records.weaponAttack(spear,2).modifier==17)
+    if native then
+        local sheet=script("SheetReference",native.."/3.5E/campaign/scripts/char_weapon.lua")
+        local builder=script("CharReference",native.."/3.5E/scripts/manager_char.lua")
+        local attack=script("AttackReference",native.."/3.5E/scripts/manager_action_attack.lua")
+        local oldChild=DB.getChild
+        DB.getChild=function(n,k) if n==spear and k=="..." then return pc end return oldChild(n,k) end
+        sheet.getDatabaseNode=function() return spear end
+        sheet.CharManager=builder
+        builder.ActorManager={resolveActor=function(n) assert(n==pc); return a end}
+        builder.StringManager={splitByPattern=function() return {} end,contains=noop,split=function() return {"reach"} end}
+        attack.ActionAttackCore={encodeActionText=function(row) return row.label end}
+        attack.DiceRollManager={getActorDice=function() return {"d20"} end}
+        local _,bare=builder.getWeaponAttackRollStructures(spear,1)
+        assert(not bare.modifier and attack.getRoll(a,bare).nMod==0)
+        for i=1,4 do
+            assert(attack.getRoll(a,records.weaponAttack(spear,i)).nMod==sheet.calcAttackBonus(i))
+        end
+        DB.getChild=oldChild
+        print("Native sheet and roll builder agree for all four iterative slots")
+    end
+    local extra={id=ct.."d",hp=50}
+    nodes[extra.id]=extra
+    nearby={[a.id]=a,[b.id]=b,[c.id]=c,[extra.id]=extra}
+    local function swing(wounds)
+        reset()
+        st.suppress(function() update(b,"wounds",wounds or 15) end)
+        local roll=ActionAttack.getRoll(a,records.weaponAttack(spear,2))
+        ActionsManager.actionDirect(a,"attack",{roll},{{b}})
+        assert(receive().target==b)
+        return roll
+    end
+    local uses=spent
+    swing(10) -- exactly zero after damage
+    swing(21) -- already negative
+    assert(not next(api.pending()))
+    ActorManager.isVisible=function(id) return path(id)~=c.id end
+    PF1MapGeometry.attackEligibility=function(_,id)
+        return {effective={cover=id==extra.id and "total" or "none"}}
+    end
+    swing()
+    assert(not next(api.pending()) and spent==uses)
+    ActorManager.isVisible=function() return true end
+    swing()
+    assert(#prompt.p.alternates[cfg.id]==1)
+    nearby={[extra.id]=extra}
+    accept(cfg.id)
+    assert(not next(api.pending()) and spent==uses and not next(packets))
+    nearby={[c.id]=c}
+    swing()
+    local direct=ActionsManager.actionDirect
+    ActionsManager.actionDirect=function() return false end
+    accept(cfg.id)
+    ActionsManager.actionDirect=direct
+    assert(not next(api.pending()) and spent==uses and not next(packets))
+    for _,bad in ipairs({"no roll","retarget","exception"}) do
+        swing()
+        local before=#attacks
+        ActionsManager.actionDirect=function(s,k,rs)
+            if bad=="exception" then error("dispatch refused") end
+            if bad=="retarget" then direct(s,k,rs,{{b}}) end
+        end
+        accept(cfg.id)
+        ActionsManager.actionDirect=direct
+        assert(not next(api.pending()) and spent==uses and #attacks==before and not next(packets))
+    end
+    swing()
+    decline()
+    assert(spent==uses)
+    swing()
+    c.miss=true
+    accept(cfg.id)
+    c.miss=nil
+    assert(not next(api.pending()) and #packets==0 and spent==uses+1 and removed==0)
+    assert(attacks[#attacks].roll.nMod==24 and not attacks[#attacks].roll.sDesc:find("[FULL]",1,true))
+    uses=spent
+    nearby[extra.id]=extra
+    PF1MapGeometry.attackEligibility=function() return {effective={cover="partial"}} end
+    Session.RulesetName="PFRPG"
+    TargetingManager.getFullTargets=function() error("Replay read ordinary targets") end
+    local first=swing(20) -- starts at zero
+    assert(first.nMod==17 and #prompt.p.alternates[cfg.id]==2)
+    local e,p=prompt.e,prompt.p
+    local yes={[cfg.id]=true}
+    assert(not api.answer(e.id,p.key,"Ada",yes))
+    assert(not api.answer(e.id,p.key,"Ada",yes,false,false,{[cfg.id]=extra.id}))
+    assert(not api.answer(e.id,p.key,"Ada",yes,false,false,{[cfg.id]=3}))
+    assert(not api.answer(e.id,p.key,"wrong",yes,false,false,{[cfg.id]=1}))
+    local parent=st.history(e.id).context
+    pc.ability=7
+    extra.effect=-2
+    extra.threat=true
+    assert(api.answer(e.id,p.key,"Ada",yes,false,false,{[cfg.id]=2}))
+    assert(not api.answer(e.id,p.key,"Ada",yes,false,false,{[cfg.id]=1}))
+    local again=attacks[#attacks]
+    assert(again.target==extra and again.roll.nMod==23 and again.roll.nCrit==19)
+    assert(again.roll.aDice~=first.aDice and again.roll.order==1 and first.nMod==17)
+    assert(d.contextOf(d.rollKey(again.roll))~=parent.autoDamage and d.isActive(parent.autoDamage))
+    assert(st.history(e.id).context.attackRoll==parent.attackRoll and spent==uses+1)
+    local damage=receive()
+    assert(damage.target==extra and damage.roll.sDesc:match("^Longspear") and damage.roll.bCritical)
+    assert(not api.context(e.id) and not next(packets))
+    -- An actual weapon batch must not let a repeat displace its remaining
+    -- swing. Make the repeat itself cross zero while the parent is live.
+    reset()
+    pc.ability=6
+    nearby={[c.id]=c}
+    st.suppress(function() update(c,"wounds",25) end)
+    local start=#attacks
+    ActionsManager.actionDirect(a,"attack",{ActionAttack.getRoll(a,records.weaponAttack(spear,1)),
+        ActionAttack.getRoll(a,records.weaponAttack(spear,2))},{{b}})
+    assert(#attacks==start+1 and receive().target==b)
+    local outer=current("state","after")
+    local original=st.history(outer).context
+    add("nestedHealth","after")
+    accept(cfg.id)
+    assert(#attacks==start+2 and attacks[#attacks].target==c and api.context(outer))
+    assert(receive().target==c)
+    local inner=current("state","after")
+    assert(api.parent(inner).id==outer and #prompt.p.rows==1 and prompt.p.rows[1].id=="nestedHealth")
+    assert(st.history(inner).after.hp<0 and st.history(inner).before.hp>=0)
+    assert(#attacks==start+2 and st.history(outer).context.attackRoll==original.attackRoll)
+    api.remove("nestedHealth")
+    decline()
+    assert(#attacks==start+3 and attacks[#attacks].target==b and attacks[#attacks].roll.nMod==17)
+    assert(receive().target==b and not next(api.pending()) and not next(packets))
+    st.suppress(function() update(c,"wounds",0) end)
+    ActorManager.isPC,ActorManager.getCreatureNode=oldPC,oldCreature
+    TargetingManager.getFullTargets=targets
+    Session.RulesetName="3.5E"
+    -- Native CT parsing and ordinary clicks must retain the first bonus
+    -- and exact damage even when the triggering swing is iterative.
+    nearby={[c.id]=c}
+    reset()
+    local parsed=CombatManager2.parseAttackLine(a,"Claw +18/+13")
+    local claw=parsed[1]
+    claw.modifier,claw.order=13,2
+    ActionsManager.actionDirect(a,"attack",{ActionAttack.getRoll(a,claw)},{{b}})
+    assert(receive().roll.sDesc:match("^Claw damage"))
+    accept(cfg.id)
+    assert(attacks[#attacks].roll.nMod==18 and attacks[#attacks].target==c and claw.modifier==13)
+    assert(receive().roll.sDesc:match("^Claw damage") and not next(api.pending()))
+    print("PC and NPC iteratives, fresh modifiers, critical confirmation, selection and failed dispatch passed")
     api.remove(cfg.id)
 
     -- A generic Prone opportunity cannot infer a successful Trip. It

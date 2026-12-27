@@ -1,6 +1,6 @@
 # Configuring State reactions in Fantasy Grounds
 
-Use PF1 Trigger & Reaction Manager 0.1.9 on PFRPG or 3.5E. For all examples load Power Words 2.2.0, Auto Damage 1.6.1 in Ask or Always mode and Map & Geometry Manager 0.9.1. Open the map on the host for reach checks. Only the examples using those services need them. Back up a saved campaign before upgrading.
+Use PF1 Trigger & Reaction Manager 0.1.13 on PFRPG or 3.5E. For all examples load Power Words 2.2.1, Auto Damage 1.6.3 in Ask or Always mode and Map & Geometry Manager 0.9.1. Open the map on the host for reach checks. Only the examples using those services need them. Back up a saved campaign before upgrading.
 
 Put the owner on the Combat Tracker (CT). Open **Combat → Reactions** on the owner's character sheet. For an NPC the GM can activate its CT record and run `/trmanage`. Choose **Add Trigger → Blank reaction** unless using a preset. Name the row and leave **Automatic** clear for Ask. Choose **Trigger...** and search for **State**. Set **Responsible** (SOURCE) and **Affected** (TARGET) relative to the owner (SELF or OWNER). All accepts unknown attribution. Self requires an actual match. The separate **Action target** controls whom the response affects.
 
@@ -14,7 +14,8 @@ Use **Add condition → Power Words State** once per comparison. All rows must p
    * `[AFTER.T.HP] < 0`
    * `[ACTION.VALUE:MELEE] = 1`
 3. Choose **Action link... → Repeat verified attack** and **Action target → Other enemy in reach**. Leave the ordinary Range limit Unlimited. That filter would limit the triggering event, while this destination checks the new target. Set **Round** to 1, leave AoO unchecked and enable Ask.
-4. When offered, use the attacker's CT targeting to select exactly one other visible enemy. You can keep the original selected too. Confirm the reaction. The host checks the footprint against Geometry threats and melee cover. Missing or stale geometry, total cover or ambiguous selection prevents launch. Restore your normal CT selection after the attack. Auto Damage continues its existing sequence and any ordinary downed-target decision once nested work finishes.
+4. Set the attacker's active Geometry reach profile for the weapon, including any minimum reach. Keep the host map open and refresh its geometry after wall or door edits. Leave CT targets alone. With no other eligible enemy there is no offer. With one, the window selects it. With several, click the desired enemy under the reaction. Tick the reaction and choose **Confirm**. Save Choices remembers only the checkbox.
+5. The host rechecks visibility, hostility, reach and cover before launch. A missing or invalid choice cannot redirect to a different enemy. Normal cover may modify the attack, total cover blocks selection. The repeat uses a new die and the same weapon's first attack bonus. After the linked action finishes, any original Full Attack continues with its ordinary downed-target decision.
 
 The preset tests one editable HP crossing. Change it for your table. Later healing cannot erase it. The host must have verified the original hit and retained its weapon record or parsed NPC component. A client-only hit, a damage roll on its own or an uncorrelated Prone edit cannot substitute. This repeats the attack with a fresh roll using its source action. It does not classify a weapon by label or adjudicate additional feat restrictions. For a specific record add **Weapon record** with the exact source-relative path, or **Attack label** for an exact reported label. Labels can be shared by different attacks.
 

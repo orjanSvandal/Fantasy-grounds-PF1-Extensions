@@ -1,5 +1,11 @@
 # Auto Damage changelog
 
+## 1.6.3
+
+- Build linked weapon attacks with the current sheet bonus and iterative slot. A verified repeat rolls a fresh first attack, including current native and Geometry modifiers.
+- Preserve the first bonus and paired damage of parsed NPC components across ordinary attacks and sequences. Reject failed or redirected repeat launches and protect normal targets on a repeated miss.
+- Retain delayed iterator lookup. Add restricted startup, native sheet comparison and State integration regressions.
+
 ## 1.6.2
 
 - **HOTFIX:** Defer lookup of the ordered iterator fallback until use, avoiding nil PF1AutoDamageRecords during Fantasy Grounds script initialization. No intended action behavior changes. Live Unity verification pending.

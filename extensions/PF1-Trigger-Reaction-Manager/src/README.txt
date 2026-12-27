@@ -1,4 +1,4 @@
-PF1 Trigger & Reaction Manager 0.1.12
+PF1 Trigger & Reaction Manager 0.1.13
 
 Preview for PFRPG and 3.5E. Place this .ext in the Fantasy Grounds extensions
 folder, enable it and add the reaction owner to the Combat Tracker. Open Combat
@@ -39,9 +39,15 @@ See STATE.md in the source package for integration requirements.
 Full guide, API, limitations and test plan
 https://github.com/orjanSvandal/Fantasy-grounds-PF1-Extensions/tree/main/extensions/PF1-Trigger-Reaction-Manager
 
-With Auto Damage 1.6.1, the host hands matching setter and effect
+With Auto Damage 1.6.3, the host hands matching setter and effect
 observations to the action for a single blocking State publication.
 Other observations keep their existing timing. Search for State in Trigger...
-Power Words State (2.2.0) compares BEFORE with PROPOSED or AFTER.
+Power Words State (2.2.1) compares BEFORE with PROPOSED or AFTER.
 See STATE-SETUP.md in the repository for five recipes, current limits
 and migration of old After Damage minimums.
+
+Cleaving Finish needs the host’s verified melee hit, Auto Damage 1.6.3,
+Power Words 2.2.1 and Geometry with an open host map. Set active reach
+for the weapon. Other enemy in reach lists eligible enemies in the
+reaction window. Tick the reaction, choose an enemy if several appear
+and confirm. One enemy is preselected. No choice means no prompt.

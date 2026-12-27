@@ -1,4 +1,4 @@
-# State change v1 • Trigger & Reaction Manager 0.1.9
+# State change v1 • Trigger & Reaction Manager 0.1.13
 
 ## Integration boundary
 
@@ -43,6 +43,8 @@ One envelope describes one affected subject and one category at one application.
 * Optional source is the reliably responsible actor. Leave it absent for manual writes or uncertain provenance. The target is the affected actor, even for self-inflicted changes. Historical identities are paths. Supply action, parentAction, parentReaction, originEvent, mechanism, attack, total, modifier, dice, map, location, instance and context only when supported. Action and map IDs are strings. context may carry a structured outcome, damage, weapon, attribution evidence, sequence, swing or roll ID. Secret defaults to true. Keep privileged details on the host.
 * parent is exclusively a **live TRM event ID** that must wait for this child. The queue also detects synchronous publications inside the executor. For deferred work carry parent explicitly while valid. Use parentAction or originEvent for historical links after completion. No actor is inferred from a parent. A TRM event ID does not prove an attack caused damage.
 * For other actors supply `actors = { [ctPath] = { before={hp=12}, after={hp=9} } }` or proposed instead of after. SUBJECT uses the primary maps. An actor matching target uses those maps as well. The host binds each candidate owner's identity at publication. Additional historical spatial roles can be recorded as endpoint properties or context by their authoritative provider.
+
+Fantasy Grounds can return type `undefined` for absent optional values such as ancestors, dice and location. State copies omit these values. Literal strings, false and zero remain intact. Cycles, excessive depth, non-finite values or numeric keys, unsupported keys and unsupported value types fail validation. Copy errors report the affected path and type. Cycles and invalid values also report depth. Rejected snapshots do not claim a receipt.
 
 ## Continuation example for a producer
 
@@ -90,9 +92,9 @@ end
 
 ## Handover to future integrations
 
-**Power Words.** Version 2.2.0 registers `powerwords_state`. Use its [State queries](../PF1-Power-Words/API.md#state-change-queries) with event and candidate IDs. Choose Power Words State in Add condition. TRM also invokes PF1StatHistory.register() on host initialization for timerless sessions.
+**Power Words.** Version 2.2.1 registers `powerwords_state`. Use its [State queries](../PF1-Power-Words/API.md#state-change-queries) with event and candidate IDs. Choose Power Words State in Add condition. TRM also invokes PF1StatHistory.register() on host initialization for timerless sessions.
 
-**Auto Damage.** Version 1.6.1 can take the observer's envelope at the actual setter, complete it with host action evidence and call `state.publish(change, done)`. This preserves the existing CT baseline, scoped suppression and owner projections. A deferred proposal can return after the outer native frame unwinds. In that case the observer checks `PF1AutoDamageAfter.applying(roll)` for the exact active setter. It calls `PF1AutoDamageAfter.captureState(change, roll, data)` for health or `captureState(change)` for a synchronous CT effect or condition observation. Only true transfers publication. No second event or parallel write scope is needed. Without this provider, the native boundaries above still apply. See the [producer fields, saved links and editor handover](../PF1-Auto-Damage/src/PF1-Auto-Damage-Action-Data-API.md#state-change-in-160).
+**Auto Damage.** Version 1.6.3 can take the observer's envelope at the actual setter, complete it with host action evidence and call `state.publish(change, done)`. This preserves the existing CT baseline, scoped suppression and owner projections. A deferred proposal can return after the outer native frame unwinds. In that case the observer checks `PF1AutoDamageAfter.applying(roll)` for the exact active setter. It calls `PF1AutoDamageAfter.captureState(change, roll, data)` for health or `captureState(change)` for a synchronous CT effect or condition observation. Only true transfers publication. No second event or parallel write scope is needed. Without this provider, the native boundaries above still apply. See the [producer fields, saved links and editor handover](../PF1-Auto-Damage/src/PF1-Auto-Damage-Action-Data-API.md#state-change-in-160).
 
 **Geometry Manager.** Use movementID, transitionID and member identity for stable keys. Carry actor, map, token, footprint, elevation and exactness from Geometry. Use beforeMovement only on guided executor moves. Return "suspend" and translate done into that hook's resume(true) or resume(false, reason), including inline completion. Use one committed channel, e.g. subscribeMovement at committed, and keep manual drags After only. A notification cannot delay the next step without a producer-owned barrier. For mount changes publish the prior and new authoritative mountedStatus identities with explicit presence booleans, never infer pairs from tokens or retained selected. Keep standard movement AoOs on the existing movement exposure path. Neither spatial calculations nor new Geometry publishers are added here.
 
