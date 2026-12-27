@@ -182,6 +182,21 @@ function status(id)
     return j and j.state or history[id]
 end
 function busy(actor) return byActor[actor]~=nil end
+function stateParent(actor)
+    local j=byActor[actor]
+    return j and j.parent
+end
+function markState(actor,id,waiting)
+    local j=byActor[actor]
+    if j and j.id==id then
+        j.stateWait=waiting
+        if not waiting then j.recheck=true end
+    end
+end
+function stateWaiting(actor,id)
+    local j=byActor[actor]
+    return j and (not id or j.id==id) and j.stateWait
+end
 function committing(actor)
     local j=byActor[actor]
     return j and j.writing
@@ -240,6 +255,12 @@ local function check(j)
     if not a or (a.mountID or a.riderID)~=j.partner or a.token~=j.token or a.size~=j.size or MGRegistry.maps[a.map]~=j.map then
         return nil,"actor changed"
     end
+    if j.recheck and MGNative and MGNative.canContinue and j.opt.type~="forced" then
+        j.recheck=nil
+        if not MGNative.canContinue(j.actor) or (j.partner and not MGNative.canContinue(j.partner)) then
+            return nil,"Actor unavailable after reaction"
+        end
+    end
     local options={}
     for k,v in pairs(j.opt) do options[k]=v end
     options.execution=options.execution or j.id
@@ -288,6 +309,34 @@ function advance(id)
     return true
 end
 
+-- Only the executor can hold the next step. A synchronous callback stays
+-- inside the normal drive loop, a deferred one re-enters above validation.
+local function barrier(j,b,event)
+    if not b then return end
+    local inline,used=true,false
+    j.stateWait=true
+    local function resume(ok,why)
+        if used or active[j.id]~=j then return end
+        used,j.stateWait,j.recheck=true,nil,true
+        if j.cancelled then return finish(j,"cancelled",j.cancelled) end
+        if not ok then return finish(j,"interrupted",why) end
+        if inline then return end
+        if j.index==#j.path then return finish(j,"completed") end
+        j.state.waitingFor,j.state.status=nil,"running"
+        if j.state.delayMs==0 or not waitForStep(j) then drive(j) end
+    end
+    local decision=MGState.deliver(b,event,resume)
+    inline=false
+    if not active[j.id] then return true end
+    if decision=="suspend" and not used then
+        j.state.status,j.state.waitingFor="suspended","reaction"
+        update(j)
+        publish("suspended",j,event)
+        return true
+    end
+    j.stateWait=nil
+end
+
 local function run(j)
     local s=j.state
     s.status,s.waitingFor="running",nil
@@ -332,6 +381,7 @@ local function run(j)
         e,a=check(j)
         if not e then return finish(j,"interrupted",a) end
         if not active[j.id] then return end
+        local observation=MGState and MGState.capture(a,"guided",e,nil,j.parent)
         j.event,j.writing=e,true
         local ok,why=MGNative.commitStep(a,e.to)
         j.writing=false
@@ -341,8 +391,11 @@ local function run(j)
         j.index,j.parity=j.index+1,e.parity
         s.position,s.transition=point(e.to),nil
         if j.opt.budget then s.remaining=j.opt.budget-s.cost end
-        publish("committed",j,j.committed)
+        local committed=j.committed
+        if observation then MGState.freeze(observation,committed) end
+        publish("committed",j,committed)
         j.event,j.committed=nil,nil
+        if barrier(j,observation,committed) then return end
         if j.cancelled then return finish(j,"cancelled",j.cancelled) end
         if active[j.id] and j.index<#j.path and s.delayMs>0 and waitForStep(j) then return end
     end
@@ -375,10 +428,13 @@ function execute(a,path,opt,callback)
     for k,v in pairs(opt) do j.opt[k]=v end
     for i,p in ipairs(path) do j.path[i]=MGGrid.point(p.x,p.y,a.size) end
     local keys={}
-    for key in pairs(hooks) do keys[#keys+1]=key end
+    for key in pairs(hooks) do
+        if key~="pf1geo.state" or not MGState or MGState.wantsBefore() then keys[#keys+1]=key end
+    end
     table.sort(keys)
     for _,key in ipairs(keys) do j.hooks[#j.hooks+1]=hooks[key] end
     if opt.before then j.hooks[#j.hooks+1]=opt.before end
+    j.parent=MGState and MGState.parent(opt.context)
     j.partner=a.mountID or a.riderID
     if j.partner then byActor[j.partner]=j end
     active[id],byActor[a.id]=j,j
@@ -386,12 +442,15 @@ function execute(a,path,opt,callback)
     if opt.type=="teleport" then
         -- Preserve the movement handle, final state and completion callback.
         -- A relocation has no physical departure, hook or step notification.
+        local e=r.transitions[1]
+        e.movementID,e.transitionID=id,id.."/1"
+        local observation=MGState and MGState.capture(a,"teleport",e,nil,j.parent)
         j.writing=true
         local ok,done,err=pcall(MGNative.teleportBatch,j.map,{{id=a.id,original=point(a),requested=j.path[2]}},false,j.id)
         j.writing=false
         if ok and done then
             j.state.distance,j.state.completedPath[2],j.index=r.distance,j.path[2],2
-            finish(j,"completed")
+            if not barrier(j,observation,e) then finish(j,"completed") end
         else finish(j,"failed",ok and err or tostring(done)) end
         return id,j.state
     end

@@ -149,11 +149,12 @@ local function rebuild(m,a,moving,now)
     m.allies = m.allies or {}
     m.allies[a.id] = nil
     if not a.config.enabled then a.status = "disabled"; return end
-    if a.faction~="friend" and not a.riderID and not a.mountID and not next(a.indexed or {}) then a.status = "untracked"; return end
+    a.spatialOnly=a.faction~="friend" and not a.riderID and not a.mountID and not next(a.indexed or {})
+    if a.spatialOnly and not m.stateReach then a.status = "untracked"; return end
     if a.effective/m.units>64 or a.size>32 then a.status = "unsupported"; return end
     m.allies[a.id] = a
     a.raw=rawCells(m,a)
-    if moving then
+    if moving and not m.stateReach then
         a.status,a.due = "pending",now+1
     else finish(m,a) end
 end
@@ -184,7 +185,7 @@ end
 -- A non-friendly actor normally has no persistent index. An explicit
 -- index request opts it in until the final such registration is removed.
 function registrationChanged(m,a)
-    if a.faction~="friend" and (a.status=="untracked" or not next(a.indexed or {})) then
+    if a.faction~="friend" and (a.spatialOnly or a.status=="untracked" or not next(a.indexed or {})) then
         rebuild(m,a,false,0)
     end
     touch(m)
@@ -214,7 +215,8 @@ function remove(id,replacing)
     if not a then return end
     if not replacing and (a.mountID or a.riderID) then
         if MGTravel then MGTravel.detach(id) end
-        MGMounted.detach(a)
+        if MGState then MGState.restore(function() MGMounted.detach(a) end)
+        else MGMounted.detach(a) end
     end
     local m = maps[a.map]
     touch(m)
@@ -305,7 +307,7 @@ function lookup(m,points,active,mover,predicate,execution,index)
         if row then
             for id,other in pairs(row) do
                 local relevant=not mover or (id~=mover.id and id~=mover.mountID and id~=mover.riderID and (predicate or other.faction~=mover.faction))
-                if relevant and (other.uncovered[key] or
+                if relevant and not (active and other.spatialOnly) and (other.uncovered[key] or
                     (mover and MGCover.uncovered(m,other,p,other.lanes[key],mover))) then
                     if not active then out[id] = true
                     else
@@ -444,6 +446,7 @@ function put(a,now,steps,immediate)
     if moved then
         local event = movement(m,a,old,steps)
         notifyMovement(event)
+        return a,event
     end
     return a
 end
@@ -455,4 +458,45 @@ function freshness(m)
         if a.due then return "pending" end
     end
     return "valid"
+end
+
+-- Reuse the normal reverse index for otherwise untracked NPCs while reach
+-- observations are requested. No reaction registrations or synthetic leases.
+function watchReach(m,on)
+    if (m.stateReach or false)==on then return end
+    m.stateReach=on
+    for _,a in pairs(m.actors) do
+        if (on and (a.status=="untracked" or a.due)) or (not on and a.spatialOnly) then
+            rebuild(m,a,false,0)
+        end
+    end
+end
+
+-- Directed relations incident to changed members, regardless of faction or
+-- AoO readiness. Reverse queries handle multiple occupied squares as one hit.
+function relations(m,ids)
+    if m.problem or m.estimated then return end
+    local targets,changed,out={},{},{}
+    for i=1,#ids do
+        local id=ids[i]
+        local a=m.actors[id]
+        if not a or a.status=="unsupported" or a.status=="pending" then return end
+        changed[id],targets[id]=true,a
+        for j=1,#(a.candidates or {}) do
+            local p=a.candidates[j]
+            for key,other in pairs(m.occupied[MGGrid.key(p.x,p.y)] or {}) do
+                targets[key]=other
+                if other.riderID then targets[other.riderID]=m.actors[other.riderID] end
+            end
+        end
+    end
+    for id,a in pairs(targets) do
+        for key in pairs(lookup(m,a.cells,false,a,true)) do
+            local owner=m.actors[key]
+            if (changed[id] or changed[key]) and math.abs(elevation(m,a)-elevation(m,owner))<=owner.effective+1e-7 then
+                out[key.."/"..id]={owner=key,target=id}
+            end
+        end
+    end
+    return out
 end

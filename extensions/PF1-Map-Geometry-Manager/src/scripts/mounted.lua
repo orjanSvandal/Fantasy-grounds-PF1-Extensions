@@ -129,10 +129,11 @@ function status(a)
     return {id=a.id,mounted=a.mountID~=nil,mount=a.mountID,rider=a.riderID,
         selected=selected~="" and selected or nil,native=point(a),effective=MGGrid.point(a.x,a.y,a.size)}
 end
-function change(r,action,h,origin)
+local function applyChange(r,action,h,origin)
     if not Session.IsHost then return nil,"host only" end
     if not r or r.riderID then return nil,"Use the rider's sheet." end
-    if MGTravel.busy(r.id) or MGNative.relocatingActor(r.id) then return nil,"movement in progress" end
+    if (MGTravel.busy(r.id) and not ((action=="off" or action=="remove") and MGTravel.stateWaiting(r.id)))
+        or MGNative.relocatingActor(r.id) then return nil,"movement in progress" end
     if action=="off" or action=="remove" then
         detach(r)
         if action=="remove" then
@@ -170,6 +171,14 @@ function change(r,action,h,origin)
         redraw(m)
     end
     return status(r)
+end
+function change(r,action,h,origin)
+    if not MGState or not Session.IsHost or not r or origin=="restore" then return applyChange(r,action,h,origin) end
+    local selected=h or MGRegistry.actors[value(r.id,"mg_mount","")]
+    local b=MGState.capture(r,"mounted",nil,selected and selected.map==r.map and selected or nil)
+    local result,why=applyChange(r,action,h,origin)
+    if b then MGState.deliver(b) end
+    return result,why
 end
 function restore(a)
     if partner(a) then return end

@@ -1,5 +1,10 @@
-PF1 Map & Geometry Manager 0.9.1
+PF1 Map & Geometry Manager 0.10.0
 PFRPG and 3.5E tabletop test build
+
+Optional Trigger & Reaction Manager State v1
+Use State / Before / Any position for guided steps. After observations include
+position, elevation, mounted roles and reach. Power Words State supports FIELD.
+Keep ordinary AoOs on their existing movement rules.
 
 Mounted combat
 Open Mount on the PC Combat tab or individual NPC sheet from the tracker.

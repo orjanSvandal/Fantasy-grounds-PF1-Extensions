@@ -1,4 +1,4 @@
-# Generic teleportation in PF1 Map & Geometry Manager 0.9.1
+# Generic teleportation in PF1 Map & Geometry Manager 0.10.0
 
 ## Mounted participants
 

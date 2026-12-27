@@ -596,3 +596,54 @@ The mount supplies PC speed.final or speed.total plus speed.special, or the NPC 
 **Authority and turns.** Campaign CT paths persist through map reopening. Removing or transferring tokens deactivates a link. Deleting a CT mount clears its saved selections. The host accepts owner requests only through the owned PC sheet and resolves both CT records again. A GM selection grants permission for that specific mount. An owner-selected PC mount requires continuing ownership at activation. The public mutators are host-only.
 
 Initiative Nanny is optional. Geo recognizes the [CombatManagerTF implementation at 89148b5](https://github.com/Farratto/InitiativeNanny/blob/89148b5/scripts/manager_combat_tf.lua). It adds an untargeted, indefinite SHARETURN effect on the mount sourced from the rider, with a Geo ownership marker. Nanny handles sorting, skip/start and linked end callbacks. Geo never dispatches extra turn events. Conflicting initiative overrides, unavailable effect creation or missing Nanny leave only numeric initiative synchronization. Existing compatible external links can be used and are never removed. Dismounting preserves current initiative. Native fast-forward, skipped combatants and third-party action or effect processing remain dependent on the installed ruleset and Nanny version.
+
+## Spatial State Change v1
+
+Geo 0.10.0 is an optional producer for [Trigger Manager State v1](../PF1-Trigger-Reaction-Manager/STATE.md). Geo registers picker metadata with TRState on each peer. Only the host evaluates positions and publishes. No State service is required for existing Geo APIs. Power Words 2.2 historical conditions are optional.
+
+| Category | Properties | Timing |
+| --- | --- | --- |
+| position | x, y | Before each physical executor transition, After observed changes |
+| position | elevation | After observed height changes, in map distance units |
+| mounted | mounted, hasRider, mount, rider | After authoritative pair reconciliation |
+| reach | inside | After exact directed membership changes |
+
+The producer is `pf1geo`. The action is a movement ID or a fresh operation ID. A step key combines movement ID, transition ID and member CT path across both phases. Reach keys also include the reach owner. TARGET and SUBJECT are the affected CT actor. SOURCE is absent unless the host caller explicitly supplies a known responsible actor. The optional table `executeMovement(..., {context={stateSource=responsibleCT, stateParent=liveEventId, parentAction=actionId, originEvent=priorId}}, ...)` accepts these four string fields independently. Use CT paths registered in Geo for stateSource. Omit uncertain attribution. The adapter captures the executing TR event when available and checks live parent IDs before publication. Completed references are historical only. Never supply player claims as authority.
+
+Use `PF1TR.api.state.history(eventId,reactionId)` during the reaction or continuation. Example for a committed position change:
+
+```lua
+local st = PF1TR.api.state
+local h = assert(st.history(eventId, reactionId))
+if h.producer == "pf1geo" and h.category == "position" and h.after then
+    local oldX = st.read(eventId, reactionId, "TARGET", "before", "x")
+    local newX = h.after.x
+    local height = h.after.elevation
+    local token = h.context.token
+end
+```
+
+Position maps use the same top-left grid cells as movement. Before supplies proposed x/y and unchanged elevation. After reads committed values. Context includes actor and token keys, map, operation, type, exactness, current native and effective footprint, elevation, available previous footprint, previousPartner and partner. Guided steps add movementID, transitionID, index and exposure sets keyed by CT path then registration name. Registration payloads, live tokens, actor objects and arbitrary caller context are excluded. One diagonal step changes two fields in one envelope. Members share an operation, with separate histories. Manual jumps attest endpoints only. A change of native space can change the top-left anchor without a drag.
+
+**Reach roles.** TARGET is the creature inside or outside the other actor’s reach. `context.reachOwner` identifies whose reach was evaluated. `context.reachTarget` equals TARGET. Each direction is independent. The reach owner gets a historical `reachOwner=true` projection on both endpoints, usable through SELF if that actor owns the reaction. Other actors have no such projection. Owner and target can each be stationary. A whole footprint is inside if at least one cell qualifies in the geometric index and the elevation difference is within the owner’s reach. No event for another step remaining inside. Cover, reach presets, footprint changes, partner exclusion and the existing vertical band apply. Missing, estimated or unsupported geometry cannot establish a crossing. Detection covers relations involving changed members, not unrelated stationary pairs when only a third-party screen or wall changes. Manual jumps do not imply traversed cells.
+
+**Mount roles.** Every changed member is a TARGET. Presence booleans distinguish absence from unknown history. An absent mount or rider ID is omitted, with an unknown entry for the changed identity. A direct replacement can change identity without toggling presence. Selection, overlap, hydration, restoration and removal cleanup do not constitute mounting. Pair movement stays atomic. Dismounting during a State pause invalidates subsequent steps.
+
+**Continuation.** The Before hook runs ahead of the existing TR departure hook. A declined prompt permits normal processing. A cancelled proposal or rejected publication stops the sequence. After events hold the guided executor after accounting the committed cost, including the last step. Cancellation cannot undo a committed step. Remaining movement reuses route, token, mount, allowance and caller `allowed` validation. Keep actor-specific restrictions in that callback. Manual drags, sheet edits, independent teleport batches and relationship operations are observational. Executor teleports wait for committed State reactions only. Teleports never run physical departure hooks. AoOs remain on the movement exposure channel. Do not attach a second ordinary AoO to reach changes.
+
+**Performance and lifecycle.** No polling, tactical simulations or persistent history. The first real observation after reach interest changes updates tracking for otherwise unindexed NPCs once per map. While watched, reach updates are immediate. The reverse and occupied cell indexes supply incident relationships without new reaction registrations. A cold adapter skips historical snapshots. Property registration is peer-local. State writes and restoration scopes cover synchronous mutations only. Delayed external callbacks after restoration cannot be attributed to a rewind automatically.
+
+### Six editor examples
+
+Use the host map and a CT owner. Open **Combat → Reactions**, or activate an NPC and use `/trmanage`. Choose **Add Trigger → Blank reaction**. Use **Trigger...** for the picker entry below, **Responsible → All**, **Action link... → Manual resolution**, **Action target → Reaction owner**, **Do not modify**, unlimited range and zero usage limits. Leave **Automatic** and AoO consumption clear. Add each expression separately via **Add condition → Power Words State**. Enable and reopen the row to verify it. FIELD names are case-sensitive. These recipes use the [standard editor](../PF1-Trigger-Reaction-Manager/STATE-SETUP.md).
+
+| Intent | Trigger | Affected | Power Words State rows |
+| --- | --- | --- | --- |
+| Before any guided physical step | State / Before / Any position | Self | None. To limit to increasing X use `[PROPOSED.T.FIELD:x] > [BEFORE.T.FIELD:x]` |
+| After any position or elevation change | State / After / Any position | Self | None. For increasing X only use `[AFTER.T.FIELD:x] > [BEFORE.T.FIELD:x]` |
+| Enemy enters this owner's reach | State / After / Inside reach | Enemy | `[AFTER.SELF.FIELD:reachOwner] = 1`, `[BEFORE.T.FIELD:inside] = 0`, `[AFTER.T.FIELD:inside] = 1` |
+| Enemy leaves this owner's reach | State / After / Inside reach | Enemy | `[AFTER.SELF.FIELD:reachOwner] = 1`, `[BEFORE.T.FIELD:inside] = 1`, `[AFTER.T.FIELD:inside] = 0` |
+| Mount or dismount | State / After / Mounted | Self | None for both. For dismount use `[BEFORE.T.FIELD:mounted] = 1` and `[AFTER.T.FIELD:mounted] = 0`. Reverse both numbers for mounting |
+| Elevation changes | State / After / Elevation | Self | None for either direction. For ascent use `[AFTER.T.FIELD:elevation] > [BEFORE.T.FIELD:elevation]` |
+
+For horizontal movement alone use **Grid X** or **Grid Y**. For the mount side use **Has rider**. A missing owner projection fails closed and can produce a Power Words missing-input diagnostic on unrelated owners. A dedicated reach-owner filter would improve this in a future TR editor. No new expression syntax is needed. A future CoreRPG port must adapt native actor health, CT space and speed, factions, PF1 diagonal reach, cover and AoO policies separately. State publication uses no new ruleset-specific CT fields.

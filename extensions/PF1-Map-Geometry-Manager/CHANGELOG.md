@@ -1,5 +1,11 @@
 # Map & Geometry Manager changelog
 
+## 0.10.0
+
+- Publish optional State v1 position, elevation, mounted and directed reach changes. Keep spatial calculations and movement in Geo.
+- Wait on guided proposals and committed steps. Revalidate the remaining route after nested reactions and preserve movement exposure and shared costs.
+- Add six editor recipes, native callback simulations and integration tests with Trigger Manager and Power Words.
+
 ## 0.9.1
 
 - Rebuild mounted combat on the 0.8.1 baseline. Centre both tokens and synchronize native Combat Tracker space, including size changes and dismount restoration.

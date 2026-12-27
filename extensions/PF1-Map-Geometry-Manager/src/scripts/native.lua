@@ -73,7 +73,7 @@ local function commit(a)
     local heightChanged=prior and prior.z~=a.z
     local immediate=not hasTimer() or MGTravel.committing(a.id) or
         (a.size==1 and MGRegistry.profile(a.config,a.base)<=MGRegistry.maps[a.map].units)
-    local current=MGRegistry.put(a,os.time(),nil,immediate)
+    local current,event=MGRegistry.put(a,os.time(),nil,immediate)
     byToken[current.token]=current.id
     if current.due and not current.scheduled then
         local function expire()
@@ -86,6 +86,7 @@ local function commit(a)
     end
     if moved or heightChanged or not prior or prior.faction~=current.faction or prior.config.ignoreAllies~=current.config.ignoreAllies then invalidate(current.map)
     elseif current.faction=="friend" or (prior and prior.faction=="friend") then MGOverlay.changed(current.map) end
+    return event
 end
 local function tokenSize(m,ct)
     local space=DB.getValue(ct,"space",m.units)
@@ -135,7 +136,12 @@ local function sync(ct)
         end
     end
     commit(a)
-    if MGMounted and not old then MGMounted.restore(MGRegistry.actors[id]) end
+    if MGMounted and not old then
+        local function restore() MGMounted.restore(MGRegistry.actors[id]) end
+        if MGState and (DB.getValue(ct,"mg_mounted",0)==1 or DB.getValue(ct,"mg_rider","")~="") then
+            MGState.restore(restore)
+        else restore() end
+    end
     if TokenManager.updateSizeHelper and (not old or old.token~=token or old.config.enabled~=a.config.enabled) then
         pcall(TokenManager.updateSizeHelper,t,ct)
     end
@@ -227,6 +233,8 @@ local function linked(m,a,x,y,z,px,py)
         local e=MGRegistry.movement(m,a,old)
         MGMounted.spend(a,MGTravel.committedCost(a.id) or MGGrid.distance(m,old,a))
         MGRegistry.notifyMovement(e)
+        invalidate(m.id)
+        return e
     else MGRegistry.touch(m) end
     invalidate(m.id)
 end
@@ -240,21 +248,34 @@ local function moved(t)
     local a=MGRegistry.actors[byToken[token]]
     if not a then sync(CombatManager.getCTFromToken(t)); return end
     local x,y,z,px,py=locate(MGRegistry.maps[map],t,a.size)
-    if a.mountID or a.riderID then return linked(MGRegistry.maps[map],a,x,y,z,px,py) end
-    if x==a.x and y==a.y then
+    local observation,event
+    if MGState and not MGTravel.committing(a.id) and (x~=a.x or y~=a.y or z~=a.z) then
+        observation=MGState.capture(a,"manual")
+    end
+    if a.mountID or a.riderID then
+        event=linked(MGRegistry.maps[map],a,x,y,z,px,py)
+    elseif x==a.x and y==a.y then
         a.px,a.py=px,py
         if z~=a.z then
             a.z=z
             MGRegistry.touch(MGRegistry.maps[map])
             invalidate(map)
         end
-        return
+    else
+        event=commit({id=a.id,token=token,instance=t,map=map,x=x,y=y,z=z,px=px,py=py,space=a.space,size=a.size,
+            pc=a.pc,record=a.record,name=a.name,owner=a.owner,faction=a.faction,base=a.base,config=a.config})
     end
-    commit({id=a.id,token=token,instance=t,map=map,x=x,y=y,z=z,px=px,py=py,space=a.space,size=a.size,
-        pc=a.pc,record=a.record,name=a.name,owner=a.owner,faction=a.faction,base=a.base,config=a.config})
+    if observation then MGState.deliver(observation,event) end
 end
 local function writePosition(m,a,p)
-    return pcall(a.instance.setPosition,m.ox+(p.x+a.size/2)*m.grid,m.oy+(p.y+a.size/2)*m.grid)
+    local x,y=m.ox+(p.x+a.size/2)*m.grid,m.oy+(p.y+a.size/2)*m.grid
+    if MGState then return pcall(MGState.writePosition,a,x,y) end
+    return pcall(a.instance.setPosition,x,y)
+end
+function canContinue(id)
+    if not ActorHealthManager or not ActorHealthManager.isDyingOrDead then return true end
+    local actor=ActorManager.resolveActor(id)
+    return actor and not ActorHealthManager.isDyingOrDead(actor)
 end
 function commitStep(a,p)
     local m=MGRegistry.maps[a.map]
@@ -286,6 +307,7 @@ function teleportBatch(m,rows,nearest,movementID)
         if not ok or not at(p,row.original) or p.size~=row.original.size then return nil,"token changed" end
         batch[i]={a=a,from=p,to=nearest and row.alternative or row.requested}
     end
+    local observation=MGState and not movementID and batch[1] and MGState.capture(batch[1].a,"teleport",nil,rows)
     local last=0
     local function apply()
         for i,b in ipairs(batch) do
@@ -335,6 +357,7 @@ function teleportBatch(m,rows,nearest,movementID)
         end
         if not pcall(invalidate,m.id) then MGGrid.count("listenerErrors") end
     end
+    if observation and #missing==0 and MGRegistry.maps[m.id]==m then MGState.deliver(observation) end
     return not err,err,partial
 end
 local function deleted(t)
@@ -345,14 +368,21 @@ local function transferred(t,old,id)
     local actor=old and byToken[DB.getPath(old).."#"..tostring(id)]
     if actor then sync(DB.findNode(actor)) else moved(t) end
 end
+local function observeField(ct,space)
+    local id=DB.getPath(ct)
+    local a=MGRegistry.actors[id]
+    local b=MGState and a and not relocating[id] and DB.getValue(ct,"tokenrefnode","")==a.map
+        and tokenKey(CombatManager.getTokenFromCT(ct))==a.token and MGState.capture(a,"resize")
+    if not space or not MGMounted or not MGMounted.spaceChanged(ct) then sync(ct) end
+    if b then MGState.deliver(b) end
+end
 local function fieldChanged(field)
-    local ct=DB.getParent(field)
-    sync(ct)
+    observeField(DB.getParent(field))
 end
 local function sheetChanged(field)
     local node=DB.getParent(field)
     local ct=ActorManager.getCTNode(node)
-    if ct then sync(ct) end
+    if ct then observeField(ct) end
 end
 
 local function convert(m,data)
@@ -667,8 +697,7 @@ function onTabletopInit()
     Token.addEventHandler("onContainerChanged",transferred)
     Token.addEventHandler("onAdd",function(t) sync(CombatManager.getCTFromToken(t)) end)
     CombatManager.addAllCombatantFieldChangeHandler("space","onUpdate",function(field)
-        local ct=DB.getParent(field)
-        if not MGMounted or not MGMounted.spaceChanged(ct) then sync(ct) end
+        observeField(DB.getParent(field),true)
     end)
     for _,field in ipairs({"reach","friendfoe","tokenrefnode","tokenrefid","name","link",
         "pf1at_marker","pf1wd_wall"}) do
