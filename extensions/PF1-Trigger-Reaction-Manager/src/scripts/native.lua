@@ -20,6 +20,9 @@ function catalog(a)
         if kind=="cmb" and Session and Session.RulesetName=="3.5E" then phases.preliminary=nil end
         a.registerEvent(kind,phases)
     end
+    -- Minion Commander registers the host phases at load order 1250.
+    -- Clients only need the editor metadata.
+    if Session and not Session.IsHost and MCMTurn then a.registerEvent("mcm_provoke",{stand={}}) end
     a.registerEvent("movement",{move=true,enter=true,leave=true,through=true})
     a.registerEvent("combat",{turnStart=true,turnEnd=true,roundStart=true,roundEnd=true})
     a.registerEvent("effect",{added=true,removed=true})
@@ -43,7 +46,9 @@ function triggerLabel(kind,phase,ops)
     local family=families[kind] or kind:gsub("^%l",string.upper)
     local when=timing[phase] or phase
     local flow=type(ops)=="table" and "Waits for reactions" or "Continues"
-    if kind=="state" then
+    if kind=="mcm_provoke" and phase=="stand" then
+        family,when,flow="Minion","Stand up from Prone","Waits for reactions"
+    elseif kind=="state" then
         when=phase=="before" and "Proposed change" or "Committed change"
     elseif kind=="attack" or kind=="cmb" then
         if phase=="before" then when="After rolling, before defence (Always)"

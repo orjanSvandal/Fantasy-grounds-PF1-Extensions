@@ -1,19 +1,19 @@
 # PF1 Trigger & Reaction Manager
 
-Current version: 0.1.14
+Current version: 0.1.15
 
 Preview for Fantasy Grounds Unity with PFRPG and 3.5E. The automated checks use Lua, native source references and simulated tabletop services. Live host/client testing is outstanding. Start with a disposable campaign. [Public API and architecture](API.md) · [Verification and tabletop test plan](TESTING.md)
 
 ## Install and try it
 
-Build with `python3 tools/build.py build PF1-Trigger-Reaction-Manager` or use the matching release asset. Put the single .ext in the Fantasy Grounds data folder under extensions. Remove older copies. Enable **PF1 Trigger & Reaction Manager** when loading the campaign. Check for the 0.1.14 announcement.
+Build with `python3 tools/build.py build PF1-Trigger-Reaction-Manager` or use the matching release asset. Put the single .ext in the Fantasy Grounds data folder under extensions. Remove older copies. Enable **PF1 Trigger & Reaction Manager** when loading the campaign. Check for the 0.1.15 announcement.
 
 1. Put the character in the Combat Tracker (CT). Open the character sheet's **Combat → Reactions** window. The GM can also activate an NPC and use `/trmanage`. NPC entries belong to that CT instance. PC definitions persist on the character.
 2. Add a reaction, name it and leave Automatic unchecked for Ask. Choose **manual / test**, **All** for both relationships and no link. Set a round limit of one. Choose Conditional, success → miss, failure → unchanged. Enable it.
 3. As GM, run `/trtest hit 24`. Tick the reaction and choose Save Choices. The prompt stays open. Decline All and repeat. Confirm the saved Yes. In the GM manual reaction window, resolve the action and click **Success**. Expect one final test MISS. Use Reset before repeating.
 4. Edit or copy the record to make real reactions. Copies start disabled. Up and Dn change tie order. Higher priority goes first. Del removes that entry. Refresh reloads remaining uses. GM Reset affects the shared pool if configured.
 
-## State changes in 0.1.14
+## State changes in 0.1.15
 
 With Auto Damage 1.6.4, the host hands matching setter and effect observations to the action for a single blocking State publication. Other observations keep their existing timing. Choose **Trigger...** and search for State. See the [five setup recipes and migration notes](STATE-SETUP.md). See the [Auto Damage producer contract](../PF1-Auto-Damage/src/PF1-Auto-Damage-Action-Data-API.md#state-change-in-160).
 
@@ -136,7 +136,7 @@ An attack of 24 against AC 20 is negated by Ride 28. Ride 24 or 19 leaves the or
 
 ### Movement opportunities
 
-Attack of Opportunity remains a manual configuration in the examples below. Geometry's shared movement can expose the rider, the mount, both or neither. Each exposed actor is a distinct event source. One executor step waits for the individual leave decisions in CT path order. The combined exposure never creates an extra offer. The native AoO budget is shared by all reactions of that defender and Once per source still distinguishes the two moving actors. Steps and teleports follow Geometry's exceptions. Manual drags have already moved.
+Use the AoO templates under Add Trigger or configure the fields manually. Geometry's shared movement can expose the rider, the mount, both or neither. Each exposed actor is a distinct event source. One executor step waits for the individual leave decisions in CT path order. The combined exposure never creates an extra offer. The native AoO budget is shared by all reactions of that defender and Once per source still distinguishes the two moving actors. Steps and teleports follow Geometry's exceptions. Manual drags have already moved.
 
 ## Range and resources
 
@@ -198,3 +198,11 @@ All examples use the same editor. None creates an exception in the engine.
 * **Defensive reaction** — attack / preliminary, hit, Enemy → Self. Require an effect such as Guarding. Link a configured defensive check against the attacker. Only success changes the result to miss.
 * **Saving throw reaction** — save / preliminary, failure, Self → All, save Reflex. Link a check against the reaction owner. Map a hit to success and leave failure unchanged.
 * **Turn-start action** — combat / turnStart, Self → All, Automatic. Link a Cast targeting the owner. A turn-start notification does not hold CT advancement.
+
+### Opportunity presets
+
+With Geometry enabled, open Combat → Reactions → Add Trigger and choose an AoO. Select **your own melee weapon attack**, or leave manual resolution. Check the active Geometry reach profile, remaining CT opportunities and any owner restrictions before enabling the disabled Ask row. Each targets the provoking enemy, consumes one native AoO on launch and costs nothing on decline.
+
+* **Movement** uses Leave reach with once per mover per active turn, shared across Movement AoO rows. Guided moves can wait. Manual drags are observations.
+* **Ranged Attack** uses the host attack gate after rolling and before comparison with attack = ranged. It can react to a shot at anyone. Client-only rolls without a host gate and weapon-specific exemptions require table adjudication.
+* **Stand Up from Prone** requires the Minion Commander stand event. It waits while the actor is still prone. Ordinary removal of Prone and unsupported manual stands make no offer.

@@ -1,5 +1,9 @@
 # Trigger & Reaction Manager changelog
 
+## 0.1.15
+
+- Add editable Movement, Ranged Attack and Stand Up from Prone AoO templates. Stand uses Minion Commander’s declared action only. Use the existing owner action selection, active reach, native cost and continuation.
+
 ## 0.1.14
 
 - Extend the saved @attack link to host-attributed direct weapon damage with Auto Damage 1.6.4. Keep verified replay and use the label Repeat source weapon attack.

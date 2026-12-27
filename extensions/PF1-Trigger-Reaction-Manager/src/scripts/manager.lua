@@ -52,6 +52,7 @@ local function record(path,value)
     return path.."."..value:gsub("^%a+:","")
 end
 function unavailable(r)
+    if r.event=="mcm_provoke" and r.phase=="stand" and not (PF1TR.catalog.mcm_provoke and PF1TR.catalog.mcm_provoke.stand) then return "Needs Minion stand event" end
     if r.event=="state" then
         if r.category=="condition" and not r.property then return "Enter a condition name" end
         if r.phase=="before" and r.category=="health" and not TRState.hasProducer() then return "Before needs Auto Damage 1.6" end
@@ -337,6 +338,7 @@ function onTabletopInit()
     api.capabilities=capabilities
     api.resolveRole=TRSpace.resolveRole
     api.mountedCombat=TRRecords.mountedCombat
+    api.opportunity=TRRecords.opportunity
     TRNative.catalog(api)
     if not Session.IsHost then api.registerEvent("state",{before={cancel=true},after={}}) end
     TRRecords.conditions(api)

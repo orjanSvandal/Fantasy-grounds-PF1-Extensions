@@ -107,7 +107,7 @@ print("Dynamic Geometry pairs, exclusions, subjects, targeting, range, round res
 
 -- Exercise both member exposures and a single executor continuation.
 events.onDelete(ct[spare].token)
-local leave={owner=enemy,id="guard",event="movement",phase="leave",costs={aoo=1}}
+local leave=TRRecords.opportunity("movement","guard",enemy)
 local offered,waiting={},nil
 PF1TR.api={available={movement=true},has=function(_,phase) return phase=="leave" end,
     publish=function(event,done)
@@ -161,7 +161,7 @@ ActorManager.isOwner=function(n) return n==rootNode end
 Interface={openWindow=function(name,node)
     if name=="pf1tr_picker" then
         return {loadOptions=function(title,rows,pick)
-            assert(title=="Add Trigger" and #rows==2 and rows[2].label=="Mounted Combat")
+            assert(title=="Add Trigger" and rows[2].label=="Mounted Combat")
             pick(rows[2])
         end}
     end

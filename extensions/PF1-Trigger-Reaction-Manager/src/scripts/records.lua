@@ -116,6 +116,23 @@ function readReaction(node)
     end
     return r
 end
+local opportunities={
+    movement={"Movement","movement","leave"},
+    ranged={"Ranged Attack","attack","before"},
+    stand={"Stand Up from Prone","mcm_provoke","stand"},
+}
+function opportunity(kind,id,path,link)
+    local spec=opportunities[kind]
+    if not spec then return nil,"Unknown opportunity" end
+    local r={id=id,owner=path,name="AoO - "..spec[1],enabled=false,auto=false,
+        event=spec[2],phase=spec[3],source="enemy",target="all",destination="source",
+        range="reach",endpoint="source",costs={aoo=1},link=link or "",
+        description="Choose your melee weapon attack or resolve manually."}
+    if kind=="movement" then r.costs.once=1; r.pool="Movement AoO"
+    elseif kind=="ranged" then r.conditions={{kind="attack",value="ranged"}} end
+    return r
+end
+
 function cleavingFinish(id,path)
     return {id=id,owner=path,name="Cleaving Finish",event="state",phase="after",category="health",
         property="hp",source="self",target="enemy",link="@attack",destination="otherReach",

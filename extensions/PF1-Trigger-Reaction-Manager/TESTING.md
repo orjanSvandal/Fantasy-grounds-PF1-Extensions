@@ -130,3 +130,5 @@ The cross-package tests exercise actual dispatch and historical conditions with 
 ## Verified repeat in 0.1.13
 
 Run `lua5.1 tests/reaction_targets.lua` for the real Geometry index, coverage queries, prompt model, dialog and mailbox with simulated tokens and controls. Run `tests/auto_damage.lua` with and without FG_NATIVE for the sequence and PC bonus comparison. See the [runtime review and live checklist](../../docs/runtime-hotfix-review.md).
+
+Run lua5.1 extensions/PF1-Trigger-Reaction-Manager/tests/opportunities.lua from root for simulated picker, save, host filters, decline and execution. In Unity test an enemy departure versus a five-foot step, a ranged versus melee roll and a Minion stand versus manual deletion of Prone. Verify the actor remains prone during the response, the original action continues once and decline leaves the native AoO count unchanged. Repeat without Minion and without Geometry.
