@@ -690,7 +690,7 @@
         <sizelimits><minimum height="28" /></sizelimits>
         <sheetdata>
             <pf1tr_dialog_button name="pick">
-                <bounds>2,1,444,25</bounds>
+                <bounds>2,1,266,25</bounds>
                 <script>
                     function onButtonPress()
                         local row=window.windowlist.window
@@ -706,7 +706,7 @@
         </sizelimits>
         <sheetdata>
             <windowlist name="targets">
-                <bounds>34,24,451,58</bounds>
+                <bounds>34,24,272,58</bounds>
                 <class>pf1tr_target_choice</class>
                 <skipempty />
             </windowlist>
@@ -714,6 +714,17 @@
                 <anchored to="targets" />
                 <target>targets</target>
             </scrollbar_list>
+            <stringcontrol name="chosen">
+                <bounds>333,25,178,23</bounds>
+                <font>pf1tr_dialog_label</font>
+                <readonly />
+            </stringcontrol>
+            <pf1tr_dialog_button name="ctpick">
+                <bounds>333,53,176,25</bounds>
+                <text>Use CT / map selection</text>
+                <tooltip text="Select one other enemy for the owner. Invalid targeting declines this reaction." />
+                <script>function onButtonPress() window.windowlist.window.selectTarget(window,"ct") end</script>
+            </pf1tr_dialog_button>
             <pf1tr_choice_checkbox name="yes">
                 <bounds>5,7,20,20</bounds>
             </pf1tr_choice_checkbox>

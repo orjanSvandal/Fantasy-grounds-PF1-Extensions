@@ -37,7 +37,9 @@ TRNative.catalog(api)
 TRRecords.conditions(api)
 PF1TR.catalog=api.events
 menu.choosePreset()
-assert(not rows.stand and not rows.movement)
+assert(not rows.stand and not rows.movement and rows.cleave)
+rows.cleave()
+assert(owner.pf1tr[1].enabled==0 and owner.pf1tr[1].link=="@attack" and #owner.pf1tr[1].conditions==3)
 PF1MapGeometry={version=1}
 menu.choosePreset()
 assert(rows.movement and rows.ranged and not rows.stand)

@@ -1,5 +1,9 @@
 # Trigger & Reaction Manager changelog
 
+## 0.1.16
+
+- Allow disabled Cleaving Finish setup without providers. Show the selected target outside the scrolling enemy list and keep CT / map selection visible. Explicit choice ticks the row, preselection preserves the saved preference and Confirm remains required.
+
 ## 0.1.15
 
 - Add editable Movement, Ranged Attack and Stand Up from Prone AoO templates. Stand uses Minion Commander’s declared action only. Use the existing owner action selection, active reach, native cost and continuation.

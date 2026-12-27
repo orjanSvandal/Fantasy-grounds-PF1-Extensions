@@ -23,9 +23,10 @@ function choosePreset()
     if TRSpace.mountedAvailable() then
         rows[#rows+1]={label="Mounted Combat",preset=true}
     end
-    if TRState and TRState.hasHistory() and TRState.canRepeat() and TRSpace.canSelectOther() then
-        rows[#rows+1]={label="Cleaving Finish",preset="cleave"}
-    end
+    -- Templates can be prepared offline. Execution still requires every
+    -- provider and explicit enablement.
+    local ready=TRState.hasHistory() and TRState.canRepeat() and TRSpace.canSelectOther()
+    rows[#rows+1]={label=ready and "Cleaving Finish" or "Cleaving Finish (setup only)",preset="cleave"}
     if TRSpace.service() then
         for _,kind in TRSpace.ordered({"movement","ranged","stand"}) do
             local r=TRRecords.opportunity(kind)

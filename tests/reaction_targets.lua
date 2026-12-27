@@ -88,7 +88,7 @@ local function control()
 end
 local function dialog(data)
     local w=load("campaign/prompt.lua")
-    local row={targets=control(),targetscroll=control(),detail=control(),title=control(),yes=control()}
+    local row={chosen=control(),ctpick=control(),targets=control(),targetscroll=control(),detail=control(),title=control(),yes=control()}
     local buttons={}
     row.targets.createWindow=function()
         local b={pick=control()}
@@ -112,7 +112,10 @@ local w,row,buttons=dialog(delivered)
 Session.IsHost=false
 w.submit("confirm")
 assert(not row.selected and w.summary.v:find("Choose") and not values[box..".reply"])
+assert(row.chosen.v=="Choose one enemy" and #buttons==2 and row.ctpick.v)
+row.yes.setValue(0)
 w.selectTarget(row,2)
+assert(row.chosen.v=="Target: two" and row.yes.v==1 and w.summary.v==delivered.summary)
 assert(buttons[2].pick.v:find("Selected"))
 w.submit("confirm")
 Session.IsHost=true
@@ -173,6 +176,7 @@ local function useCT()
     local pending=publish()
     w,row,buttons=dialog(shown)
     w.selectTarget(row,"ct")
+    assert(row.chosen.v=="Target: CT / map")
     w.submit("confirm")
     assert(pending.finished)
 end

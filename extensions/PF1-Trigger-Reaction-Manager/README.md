@@ -1,19 +1,19 @@
 # PF1 Trigger & Reaction Manager
 
-Current version: 0.1.15
+Current version: 0.1.16
 
 Preview for Fantasy Grounds Unity with PFRPG and 3.5E. The automated checks use Lua, native source references and simulated tabletop services. Live host/client testing is outstanding. Start with a disposable campaign. [Public API and architecture](API.md) · [Verification and tabletop test plan](TESTING.md)
 
 ## Install and try it
 
-Build with `python3 tools/build.py build PF1-Trigger-Reaction-Manager` or use the matching release asset. Put the single .ext in the Fantasy Grounds data folder under extensions. Remove older copies. Enable **PF1 Trigger & Reaction Manager** when loading the campaign. Check for the 0.1.15 announcement.
+Build with `python3 tools/build.py build PF1-Trigger-Reaction-Manager` or use the matching release asset. Put the single .ext in the Fantasy Grounds data folder under extensions. Remove older copies. Enable **PF1 Trigger & Reaction Manager** when loading the campaign. Check for the 0.1.16 announcement.
 
 1. Put the character in the Combat Tracker (CT). Open the character sheet's **Combat → Reactions** window. The GM can also activate an NPC and use `/trmanage`. NPC entries belong to that CT instance. PC definitions persist on the character.
 2. Add a reaction, name it and leave Automatic unchecked for Ask. Choose **manual / test**, **All** for both relationships and no link. Set a round limit of one. Choose Conditional, success → miss, failure → unchanged. Enable it.
 3. As GM, run `/trtest hit 24`. Tick the reaction and choose Save Choices. The prompt stays open. Decline All and repeat. Confirm the saved Yes. In the GM manual reaction window, resolve the action and click **Success**. Expect one final test MISS. Use Reset before repeating.
 4. Edit or copy the record to make real reactions. Copies start disabled. Up and Dn change tie order. Higher priority goes first. Del removes that entry. Refresh reloads remaining uses. GM Reset affects the shared pool if configured.
 
-## State changes in 0.1.15
+## State changes in 0.1.16
 
 With Auto Damage 1.6.4, the host hands matching setter and effect observations to the action for a single blocking State publication. Other observations keep their existing timing. Choose **Trigger...** and search for State. See the [five setup recipes and migration notes](STATE-SETUP.md). See the [Auto Damage producer contract](../PF1-Auto-Damage/src/PF1-Auto-Damage-Action-Data-API.md#state-change-in-160).
 
@@ -158,7 +158,7 @@ Closing the manual window skips an unstarted job or continues without an overrid
 
 Action link searches Auto Damage choices by actor and action name. Choose Self, Allies, Enemies or All actors. A player can browse actions on owned characters. The GM can browse all accessible combatants. The selected action owner executes with that actor's statistics. A different executor requires a GM grant for the exact reaction, executor and link. Relative action IDs survive renaming. Re-select deleted actions. The reaction owner pays costs.
 
-For **Other enemy in reach**, configure Geometry’s active reach profile for the weapon. Choose **Repeat source weapon attack** to use a linked hit or attributed direct weapon damage. The host lists visible enemies in the reaction window and checks the selected enemy again at launch. A single enemy is preselected. **Use CT / map selection** checks the owner’s current native targets instead. Tick the reaction and confirm in Ask mode. See the [Cleaving Finish setup](STATE-SETUP.md#1-cleaving-finish).
+For **Other enemy in reach**, configure Geometry’s active reach profile for the weapon. Choose **Repeat source weapon attack** to use a linked hit or attributed direct weapon damage. The host lists visible enemies in the reaction window and checks the selected enemy again at launch. A single enemy is preselected without changing the checkbox. Choosing a target ticks its row and displays the selection beside the list. Confirm is still required. **Use CT / map selection** checks the owner’s current native targets instead. Tick the reaction and confirm in Ask mode. See the [Cleaving Finish setup](STATE-SETUP.md#1-cleaving-finish).
 
 Action target is independent of source/target filters. Choose reaction owner, event source, event target, original targets, no target, or the executor's manually selected CT targets at confirmation. Original targets use the supplied group or the current target when only one is available. Multiple targets dispatch one link each. Damage requires a target. Overrides require one target and a single designated verdict.
 

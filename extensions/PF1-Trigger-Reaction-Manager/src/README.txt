@@ -1,4 +1,4 @@
-PF1 Trigger & Reaction Manager 0.1.15
+PF1 Trigger & Reaction Manager 0.1.16
 
 Preview for PFRPG and 3.5E. Place this .ext in the Fantasy Grounds extensions
 folder, enable it and add the reaction owner to the Combat Tracker. Open Combat
@@ -51,7 +51,8 @@ weapon damage. For Cleaving Finish use melee mode, Auto Damage 1.6.4,
 Power Words 2.2.1 and Geometry with an open host map. Set active reach
 for the weapon. Other enemy in reach lists eligible enemies in the
 reaction window. Tick the reaction, choose an enemy if several appear
-or Use CT / map selection, then confirm. One enemy is preselected. No choice means no prompt.
+or Use CT / map selection, then confirm. Choosing an enemy ticks its row.
+One enemy is preselected without ticking the row. No choice means no prompt.
 
 With Geometry, Add Trigger offers Movement and Ranged Attack AoOs.
 Minion Commander adds Stand Up from Prone for its declared actions.
