@@ -246,7 +246,7 @@ local function describe(frame, change)
             context.MELEE, context.RANGED = cause.attackType == "melee", cause.attackType == "ranged"
         end
     end
-    if frame.sourceId ~= frame.targetId or frame.verified then change.source = frame.sourceId end
+    if frame.sourceId ~= frame.targetId or frame.verified or (cause and cause.weaponKey) then change.source = frame.sourceId end
     change.producer = "pf1ad"
     change.key = change.category == "health" and frame.application or change.key
     change.action = (cause and cause.action) or roll.sTRAction or frame.key or frame.context
@@ -340,7 +340,17 @@ local function prepare(frame, ticket, api, before)
         frame.cause, frame.verified = ticket.cause, true
         frame.damagePath = ticket.route.path
     end
-    frame.damagePath = frame.damagePath or Data.damageOrigin(frame.key, frame.sourceId)
+    local path, component, range = Data.damageOrigin(frame.key, frame.sourceId)
+    frame.damagePath = frame.damagePath or path
+    if not ticket and (path or component) and Data.contextOf(frame.key) == frame.context then
+        local cause, mode = PF1AutoDamageRecords.directWeapon(frame.source, roll, path, component, range)
+        if cause then
+            frame.cause = cause
+            if mode and Data.rememberAttack(frame.context, frame.source, frame.key, path, component, mode) then
+                cause.weaponKey = frame.key
+            end
+        end
+    end
     if before then return proposal(frame) end
 end
 

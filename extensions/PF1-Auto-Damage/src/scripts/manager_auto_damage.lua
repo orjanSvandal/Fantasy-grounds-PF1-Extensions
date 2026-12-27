@@ -130,21 +130,18 @@ local function linkWeaponDamage(previous, node, ...)
     return actor, action
 end
 
-local function markDamage(previous, actor, action, ...)
-    local roll = previous(actor, action, ...)
-    local path = spellActionPath("damage") or (action and (action.pf1adDamageRecord or action.weaponPath))
-    if roll and path and Session.IsHost then roll.sPF1ADDamageRecord = path end
-    if roll and path and enabled() and PF1AutoDamageRecords.afterDamageRoute(actor, path) then
-        PF1AutoDamageAfter.stamp(roll, path, nil, "")
-    end
-    return roll
-end
-
-local function pairNPCRecords(previous, ...)
-    local attacks, damages, combos = previous(...)
+local function pairNPCRecords(previous, actor, ...)
+    local attacks, damages, combos = previous(actor, ...)
+    local owner = Session.IsHost and Data.actorId(actor)
     if type(attacks) == "table" and type(damages) == "table" then
         for index, attack in ipairs(attacks) do
-            attack.pf1adDamage = damages[index]
+            local damage = damages[index]
+            if damage and owner then
+                -- Copy before adding the forward link. Never create a cycle.
+                damage.pf1adAttack = PF1AutoDamageRecords.copy(attack)
+                damage.pf1adOwner = owner
+            end
+            attack.pf1adDamage = damage
             attack.pf1adFirst = tonumber((tostring(attack.modifier):match("[+-]?%d+")))
         end
     end
@@ -204,6 +201,30 @@ local function routeFor(actor, kind, id)
     if profile and profile.sourceKey ~= "" and profile.sourceKey == PF1AutoDamageRecords.sourceKey(actor) then
         return profile.route, profile.label
     end
+end
+
+-- Resolve the opaque parser pairing at launch, before the profile ring
+-- can turn over while the dice or an application are pending.
+function damageComponent(actor, id)
+    local route = routeFor(actor, "N", id)
+    return route and route.component
+end
+
+local function markDamage(previous, actor, action, ...)
+    local roll = previous(actor, action, ...)
+    local path = spellActionPath("damage") or (action and (action.pf1adDamageRecord or action.weaponPath))
+    if roll and Session.IsHost and action then
+        roll.sPF1ADDamageRecord = path
+        if path then roll.sPF1ADDamageRange = action.range end
+        if not path and action.pf1adAttack and actor and action.pf1adOwner == PF1AutoDamageRecords.sourceKey(actor) then
+            local component = PF1AutoDamageRecords.npcComponent(action.pf1adAttack, action)
+            if component then roll.sPF1ADDamageProfile = rememberProfile(actor, { component = component }, component.label) end
+        end
+    end
+    if roll and path and enabled() and PF1AutoDamageRecords.afterDamageRoute(actor, path) then
+        PF1AutoDamageAfter.stamp(roll, path, nil, "")
+    end
+    return roll
 end
 
 local function identifyAttack(source, roll, modified)
@@ -412,7 +433,9 @@ local function playLinkedAction(ticket)
         local manager = PF1AutoDamageRecords.attackManager()
         if attack and manager then
             local roll = manager.getRoll(ticket.source, attack)
-            if ticket.replay and (not roll or roll.sType ~= "attack" or isSkillCheck(roll)) then
+            if ticket.replay and ticket.replay.range and attack.range ~= ticket.replay.range then
+                ticket.problem = "Weapon attack mode differs from damage mode"
+            elseif ticket.replay and (not roll or roll.sType ~= "attack" or isSkillCheck(roll)) then
                 ticket.problem = "Weapon no longer produces a native attack"
             elseif roll and (not ticket.begin or (roll.sType ~= "pf1attackcheckerror" and ticket.begin())) then
                 roll.bSecret, roll.bTower = ticket.bSecret, ticket.bTower
@@ -1240,14 +1263,14 @@ function executeNPCStep(source, target, step, full, callback)
     return dispatchNPC(source, target, step, full, callback)
 end
 
--- Only replay a verified attack while its application is holding the original
+-- Replay a verified attack or an exact weapon reference held by the original
 -- context. A separate child ticket leaves the paused sequence untouched.
 function repeatAttack(source, target, context, key, options, callback)
     if not Session.IsHost or not enabled() or not target then return nil, "Attack unavailable" end
-    local weapon, component = Data.attackFor(context, source, key)
+    local weapon, component, range = Data.attackFor(context, source, key)
     local request = {}
     for name, value in pairs(options or {}) do request[name] = value end
-    request.replay = { source = Data.actorId(source), target = Data.actorId(target) }
+    request.replay = { range = range, source = Data.actorId(source), target = Data.actorId(target) }
     if not request.replay.target or not ActorManager.getCTNode(target) then return nil, "Missing attack target" end
     if weapon then
         local sheet = ActorManager.getCreatureNode(source)

@@ -229,18 +229,18 @@ function isReplay(id, key)
 end
 
 -- A parsed NPC component never leaves the originating host context.
-function rememberAttack(id, actor, key, weapon, component)
+function rememberAttack(id, actor, key, weapon, component, range)
     local context = tContexts[id]
     if not context or not key or not (weapon or component) then return end
     context.attacks = context.attacks or {}
-    context.attacks[key] = { actor = actorId(actor), weapon = weapon, component = PF1AutoDamageRecords.copy(component) }
+    context.attacks[key] = { actor = actorId(actor), weapon = weapon, range = range, component = PF1AutoDamageRecords.copy(component) }
     return true
 end
 
 function attackFor(id, actor, key)
     local context = tContexts[id]
     local ref = context and context.attacks and context.attacks[key]
-    if ref and ref.actor == actorId(actor) then return ref.weapon, ref.component end
+    if ref and ref.actor == actorId(actor) then return ref.weapon, ref.component, ref.range end
 end
 
 -- Only the host executor can bind a reaction to an isolated link context.
@@ -650,8 +650,13 @@ local function launch(previous, source, targets, roll, ...)
         replay.key, job.replay = key, replay
     end
     keepSample(key)
-    if Session.IsHost and roll.sPF1ADDamageRecord then
-        tSamples[key].source, tSamples[key].damagePath = actorId(source), roll.sPF1ADDamageRecord
+    if Session.IsHost and (roll.sPF1ADDamageRecord or roll.sPF1ADDamageProfile) then
+        local sample = tSamples[key]
+        sample.source, sample.damagePath = actorId(source), roll.sPF1ADDamageRecord
+        sample.range = roll.sRange or roll.sPF1ADDamageRange
+        if roll.sPF1ADDamageProfile then
+            sample.component = PF1AutoDamage.damageComponent(source, roll.sPF1ADDamageProfile)
+        end
     end
     tThrows[key] = job
     return launched(key, job, pcall(previous, source, targets, roll, ...))
@@ -659,7 +664,7 @@ end
 
 function damageOrigin(key, sourceId)
     local sample = tSamples[key]
-    if sample and sample.source == sourceId then return sample.damagePath end
+    if sample and sample.source == sourceId then return sample.damagePath, sample.component, sample.range end
 end
 
 local function beginResult(source, target, roll)

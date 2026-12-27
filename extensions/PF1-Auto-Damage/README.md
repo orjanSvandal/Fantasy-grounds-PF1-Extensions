@@ -1,6 +1,6 @@
 # Auto Damage
 
-Current version: 1.6.3
+Current version: 1.6.4
 
 Copy the .ext to the Fantasy Grounds data folder under `extensions/`. Replace any earlier copy before enabling it. See [installation](../../README.md#installation).
 
@@ -15,6 +15,10 @@ The public [action data API](src/PF1-Auto-Damage-Action-Data-API.md) provides re
 Native adapters include `ActionAttack` and health/damage callbacks, weapon and spell roll builders, `CombatManager2.parseAttackLine`, and `ActionsManager` dispatch, result and output handling. Other extensions that replace these callbacks or redirect targets can affect follow-ups or data capture.
 
 Version 1.5.0 exposes optional [external link execution](src/PF1-Auto-Damage-Action-Data-API.md#external-links-in-150), private stored-roll seeds and a completion callback for participating work. Auto Damage has no dependency on a reaction manager.
+
+## Direct weapon damage in 1.6.4
+
+Host-built PC weapon rolls and paired NPC damage entries can supply `[ACTION.VALUE:MELEE] = 1` without a preceding attack. Ranged damage supplies zero. An unknown mode stays missing. The [weapon reference](src/PF1-Auto-Damage-Action-Data-API.md#direct-weapon-damage-in-164) lets a reaction request a fresh attack. Trigger Manager 0.1.13 still requires a verified hit for its existing repeat option.
 
 ## State and attack replay in 1.6.3
 

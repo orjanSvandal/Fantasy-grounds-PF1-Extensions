@@ -1,9 +1,14 @@
-PF1 and 3.5E Auto Damage 1.6.3
+PF1 and 3.5E Auto Damage 1.6.4
 ===============================
 
 Replace the earlier Auto Damage .ext in the Fantasy Grounds Unity
 extensions folder. Enable
 "Feature: PF1 and 3.5E Auto Damage" when loading a PFRPG or 3.5E campaign.
+
+Direct damage from a host-built PC weapon or parsed NPC component can
+supply melee or ranged State metadata without a hit. Trigger Manager
+0.1.13 still requires a linked hit for Repeat verified attack.
+See the packaged Action Data API for the new weaponKey field.
 
 In Options, set Auto Damage on Hit to Ask, Always, or Off. Ask is the
 default and offers the linked action after each qualifying hit or cast.

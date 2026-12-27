@@ -661,13 +661,37 @@ end
 
 -- Native CT controls expand a slash list before getRoll. Preserve the
 -- first bonus of this component (not the first weapon in the routine).
-local function npcComponent(attack, damage)
+function npcComponent(attack, damage)
     local first = attack.pf1adFirst or modifiers(attack)[1]
     if not first then return end
     local single = copy(attack)
     single.pf1adDamage = nil
     single.modifier, single.order, single.count = first, 1, 1
     return { attack = single, damage = damage, label = single.label }
+end
+
+-- A label match used by legacy damage links is insufficient for replay.
+function directWeapon(actor, roll, path, component, range)
+    if not actor or roll.sType ~= "damage" or isSpellRoll(roll) or roll.bOngoing then return end
+    local weapon
+    if path then
+        if component or not isWeapon(path) or not actorOwnsPath(actor, path) then return end
+        weapon = DB.findNode(path)
+        if not weapon or DB.getValue(weapon, "type", 0) == 2 then return end
+    elseif not component or ActorManager.isPC(actor) then return end
+    if not range or range == "" then
+        if component then range = component.attack.range
+        else
+            local kind = DB.getValue(weapon, "type", -1)
+            range = kind == 0 and "M" or kind == 1 and "R" or nil
+        end
+    end
+    if component and component.attack.range ~= range then return end
+    local mode = range == "M" and "melee" or range == "R" and "ranged" or nil
+    local cause = { weaponPath = path, attackType = mode,
+        attackLabel = weapon and DB.getValue(weapon, "name", "") or component.label,
+        properties = weapon and DB.getValue(weapon, "properties", "") or nil }
+    return cause, mode and range
 end
 
 function npcRoute(actor, attack, ignoreBonus)

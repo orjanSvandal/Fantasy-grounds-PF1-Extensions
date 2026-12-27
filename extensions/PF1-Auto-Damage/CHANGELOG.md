@@ -1,5 +1,11 @@
 # Auto Damage changelog
 
+## 1.6.4
+
+- Carry host-built PC weapon and parsed NPC component identity into direct damage State events. Expose melee and ranged values without claiming a hit.
+- Accept a context-bound `weaponKey` in `repeatAttack` for a fresh attack. Preserve verified attack keys and reject a changed PC attack mode.
+- Test overlapping applications, same-name weapons, multiple targets, NPC components, stale context and missing evidence.
+
 ## 1.6.3
 
 - Build linked weapon attacks with the current sheet bonus and iterative slot. A verified repeat rolls a fresh first attack, including current native and Geometry modifiers.

@@ -80,10 +80,10 @@ ActionsManager = {getResultHandler=function(k) return handlers[k] end,
     end, roll=function(s,targets,r)
         if r.sType=="attack" then attacks[#attacks+1]={source=s,target=targets[1],roll=r}
         else rolls=rolls+1 end
-        ActionsManager.resolveAction(s,targets[1],r)
+        for _,target in ipairs(targets) do ActionsManager.resolveAction(s,target,r) end
     end, resolveAction=function(s,t,r) handlers[r.sType](s,t,r) end}
-CharManager = {getWeaponAttackRollStructures=function(n) return a,{label=n.name,range="M",stat=n.stat,crit=n.critatkrange} end,
-    getWeaponDamageRollStructures=function(n) return a,{label=n.name,clauses={{}}} end}
+CharManager = {getWeaponAttackRollStructures=function(n) return a,{label=n.name,range=n.type==1 and "R" or "M",stat=n.stat,crit=n.critatkrange} end,
+    getWeaponDamageRollStructures=function(n) return a,{label=n.name,range=n.type==1 and "R" or "M",clauses={{}}} end}
 ActionCore = {isActionText=noop}
 ActionAttack = {getRoll=function(_,act)
     return {sType="attack",sDesc=act.label,sRange=act.range,nMod=act.modifier or 0,nCrit=act.crit,order=act.order,nTotal=25,aDice={{type="d20",result=17}}}
@@ -105,11 +105,15 @@ handlers.attack=function(s,t,r)
     end
 end
 handlers.critconfirm=function(_,_,r) r.sResult="crit" end
-CombatManager2={parseAttackLine=function()
+CombatManager2={parseAttackLine=function(_,line)
+    if line=="pair" then
+        return {{label="Claw",range="M",modifier="+18/+13"},{label="Spit",range="R",modifier="+9/+4"}},
+            {{label="Claw",range="M",clauses={{}}},{label="Spit",range="R",clauses={{}}}},{{1,2}}
+    end
     return {{label="Claw",range="M",modifier="+18/+13"}},{{label="Claw damage",clauses={{}}}},{{1}}
 end}
 ActionDamageD20 = {getRoll=function(_,act)
-    return {sType="damage",sDesc=act.label,nTotal=12,nMod=4,aDice={{type="d8",result=8}}}
+    return {sType="damage",sDesc=act.label,bSpell=act.bSpell,sRange=act.range,nTotal=12,nMod=4,aDice={{type="d8",result=8}}}
 end, notifyApplyDamage=function(s,t,r)
     packets[#packets+1]={source=s,target=t,roll=r}
 end}
@@ -261,6 +265,7 @@ ActionHealthD20.apply(packet.source,packet.target,packet.roll)
 commands.autofullattack(nil,"next")
 assert(h.producer=="pf1ad" and h.source==a.id and h.target==b.id and h.key==proposal.key)
 assert(h.attack=="melee" and h.context.attackLabel=="Bite" and h.context.critical and h.context.attackTotal==25)
+assert(h.context.MELEE==true and not h.context.weaponKey)
 assert(h.action==proposal.action and h.context.attackRoll~=h.context.damageRoll and h.context.swing==1)
 assert(h.context.components.fire.resisted==3 and h.context.components.nonlethal.total==0)
 assert(h.before.temp==3 and h.before.hp==5 and h.after.temp==0 and h.after.hp==-1 and not h.proposed)
@@ -289,6 +294,7 @@ assert(api.resume(after) and not api.resume(after) and #attacks==4 and not d.isA
 receive()
 local second=st.history(current("state","after"))
 assert(second.attack=="ranged" and second.context.swing==2 and second.parentAction==h.parentAction)
+assert(second.context.MELEE==false and second.context.attackRoll and not second.context.weaponKey)
 assert(second.key~=h.key and second.context.damageRoll~=h.context.damageRoll and not second.context.critical)
 decline()
 assert(ad.npcReady() and not st.history(after))
@@ -834,6 +840,111 @@ for _,threshold in ipairs({50,51,50,51,0}) do
     assert(#packets==0 and done==1 and not d.isActive(linkedID))
 end
 print("Saved percentage links and exact inclusive Power Words equivalent passed")
+
+-- A weapon click has an executable origin but no attack result. Keep two
+-- different rolls live, including identically named weapons and two targets.
+do
+    reset()
+    blade.pf1ad_after_damage="off"
+    local pc={id="charsheet.direct"}
+    local sword={id=pc.id..".weaponlist.sword",name="Twin",type=0,properties="keen",pf1ad_damage_link="off"}
+    local crossbow={id=pc.id..".weaponlist.bow",name="Twin",type=1,pf1ad_damage_link="off"}
+    for _,v in ipairs({pc,sword,crossbow}) do nodes[v.id]=v end
+    local oldPC,oldCreature=ActorManager.isPC,ActorManager.getCreatureNode
+    ActorManager.isPC=function(v) return path(v)==a.id end
+    ActorManager.getCreatureNode=function(v) if path(v)==a.id then return pc end return oldCreature(v) end
+    local function damage(action,targets)
+        local r=ActionDamageD20.getRoll(a,action)
+        ActionsManager.actionDirect(a,"damage",{r},{targets or {b}})
+    end
+    local function direct(n,targets,mode)
+        local _,action=CharManager.getWeaponDamageRollStructures(n)
+        action.range=mode or action.range
+        damage(action,targets)
+    end
+    local function inspect(target,melee)
+        receive()
+        local event=current("state","after")
+        local h=st.history(event)
+        local x=h.context
+        assert(h.target==target.id and h.source==a.id and h.action and h.key)
+        assert(not x.attackRoll and not x.attackResult and not x.attackTotal and not x.attackDice and not x.repeatable)
+        if melee==nil then
+            assert(not x.weaponKey and x.MELEE==nil and not h.attack)
+        else
+            assert(x.weaponKey==x.damageRoll and x.weaponKey and x.MELEE==melee and x.RANGED~=melee)
+            check(event,"[ACTION.VALUE:MELEE] = "..(melee and "1" or "0"))
+        end
+        return event,x
+    end
+    -- A real unrelated attack resolves first, without a damage link.
+    ActionsManager.actionDirect(a,"attack",{ActionAttack.getRoll(a,PF1AutoDamageRecords.weaponAttack(crossbow,1))},{{b}})
+    local count=#attacks
+    direct(sword,{b,c})
+    direct(crossbow)
+    packets[1],packets[3]=packets[3],packets[1]
+    local outer,ranged=inspect(b,false)
+    assert(ranged.weaponPath==crossbow.id and ranged.damagePath==crossbow.id)
+    local second,m=inspect(c,true)
+    local first,other=inspect(b,true)
+    assert(m.weaponPath==sword.id and m.properties=="keen" and m.weaponKey==other.weaponKey)
+    assert(st.history(first).key~=st.history(second).key and m.weaponKey~=ranged.weaponKey)
+    assert(#attacks==count and not ad.repeatAttack(c,b,m.autoDamage,m.weaponKey,{},noop))
+    assert(not ad.repeatAttack(a,c,ranged.autoDamage,m.weaponKey,{},noop))
+    assert(ad.repeatAttack(a,c,m.autoDamage,m.weaponKey,{},noop))
+    assert(#attacks==count+1 and attacks[#attacks].roll.sRange=="M")
+    assert(st.history(outer).context.weaponPath==crossbow.id)
+    assert(api.resume(first) and api.resume(second) and api.resume(outer))
+    assert(not ad.repeatAttack(a,c,m.autoDamage,m.weaponKey,{},noop))
+    reset()
+    add("before","before")
+    local prior=writes
+    direct(sword)
+    receive()
+    local waiting=current("state","before")
+    local pending=st.history(waiting)
+    assert(writes==prior and pending.context.weaponKey and not pending.context.attackRoll)
+    assert(st.history(waiting).context.MELEE==true)
+    direct(crossbow)
+    receive()
+    local nested=current("state","before")
+    assert(st.history(nested).context.MELEE==false)
+    assert(api.resume(nested))
+    local committed=current("state","after")
+    assert(st.history(committed).context.weaponPath==crossbow.id and api.resume(committed))
+    assert(st.history(waiting).context.MELEE==true)
+    assert(api.resume(waiting) and not api.resume(waiting))
+    local resumed=st.history(current("state","after"))
+    assert(resumed.key==pending.key and resumed.context.weaponKey==pending.context.weaponKey)
+    assert(resumed.mechanism=="damage" and resumed.context.weaponPath==sword.id and writes==prior+2)
+    decline()
+    api.remove("before")
+    direct(sword,nil,"R")
+    local _,alt=inspect(b,false)
+    assert(not ad.repeatAttack(a,c,alt.autoDamage,alt.weaponKey,{},noop))
+    decline()
+    for _,action in ipairs({{label="Twin",range="M"},{label="Fire",range="R",bSpell=true,weaponPath=sword.id},
+            {label="Twin",weaponPath=c.id..".weaponlist.blade"},{label="Generic"}}) do
+        damage(action)
+        local _,unknown=inspect(b,nil)
+        assert(not unknown.weaponPath)
+        decline()
+    end
+    ActorManager.isPC,ActorManager.getCreatureNode=oldPC,oldCreature
+    local _,components=CombatManager2.parseAttackLine(a,"pair")
+    damage(components[2])
+    local _,npc=inspect(b,false)
+    assert(npc.attackLabel=="Spit" and not npc.weaponPath)
+    c.miss=true
+    assert(ad.repeatAttack(a,c,npc.autoDamage,npc.weaponKey,{},noop))
+    assert(attacks[#attacks].roll.sRange=="R" and attacks[#attacks].roll.nMod==9)
+    c.miss=nil
+    decline()
+    damage(components[1])
+    inspect(b,true)
+    decline()
+    print("Direct PC and NPC weapon origins, mode, target isolation, replay and missing evidence passed")
+end
 
 -- The State producer does not need a Power Words evaluator.
 PF1StatEffects=nil

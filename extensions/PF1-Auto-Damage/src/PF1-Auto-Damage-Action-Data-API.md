@@ -103,7 +103,7 @@ After tabletop initialization, use these on the host. Keep returned tables local
 
 ## State Change in 1.6.0
 
-Use Auto Damage 1.6.3 and Trigger & Reaction Manager (TRM) 0.1.13 together on the host. Power Words 2.2.1 is optional. TRM 0.1.7 has State v1 but lacks the observer handoff, deferred final notification and discarded-roll callback. Upgrade both packages for the blocking After path. TRM now includes a State picker and saves conditions on the actor.
+Use Auto Damage 1.6.4 and Trigger & Reaction Manager (TRM) 0.1.13 together on the host. Power Words 2.2.1 is optional. TRM 0.1.7 has State v1 but lacks the observer handoff, deferred final notification and discarded-roll callback. Upgrade both packages for the blocking After path. TRM now includes a State picker and saves conditions on the actor.
 
 ### Producer timing and lifetime
 
@@ -127,7 +127,7 @@ Use `local tr = PF1TR.api` on the host. The live event has `event="state"`, `id`
 | `instance`, effect and condition maps | CT effect path when available, `present`, `active`, `label` for effects, named booleans such as `Prone` for watched conditions. |
 | `source`, `target`, `roles`, `actors` | Source actor when supported, affected CT actor, candidate roles and additional projections. SUBJECT reads the primary map. TARGET/T, SOURCE/S, OWNER and SELF read it when identical to the subject. Other actors need a projection. `captureOwnerHealth=true` requests distinct owner health at the native setter for After. Before generally has only target health. |
 | `action`, `parentAction`, `parent`, `parentReaction` | Verified attack action or native application identity, Full Attack sequence or enclosing action when known, live TRM event and reaction definition when nested. A parent alone establishes no attack credit. |
-| `attack`, `total`, `modifier`, `dice` | Verified melee or ranged delivery from native M/R, incoming health roll total and modifier, available resolved dice. The attack total and dice are separate. |
+| `attack`, `total`, `modifier`, `dice` | Linked attack or identified direct weapon mode from native M/R, incoming health roll total and modifier, available resolved dice. The attack total and dice are separate. |
 
 The frozen `context` can contain the following fields. Missing evidence stays absent.
 
@@ -165,6 +165,26 @@ On either peer check `PF1AutoDamage.supportsState()` for the installed d20 healt
 Cleaving Finish starts a single attack at the first bonus for the verified weapon or component, including after a later iterative swing. The host rebuilds the PC action from the current record. The shared ruleset exposes the weapon metadata separately from its sheet control's bonus calculation. The adapter applies BAB, the selected ability, size, miscellaneous and temporary bonuses, weapon bonus, per-slot adjustment and iterative penalty. Ordinary linked weapon attacks use the same builder. For NPCs the host keeps the parsed first bonus, attack metadata and matching damage together. Edits to an NPC line after the triggering roll take effect on the next ordinary attack.
 
 Native `ActionAttack.getRoll` and explicit-target `ActionsManager.actionDirect` generate new dice, apply current modifiers and run the normal comparison, confirmation, concealment and damage links. Geometry options govern automatic modifiers. The repeat protects the CT list from native remove-on-miss. It has a separate roll key, seed and completion barrier. A refused or missing native throw returns nil and a reason without completion, even if `begin` already authorized dispatch. Keep reservations until dispatch returns. A miss or declined damage link after launch still counts as an attack. No automatic retry occurs.
+
+### Direct weapon damage in 1.6.4
+
+On the host, read `local h = PF1TR.api.state.history(e.id, r.id)` for the authorized State event and reaction. Check for missing history. For a new repeat-originating-weapon option, keep the existing After, owner, executor, target, reach and resource checks. Require a PF1AD health damage event (`h.producer == "pf1ad"`, `h.category == "health"`, `h.mechanism == "damage"`) and resolve the responsible actor from `h.source`. The affected actor is `h.target`. Both are CT path strings. Pass the selected new target separately.
+
+* `h.action` identifies the action, `h.key` the health application. In `x = h.context`, `x.autoDamage` identifies the live context and `x.damageRoll` the originating roll. These IDs are strings. Multiple targets can share a roll and have distinct applications.
+* `x.attackType` and `h.attack` are strings (`melee` or `ranged`). `x.MELEE` and `x.RANGED` are booleans. Power Words 2.2.1 reads ACTION.VALUE only in After events, with true as 1 and false as 0. Before consumers can inspect the State context directly. Use `[ACTION.VALUE:MELEE] = 1`. Missing means unknown. The native damage mode takes precedence over a sheet default.
+* A direct PC roll carries the full weapon record in `x.weaponPath` and `x.damagePath` (path strings), plus `x.properties` (string). `x.attackLabel` is display text. A direct NPC roll uses the exact same-index attack and damage pair from the parsed line. The host retains that component privately. Never select by label, LAST or Stored Roll.
+* For direct damage, `x.weaponKey` is an optional opaque string tied to the damage roll. It grants no hit evidence. Direct damage omits `attackRoll`, `attackTotal`, `attackDice`, `attackResult`, `critical` and `repeatable`. Keep verified-only actions gated on the linked attack fields. TRM 0.1.13 needs a separate choice or explicit opt-in to use the direct branch.
+
+```lua
+local x = h.context
+local key = x and ((x.repeatable and x.attackRoll) or x.weaponKey)
+if not key then return nil, "No originating weapon" end
+return PF1AutoDamage.repeatAttack(source, target, x.autoDamage, key, options, callback)
+```
+
+Use the dispatch contract above. Retain the event through completion. Each nested reaction has its own event and the new attack gets a child ticket. A key expires with its context. Missing or mismatched owners, ambiguous text, client-only origins, spells and generic damage provide no direct replay. If the PC builder cannot reproduce the recorded mode, dispatch fails. Skip unavailable actions without guessing another weapon or counting a hit.
+
+Live verification pending in PFRPG and 3.5E Unity. Check double-click and drag from PC melee and ranged entries and individual NPC components, alternate modes, client-originated damage, nested reactions and Full Attack resume. After TRM adds the new choice, check a fresh attack against a new eligible target and cancellation.
 
 ### Migrating After Damage
 
