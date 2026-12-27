@@ -1,4 +1,4 @@
-PF1 Minion Combat Manager 0.5.0
+PF1 Minion Combat Manager 0.5.1
 Host test build for PFRPG. Enable Map & Geometry Manager 0.9.1, Auto Damage
 1.6.2 and Trigger & Reaction Manager 0.1.12. Add Skill Checks 1.6.1 for
 Acrobatics and Feint. Use Auto Damage Always for unattended turns. Open a square-grid
@@ -36,3 +36,7 @@ Randomized Tactical Selection defaults off. When enabled, choose uniformly
 among up to 3 groups within 15% of best. Optional maneuver preference uses
 25% independently and excludes Feint. Semi-automatic waits for your click.
 See README.md, SCORING.md and DEPENDENCIES.md in the source repository.
+
+Optional Combat Rewind 1.6.0 pauses on host offers. Decline to retain
+the choice or Resume. After a successful rewind only use /mcm fresh for
+a verified unspent turn after all actions settle. Otherwise play manually.

@@ -24,6 +24,24 @@ local function populate(control,t)
     control.refreshDisplay()
 end
 
+-- Close the native windows, retaining only uncommitted control choices.
+function detachConfig()
+    local c=config
+    if not c then return end
+    local saved={id=c.id,warn=c.warn,initial=c.initial,template=c.template,
+        remember=c.window.remember.getValue(),group=c.window.group.getValue()}
+    closeConfig()
+    return saved
+end
+
+function restoreConfig(saved)
+    local node=DB.findNode(saved.id)
+    if not MCMActor.hostile(node) or saved.initial and node~=CombatManager.getActiveCT() then return end
+    configure(node,saved.warn,saved.initial,saved.template)
+    config.window.remember.setValue(saved.remember)
+    config.window.group.setValue(saved.group)
+end
+
 function closeConfig()
     closeEditor()
     if config then config.window.close(); config=nil end

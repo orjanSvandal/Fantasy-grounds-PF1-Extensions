@@ -116,3 +116,7 @@ Three interleaved runs of five plans each on the same eight-opponent, four-routi
 3. Check multiple guards, large footprints, a wall, safe step, melee fallback, Point-Blank Master, exhausted AoOs and Acrobatics followed by a shot. Check explicit GM provocation and TRM completion.
 4. Check INT 1, 2 and missing, overrides, Back, Reset after manual movement and changed effects, route previews and reopening with multiple themes.
 5. Verify host options persistence, debug pools, Reset, explicit GM overrides, automatic choices, pause and abort. Check that connected players see no GM controls.
+
+## Rewind host lifecycle
+
+Run tests/redesign.lua in this package from the repository root and the Combat Rewind tests/rewind.lua fixture. In live FGU open overlapping GM and player offers during selection, cancel in both orders and check for a single restored view. Open during a roll, wait for damage and decline. Resume explicitly. Verify a live Geo movement still blocks preflight. Commit with the same actor and a different round, ensure no replay attack and confirm /mcm fresh only with an unused turn. Repeat with rollback, a delayed prior callback and a change of active actor before confirmation. No automated session constitutes a live check.

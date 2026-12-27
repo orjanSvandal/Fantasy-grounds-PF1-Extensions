@@ -1,4 +1,4 @@
-# Host integration contracts for 0.5.0
+# Host integration contracts for 0.5.1
 
 Minion Combat Manager loads at 1250. No provider changes or client requests are required.
 
@@ -41,14 +41,20 @@ These signatures describe proposed additions to other providers. Minion does not
 * `PF1AutoDamage.executeCMB(source,target,action,callback)` returning the final adjusted defense, margin, verdict and complete context receipt would remove dependence on the native result description and the roll's nDefenseVal. When a provider supplies only total and verdict, duration and reverse Trip use the available CMD. Missing or ambiguous verdicts stop execution. Concealed CMB targets are excluded because the public result cannot always correlate miss chance.
 * `turnResources(actor)` returning spent actions, remaining distance, grapple owner, maintenance status and reaction pools would reconcile manual actions and other extensions. Only Minion's own commitments and visible effects and counters are tracked. The current host has no universal turn ledger. Plan from a fresh NPC turn.
 
-## Ranged opportunities in 0.5.0
+## Ranged opportunities in 0.5.1
 
 Geo squares and threats with the mover context supply geometric reach at each firing footprint. The threat map is planar. Threat estimates can include unregistered guards. At execution Minion rechecks the live position and publishes the optional TRM v1 mcm_provoke / ranged phase before each threatened shot with eligible responders. Source is the shooter and target is the intended victim. Register session entries for the ranged phase with an enemy source filter, native AoO cost and destination source. The engine filters candidate IDs to one eligible registration per threatening owner, waits for the continuation and revalidates before dispatch. A matching native attack / before AoO already found by query takes precedence for that owner. Never register both routes for a rule that needs roll metadata unavailable until native dispatch.
 
 TRM 0.1.12 has no public editor preset or automatic mapping from movement registrations to shot or maneuver opportunities. Without a matching registration no new attack is launched. Native attack / before pauses at resolution, after the roll. Independent CMB hooks cannot reliably distinguish automatic opportunities from unrelated reactions. A future TRM API could accept an action-scoped provocation tag and a suppression flag specific to that tag, preserving other attack and CMB hooks. Minion never disables global reach or native event handlers.
 
-## 0.5.0 host selection and native boundaries
+## 0.5.1 host selection and native boundaries
 
 No changes to provider APIs. Internal Lua seam `MCMSelector.choose(ranked, cfg, draw)` takes a dense ranked array of eligible group representatives, settings {enabled, count, below, prefer, maneuver} and an optional integer draw(n) returning 1 through n. Returns the original action or nil, reason, ordinary pool and preferred pool. No actor writes. Objects belong to one plan only. Reset replaces that plan. Host only, no network endpoints.
 
 Inspected 3.5E CombatManager2 CT initialization, ActorManager35E health and defense, ActionAttack.getGrappleRoll/modAttack and CoreRPG effect filters for PFRPG. A pure native previewCMB(source,target,weapon,slot,kind,position) returning breakdown, included bonuses and defense would remove ambiguity in printed totals, anonymized weapons, unusual ability substitutions, custom feats, conditional effects and mixed weapon slot penalties. Current estimates infer slot penalties from relative native bonuses when explicit penalties are absent. A provider exposing the actual remaining uses of limited negative-HP abilities would be needed to automate those exceptions. Geo does not expose a tactical goal requiring a non-provoking firing square. Minion checks returned Geo footprints including tied steps and farther positions within the bounded search. No guarantee of discovering every safe position.
+
+## Host rewind integration v1
+
+At tabletop init Minion subscribes by identity to [Combat Rewind lifecycle v1](../PF1-Combat-Rewind/API.md#host-lifecycle-v1) and unsubscribes on close. Offers are tracked by ID. Opening detaches configuration and safe paused views. An outstanding movement, skill, dice or reaction gate keeps its ordinary guards. The last cancellation restores the selection or paused control. The committing notification invalidates the executor owner, its continuations, leases, temporary assignments, cached tactics and target memory. Replay under isRestoring cannot launch automation. Failure stops for review. Completion checks the live active path and round, then waits for host confirmation via /mcm fresh, which checks both again. No CT mutation or initiative advance is issued from the lifecycle listener.
+
+**Public query** `MCMRun.rewindStatus() -> ready, reason`. Feature-test the function after initialization. Dot call, no arguments. Host only, read-only, synchronous and valid only at call time. Returns true when no Minion execution is live or its decision/continuation is parked for a rewind and can be invalidated safely. Otherwise returns false and the stage string, or false and "host only" on a client. This covers the current Minion execution. A consumer must retain its own preflight for provider jobs, already dispatched work after manual abort, remote dice, GM windows and player decisions. Recheck immediately before applying. Never use readiness to infer remaining actions. Combat Rewind checkpoints do not include Minion's action ledger.

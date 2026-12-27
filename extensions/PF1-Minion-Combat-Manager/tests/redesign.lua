@@ -700,3 +700,77 @@ do
     assert(MCMCMB.base(printed,{}, {kind="Trip"}, {})==13)
     print("Paused skip waits for reactions, one advance, host option defaults and printed maneuver totals passed")
 end
+
+-- Host lifecycle v1. The provider owns restore, Minion owns its discarded
+-- plan and must never infer an unspent turn from a replay callback.
+do
+    local listener,turn,command,restoring,hidden
+    local get=DB.getValue
+    DB.getValue=function(node,k,...)
+        if node=="combattracker.round" then return 3 end
+        return get(node,k,...)
+    end
+    PF1CombatRewind={lifecycleVersion=1,isRestoring=function() return restoring end,
+        subscribeLifecycle=function(fn) listener=fn; return true end,
+        unsubscribeLifecycle=function(fn) assert(listener==fn); listener=nil end}
+    CombatManager.setCustomTurnStart=function(fn) turn=fn end
+    CombatManager.setCustomTurnEnd=function() end
+    CombatManager.addAllCombatantFieldChangeHandler=function() end
+    CombatManager.setCustomPreDeleteCombatantHandler=function() end
+    Comm.registerSlashHandler=function(_,fn) command=fn end
+    MCMUI.closeExecution=function() hidden=true end
+    MCMUI.select=function(e) selected=e; hidden=false end
+    MCMTurn.onTabletopInit()
+    local point={id="first",active="a",round=3,checkpoint="p",turnStart=true}
+    n["mcm.mode"]="semi"
+    n.effects,t.effects={},{}
+    start()
+    local prior,initial=selected,advances
+    assert(not MCMRun.rewindStatus())
+    listener("opened",point)
+    listener("opened",{id="second"})
+    MCMRun.choose(prior.id,#prior.plan.actions)
+    assert(hidden and MCMRun.rewindStatus() and advances==initial)
+    listener("cancelled",point)
+    assert(hidden)
+    listener("cancelled",{id="second"})
+    assert(not hidden and selected==prior)
+    point.id="third"
+    listener("opened",point)
+    listener("committing",point)
+    restoring=true
+    turn(n,false)
+    restoring=false
+    listener("completed",point)
+    assert(hidden and advances==initial)
+    put("x",8,5)
+    command("mcm","fresh")
+    assert(not hidden and selected.id~=prior.id and selected.plan~=prior.plan and selected.plan.byID.x.distance==15)
+    MCMRun.choose(prior.id,#prior.plan.actions)
+    assert(advances==initial)
+    listener("opened",{id="fourth"})
+    listener("failed",{id="fourth",reason="rejected"})
+    assert(hidden and MCMRun.rewindStatus())
+    put("x",6,5)
+    wait=true
+    start()
+    local index
+    for j,a in ipairs(selected.plan.actions) do
+        if a.kind=="single" and not a.special then index=j end
+    end
+    MCMRun.choose(selected.id,assert(index))
+    local late=callback
+    listener("opened",{id="fifth"})
+    assert(not MCMRun.rewindStatus())
+    late("hit")
+    assert(MCMRun.rewindStatus() and advances==initial)
+    listener("cancelled",{id="fifth"})
+    assert(advances==initial)
+    MCMRun.control("resume")
+    assert(advances==initial+1)
+    late("duplicate")
+    assert(advances==initial+1)
+    MCMTurn.onTabletopClose()
+    assert(not listener)
+    print("Rewind overlapping offers, detached selection, commit, suppressed replay, fresh CT, failure and paused native receipt passed")
+end

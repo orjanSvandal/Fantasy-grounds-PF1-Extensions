@@ -1,5 +1,10 @@
 # Minion Combat Manager changelog
 
+## 0.5.1
+
+- Subscribe to Combat Rewind host lifecycle v1. Park safe decisions, invalidate execution and history before restoration, block replay automation and require fresh-turn confirmation.
+- Expose a read-only host preflight query for Minion execution.
+
 ## 0.5.0
 
 - Read default intelligence independently of map and attack availability. Honor existing template overrides.

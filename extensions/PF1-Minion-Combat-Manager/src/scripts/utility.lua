@@ -1,4 +1,5 @@
 local memory={}
+function clearHistory() memory={} end
 function forget(id) memory[id]=nil end
 function remember(a,success)
     if a and a.actor then memory[a.actor]=nil end

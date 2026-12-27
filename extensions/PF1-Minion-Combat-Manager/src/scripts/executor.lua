@@ -1,6 +1,18 @@
 -- One owner. Every asynchronous continuation captures that owner and is consumed once.
 local live,serial,queue,draining=nil,0,{},false
 local skipped={}
+local holding=false
+-- Host preflight snapshot. A detached picker or parked continuation can
+-- be discarded without resuming it. A suspended Geo job is still active.
+function rewindStatus()
+    if not Session.IsHost then return false,"host only" end
+    local e=live
+    if not e then return true end
+    if e.movement or e.cancelCheck or e.leases then return false,e.stage end
+    if holding and (e.stage=="GM selection" or e.stage=="Paused" and e.resume) then return true end
+    return false,e.stage
+end
+
 function resetSkips() skipped={} end
 
 local function active(e)
@@ -11,7 +23,8 @@ end
 local function stage(e,value)
     e.stage,e.elapsed=value,0
     MCMTurn.log(e,value)
-    if e.auto or e.action then MCMUI.status(e) end
+    if holding and value=="Paused" and rewindStatus() then MCMUI.closeExecution()
+    elseif e.auto or e.action then MCMUI.status(e) end
 end
 
 local function release(e,why)
@@ -143,12 +156,32 @@ function control(command)
                 e.afterReactions=nil
                 boundary(e,fn)
             end
-        elseif command=="resume" and e.resume then
+        elseif command=="resume" and e.resume and not holding then
             local fn=e.resume
             e.pause,e.resume=nil,nil
             MCMTurn.log(e,"Resume")
             boundary(e,fn)
         end
+    end)
+end
+
+function holdForRewind()
+    if holding then return end
+    holding=true
+    local e=live
+    if not e then return end
+    if e.stage~="GM selection" then control("pause") end
+    if rewindStatus() then MCMUI.closeExecution() end
+end
+
+function endRewindHold()
+    holding=false
+    local e=live
+    if not e then return end
+    guard(e,function()
+        if not active(e) then return cancel("Rewind changed actor") end
+        if e.stage=="GM selection" then MCMUI.select(e)
+        else MCMUI.status(e) end
     end)
 end
 
@@ -466,7 +499,7 @@ end
 
 function choose(id,index)
     local e=live
-    if not e or e.id~=id or e.stage~="GM selection" or not Session.IsHost then return end
+    if holding or not e or e.id~=id or e.stage~="GM selection" or not Session.IsHost then return end
     guard(e,function()
         if not index then return cancel("Manual control") end
         execute(e,assert(e.plan.actions[index],"Invalid selection"))
@@ -475,7 +508,7 @@ end
 
 function update(id,template,more)
     local e=live
-    if not e or e.id~=id or e.stage~="GM selection" or not Session.IsHost then return end
+    if holding or not e or e.id~=id or e.stage~="GM selection" or not Session.IsHost then return end
     guard(e,function()
         local n=fresh(e)
         local old=#e.plan.groups
@@ -492,7 +525,7 @@ end
 
 function navigate(id,command)
     local e=live
-    if not Session.IsHost or not e or e.id~=id or e.stage~="GM selection" then return end
+    if holding or not Session.IsHost or not e or e.id~=id or e.stage~="GM selection" then return end
     guard(e,function()
         local node=CombatManager.getActiveCT()
         if not node or DB.getPath(node)~=e.actor then return cancel("Turn changed") end
@@ -509,7 +542,7 @@ function navigate(id,command)
 end
 
 function start(actor,auto,template)
-    if live or not Session.IsHost then return end
+    if holding or live or not Session.IsHost then return end
     serial=serial+1
     local e={id=serial,actor=actor,auto=auto,preflight=true,stage="Planning",elapsed=0}
     live=e
@@ -520,7 +553,7 @@ function start(actor,auto,template)
         end
         assert(PF1TR and PF1TR.version==1 and PF1TR.api and PF1TR.api.pending and PF1TR.api.subscribe,
             "Check Trigger & Reaction API")
-        PF1TR.api.subscribe("mcm",reaction)
+        PF1TR.api.subscribe("mcm",function(...) if live==e then reaction(...) end end)
         if auto then MCMUI.status(e) end
         watchdog(e)
         deferred(e,function()
