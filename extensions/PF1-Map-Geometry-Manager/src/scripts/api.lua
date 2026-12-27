@@ -328,6 +328,7 @@ function traceMovement(actor,anchors,opt)
     local first=MGGrid.point(anchors[1].x,anchors[1].y,a.size)
     local last=MGGrid.point(previous.x,previous.y,a.size)
     last.map,last.id,last.token,last.faction=a.map,a.id,a.token,a.faction
+    last.mountID,last.riderID=a.mountID,a.riderID
     first.z,last.z=a.z,a.z
     last.previous,last.cells=first,MGGrid.cells(last)
     first.cells=MGGrid.cells(first)

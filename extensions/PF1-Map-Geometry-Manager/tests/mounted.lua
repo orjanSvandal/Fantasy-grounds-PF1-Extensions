@@ -224,6 +224,19 @@ A.resetMountedMovement(r,40,"land")
 local route={point(8,16,2),point(9,16,2)}
 local v=assert(A.validatePath(h,route))
 assert(v.valid and v.transitions[1].members[r.id].movementExposure.guard and v.transitions[1].members[h.id].movementExposure.guard)
+-- Tracing either member must predict the same pair as actual execution.
+local lease=assert(A.suppressThreat(m.id,{mover=h.id,source="guard",execution="ride"}))
+for _,leader in ipairs({h,r}) do
+    local opts={execution="ride"}
+    local trace=assert(A.traceMovement(leader,route,opts))
+    local expected=assert(A.validatePath(leader,route,opts)).transitions[1]
+    assert(trace.members and trace.transitions[1].members==trace.members,"trace dropped mounted pair")
+    for _,event in ipairs({trace,expected}) do
+        assert(event.movementExposure.guard.leave and event.members[r.id].movementExposure.guard.leave)
+        assert(not event.members[h.id].movementExposure.guard)
+    end
+end
+assert(A.releaseSuppression(lease))
 local pending
 local id,s=A.executeMovement(h,route,{delayMs=0,before=function(e,resume)
     assert(e.members[r.id] and e.members[h.id])

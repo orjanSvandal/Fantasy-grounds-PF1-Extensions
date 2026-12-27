@@ -147,12 +147,13 @@ Status is **valid**, **pending**, **disabled**, **untracked** (non-friendly), **
 
 ```lua
 local g = PF1MapGeometry
-g.registerReaction(guardID, "trm.aoo", {kind="departure"})
+g.registerReaction(guardID, "trm.aoo", {kind="departure"}, {index=true})
 g.registerReaction(guardID, "trm.patrol")
 g.subscribe("trm.movement", function(event)
     if not event.exact or event.freshness ~= "valid" then return end
     for _,step in ipairs(event.transitions) do
-        local candidates = g.threats(event.map, step.departed, true)
+        local candidates = step.movementExposure
+        -- For a linked pair inspect step.members[memberID].movementExposure.
         -- Check faction, eligibility and remaining uses in the consumer.
     end
 end)
@@ -396,6 +397,14 @@ return g.executeMovement(mover,path,row.options,onFinished)
 ```
 
 Keep the returned options including snapshot, safety, execution and charge constraints. A refresh invalidates tactical options even if the wall list is identical. Movement checks each transition again after pauses. Re-evaluate the attack after movement. A raw path supplied without the snapshot is treated as a new movement request and is validated as such.
+
+### Matching movement predictions to reactions
+
+For ordinary movement AoOs, use `movementExposure` from each validated transition or movement hook. The union covers both linked actors. Use `transition.members[id]` for a specific rider or mount. Earlier mounted builds through 0.10.1 lost partner identity in `traceMovement` and could omit a still-exposed member when the leader had a personal exemption. This also affected the detached trace on routes with a member-specific predicate. The executor already used the pair. No signature change is required.
+
+An unscoped `threats(map,cells,true)` cannot reproduce a step exemption, elevation check or execution-specific lease. Keep `type="step"` through execution. A normal five-foot move is different. In Trigger Manager's `space.lua`, `provokes` tests movement exposure for registrations with positive AoO cost. A zero-cost Movement / Leave record is a general trigger and can still fire. Use the Movement opportunity preset for an ordinary AoO. A State reach exit is a separate observation.
+
+For Acrobatics, inspect `conditionalExposure`, resolve the check externally, apply leases only for successful checks and validate the locked path again without the stale snapshot or planning predicate. For Withdraw use a matching initial departure lease. Keep leases until terminal completion, including across pauses. See the lifecycle below.
 
 ## External threat suppression
 
