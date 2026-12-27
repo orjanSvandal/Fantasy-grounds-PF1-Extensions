@@ -1,5 +1,11 @@
 # Combat Rewind changelog
 
+## 1.6.0
+
+- Add [host lifecycle v1](API.md#host-lifecycle-v1) for opening, cancellation, commit, completion and failure. Include offer and checkpoint identities. Preserve snapshot contents and existing safety checks.
+- Treat closing the approval window as declining that request. Reopen Rewind to review remaining requests.
+- Test terminal events, listener failures and restored turn identity with Lua 5.1. Live UI and consumer integration verification remain pending.
+
 ## 1.5.0
 
 - Check pending reactions, movement, action contexts, decisions and native work again at approval. Require GM review where operations can be invisible to the host.

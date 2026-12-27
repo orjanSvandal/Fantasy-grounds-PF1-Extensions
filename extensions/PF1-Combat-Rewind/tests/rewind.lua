@@ -468,3 +468,113 @@ player()
 approve(request.id)
 assert(get(pool..".pointsused")==6)
 print("Automatic standalone payment, stale player requests, GM safety review and deferred costs passed")
+
+-- Reuse the full host fixture above. Optional native callback registry.
+local native=os.getenv("FG_NATIVE")
+if native then
+    UtilityManager=setmetatable({},{__index=_G})
+    setfenv(assert(loadfile(native.."/CoreRPG/scripts/manager_utility.lua")),UtilityManager)()
+else
+    UtilityManager={
+        registerCallback=function(list,fn)
+            for _,old in ipairs(list) do if old==fn then return end end
+            table.insert(list,fn)
+        end,
+        unregisterCallback=function(list,fn)
+            for i,old in ipairs(list) do if old==fn then table.remove(list,i); return end end
+        end
+    }
+end
+local log,broken={},nil
+local function observe(stage,info)
+    log[#log+1]={stage=stage,info=info,restoring=rw.isRestoring(),starts=starts,
+        active=CombatManager.getActiveCT().path,hp=get(one..".wounds")}
+end
+local function faulty(stage,info)
+    info.id=nil
+    if stage==broken then error("listener failed") end
+end
+local lastID
+local function expect(sequence)
+    local stages={}
+    local id=assert(log[1].info.id)
+    assert(id~=lastID)
+    for i,row in ipairs(log) do
+        stages[i]=row.stage
+        assert(row.info.id==id and not row.restoring)
+    end
+    assert(table.concat(stages," ")==sequence,table.concat(stages," "))
+    lastID,log=id,{}
+end
+Session.IsHost=false
+assert(not rw.subscribeLifecycle(observe))
+Session.IsHost=true
+assert(rw.lifecycleVersion==1 and rw.subscribeLifecycle(faulty))
+assert(rw.subscribeLifecycle(observe) and rw.subscribeLifecycle(observe))
+rw.openFromTracker()
+assert(#log==1 and log[1].stage=="opened")
+local closeMenu
+do
+    local control={setText=noop,setValue=noop}
+    local window=setmetatable({confirm_button=control,status=control},{__index=_G})
+    setfenv(assert(loadfile("extensions/PF1-Combat-Rewind/src/campaign/combat_rewind_menu.lua")),window)()
+    window.loadMenu({id=view.id,fixedDestination=true,fixedLabel="test"})
+    closeMenu=window.onClose
+end
+closeMenu()
+closeMenu()
+expect("opened cancelled")
+local declined=offer()
+rw.menuClosed(view.id) -- handoff to approval
+rw.decide(declined,false)
+rw.decide(declined,true)
+expect("opened cancelled")
+local closing=offer()
+rw.decide(closing,false,true)
+expect("opened cancelled")
+choice=true
+approve()
+choice=false
+expect("opened failed")
+local before=get(one..".wounds")
+num(one..".wounds",before+2)
+broken="committing"
+approve()
+assert(get(one..".wounds")==before+2)
+expect("opened committing failed")
+broken=nil
+fail=one..".wounds"
+approve()
+assert(get(one..".wounds")==before+2)
+expect("opened committing failed")
+broken="completed"
+local liveStart=CombatManager.onTurnStartEvent
+CombatManager.onTurnStartEvent=function() error("replay failed") end
+approve()
+CombatManager.onTurnStartEvent=liveStart
+expect("opened committing failed")
+for i=1,2 do
+    num(one..".wounds",before+2)
+    local prev=starts
+    local ticket=offer()
+    approve(ticket)
+    rw.decide(ticket,true)
+    local finish=log[3]
+    assert(log[2].hp==before+2 and finish.hp==before and finish.starts==prev+1)
+    assert(finish.active==one and finish.info.active==one and finish.info.round==2)
+    assert(finish.info.turnStart and finish.info.checkpoint==view.current)
+    expect("opened committing completed")
+end
+turn(two)
+assert(#log==0)
+rw.openFromTracker()
+local prior=view.order[2]
+assert(prior.point.active==one and rw.confirm(view,prior.id,0))
+approve(request.id)
+assert(log[2].active==two and log[3].active==one and log[3].info.checkpoint==prior.id)
+expect("opened committing completed")
+rw.unsubscribeLifecycle(observe)
+rw.unsubscribeLifecycle(faulty)
+approve()
+assert(#log==0)
+print("Host lifecycle, close/decline, rejection, recovery, replay, repeated completion and listener isolation passed")

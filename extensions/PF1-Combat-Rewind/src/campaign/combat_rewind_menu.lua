@@ -89,3 +89,7 @@ function confirmRewind()
         status.setValue(reason)
     end
 end
+
+function onClose()
+    if rView then PF1CombatRewind.menuClosed(rView.id) end
+end

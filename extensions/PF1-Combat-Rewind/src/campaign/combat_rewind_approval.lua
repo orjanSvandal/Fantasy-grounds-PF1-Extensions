@@ -17,3 +17,8 @@ end
 function answer(approved)
     if sRequest then PF1CombatRewind.decide(sRequest, approved) end
 end
+
+function onClose()
+    -- Programmatic closes have already removed this request from the queue.
+    if sRequest then PF1CombatRewind.decide(sRequest, false, true) end
+end

@@ -42,10 +42,66 @@ local function roundNumber()
     return DB.getValue("combattracker.round", 0)
 end
 
+-- CoreRPG's callback registry deduplicates functions. Its bulk dispatcher
+-- doesn't isolate exceptions, so dispatch a stable copy under individual pcalls.
+lifecycleVersion = 1
+local listeners = {}
+function subscribeLifecycle(fn)
+    if not Session.IsHost or type(fn) ~= "function" then return false end
+    UtilityManager.registerCallback(listeners, fn)
+    return true
+end
+
+function unsubscribeLifecycle(fn)
+    if Session.IsHost then UtilityManager.unregisterCallback(listeners, fn) end
+end
+
+local function emit(offer, stage, reason, point)
+    if offer.finished then return end
+    if stage == "opened" then
+        if offer.opened then return end
+        offer.opened = true
+    elseif stage ~= "committing" then
+        offer.finished = true
+    end
+    local callbacks = {}
+    for i = 1, #listeners do callbacks[i] = listeners[i] end
+    local safe = true
+    for i = 1, #callbacks do
+        local info = { id = offer.id, reason = reason }
+        if point then
+            info.checkpoint, info.round, info.active = point.id, point.round, point.active
+            info.turnStart = point.turnStart == true
+        end
+        local ok, err = pcall(callbacks[i], stage, info)
+        if not ok then
+            safe = false
+            if Debug and Debug.console then Debug.console("Combat Rewind listener", stage, err) end
+        end
+    end
+    return safe
+end
+
+local function cancel(offer)
+    if offer and offer.opened then emit(offer, "cancelled") end
+end
+
+function menuClosed(id)
+    if Session.IsHost and rHostOffer and rHostOffer.id == id then
+        local offer = rHostOffer
+        rHostOffer = nil
+        cancel(offer)
+    end
+end
+
 local function invalidateOffers(reason)
     nRevision = nRevision + 1
+    cancel(rHostOffer)
     tOffers, rHostOffer = {}, nil
-    for _, request in PF1RewindState.ordered(tPending) do notify(request.user, reason) end
+    for _, request in PF1RewindState.ordered(tPending) do
+        cancel(request.offer)
+        notify(request.user, reason)
+    end
     tPending = {}
     closeWindow("pf1rw_approval")
 end
@@ -263,7 +319,10 @@ local function showMenu(view)
     closeWindow("pf1rw_window")
     closeWindow("pf1rw_confirm")
     local window = Interface.openWindow(view.fixedDestination and "pf1rw_confirm" or "pf1rw_window", "")
-    if window then window.loadMenu(view) end
+    if window then
+        if Session.IsHost then emit(view, "opened") end
+        window.loadMenu(view)
+    end
 end
 
 local function pack(offer)
@@ -285,6 +344,7 @@ local function presentOffer(offer)
         tOffers[offer.payer] = offer
         Comm.deliverOOBMessage(pack(offer), offer.user)
     else
+        cancel(rHostOffer)
         rHostOffer = offer
         showMenu(offer)
     end
@@ -346,7 +406,7 @@ local function replayTurnStart(point)
     if point.turnStart then CombatManager.onTurnStartEvent(node) end
 end
 
-local function rewind(request)
+local function applyRequest(request)
     if not fresh(request.offer) then return nil, "That request belongs to an earlier turn. Open Combat Rewind again." end
     if request.user and not userOwnsActiveSheet(DB.findNode(request.offer.payer), request.user) then
         return nil, "The requesting character is no longer active for that player."
@@ -364,6 +424,10 @@ local function rewind(request)
     local undoCost = PF1RewindState.charge(wanted, request.cost)
     if not undoCost then return nil, "That resource did not exist at the selected checkpoint." end
 
+    if not emit(request.offer, "committing", nil, wanted) then
+        undoCost()
+        return nil, "A rewind subscriber failed before restoration. Check automation before continuing."
+    end
     bRestoring = true
     local applied, result = pcall(PF1RewindState.apply, wanted, before)
     if not applied then
@@ -405,32 +469,56 @@ local function rewind(request)
         if request.user then notify(request.user, message) end
     end
     if result > 0 then tell(result .. " displaced or missing token(s) need manual placement.") end
+    if not restarted then return true, "Turn-start replay failed." end
+    if result > 0 then return true, "Token placement incomplete." end
+    if roundNumber() ~= wanted.round or activePath() ~= wanted.active then
+        return true, "The active turn changed during replay."
+    end
     return true
+end
+
+local function rewind(request)
+    local ok, done, reason = pcall(applyRequest, request)
+    if not ok then
+        bRestoring = false
+        if Debug and Debug.console then Debug.console("Combat Rewind", done) end
+        done, reason = nil, "Unexpected rewind failure. Verify the tracker before continuing."
+    end
+    if done and not reason then
+        emit(request.offer, "completed", nil, request.choice.point)
+    else
+        emit(request.offer, "failed", reason)
+    end
+    return done, reason
 end
 
 local function reviewNext()
     local request = tPending[1]
     if not request then return end
     local window = Interface.findWindow("pf1rw_approval", "") or Interface.openWindow("pf1rw_approval", "")
-    if window then window.loadRequest(request) end
+    if window then
+        emit(request.offer, "opened")
+        window.loadRequest(request)
+    end
 end
 
-function decide(id, approved)
+function decide(id, approved, closing)
     if not Session.IsHost then return end
     local request = tPending[1]
     if not request or request.id ~= id then return end
     table.remove(tPending, 1)
-    closeWindow("pf1rw_approval")
+    if not closing then closeWindow("pf1rw_approval") end
     if approved then
         local done, reason = rewind(request)
         if not done then
             tell(reason)
             if request.user then notify(request.user, reason) end
         end
-    elseif request.user then
-        notify(request.user, "The GM declined the rewind request.")
+    else
+        cancel(request.offer)
+        if request.user then notify(request.user, "The GM declined the rewind request.") end
     end
-    reviewNext()
+    if not closing then reviewNext() end
 end
 
 local function submit(offer, pointID, costIndex)

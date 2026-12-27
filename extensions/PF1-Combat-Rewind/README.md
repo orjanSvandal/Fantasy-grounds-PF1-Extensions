@@ -1,10 +1,14 @@
 # Combat Rewind
 
-Current version: 1.5.0
+Current version: 1.6.0
 
 Copy the .ext to the Fantasy Grounds data folder under `extensions/`. Replace any earlier copy before enabling it. See [installation](../../README.md#installation).
 
 Enable **Feature: PF1 Combat Rewind** in PFRPG or 3.5E. Open the rewind menu from the GM Combat Tracker, a configured spell Cast action, or `/rewind`. Choose a recent initiative checkpoint. The host holds history and offers in memory. No other extension is required.
+
+## Lifecycle integration
+
+Host extensions can [subscribe to lifecycle v1](API.md#host-lifecycle-v1) to pause when the GM opens Rewind and discard obsolete work before restoration. Each consumer must implement its own handling. Current Minion safety checks still apply. Closing approval declines the displayed request. Reopen Rewind to review any others.
 
 ## Before approving
 
