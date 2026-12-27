@@ -76,11 +76,11 @@ local function started(node,skipped)
     seen=node
     MCMRun.cancel("New turn")
     MCMUI.closeConfig()
-    if not MCMActor.hostile(node) then return end
+    if not MCMActor.hostile(node) then return MCMRun.resetSkips() end
     local choice=mode(node)
-    if choice=="manual" then return launch(node,choice) end
+    if choice=="manual" then MCMRun.resetSkips(); return launch(node,choice) end
     local warn=warning(node)
-    if choice=="" or warn then MCMUI.configure(node,warn,true)
+    if choice=="" or warn and not MCMActor.incapacitated(node) then MCMUI.configure(node,warn,true)
     else launch(node,choice) end
 end
 

@@ -85,6 +85,10 @@ local function read(cache,n,t,range)
     if condition(dst,"Prone",b) then adjustment=adjustment+(range=="M" and -4 or 4) end
     local ac=q.getBonusData(dst,"AC",b)
     local existing=t.armor or {}
+    local cmd={}
+    local ignore={alchemical=true,competence=true,enhancement=true,naturalsize=true,racial=true,resistance=true,size=true,trait=true}
+    for k,v in pairs(ac) do if not ignore[k] then cmd[k]=v end end
+    v.cmdAC=armor(cmd,existing,true,v.denied)+adjustment
     v.ac=armor(ac,existing,false,false)+adjustment
     v.flatAC=armor(ac,existing,false,true)+adjustment
     v.touchAC=armor(ac,existing,true,v.denied)+adjustment

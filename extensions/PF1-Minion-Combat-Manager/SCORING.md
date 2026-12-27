@@ -1,8 +1,8 @@
-# Tactical scoring in 0.4.1
+# Tactical scoring in 0.5.0
 
 ## Decision order
 
-The host collects the active NPC and opponents, applies conditions, classifies native alternatives, then orders inexpensive objectives. Geo verifies attack positions and paths. Minion rechecks returned component eligibility, prices complete routines and candidate interventions, enforces risk limits, groups alternatives, orders each group and ranks its best member. Selection and execution are separate. The automatic selector is deterministic. End turn has utility zero when all verified utility actions are negative. Missing dependencies, stale positions and failed native work retain manual recovery.
+The host collects the active NPC and opponents, applies conditions, classifies native alternatives, then orders inexpensive objectives. Geo verifies attack positions and paths. Minion rechecks returned component eligibility, prices complete routines and candidate interventions, enforces risk limits, groups alternatives, orders each group and ranks its best member. Selection and execution are separate. The default automatic selector is deterministic. Optional uniform selection follows ranking. End turn has utility zero when all verified utility actions are negative. Missing dependencies, stale positions and failed native work retain manual recovery.
 
 ## Score
 
@@ -73,6 +73,18 @@ One planning context owns member, effect, shot, distribution, reaction and respo
 
 Forecasts compare known ordinary routines, currently available reactions, footprint bands, movement and a bounded charge check. Enemy repositioning after hypothetical moves, exact cover along future responses, unknown initiative ties, opposing resource choices, player actions already spent outside Minion and shared opportunities are estimates. Ally differences are aggregated against remaining HP instead of simulating every ally's rolls. A projected approach discounts the next attack by relative movement speeds. Grapple uses concentration against 10 + grappler CMB + available spell level, with zero for an unknown level, and a one-reference-turn spell proxy when weapon output is lower. Unknown concentration and escape probabilities use 50%. These heuristics change the ranking only.
 
-## Sequence pricing in 0.4.1
+## Sequence pricing in 0.5.0
 
 Perform the maneuver first, charging the selected slot's iterative modifier. Skip exactly that slot in both branches. A standard-only action skips all weapon slots. The successful branch reprices every remaining eligible swing. Feint normally affects only the first melee attack. Extended feats affect further qualifying attacks. Blinded uses the native estimate of −2 AC and denied Dexterity, plus the unseen attacker bonus of 2 except against melee Blind-Fight. Prone changes melee accuracy by +4 and ranged accuracy by −4 without granting precision by itself. Mix entire distributions with weights p and 1−p for success and failure before applying utility. For example, a 70% Feint with branch means 12 and 5 gives 9.9 expected damage. Reverse Trip can further split the failure branch. The live verdict controls actual follow-ups.
+
+## PF1 maneuver inputs
+
+Use generic native CT CMB or printed CMB. When absent, derive BAB + ability modifier + special size (Fine through Colossal = −8, −4, −2, −1, 0, 1, 2, 4, 8). Tiny and smaller use Dexterity. Agile Maneuvers can substitute higher Dexterity. Do not add BAB or size again to a native total. An explicit parenthesized maneuver total replaces the generic total and maneuver feat adjustments. Otherwise Improved and Greater each add 2. Maintaining an owned grapple adds 5.
+
+Weapon Trip and homebrew melee replacements include the slot's enhancement or masterwork, matching Weapon Focus, eligible Weapon Finesse difference and iterative penalty. Standard Dirty Trick and Grapple do not inherit the weapon. Quick Dirty Trick alone does not activate the homebrew. Standard Feint uses Bluff against 10 + max(BAB + Wisdom modifier, Sense Motive), with −4 against nonhumanoids or −8 against animal intelligence. A missing Intelligence score excludes Feint. Improved Feint can use the move action. Two-Weapon Feint uses the first slot in an eligible routine.
+
+Use native CMD, including a readable specific total or +2 per additional leg versus Trip. Translate a defense difference to an opposite roll adjustment because native grapple rolls read the generic defense. Estimate ATK, @ATK, CMB, @CMB, CMD, applicable AC, conditions, ability and size changes using non-expiring queries. Average supported extra dice over their discrete distributions with the usual 5% and 95% hit bounds. Native handlers apply live effects once. For example BAB 6, STR +2 and Large give CMB 9. Weapon Finesse with DEX +5, a +2 rapier, Weapon Focus and Improved and Greater Trip give 19, or 14 on a −5 iterative. Against CMD 25 these give 75% and 50%.
+
+## Post-ranking selection
+
+Consider the best eligible member of each group. Preserve the nearest template's target and priority tier. Provoking shots cannot enter either pool. For best B and percentage P accept scores S with B − S ≤ |B| × P / 100. At zero only ties qualify. At −100 and 15% the floor is −115. Utility templates still end the turn if every eligible action is negative. Sample uniformly from the first X qualifying groups. Preferred maneuvers are tested against B using Z before applying X, independently of Y. No selection changes the score, dice or tactical search.

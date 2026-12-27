@@ -1,8 +1,11 @@
 -- One owner. Every asynchronous continuation captures that owner and is consumed once.
 local live,serial,queue,draining=nil,0,{},false
+local skipped={}
+function resetSkips() skipped={} end
+
 local function active(e)
     local node=CombatManager.getActiveCT()
-    return live==e and node and DB.getPath(node)==e.actor and MCMActor.canAct(node)
+    return live==e and node and DB.getPath(node)==e.actor and MCMActor.hostile(node) and (e.preflight or MCMActor.canAct(node))
 end
 
 local function stage(e,value)
@@ -78,7 +81,7 @@ local function deferred(e,fn)
 end
 
 local function waiting()
-    if PF1AutoDamage.awaitingChoice() then return true end
+    if PF1AutoDamage and PF1AutoDamage.awaitingChoice and PF1AutoDamage.awaitingChoice() then return true end
     for _,event in pairs(PF1TR.api.pending()) do
         if next(event.prompts or {}) or (event.job and event.job.manual) then return true end
     end
@@ -156,6 +159,13 @@ local function fresh(e)
     return npc
 end
 
+local function advance(e)
+    release(e)
+    MCMTurn.log(e,"Advance turn")
+    local ok,why=pcall(CombatManager.nextActor)
+    if not ok then MCMTurn.tell("Turn advancement failed - "..tostring(why)) end
+end
+
 local function finish(e)
     stage(e,"Completion")
     deferred(e,function()
@@ -163,10 +173,7 @@ local function finish(e)
             fresh(e)
             assert(not e.action.target or DB.findNode(e.action.target),"Target removed")
             MCMUtility.remember(e.action,e.succeeded)
-            release(e)
-            MCMTurn.log(e,"Advance turn")
-            local ok,why=pcall(CombatManager.nextActor)
-            if not ok then MCMTurn.tell("Turn advancement failed - "..tostring(why)) end
+            advance(e)
         end)
     end)
 end
@@ -282,6 +289,10 @@ attack=function(e,index)
         e.rangedIndex=index
         MCMPlan.recheck(npc,a)
         local risks=MCMDanger.ranged({},npc,p,npc)
+        if next(risks) and e.auto then
+            MCMTurn.log(e,"Stop ranged routine","New attack exposure")
+            return finish(e)
+        end
         if next(risks) then
             return provoke(e,"ranged",npc.id,a.target,function() attack(e,index) end,risks)
         end
@@ -479,28 +490,57 @@ function update(id,template,more)
     end)
 end
 
+function navigate(id,command)
+    local e=live
+    if not Session.IsHost or not e or e.id~=id or e.stage~="GM selection" then return end
+    guard(e,function()
+        local node=CombatManager.getActiveCT()
+        if not node or DB.getPath(node)~=e.actor then return cancel("Turn changed") end
+        if command=="back" then
+            cancel("Back")
+            MCMUI.configure(node,false,true,e.plan.template)
+        elseif command=="reset" then
+            local n=MCMActor.read(e.actor)
+            e.npc=n
+            e.plan=MCMPlan.generate(n,e,e.plan.template)
+            MCMUI.refresh(0)
+        end
+    end)
+end
+
 function start(actor,auto,template)
     if live or not Session.IsHost then return end
     serial=serial+1
-    local e={id=serial,actor=actor,auto=auto,stage="Planning",elapsed=0}
+    local e={id=serial,actor=actor,auto=auto,preflight=true,stage="Planning",elapsed=0}
     live=e
     guard(e,function()
         if MCMTurn.traceAcro() then
             local ok,why=MCMAcrobatics.available()
             if not ok then MCMTurn.acro(e,"Unavailable",why) end
         end
-        assert(PF1MapGeometry and PF1MapGeometry.version==1 and PF1MapGeometry.executeMovement
-            and PF1MapGeometry.rangedWeapon and PF1MapGeometry.rangedAttack
-            and PF1MapGeometry.attackEligibility and PF1MapGeometry.tacticalSearch and PF1MapGeometry.continueTactical and PF1MapGeometry.hypothetical and PF1MapGeometry.isCurrent
-            and PF1MapGeometry.validatePath and PF1MapGeometry.cancelMovement and PF1MapGeometry.getMovementStatus
-            and PF1AutoDamageRecords and PF1AutoDamageRecords.npcChoices and PF1TR and PF1TR.version==1 and PF1TR.api
-            and PF1AutoDamage and PF1AutoDamage.executeNPCStep and PF1AutoDamage.awaitingChoice and PF1AutoDamage.npcReady and PF1AutoDamage.npcReady(),
-            "Check Geometry, Trigger & Reaction and Auto Damage versions and settings")
+        assert(PF1TR and PF1TR.version==1 and PF1TR.api and PF1TR.api.pending and PF1TR.api.subscribe,
+            "Check Trigger & Reaction API")
         PF1TR.api.subscribe("mcm",reaction)
         if auto then MCMUI.status(e) end
         watchdog(e)
         deferred(e,function()
             boundary(e,function()
+                local reason=MCMActor.incapacitated(CombatManager.getActiveCT())
+                if reason then
+                    MCMTurn.log(e,"Skip",reason)
+                    if skipped[actor] then return cancel("No actionable combatant in cycle") end
+                    skipped[actor]=true
+                    return advance(e)
+                end
+                resetSkips()
+                e.preflight=nil
+                assert(PF1MapGeometry and PF1MapGeometry.version==1 and PF1MapGeometry.executeMovement
+                    and PF1MapGeometry.rangedWeapon and PF1MapGeometry.rangedAttack
+                    and PF1MapGeometry.attackEligibility and PF1MapGeometry.tacticalSearch and PF1MapGeometry.continueTactical and PF1MapGeometry.hypothetical and PF1MapGeometry.isCurrent
+                    and PF1MapGeometry.validatePath and PF1MapGeometry.cancelMovement and PF1MapGeometry.getMovementStatus
+                    and PF1AutoDamageRecords and PF1AutoDamageRecords.npcChoices
+                    and PF1AutoDamage and PF1AutoDamage.executeNPCStep and PF1AutoDamage.awaitingChoice and PF1AutoDamage.npcReady and PF1AutoDamage.npcReady(),
+                    "Check Geometry, Trigger & Reaction and Auto Damage versions and settings")
                 stage(e,"Planning")
                 e.npc=MCMActor.read(actor)
                 local n=e.npc

@@ -1,9 +1,9 @@
-PF1 Minion Combat Manager 0.4.1
+PF1 Minion Combat Manager 0.5.0
 Host test build for PFRPG. Enable Map & Geometry Manager 0.9.1, Auto Damage
-1.5.1 and Trigger & Reaction Manager 0.1.7. Add Skill Checks 1.6.1 for
+1.6.2 and Trigger & Reaction Manager 0.1.12. Add Skill Checks 1.6.1 for
 Acrobatics and Feint. Use Auto Damage Always for unattended turns. Open a square-grid
 map and refresh Geometry manually after door or toggleable wall changes.
-Power Words 2.1.0 is optional. Select a template directly in Minion Control.
+Power Words 2.2.1 is optional. Select a template directly in Minion Control.
 Use +N to expand grouped alternatives, including Power Attack and Deadly Aim.
 Geo handles enabled range, firearm Touch AC, cover and flank modifiers.
 M changes hostile NPC control. Semi-automatic and automatic use the same
@@ -29,3 +29,10 @@ See SCORING.md and DEPENDENCIES.md in the source package for limits.
 Use Maneuvers in the picker to inspect all eligible sequences from the search.
 Combat Maneuvers Never Provoke AoO is off by default under Homebrew.
 Ranged opportunities require configured TRM reactions. See DEPENDENCIES.md.
+
+Reset reads the encounter again. Back returns to Minion Control.
+Incapacitated actors skip automatically. Provoking shots require GM selection.
+Randomized Tactical Selection defaults off. When enabled, choose uniformly
+among up to 3 groups within 15% of best. Optional maneuver preference uses
+25% independently and excludes Feint. Semi-automatic waits for your click.
+See README.md, SCORING.md and DEPENDENCIES.md in the source repository.

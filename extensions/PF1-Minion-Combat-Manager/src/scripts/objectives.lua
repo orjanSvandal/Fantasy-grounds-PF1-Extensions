@@ -30,6 +30,9 @@ local function record(plan,t,ref,m,goal,score,rank,cover,flank,limit,out)
     local id="o"..index
     local o={id=id,target=t.id,profile=ref and ref.key,movement=m.kind,goal=goal,
         budget=m.budget,threatPolicy=m.policy,cover=cover,flanking=flank,maxDistance=limit}
+    if ref and not ref.melee and m.kind=="step" and goal=="minimum" and cover=="any" and next(MCMDanger.threats(plan.cache,plan.npc,plan.npc)) then
+        o.allOptimal=true
+    end
     if goal=="away" then o.targets=plan.ids end
     if goal=="approach" then o.lookahead=math.max(t.distance+plan.npc.speed,plan.npc.speed*2) end
     plan.objectives[index]=o
@@ -119,6 +122,7 @@ local function attacks(plan,t,ref,m,live)
     if ref.melee and #plan.partners>0 and not t.noFlank then request("minimum","any",true) end
     if not ref.melee then
         request("minimum","none",false)
+        if m.kind=="normal" and f.style~=2 then request("furthest","any",false,ref.max) end
         for _,limit in ipairs(distances(live,ref,m)) do
             if f.style~=0 or limit<ref.max then
                 request(f.style==2 and "furthest" or f.style==1 and "closest" or "minimum","any",false,limit)

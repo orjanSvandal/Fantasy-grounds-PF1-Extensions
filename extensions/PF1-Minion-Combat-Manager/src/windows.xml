@@ -231,6 +231,16 @@
                 <state text="Maneuvers" />
                 <script>function onButtonPress() MCMUI.maneuvers() end</script>
             </pf1mcm_dialog_button>
+            <pf1mcm_dialog_button name="reset">
+                <bounds>532,318,58,26</bounds>
+                <state text="Reset" />
+                <script>function onButtonPress() MCMUI.navigate("reset") end</script>
+            </pf1mcm_dialog_button>
+            <pf1mcm_dialog_button name="back">
+                <bounds>598,318,58,26</bounds>
+                <state text="Back" />
+                <script>function onButtonPress() MCMUI.navigate("back") end</script>
+            </pf1mcm_dialog_button>
             <pf1mcm_dialog_button name="manual">
                 <bounds>663,318,145,26</bounds>
                 <state text="Manual control" />

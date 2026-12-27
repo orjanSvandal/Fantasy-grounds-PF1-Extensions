@@ -144,27 +144,12 @@ function feintDC(t)
     return 10+math.max(base or -100,t.sense or -100)
 end
 
-local function combatModifiers(plan,t,r)
-    local fx=MCMEffects.snapshot(plan.cache,plan.npc,t,r.profiles[1])
-    -- Native CMB skips the ordinary Grappled attack penalty.
-    local bonus,dc=fx.atk+(plan.npc.state.bound and 2 or 0),0
-    if EffectManager and EffectManager.getBonusMod then
-        local x={rTarget=t.native,bIgnoreExpire=true,tFilter={"melee"}}
-        local y={rTarget=plan.npc.native,bIgnoreExpire=true,tFilter={"melee"}}
-        bonus=bonus+(EffectManager.getBonusMod(plan.npc.native,"CMB",x) or 0)
-            +(EffectManager.getBonusMod(t.native,"@CMB",y) or 0)
-        dc=EffectManager.getBonusMod(t.native,"CMD",y) or 0
-    end
-    return bonus,dc,fx
-end
-
 local function proposals(plan,a,t)
     local n,r=plan.npc,a.attack
     local list={}
     local c=t.state.conditions
     local traits=t.traits or ""
-    local bonus,dc,fx
-    local function offer(kind,cost,slot,extra)
+    local function offer(kind,cost,slot)
         if not MCMEconomy.cost(n.state,cost) then return end
         if cost=="move" and (r.full or a.stand or a.movement=="normal" or not n.state.full) then return end
         if cost=="standard" and r.full then return end
@@ -182,25 +167,27 @@ local function proposals(plan,a,t)
             m.maintain=kind=="Pin" or kind=="Damage" or kind=="Maintain"
             m.provokes=not plan.rules.noProvoke and not improved and not m.maintain and t.state.react
                 and MCMDanger.available(t.id) and MCMDanger.threats(plan.cache,n,a.destination)[t.id]==true
-            m.bonus=n.cmb+(extra or 0)+(improved and 2 or 0)+(has(n,"greater "..name) and name~="grapple" and 2 or 0)
-            if cost=="replace" then
-                m.bonus=m.bonus+r.steps[slot].attack.modifier-r.steps[1].attack.modifier
-            end
-            if not bonus then bonus,dc,fx=combatModifiers(plan,t,r) end
             local legs=tonumber(traits:match("(%d+)%s+legs")) or (traits:find("quadruped") and 4 or 2)
             m.legs=kind=="Trip" and math.max(0,legs-2)*2 or 0
-            m.bonus=m.bonus-m.legs
-            m.dc=t.cmd+dc
-            m.modifier=bonus+(a.flank and 2 or 0)-math.max(fx.cover,a.cover.ac)
+            m.bonus,m.stat=MCMCMB.base(n,r,m,plan.rules)
+            local key=t.id.."/cmb/"..m.stat
+            local fx=plan.cache[key] or MCMCMB.modifiers(plan,t,m.stat)
+            plan.cache[key]=fx
+            local pos=a.scenarios[m.slot]
+            m.baseDC=MCMCMB.defense(t,name,m.legs)
+            m.dc=m.baseDC+fx.defense
+            m.modifier=fx.attack+(pos.flank and not fx.noFlank and 2 or 0)-math.max(fx.cover,pos.cover or 0)
+                +(a.stand and 4 or 0)
+            m.chance,m.severe=MCMStats.maneuverChance(plan.cache,m.bonus+m.modifier,m.dc,fx.dice)
             m.greater=kind=="Blind" and has(n,"greater dirty trick")
             m.greaterTrip=kind=="Trip" and has(n,"greater trip")
             m.backfire=kind=="Trip" and not plan.rules.noBackfire
         end
-        m.chance=prob(m.bonus+(kind=="Feint" and 0 or m.modifier),m.dc,kind=="Feint")
+        if kind=="Feint" then m.chance=prob(m.bonus,m.dc,true) end
         list[#list+1]=m
     end
     if r.profiles[1].type=="melee" and n.bluff and PF1SkillChecks and PF1SkillChecks.apiVersion==1 and PF1SkillChecks.execute
-        and not t.denied and not c.Blinded and t.intelligence~=0 and not traits:find("mindless") then
+        and not t.denied and not c.Blinded and t.intelligence and t.intelligence>0 and not traits:find("mindless") then
         local improved=has(n,"improved feint") and n.state.full and not a.stand and a.movement~="normal"
         offer("Feint",improved and "move" or "standard")
         if has(n,"two-weapon feint") and r.full and #r.steps>1 and
@@ -215,11 +202,11 @@ local function proposals(plan,a,t)
     if held and r.melee then
         local cost=has(n,"greater grapple") and not r.full and n.state.full and "move" or "standard"
         if a.movement=="stationary" then
-            offer("Maintain",cost,nil,5)
-            if not c.Pinned then offer("Pin",cost,nil,5) end
+            offer("Maintain",cost)
+            if not c.Pinned then offer("Pin",cost) end
             local p=r.profiles[1]
             if (p.category=="natural" or p.name=="unarmed strike" or p.name=="dagger" or r.steps[1].attack.light)
-                and ActionDamageD20 and ActionDamageD20.getRoll then offer("Damage",cost,nil,5) end
+                and ActionDamageD20 and ActionDamageD20.getRoll then offer("Damage",cost) end
         end
     end
     local sizeOK=(t.body.size or 1)<=math.max(2,n.size*2)
@@ -280,7 +267,7 @@ local function branch(plan,a,t,m)
             if not s.skip and r.profiles[i].type=="melee" and not plan.npc.state.prone then reverse[i].penalty=(s.penalty or 0)-4 end
         end
         local severe=MCMStats.compare(plan.cache,plan.npc,r,t,reverse)
-        local chance=math.max(0,math.min(1-m.chance,(m.dc-10-m.bonus-m.modifier)/20))
+        local chance=m.severe
         miss=MCMStats.mix(miss,severe,chance/(1-m.chance))
     end
     m.onSuccess,m.onFailure=hit.expected,miss.expected
@@ -304,7 +291,7 @@ local function branch(plan,a,t,m)
         local blind=output*(t.blindFight and .75 or .5)
         local remove=m.greater and 0 or t.state.full and single or 0
         denial=output-math.max(blind,remove)
-        m.duration=(m.greater and 2.5 or 1)+math.max(0,math.floor((10.5+m.bonus-m.dc)/5))
+        m.duration=(m.greater and 2.5 or 1)+math.max(0,math.floor((10.5+m.bonus+m.modifier-m.dc)/5))
         for _,ally in ipairs(support(plan,t)) do extra=extra+ally.Blind-ally.base end
         if m.duration>1 and blind>remove then follow=(hit.effective-miss.effective) end
     elseif m.kind=="Feint" then

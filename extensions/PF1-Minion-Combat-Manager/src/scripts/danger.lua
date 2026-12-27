@@ -133,6 +133,7 @@ function estimate(plan,a)
     for i,s in ipairs(a.scenarios or {}) do
         local exposure=s.exposure or {}
         if next(exposure) and not (a.special and (a.special.alone or a.special.cost=="replace" and a.special.slot==i)) then
+            if a.attack.profiles[i].type=="ranged" then a.provokingShot=true end
             local api=PF1TR.api
             local owners={}
             if api.has and api.has("mcm_provoke","ranged") and not a.path then
@@ -172,7 +173,8 @@ end
 
 function ranged(cache,n,p,pos)
     local risks={}
-    local feats=n.feats or ""
+    local feats=(n.feats or "").." "..(n.rangedAbilities or "")
+    if feats:find("close combat shot",1,true) and p.category=="projectile" and p.name:find("bow") and not p.name:find("crossbow") then return risks end
     if feats:find("point%-blank master") or feats:find("point blank master",1,true) then
         local normalized=feats:gsub("point%-blank","point blank")
         for weapon in normalized:gmatch("point blank master%s*%(([^)]+)%)") do

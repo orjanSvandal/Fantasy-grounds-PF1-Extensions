@@ -108,3 +108,11 @@ Three interleaved runs of five plans each on the same eight-opponent, four-routi
 2. Select a second-slot Trip or Dirty Trick with the replacement option. Verify CMB rolls first using the penalized bonus and only the remaining attack is dispatched. Compare Blind-Fight, normal vision and blindsight. Check mixed melee/ranged routines against Prone.
 3. Register maneuver and ranged reactions as described in DEPENDENCIES.md. Try two guards with one exhausted, a matching Point-Blank Master, a safe step, and an exposed departure followed by a threatened shot. Toggle Homebrew. Verify initiative waits for each offered reaction and no guard receives duplicate offers for one provocation.
 4. On light and dark themes inspect all six collapsed dropdowns at opening, after selection and after reopening saved settings. Check custom templates and list scrolling.
+
+## 0.5.0 live verification still required
+
+1. Host PFRPG with a connected player. Check Semi and Automatic on a sequence of unconscious, dying, SKIPTURN, stunned and dead actors followed by a staggered actor. Test pending reactions, a whole inactive round, zero HP, Diehard and manual control.
+2. Compare the chat CMB breakdown with a sheet roll for Trip, Blind and Grapple. Use the rapier example in SCORING.md, a tiny attacker, Agile Maneuvers, effect dice, typed AC, alternate CMD, a second iterative and both replacement settings. Verify one application of each modifier and maneuver-first ordering. Compare Feint to Bluff.
+3. Check multiple guards, large footprints, a wall, safe step, melee fallback, Point-Blank Master, exhausted AoOs and Acrobatics followed by a shot. Check explicit GM provocation and TRM completion.
+4. Check INT 1, 2 and missing, overrides, Back, Reset after manual movement and changed effects, route previews and reopening with multiple themes.
+5. Verify host options persistence, debug pools, Reset, explicit GM overrides, automatic choices, pause and abort. Check that connected players see no GM controls.

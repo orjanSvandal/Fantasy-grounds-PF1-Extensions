@@ -15,8 +15,8 @@ local function collect(n,template,e)
     plan.pool,plan.inReach,plan.canHit,plan.families,plan.meleeCosts,plan.costs={},{},{},{},{},{}
     plan.self=MCMActor.target(n.id)
     plan.self.attacks=n.attacks
-    local parts={tostring(plan.rules.noProvoke),tostring(plan.rules.replace),tostring(plan.rules.noBackfire),tostring(n.cmb),tostring(n.bluff),
-        n.feintTarget or "",n.id,n.effectKey,tostring(n.hp),n.feats,tostring(n.power),tostring(n.speed),
+    local parts={tostring(plan.rules.noProvoke),tostring(plan.rules.replace),tostring(plan.rules.noBackfire),tostring(n.cmb),tostring(n.str),tostring(n.dex),tostring(n.bluff),
+        n.feintTarget or "",n.id,n.effectKey,n.rangedAbilities or "",n.maneuverText or "",tostring(n.disabled),tostring(n.hp),n.feats,tostring(n.power),tostring(n.speed),
         tostring(n.acrobatics),tostring(n.restricted),tostring(n.temporary),tostring(n.init),tostring(plan.self.ac),tostring(plan.self.sizeCategory),
         tostring(n.intelligence),n.sneak and n.sneak.count.."d"..n.sneak.sides or "",table.concat(plan.partners,",")}
     for _,r in ipairs(n.entries) do parts[#parts+1]=r.key..r.line end
@@ -38,7 +38,7 @@ local function collect(n,template,e)
         plan.ids[i]=t.id
         local node=DB.findNode(t.id)
         parts[#parts+1]=tostring(DB.getValue(node,"aoo",0)).."/"..tostring(DB.getValue(node,"aoomax",1))
-        for _,k in ipairs({"id","distance","sizeCategory","caster","speed","feats","traits","bab","sense","wis","init","hp","ac","flat","touch","cmd","effectKey","uncanny","blindFight","conceal","noFlank","noPrecision","noCrit","dr","denied"}) do
+        for _,k in ipairs({"id","distance","sizeCategory","caster","maneuverText","intelligence","strength","dexterity","speed","feats","traits","bab","sense","wis","init","hp","ac","flat","touch","cmd","effectKey","uncanny","blindFight","conceal","noFlank","noPrecision","noCrit","dr","denied"}) do
             parts[#parts+1]=tostring(t[k])
         end
     end
@@ -214,6 +214,7 @@ local function admit(plan,a)
         if a.special then MCMTurn.log(plan.owner,"Risk limit",a.special.kind.." vs "..a.target) end
         return
     end
+    if a.provokingShot and plan.owner.auto then return end
     local id=a.target
     if a.routeCost and a.kind~="away" then
         plan.costs[id]=math.min(plan.costs[id] or math.huge,a.routeCost)
@@ -275,19 +276,44 @@ local function rank(plan,total)
     local function better(x,y) return MCMUtility.better(plan,x,y) end
     for _,g in ipairs(groups) do table.sort(g.items,better) end
     table.sort(groups,function(x,y) return better(x.items[1],y.items[1]) end)
+    local candidates={}
+    for _,g in ipairs(groups) do
+        for _,item in ipairs(g.items) do
+            if MCMSelector.eligible(item) then
+                candidates[#candidates+1]=item
+                g.candidate=item
+                break
+            end
+        end
+    end
+    table.sort(candidates,better)
+    local best=candidates[1]
+    if best and plan.template.rule==2 then
+        for i=#candidates,2,-1 do
+            local a=candidates[i]
+            if a.target~=best.target or a.rank~=best.rank or a.order~=best.order then table.remove(candidates,i) end
+        end
+    end
+    plan.recommendation=nil
+    local selected=MCMSelector.recommend(plan,candidates)
     plan.actions,plan.groups,plan.specialGroups={},{},{}
+    if plan.owner.auto then
+        plan.actions[1]=selected
+        if selected and selected.checks then MCMTurn.acro(plan.owner,"Recommendation",selected.target) end
+        return false
+    end
     for i,g in ipairs(groups) do
         local special=g.items[1].special
-        if i<=total then plan.groups[i]=g end
-        if special and not plan.owner.auto then
+        local visible=i<=total or plan.recommendation and g.candidate==plan.recommendation
+        if visible then plan.groups[#plan.groups+1]=g end
+        if special then
             plan.specialGroups[#plan.specialGroups+1]=g
         end
-        if i<=total or special and not plan.owner.auto then
+        if visible or special then
             for _,item in ipairs(g.items) do
                 plan.actions[#plan.actions+1]=item
                 g.indices[#g.indices+1]=#plan.actions
                 if item.checks then MCMTurn.acro(plan.owner,"Recommendation",g.key.." checks="..#item.checks) end
-                if plan.owner.auto then break end
             end
         end
     end
@@ -302,20 +328,24 @@ local function fill(plan,total)
         local a=materialize(plan,row)
         if a then expand(plan,a) end
     end
-    -- A page can consist entirely of rows rejected by local legality/risk.
-    -- Give the same cursor one additional bounded page in both modes.
-    if #plan.pool==0 and report and not report.complete and not report.reason and not plan.extended then
-        plan.extended=true
-        plan.report=assert(PF1MapGeometry.continueTactical(report.context,#report.results+16))
-        return fill(plan,total)
+    -- Tied steps can fill a Geo page with variations of one attack.
+    -- Continue the same bounded cursor once before ranking in either mode.
+    if report and not report.complete and not report.reason and not plan.extended then
+        local groups,count={},0
+        for _,item in ipairs(plan.pool) do
+            local key=item.target.."/"..(item.attack and item.attack.key or item.kind)
+            if not item.provokingShot and not groups[key] then groups[key]=true; count=count+1 end
+        end
+        if count<plan.template.count then
+            plan.extended=true
+            plan.report=assert(PF1MapGeometry.continueTactical(report.context,#report.results+16))
+            return fill(plan,total)
+        end
     end
     plan.reason=report and report.reason
     plan.more=rank(plan,total) or report and not report.complete and not report.reason
     if plan.slow then MCMTurn.acro(plan.owner,"Search","rows="..plan.cursor.." alternatives="..#plan.pool) end
     if plan.reason then MCMTurn.log(plan.owner,"Search inconclusive",plan.reason) end
-    if plan.owner.auto and plan.template.rule==0 and plan.actions[1] and plan.actions[1].score<0 then
-        plan.actions={}
-    end
     if not plan.owner.auto or #plan.actions==0 and (report and report.freshness=="valid" or
         not report and (#plan.npc.attacks>0 or plan.npc.state.blocked)) then
         plan.actions[#plan.actions+1]={actor=plan.npc.id,kind="end",cost=0}

@@ -1,5 +1,13 @@
 # Minion Combat Manager changelog
 
+## 0.5.0
+
+- Read default intelligence independently of map and attack availability. Honor existing template overrides.
+- Skip incapacitated actors at turn entry, after pending reactions. Retain limited actions at zero HP and for supported negative-HP exceptions.
+- Add Reset and Back to the Semi-automatic picker. Offer optional uniform random recommendations after ranking.
+- Exclude provoking shots from unattended selection and check live exposure again before each shot.
+- Share PF1 CMB base calculations between prediction and native dispatch, including weapon substitutions, special size, feat and CMD adjustments. Keep Feint on Skill Checks.
+
 ## 0.4.1
 
 - Expose eligible maneuver groups below the recommendation limit and retain uncertain damage estimates for review. Expand native stat fallbacks.

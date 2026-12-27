@@ -34,18 +34,42 @@ function caster(node)
         or text:find("spells known")~=nil or text:find("spells prepared")~=nil or field(node,"spells")~="" or field(node,"spelllike")~=""
 end
 
-function canAct(node)
-    if not hostile(node) or DB.getValue(node,"hp",0)<=0 then return false end
+-- Configuration must not depend on map readiness or native attack parsing.
+function intelligence(node)
+    local score=tonumber(DB.getValue(node,"intelligence",""))
+    if score and score>0 then return score end
+    local source=identity(node)
+    local original=source~="" and DB.findNode(source)
+    if original then score=tonumber(DB.getValue(original,"intelligence","")) or score end
+    return score
+end
+
+function incapacitated(node)
     local h=ActorHealthManager
     local status=h.getHealthStatus(node)
-    if h.isDyingOrDeadStatus(status) or status==h.STATUS_UNCONSCIOUS or status==h.STATUS_DISABLED then return false end
-    if EffectManager and EffectManager.hasCondition then
-        local actor=ActorManager.resolveActor(node)
-        for _,condition in ipairs({"Dead","Unconscious","Paralyzed","Stunned"}) do
-            if EffectManager.hasCondition(actor,condition,{bIgnoreExpire=true}) then return false end
-        end
+    local actor=ActorManager.resolveActor(node)
+    local function condition(name)
+        return EffectManager and EffectManager.hasCondition and
+            EffectManager.hasCondition(actor,name,{bIgnoreExpire=true})
     end
-    return true
+    for _,name in ipairs({"Dead","Unconscious","Paralyzed","Stunned","Dazed","SKIPTURN","Helpless","Cowering","Petrified"}) do
+        if condition(name) then return name end
+    end
+    if status and (status==h.STATUS_DEAD or status==h.STATUS_DESTROYED or status==h.STATUS_UNCONSCIOUS or status=="Dead") then return status end
+    if DB.getValue(node,"wounds",0)>DB.getValue(node,"hp",0) then
+        local traits=field(node,"specialqualities"):lower()
+        if (not traits:find("orc ferocity",1,true) and traits:find("%f[%a]ferocity%f[%A]")) or
+            field(node,"feats"):lower():find("%f[%a]diehard%f[%A]") or condition("Ferocity") or condition("Diehard") then
+            return nil,true
+        end
+        return "Negative HP"
+    end
+    if h.isDyingOrDeadStatus(status) or condition("Dying") then return "Dying" end
+    return nil,status and (status==h.STATUS_DISABLED or status==h.STATUS_STAGGERED)
+end
+
+function canAct(node)
+    return hostile(node) and DB.getValue(node,"hp",0)>0 and not incapacitated(node)
 end
 
 function opponent(id,map)
@@ -95,6 +119,8 @@ function target(id,actor)
         touch=value("ac.totals.touch","ac_touch"),flat=value("ac.totals.flatfooted","ac_flatfooted"),
         cmd=value("ac.totals.cmd","cmd"),hp=hp and math.max(0,hp-wounds+temp),temporary=temp,
         denied=fx:find("flat%-?footed")~=nil,conceal=0,resist={},effectKey=signature,effects=fx}
+    t.nativeCMD=t.cmd or 10
+    t.maneuverText=field(n,"babgrp"):lower()
     if not t.cmd or t.cmd<=0 then
         t.cmd=tonumber(field(n,"babgrp"):upper():match("CMD%s*([+%-]?%d+)"))
     end
@@ -142,6 +168,8 @@ function target(id,actor)
     t.caster=(sheet and #DB.getChildList(sheet,"spellclasslist")>0) or #DB.getChildList(n,"spellclasslist")>0
         or spells:find("spellcasting")~=nil or spells:find("spells prepared")~=nil
         or spells:find("spells known")~=nil or field(n,"spells")~=""
+    t.strength=number(sheet,"abilities.strength.score") or tonumber(field(n,"strength"))
+    t.dexterity=number(sheet,"abilities.dexterity.score") or tonumber(field(n,"dexterity"))
     t.bab=number(sheet,"attackbonus.base") or number(n,"bab") or tonumber(field(n,"babgrp"):match("[+-]?%d+"))
     t.wis=number(sheet,"abilities.wisdom.bonus") or (tonumber(field(n,"wisdom")) and math.floor((tonumber(field(n,"wisdom"))-10)/2))
     if not t.wis and ActorManager35E and ActorManager35E.getAbilityBonus and number(sheet,"abilities.wisdom.score") then
@@ -153,7 +181,7 @@ function target(id,actor)
             if DB.getValue(v,"label",""):lower()=="sense motive" then t.sense=number(v,"total") end
         end
     end
-    t.intelligence=number(sheet,"abilities.intelligence.score") or tonumber(field(n,"intelligence"))
+    t.intelligence=number(sheet,"abilities.intelligence.score") or intelligence(n)
     t.concentration=tonumber(spells:match("concentration%s*([+-]%d+)"))
     t.cmb=number(n,"grapple") or number(sheet,"attackbonus.grapple.total")
     t.init=number(n,"initresult")
@@ -161,8 +189,8 @@ function target(id,actor)
     if ActorCommonManager and ActorCommonManager.getSize then
         t.sizeCategory=ActorCommonManager.getSize(native,{bIgnoreExpire=true})
     end
-    t.disabled=ActorHealthManager.STATUS_DISABLED~=nil and
-        ActorHealthManager.getHealthStatus(n)==ActorHealthManager.STATUS_DISABLED
+    local reason,limited=incapacitated(n)
+    t.disabled,t.incapacitated=limited,reason
     t.state=MCMEconomy.state(t)
     if t.body then t.x,t.y,t.map=t.body.x,t.body.y,t.body.map end
     if actor then t.distance=assert(PF1MapGeometry.measure(actor.map,actor.id,id,"distance")) end
@@ -229,9 +257,17 @@ function read(id)
     local npc={id=id,name=DB.getValue(node,"name",""),source=identity(node),native=ActorManager.resolveActor(node),
         map=a.map,x=a.x,y=a.y,size=a.size,token=a.token,faction=a.faction,reach=a.effective,baseReach=a.base,minimum=a.minimum,
         speed=tonumber(speed:match("^%s*(%d+)%s*ft") or speed:match("^%s*(%d+)%s*$")),
-        intelligence=tonumber(field(node,"intelligence")),hp=DB.getValue(node,"hp",0)-DB.getValue(node,"wounds",0),health=ActorHealthManager.getHealthStatus(node),
+        intelligence=intelligence(node),hp=DB.getValue(node,"hp",0)-DB.getValue(node,"wounds",0),health=ActorHealthManager.getHealthStatus(node),
         acrobatics=acro and tonumber((acro:gsub("%s",""))),effectKey=signature,effects=fx,
         caster=caster(node),entries={},attacks={}}
+    npc.rangedAbilities=field(node,"specialqualities"):lower()
+    for _,effect in ipairs(DB.getChildList(node,"effects")) do
+        local label=DB.getValue(effect,"label",""):lower()
+        if DB.getValue(effect,"isactive",1)==1 and #DB.getChildList(effect,"targets")==0
+            and (label:match("^point%-?%s*blank master%s*%b()$") or label=="close combat shot") then
+            npc.rangedAbilities=npc.rangedAbilities.." "..label
+        end
+    end
     npc.feintTarget=field(node,"mcm.feint")
     npc.bluff=tonumber((skills:gsub("([+-])%s+","%1"):match("%f[%a]bluff%s*([+-]%d+)")))
     -- Skill Checks also accepts standard untrained skills. Require a real
@@ -243,7 +279,19 @@ function read(id)
     end
     npc.acrobatics=npc.acrobatics or untrained("dexterity")
     npc.bluff=npc.bluff or untrained("charisma")
-    npc.cmb=number(node,"grapple") or number(node,"cmb") or tonumber(field(node,"babgrp"):upper():match("CMB%s*([+%-]?%d+)"))
+    local block=field(node,"babgrp"):upper()
+    local printed=tonumber(block:match("CMB%s*([+%-]?%d+)"))
+    npc.maneuverText=block:lower()
+    npc.bab=number(node,"bab") or tonumber(block:match("^%s*([+-]?%d+)") or block:match("BAB%s*([+-]?%d+)"))
+    npc.cmb=number(node,"grapple") or number(node,"cmb")
+    if not npc.cmb or npc.cmb==0 then npc.cmb=printed or npc.cmb end
+    npc.strength,npc.dexterity=tonumber(field(node,"strength")),tonumber(field(node,"dexterity"))
+    if npc.strength and npc.strength>0 then npc.str=math.floor((npc.strength-10)/2) end
+    if npc.dexterity and npc.dexterity>0 then npc.dex=math.floor((npc.dexterity-10)/2) end
+    if ActorCommonManager and ActorCommonManager.getSize then
+        npc.sizeCategory,npc.baseSize=ActorCommonManager.getSize(npc.native,{bIgnoreExpire=true})
+        npc.baseSize=npc.baseSize or npc.sizeCategory
+    end
     npc.init=number(node,"initresult")
     npc.temporary=number(node,"hptemp") or 0
     npc.restricted=restriction(npc.native,fx,speed,traits)
@@ -251,6 +299,9 @@ function read(id)
         npc.sneak={count=tonumber(count),sides=tonumber(sides)}
     end
     MCMFeats.inspect(npc,field(node,"babgrp"),field(node,"feats"))
+    MCMCMB.inspect(npc,printed)
+    local _,limited=incapacitated(node)
+    npc.disabled=limited
     npc.state=MCMEconomy.state(npc)
     entries(npc,node)
     return npc

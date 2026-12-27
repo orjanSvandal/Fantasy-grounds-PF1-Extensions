@@ -504,3 +504,199 @@ start()
 assert(rangedChoice().loss==0)
 stop()
 print("Ranged threats, multiple guards, step/shot separation, resource limits and single reaction gate passed")
+
+do
+    local cfg={enabled=true,count=3,below=15,maneuver=25}
+    local function last(n) return n end
+    local function pick(list,score,count)
+        local a,why,normal,preferred=MCMSelector.choose(list,cfg,last)
+        assert(a and a.score==score and #normal==count,why)
+        return #preferred
+    end
+    local list={{score=200,valid=false},{score=199,executable=false},{score=150,provokingShot=true},
+        {score=110,special={disabled=true}},{score=100},{score=95,special={kind="Feint"}},
+        {score=88},{score=86},{score=83},{score=82,special={kind="Trip"},attack={}},
+        {score=78,special={kind="Blind"}},{score=65,special={kind="Grapple"}}}
+    pick(list,88,3)
+    cfg.prefer=true
+    assert(pick(list,78,3)==2)
+    cfg.count=1
+    assert(pick(list,82,1)==1)
+    cfg.count,cfg.maneuver=3,10
+    assert(pick(list,88,3)==0)
+    pick({{score=0},{score=0},{score=-1}},0,2)
+    pick({{score=-100},{score=-115},{score=-116}},-115,2)
+    cfg.enabled=false
+    assert(MCMSelector.choose(list,cfg,error).score==100)
+    assert(not MCMSelector.choose({{score=1,provokingShot=true}},cfg,error))
+    print("Deterministic, injected X/Y/Z, Feint exclusion, unsafe and invalid filters, negative and zero pools passed")
+end
+
+do
+    local attacker={bab=6,str=2,dex=5,baseSize=1,feats="weapon finesse, improved trip, greater trip, weapon focus (rapier)"}
+    MCMCMB.inspect(attacker)
+    assert(attacker.cmb==9)
+    local r={steps={{attack={modifier=13,label="+2 rapier"}},{attack={modifier=8,label="+2 rapier"}}},
+        profiles={{name="rapier"},{name="rapier"}}}
+    local trip={kind="Trip",slot=1,cost="replace"}
+    local value,stat=MCMCMB.base(attacker,r,trip,{})
+    assert(value==19 and stat=="dexterity")
+    trip.slot=2
+    assert(MCMCMB.base(attacker,r,trip,{})==14)
+    local blind={kind="Blind",cost="standard",slot=1}
+    assert(MCMCMB.base(attacker,r,blind,{})==9)
+    blind.cost,blind.slot="replace",2
+    assert(MCMCMB.base(attacker,r,blind,{replace=true})==10)
+    attacker.feats="agile maneuvers, greater grapple, improved grapple"
+    MCMCMB.inspect(attacker)
+    assert(attacker.cmb==12 and attacker.cmbStat=="dexterity")
+    assert(MCMCMB.base(attacker,r,{kind="Maintain",maintain=true,cost="move"},{})==21)
+    attacker.cmb,attacker.baseSize,attacker.feats=nil,-2,""
+    MCMCMB.inspect(attacker)
+    assert(attacker.cmb==9 and attacker.cmbStat=="dexterity")
+    eq(MCMStats.maneuverChance({},9,20,{"d4"}),.625)
+    eq(MCMSpecial.feintDC({bab=8,wis=2,sense=15}),25)
+    print("Weapon CMB, special size, Agile, Finesse, typed feats, substitution, maintenance and Feint passed")
+end
+
+do
+    n.intelligence=1
+    for _,i in ipairs({1,2,0}) do
+        n.intelligence=i
+        assert(f.resolve(MCMActor.read("a")).name==(i==0 and "Mindless" or "Animal"))
+    end
+    n.intelligence=nil
+    assert(f.resolve(MCMActor.read("a")).name=="Mindless")
+    f.remember(n,f.get("Rogue"))
+    n.intelligence=1
+    assert(f.resolve(MCMActor.read("a")).name=="Rogue")
+    n["mcm.tactics"],n.intelligence=nil,16
+    local previous=advances
+    local current=n
+    local queue={}
+    local oldNext=CombatManager.nextActor
+    CombatManager.getActiveCT=function() return current end
+    EffectManager.hasCondition=function(a,key,opt) assert(opt.bIgnoreExpire); return a.condition==key end
+    ActorHealthManager.getHealthStatus=function(a) return a.health or "Healthy" end
+    ActorHealthManager.isDyingOrDeadStatus=function(s) return s=="Dead" or s=="Dying" end
+    ActorHealthManager.STATUS_DEAD,ActorHealthManager.STATUS_UNCONSCIOUS="Dead","Unconscious"
+    ActorHealthManager.STATUS_STAGGERED,ActorHealthManager.STATUS_DISABLED="Staggered","Disabled"
+    for i,key in ipairs({"Unconscious","Dying","Dead","Dazed","Stunned","Paralyzed","SKIPTURN","Petrified","Negative"}) do
+        local id="blocked"..i
+        db[id]={id=id,health=i<=3 and key or nil,condition=i>3 and key or nil,friendfoe="foe",hp=10,wounds=i==9 and 11 or 0}
+        queue[i]=db[id]
+    end
+    local i,depth=1,0
+    current=queue[i]
+    selected=nil
+    local err=#errors
+    CombatManager.nextActor=function()
+        depth=depth+1
+        assert(depth==1)
+        i=i%#queue+1
+        current=queue[i]
+        MCMRun.start(current.id,i%2==0)
+        depth=depth-1
+    end
+    MCMRun.start(current.id,false)
+    assert(i==1 and depth==0 and not selected and #errors==err)
+    MCMRun.resetSkips()
+    current=n
+    CombatManager.nextActor=oldNext
+    n.health,n.wounds,n.feats="Dying",41,"Diehard"
+    assert(MCMActor.canAct(n) and MCMActor.read("a").state.one)
+    n.health,n.wounds,n.feats="Staggered",0,""
+    assert(MCMActor.read("a").state.standard and not MCMActor.read("a").state.full)
+    n.health=nil
+    local refreshed,back=0,false
+    MCMUI.refresh=function(offset) assert(offset==0); refreshed=refreshed+1 end
+    MCMUI.configure=function(node,_,initial) back=node==n and initial end
+    rules.MCM_RANDOM="on"
+    start()
+    local old=selected.plan
+    assert(old.recommendation)
+    put("a",6,5,"foe")
+    MCMRun.navigate(selected.id,"reset")
+    assert(selected.plan~=old and selected.npc.x==6 and refreshed==1 and selected.plan.recommendation~=old.recommendation)
+    MCMRun.navigate(selected.id,"back")
+    MCMRun.choose(selected.id,1)
+    assert(back and #hits==0 and advances==previous)
+    start()
+    MCMRun.choose(selected.id,#selected.plan.actions)
+    assert(#hits==0 and advances==previous+1)
+    rules.MCM_RANDOM="off"
+    print("INT and overrides, incapacitated cycle, Diehard, limited actions, Reset, Back and explicit GM end passed")
+end
+
+do
+    put("a",5,5,"foe")
+    put("x",6,5)
+    t.aoomax,t.aoo=1,0
+    settings=f.get("Moderate")
+    settings.step,settings.away,settings.approach,settings.move=1,0,0,0
+    local function best()
+        return MCMPlan.generate(MCMActor.read("a"),{id=501,auto=true},settings).actions[1]
+    end
+    assert(best().kind=="stepSingle")
+    rules.MCM_RANDOM="on"
+    assert(best().kind=="stepSingle")
+    settings.step=0
+    assert(best().kind=="end")
+    n.feats="Point-Blank Master (longbow)"
+    assert(best().kind=="single")
+    n.feats=""
+    t.condition="Stunned"
+    assert(best().kind=="single")
+    t.condition=nil
+    n.attacks[2]={id="knife",value="dagger"}
+    local melee=best()
+    assert(melee.attack.melee)
+    rules.MCM_RANDOM="off"
+    n.attacks={{id="knife",value="dagger"}}
+    MGRegistry.remove("guard2")
+    n.feats,n.strength,n.dexterity="Weapon Finesse, Improved Trip",12,18
+    CombatManager2.parseAttackLine=function(...)
+        local a,d,c=parse(...)
+        a[1].label="+2 dagger"
+        return a,d,c
+    end
+    local sent
+    local native=ActionAttack.getGrappleRoll
+    ActionAttack.getGrappleRoll=function(actor,args) sent=args; return native(actor,args) end
+    start()
+    local _,candidate=find("Trip")
+    local m=candidate.special
+    assert(m.stat=="dexterity" and m.bonus==16)
+    choose("Trip")
+    assert(sent.stat==m.stat and sent.modifier==m.bonus+m.modifier)
+    print("Automatic safe step, no unsafe fallback, Point-Blank Master, condition, melee switch and dispatched CMB passed")
+end
+
+do
+    local before,issues=advances,#errors
+    local pending={one={prompts={choice=true}}}
+    local original=PF1TR.api.pending
+    PF1TR.api.pending=function() return pending end
+    MCMRun.resetSkips()
+    n.condition="SKIPTURN"
+    MCMRun.start(n.id,true)
+    assert(advances==before)
+    MCMRun.control("pause")
+    pending={}
+    MCMRun.reaction("finished",{id="one"})
+    assert(advances==before)
+    MCMRun.control("resume")
+    MCMRun.reaction("finished",{id="one"})
+    assert(advances==before+1 and #errors==issues)
+    n.condition=nil
+    PF1TR.api.pending=original
+    local options={}
+    OptionsManager.registerOptionData=function(opt) options[opt.sKey]=opt.tCustom.default end
+    MCMSelector.onInit()
+    assert(options.MCM_RANDOM=="off" and options.MCM_RANDOM_PREFER=="off")
+    assert(options.MCM_RANDOM_X=="3" and options.MCM_RANDOM_Y=="15" and options.MCM_RANDOM_Z=="25")
+    local printed={maneuverText="cmb +9 (+13 trip); cmd 24 (28 vs. trip)",cmd=24,cmb=9,feats="improved trip, greater trip"}
+    assert(MCMCMB.defense(printed,"trip",4)==28 and MCMCMB.defense(printed,"grapple",0)==24)
+    assert(MCMCMB.base(printed,{}, {kind="Trip"}, {})==13)
+    print("Paused skip waits for reactions, one advance, host option defaults and printed maneuver totals passed")
+end

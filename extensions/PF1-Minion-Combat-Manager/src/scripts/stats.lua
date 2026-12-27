@@ -39,6 +39,22 @@ local function dice(cache,terms)
     return dist
 end
 
+function maneuverChance(cache,bonus,dc,terms)
+    local sides={}
+    for _,die in ipairs(terms) do
+        local value=tonumber((type(die)=="table" and die.type or die):match("^d(%d+)$"))
+        if value then sides[#sides+1]=value end
+    end
+    cache.dice=cache.dice or {}
+    local chance,severe=0,0
+    for extra,p in pairs(dice(cache.dice,sides) or {[0]=1}) do
+        local need=dc-bonus-extra
+        chance=chance+p*math.min(.95,math.max(.05,(21-need)/20))
+        severe=severe+p*math.min(.95,math.max(0,(need-10)/20))
+    end
+    return chance,severe
+end
+
 local function damage(cache,step,crit,extra,t,power)
     local base=step.damage.clauses[1]
     local clauses={}

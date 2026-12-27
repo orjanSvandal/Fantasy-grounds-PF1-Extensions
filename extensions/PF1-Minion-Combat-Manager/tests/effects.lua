@@ -88,3 +88,11 @@ src.list={effect("KEEN; CC: 10")}
 dst.list={}
 assert(estimate().components[1].critical>base.components[1].critical)
 print("Native IF, IFT, targeted modifiers, stacking, defenses, critical and read-only cache tests passed")
+
+load("MCMCMB",dir.."cmb")
+n.state,t.state={conditions={}},{conditions={}}
+src.list={effect("ATK: 1; CMB: 3")}
+dst.list={effect("@CMB: 2; CMD: 4; AC: 3 armor; AC: 1 dodge")}
+local mods=MCMCMB.modifiers({npc=n,cache={}},t,"strength")
+assert(mods.attack==6 and mods.defense==5,mods.attack.."/"..mods.defense)
+print("Native ATK, CMB, @CMB, CMD and typed defense stacking passed")

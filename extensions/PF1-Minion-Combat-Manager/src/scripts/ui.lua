@@ -29,14 +29,14 @@ function closeConfig()
     if config then config.window.close(); config=nil end
 end
 
-function configure(node,warn,initial)
+function configure(node,warn,initial,template)
     closeConfig()
     local w=open("config")
     config={window=w,id=DB.getPath(node),warn=warn,initial=initial}
-    local ok,n=pcall(MCMActor.read,config.id)
-    config.npc=ok and n or {id=config.id}
+    config.npc={id=config.id,intelligence=MCMActor.intelligence(node)}
+    config.template=template
     config.initialTemplate=MCMTemplates.resolve(config.npc)
-    populate(w.tactics,config.initialTemplate)
+    populate(w.tactics,template or config.initialTemplate)
     local mode=MCMTurn.mode(node)
     w.heading.setValue(DB.getValue(node,"name","").."   /   "..(mode~="" and mode or "Unconfigured"))
     w.remember.setValue(DB.getValue(node,"mcm.mode","")~="" and 1 or 0)
@@ -111,6 +111,7 @@ function detail(a)
             parts[#parts+1]=string.format("Damage on success %.1f / failure %.1f",m.onSuccess,m.onFailure)
         end
     end
+    if a.provokingShot then parts[#parts+1]="Ranged AoO - GM selection only" end
     if a.loss and a.loss>0 then
         parts[#parts+1]="HP risk "..percent(a.loss).." / fall "..percent(a.fall)..(a.fallback and " (estimate)" or "")
     end
@@ -179,7 +180,7 @@ function page(delta)
     end
     for _,group in ipairs(s.specialOnly and plan.specialGroups or plan.groups) do
         for j,index in ipairs(group.indices) do
-            if j==1 or s.expanded[group.key] then
+            if j==1 or s.expanded[group.key] or plan.actions[index]==plan.recommendation then
                 actions[#actions+1]=plan.actions[index]
                 s.rows[#actions]=index
                 if j==1 and #group.indices>1 then s.expandable[#actions]=group end
@@ -204,7 +205,7 @@ function page(delta)
         end
         button.setVisible(a~=nil)
         if a then
-            button.setStateText(0,describe(a))
+            button.setStateText(0,(a==plan.recommendation and "[Random pick] " or "")..describe(a))
             button.setTooltipText(describe(a).."\n"..detail(a))
             local out=a.outcome
             local stats=out and not out.unknown and string.format("%.1f dmg   %s defeat",out.expected,percent(out.kill)) or ""
@@ -242,6 +243,13 @@ function refresh(old)
     if selection.specialOnly then old=0 end
     selection.offset=math.floor(old/6)*6
     page(0)
+end
+
+function navigate(command)
+    if not selection then return end
+    clearPreview(selection)
+    selection.specialOnly=false
+    MCMRun.navigate(selection.e.id,command)
 end
 
 function more()

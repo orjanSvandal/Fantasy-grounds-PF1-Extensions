@@ -11,10 +11,10 @@ function state(a,spent)
     spent=spent or {}
     local c={}
     for _,name in ipairs({"Prone","Staggered","Slowed","Stunned","Dazed","Paralyzed","Unconscious",
-        "Dead","Pinned","Grappled","Blinded","Helpless","Cowering","Entangled","Disabled","Nauseated","Flat-footed"}) do
+        "Dead","Exhausted","Fatigued","Pinned","Grappled","Blinded","Helpless","Cowering","Entangled","Disabled","Nauseated","Flat-footed"}) do
         c[name]=condition(a,name)
     end
-    local blocked=c.Dead or c.Stunned or c.Dazed or c.Paralyzed or c.Unconscious or c.Helpless or c.Cowering
+    local blocked=a.incapacitated or c.Dead or c.Stunned or c.Dazed or c.Paralyzed or c.Unconscious or c.Helpless or c.Cowering
     local one=c.Staggered or c.Slowed or c.Disabled or a.disabled
     local bound=c.Pinned or c.Grappled
     local available=not blocked and not c.Pinned and not spent.full

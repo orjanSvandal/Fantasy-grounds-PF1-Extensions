@@ -97,17 +97,22 @@ function dispatch(e,n,t,m,callback)
     if m.kind=="Grapple" then assert(t.caster and not t.state.bound and not n.state.bound,"Invalid grapple") end
     if m.kind=="Trip" then assert(not t.state.prone,"Already prone") end
     if m.kind=="Blind" then assert(not t.state.conditions.Blinded,"Already blinded") end
-    local _,_,s=MCMPlan.recheck(n,e.action)
+    local ref,_,s=MCMPlan.recheck(n,e.action)
+    local base,stat=MCMCMB.base(n,ref,m,MCMEconomy.options())
+    assert(base==m.bonus and stat==m.stat,"Maneuver modifiers changed")
+    local fx=MCMEffects.snapshot({},n,t,{type="melee"})
     -- Geo 0.9.1's automatic modifier hook explicitly handles sType
     -- "attack" only. Native CMB uses "grapple".
-    local mod=m.bonus+(s[m.slot].flank and 2 or 0)-s[m.slot].cover
-    local roll=ActionAttack.getGrappleRoll(n.native,{modifier=mod,range="M",label=m.kind})
+    local mod=base+(s[m.slot].flank and not fx.noFlank and 2 or 0)-math.max(0,s[m.slot].cover-fx.cover)
+    -- The ruleset reads the generic CT/sheet CMD, not printed exceptions.
+    mod=mod+(t.nativeCMD or t.cmd)-m.baseDC
+    local roll=ActionAttack.getGrappleRoll(n.native,{modifier=mod,stat=stat,range="M",label=m.kind})
     native(e,n,t,roll,callback)
 end
 
 function apply(e,n,t,m,result,callback)
     local a=e.action
-    local margin=result.margin or result.total and result.total-(result.dc or t.cmd or m.dc)
+    local margin=result.margin or result.total and result.total-(result.dc or t.nativeCMD or t.cmd or m.dc)
     if not result.success then
         if m.backfire and margin and margin<=-10 and not n.state.prone then add(n,"Prone",n) end
         if m.maintain then release(n) end
