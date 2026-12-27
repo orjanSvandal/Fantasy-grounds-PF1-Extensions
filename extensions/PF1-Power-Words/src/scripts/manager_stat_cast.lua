@@ -7,6 +7,8 @@ end
 local sMarker = "%s*%[PF1SE%s+([%w%-]+)%s+([%w_.%-]+)%s*([ars]*)%s*%]"
 local sMessage = "pf1_stat_effect_cast"
 local tCasts, tOrder, tPreviewWaiters = {}, {}, {}
+-- Retain only a completion marker for late previews and duplicate callbacks.
+local finished = {}
 local tHooks = {}
 local sSession, rFrame, sActiveCast, sLastCast, sAvailability, rPreviewCast
 local nSerial = 0
@@ -45,14 +47,14 @@ function afterPreviewCast(id, source, targets, placeMarker)
     local pending = {}
     for _, target in ipairs(targets) do
         local result = tCasts[prefix .. " " .. target]
-        if not result or not result.finished then pending[target] = true end
+        if result ~= finished then pending[target] = true end
     end
     if not next(pending) then return placeMarker() end
     tPreviewWaiters[prefix] = { pending = pending, placeMarker = placeMarker }
 end
 
-local function complete(msg, info)
-    info.finished = true
+local function complete(msg, key)
+    tCasts[key] = finished
     local prefix = msg.id .. " " .. msg.source
     local waiter = tPreviewWaiters[prefix]
     if not waiter then return end
@@ -60,6 +62,36 @@ local function complete(msg, info)
     if next(waiter.pending) then return end
     tPreviewWaiters[prefix] = nil
     waiter.placeMarker()
+end
+
+local function saveProvider()
+    local api = PF1SpellSaves
+    if type(api) == "table" and api.API_VERSION == 1 and type(api.requiresSave) == "function" then return api.requiresSave end
+end
+
+-- Keep the original phase list on every roll, including follow-ups. Only the
+-- host decides which of those phases must actually resolve for this target.
+local function openTarget(key, cast, source, target, node)
+    local save = DB.getValue(node, "savetype", "")
+    local attack = DB.getValue(node, "atktype", "")
+    if attack ~= "" and attack ~= "none" and not cast.steps:find("a", 1, true) then return end
+    local required = cast.steps
+    if save ~= "" and save ~= "none" then
+        local predicate = saveProvider()
+        local ok, allowed
+        if predicate then ok, allowed = pcall(predicate, cast.path, source, target) end
+        if ok and allowed == false then
+            required = required:gsub("s$", "")
+        elseif not required:find("s", 1, true) then
+            return
+        end
+    end
+    local info = { path = cast.path, steps = cast.steps, required = required, results = {},
+        requireSR = DB.getValue(node, "srnotallowed", 0) ~= 1 }
+    tCasts[key] = info
+    tOrder[#tOrder + 1] = key
+    if #tOrder > 512 then tCasts[table.remove(tOrder, 1)] = nil end
+    return info
 end
 
 local function receive(msg)
@@ -72,23 +104,18 @@ local function receive(msg)
     local info = tCasts[key]
     if not info then
         if not PF1StatEffects.hasCastRows(source, msg.path) then return end
-        local node = DB.findNode(msg.path)
-        local save = DB.getValue(node, "savetype", "")
-        local attack = DB.getValue(node, "atktype", "")
-        if save ~= "" and save ~= "none" and not msg.steps:find("s", 1, true) then return end
-        if attack ~= "" and attack ~= "none" and not msg.steps:find("a", 1, true) then return end
-        info = { path = msg.path, steps = msg.steps, results = {}, requireSR = DB.getValue(node, "srnotallowed", 0) ~= 1 }
-        tCasts[key] = info
-        tOrder[#tOrder + 1] = key
-        if #tOrder > 512 then tCasts[table.remove(tOrder, 1)] = nil end
+        -- Player dispatch reaches the host through the first phase report.
+        -- Never accept sPF1ATSave or an omitted save as proof of exemption.
+        info = openTarget(key, msg, source, target, DB.findNode(msg.path))
     end
-    if info.done or info.path ~= msg.path or info.steps ~= msg.steps then return end
+    if not info or info == finished or info.done or info.path ~= msg.path or info.steps ~= msg.steps then return end
     if msg.phase ~= "cast" and (type(msg.phase) ~= "string" or #msg.phase ~= 1
-        or not info.steps:find(msg.phase, 1, true)) then return end
+        or not info.required:find(msg.phase, 1, true)) then return end
+    if info.results[msg.phase] then return end
     if msg.result == "blocked" then
         info.done = true
         sLastCast = "A failed attack or blocked spell stopped the triggered effects."
-        complete(msg, info)
+        complete(msg, key)
         return
     end
     if msg.phase == "s" then
@@ -99,7 +126,7 @@ local function receive(msg)
     info.results[msg.phase] = msg.result
     info.hidden = info.hidden or msg.hidden == "1"
     if not info.results.cast then return end
-    for step in info.steps:gmatch("%a") do
+    for step in info.required:gmatch("%a") do
         if not info.results[step] then
             sLastCast = "Cast matched. Waiting for " ..
                 (({ a = "the attack", r = "spell resistance", s = "the saving throw" })[step]) .. "."
@@ -114,7 +141,7 @@ local function receive(msg)
         sLastCast = "Cast and its checks resolved. Evaluating the triggered effects."
         PF1StatEffects.resolveCast(source, target, info.path, info.results.s, info.hidden)
     end
-    complete(msg, info)
+    complete(msg, key)
 end
 
 local function report(cast, source, target, phase, result, hidden)
@@ -138,7 +165,8 @@ local function buildGroup(source, rolls, newDispatch)
         if roll.sType == "cast" then
             if castRoll then return end
             castRoll, previous = roll, read(roll.sDesc)
-            path = (previous and previous.path) or roll.sPF1ADCastPath or path
+            path = (previous and previous.path) or roll.sPF1ADCastPath
+                or (roll.sActionPath ~= "" and roll.sActionPath) or path
         elseif check or roll.sType == "attack" or roll.sType == "grapple" then
             path = path or check
             attack = true
@@ -167,6 +195,23 @@ local function buildGroup(source, rolls, newDispatch)
     end
     for _, roll in ipairs(rolls) do mark(roll, cast) end
     sLastCast = "Found triggered effects for the Cast action."
+    return cast
+end
+
+local function postTargeting(source, groups, rolls)
+    local cast = buildGroup(source, rolls, true)
+    if not cast or not Session.IsHost or not groups or not cast.steps:find("s", 1, true)
+        or not saveProvider() then return end
+    -- Snapshot all GM targets before the first result can change a faction.
+    local node = DB.findNode(cast.path)
+    local prefix = cast.id .. " " .. PF1StatEffects.sourcePath(source) .. " "
+    for _, group in ipairs(groups) do
+        for _, target in ipairs(group) do
+            local path = PF1StatEffects.actorPath(target)
+            local key = prefix .. path
+            if path ~= "" and not tCasts[key] then openTarget(key, cast, source, target, node) end
+        end
+    end
 end
 
 local function addToCast(previous, drag, source, kind, rolls, ...)
@@ -372,7 +417,7 @@ function onTabletopInit()
     PF1StatCompat.wrap(ActionsManager, "outputResult", outputResult)
     PF1StatCompat.wrap(ActionsManager, "actionDirect", launchDirect)
     PF1StatCompat.wrap(ActionsManager, "roll", launchRoll)
-    PF1StatCompat.listen("onActionPostTargeting", function(source, _, rolls) buildGroup(source, rolls, true) end)
+    PF1StatCompat.listen("onActionPostTargeting", postTargeting)
     PF1StatCompat.listen("onSavePostResolve", saveResolved)
     PF1StatCompat.listen("onAttackPostResolve", captureAttack)
     PF1StatCompat.listen("onPF1AttackCheckResolved", skillCheckResolved)

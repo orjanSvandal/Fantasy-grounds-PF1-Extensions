@@ -1,6 +1,6 @@
 # Power Words expression API v1
 
-Power Words 2.2.0 exposes `PF1StatEffects.API_VERSION == 1` on the host and clients in PFRPG and 3.5E. Check the version after extension scripts have loaded, for example in a tabletop callback. Call functions with a dot. No registration or active cast is required.
+Power Words 2.3.0 exposes `PF1StatEffects.API_VERSION == 1` on the host and clients in PFRPG and 3.5E. Check the version after extension scripts have loaded, for example in a tabletop callback. Call functions with a dot. No registration or active cast is required.
 
 | Lua signature | Success |
 | --- | --- |
@@ -84,7 +84,7 @@ Parameters match a unique row label case-insensitively. Include the sublabel in 
 
 ## State Change queries
 
-Power Words 2.2.0 keeps `PF1StatEffects.API_VERSION == 1` for existing callers. Check **`PF1StatEffects.STATE_API_VERSION == 1`** before passing the new arguments. Older Lua functions can silently ignore extra arguments. Historical reads require the host [Trigger & Reaction Manager State v1](../PF1-Trigger-Reaction-Manager/STATE.md) API. No Auto Damage installation is required to read a published event.
+Power Words 2.3.0 keeps `PF1StatEffects.API_VERSION == 1` for existing callers. Check **`PF1StatEffects.STATE_API_VERSION == 1`** before passing the new arguments. Older Lua functions can silently ignore extra arguments. Historical reads require the host [Trigger & Reaction Manager State v1](../PF1-Trigger-Reaction-Manager/STATE.md) API. No Auto Damage installation is required to read a published event.
 
 ```lua
 -- Inside a host tr.registerCondition test(c, r, e)
@@ -190,3 +190,23 @@ ACTION.DAMAGEAPPLIED * 100 >= ACTION.HPBEFORE * 50
 At 0% use only the first row. The legacy Headshot picker uses 50%. Keep the inclusive multiplication comparison to avoid division rounding. HPBEFORE and HPAFTER are Auto Damage's effective readings (maximum minus nonnegative wounds plus nonnegative temporary HP). Do not replace HPBEFORE with ordinary HP or maximum HP. For example, 4 applied against 5 HP plus 3 temporary HP meets exactly 50%. Actual damage can include temporary HP and nonlethal damage and excludes nested applications on the measured path. It cannot be reconstructed reliably from one HP difference.
 
 Keep existing Auto Damage routes active until verified outcomes, Trigger Manager link execution, and saved configuration migration are available. Avoid running both routes for the same application. Preserve original deduplication, nesting, limits and missing-reading skips. Verify values fit Power Words' arithmetic bounds before migrating.
+
+## Selective saving throws
+
+Power Words 2.3.0 consumes [Spell Targeting save API v1](../PF1-Spell-Targeting/API.md). The expression and State APIs are unchanged. No caller needs to supply an exemption or a replacement save result.
+
+For a Cast with a configured save, the host calls `PF1SpellSaves.requiresSave(actionPath, source, target)` when `PF1SpellSaves.API_VERSION == 1`. Arguments are the Cast action DB path and native caster and recipient actors. Only an explicit boolean `false` exempts a target. If the provider is absent, unsupported, fails or gives no decision, the native save requirement remains in force. No Geometry dependency is needed.
+
+The host binds each decision to the existing cast ID, source and target. For GM dispatch this happens at post-targeting before native roll copies resolve. For player dispatch it happens when the first phase report opens that target's host context. Changing faction or filter afterward does not alter an open context. Power Words preserves the original phase markers and never uses a client-supplied `sPF1ATSave` flag or missing phase as authorization.
+
+Spell Targeting controls native save dispatch. Power Words waits for the Cast and applicable attack and resistance phases, then uses the following rules for a valid target.
+
+| Save result | RESOLVE | PASSSAVE | FAILSAVE |
+| --- | --- | --- | --- |
+| None required (absent verdict) | Yes | No | No |
+| Failure | Yes | No | Yes |
+| Success | No | Yes | No |
+
+A miss, immunity or failed resistance check still blocks triggered rows. Each applicable row retains its own APPLYIF, STATDUR and DEATHEFFECT handling. Matching ROLLVAR definitions share one result across rows for the same target and Cast. Different recipients retain separate values.
+
+`PF1StatCast.observePreview(path, dispatch)` returns the dispatch result and detected Cast ID. On the host, `PF1StatCast.afterPreviewCast(id, sourcePath, targetPaths, placeMarker)` waits for the supplied target paths, including any applicable non-save checks, and invokes the callback immediately if all have finished. Spell Targeting 1.31.0 can omit exempt targets from that list. Power Words neither places tokens nor dispatches teleports. Completion releases phase data and keeps a bounded marker for duplicate callbacks and late preview requests.
