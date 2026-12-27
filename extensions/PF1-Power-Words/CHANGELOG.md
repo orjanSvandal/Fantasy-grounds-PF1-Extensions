@@ -1,5 +1,11 @@
 # Power Words changelog
 
+## 2.3.0
+
+- Integrated optional [Spell Targeting 1.31.0 save filters](API.md#selective-saving-throws) with host-side ONCAST resolution. Exempt targets wait for applicable attacks and spell resistance and receive no save verdict.
+- Preserved native phase markers, per-target ROLLVAR sharing and preview completion. Completed targets retain only a bounded duplicate check.
+- Added mixed-target Lua simulations covering GM and player dispatch, asynchronous checks, linked actions and reaction pauses.
+
 ## 2.2.1
 
 - **HOTFIX:** Defer lookup of the ordered iterator fallback until use, avoiding nil PF1StatCompat during Fantasy Grounds script initialization. No intended effect or Cast behavior changes. Live Unity verification pending.

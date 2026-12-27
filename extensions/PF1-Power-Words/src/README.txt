@@ -1,4 +1,4 @@
-PF1 and 3.5E Power Words 2.2.1 — Stat-Based Effects
+PF1 and 3.5E Power Words 2.3.0 — Stat-Based Effects
 ==================================================
 
 Replace the older .ext in the Fantasy Grounds extensions folder. Enable
@@ -78,6 +78,12 @@ resistance and saves determine which effect rows run for each target.
 ONCAST: RESOLVE   Run after a valid cast with no save or a failed save.
 ONCAST: FAILSAVE  Run only when the target failed its saving throw.
 ONCAST: PASSSAVE  Run only when the target succeeded at its saving throw.
+
+With Spell Targeting 1.31.0, choose Normal, Enemies only, Allies only
+or None on the Cast action. An exempt target still needs a successful
+attack and spell resistance check when applicable. Only ONCAST: RESOLVE
+can run for it. Other targets use their own save results. Spell Targeting
+is optional.
 
 The effect uses its normal Targeting setting. Choose Self for a bonus
 that should apply to the caster after a successful Cast. On a triggered
