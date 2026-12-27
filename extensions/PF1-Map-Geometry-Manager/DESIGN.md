@@ -1,6 +1,6 @@
 # Implementation and verification report
 
-PF1 Map & Geometry Manager 0.10.0 is a standalone host service with an owner-editable PC configuration. It leaves native callback chains, movement approval, targeting and CT action resolution intact. No native source or reference archives ship with the extension. The single-color widget texture was generated for this package. Dialog frames, controls and Open Sans fonts are local copies from Spell Targeting with the included font license.
+PF1 Map & Geometry Manager 0.10.1 is a standalone host service with an owner-editable PC configuration. It leaves native callback chains, movement approval, targeting and CT action resolution intact. No native source or reference archives ship with the extension. The single-color widget texture was generated for this package. Dialog frames, controls and Open Sans fonts are local copies from Spell Targeting with the included font license.
 
 ## Integration evidence
 
@@ -10,6 +10,12 @@ Source inspection used the supplied 2026-10-06 announcements for CoreRPG (releas
 - 3.5E manager_combat2, manager_gamesystem, gameelements and record_char_combat supply the native space/reach callbacks, five-unit grid, alternating diagonals and Combat tab anchor. PFRPG imports 3.5E. The PC's default follows CT reach, including native changes. Artwork scale never changes the footprint independently of CT space.
 - 5E uses different diagonal defaults and NPC size handling. Its source was a compatibility reference only. It is excluded from the manifest.
 - Spell Targeting 1.28.0 provided the live image export pattern, coordinate conversion and local 2D widget approach. The parser is adapted in walls.lua to retain open doors, sight and effect separately. Wall Draw's wall_sight and wall_render distinguish sight-only and transparent blockers from painted art. Neither package is loaded by this code. The host excludes their marker and wall CT records.
+
+## Startup boundaries
+
+`MGStartup.usesD20Bindings()` reads the session name only at initialization. PFRPG imports the 3.5E sheet and attack contracts. An attack handler or a window with the same name in another ruleset is insufficient evidence of compatibility. Both peers check the binding before installing combat options, attack and character request handlers or State metadata. The GM installs the existing map callbacks and CT observers in their original order before hydrating open images and registering commands. Missing ruleset identity at tabletop initialization leaves these integrations inactive.
+
+The CoreRPG toolbar merge lives in `campaign/refresh.xml`. The five sheet and weapon merges separately require PFRPG or 3.5E. This separation does not enable other rulesets. Future generic map activation still needs verified actor inputs, movement rules and command eligibility. No runtime policy checks are added to search or geometry loops.
 
 ## Data flow
 

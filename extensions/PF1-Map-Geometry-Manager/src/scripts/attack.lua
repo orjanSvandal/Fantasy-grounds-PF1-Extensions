@@ -4,13 +4,19 @@ local coverOption,flankOption="PF1MG_COVER","PF1MG_FLANK"
 local rangeOption,touchOption="PF1MG_RANGE","PF1MG_FIREARM"
 local keys={partial="DEF_PCOVER",cover="DEF_COVER",soft="DEF_COVER"}
 local previous,wrapped
-function onInit()
+local optionsRegistered
+local function registerOptions()
+    if optionsRegistered then return end
     for key,label in pairs({[coverOption]="Automatic Cover",[flankOption]="Automatic Flanking",
         [rangeOption]="Automatic Range Penalties",[touchOption]="Automatic Firearm Touch Attacks"}) do
         OptionsManager.registerOptionData({sKey=key,sGroup="Map & Geometry Manager",sLabel=label,
             bLocal=false,sType="option_entry_cycler",
             tCustom={labels="None|All|Enemy Only|Ally Only",values="none|all|foe|friend",default="none"}})
     end
+    optionsRegistered=true
+end
+function onInit()
+    if MGStartup.usesD20Bindings() then registerOptions() end
 end
 local function enabled(key,faction)
     local v=OptionsManager.getOption(key)
@@ -133,7 +139,9 @@ local function apply(s,t,r,...)
     return value
 end
 function onTabletopInit()
-    if wrapped or not ActionsManager or not ActionsManager.getModHandler then return end
+    if wrapped or not MGStartup.usesD20Bindings() then return end
+    registerOptions() -- Session may have been unavailable during onInit.
+    if not ActionsManager or not ActionsManager.getModHandler or not ActionsManager.registerModHandler then return end
     previous=ActionsManager.getModHandler("attack")
     if not previous then return end
     wrapped=apply

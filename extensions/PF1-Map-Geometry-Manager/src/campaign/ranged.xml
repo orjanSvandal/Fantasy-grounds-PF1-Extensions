@@ -1,25 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <root>
-    <string name="pf1mg_refresh_tip">Refresh Map Geometry</string>
-    <windowclass name="imagewindow_toolbar" merge="join">
-        <sheetdata>
-            <toolbar_action_right name="pf1mg_refresh" insertbefore="image_separator_mode">
-                <gmvisibleonly />
-                <initbyname />
-                <script>
-                    function onInit()
-                        if not Session.IsHost then setVisible(false) return end
-                        ToolbarManager.initButton(self, getName())
-                    end
-                </script>
-            </toolbar_action_right>
-        </sheetdata>
-    </windowclass>
     <!-- Leave attack buttons, modifier controls and drag handlers native. -->
-    <windowclass name="char_weapon" merge="join">
+    <windowclass name="char_weapon" merge="join" ruleset="PFRPG|3.5E">
         <script file="campaign/ranged.lua" />
     </windowclass>
-    <windowclass name="char_weapon_editor_main" merge="join">
+    <windowclass name="char_weapon_editor_main" merge="join" ruleset="PFRPG|3.5E">
         <sheetdata>
             <label_column name="mg_nearest_label" insertbefore="header_attack">
                 <static text="Clear shot" />

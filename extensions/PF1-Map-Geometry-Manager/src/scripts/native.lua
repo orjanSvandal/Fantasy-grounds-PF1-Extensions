@@ -672,14 +672,7 @@ function refreshUnderlays()
         if ct then pcall(TokenManager.updateSizeHelper,a.instance,ct) end
     end
 end
-function onTabletopInit()
-    MGPlayerRange.install()
-    MGTeleportRequest.install()
-    if not Session.IsHost or ready then return end
-    ready=true
-    if MGMounted then MGMounted.install() end
-    originalReach=TokenManager.getReachUnderlayGridUnits
-    if originalReach then TokenManager.getReachUnderlayGridUnits=hoverRadius end
+local function installMapHandlers()
     GameManager.addEventFunction("onImageInit",opened)
     GameManager.addEventFunction("onImageClose",closed)
     Token.addEventHandler("onMove",moved)
@@ -696,6 +689,8 @@ function onTabletopInit()
     Token.addEventHandler("onDelete",deleted)
     Token.addEventHandler("onContainerChanged",transferred)
     Token.addEventHandler("onAdd",function(t) sync(CombatManager.getCTFromToken(t)) end)
+end
+local function installD20Trackers()
     CombatManager.addAllCombatantFieldChangeHandler("space","onUpdate",function(field)
         observeField(DB.getParent(field),true)
     end)
@@ -713,6 +708,20 @@ function onTabletopInit()
         MGMounted.removed(id,true)
     end)
     OptionsManager.registerCallback("HRDD",function() refresh() end)
+end
+function onTabletopInit()
+    -- Both request protocols depend on d20 character records. Do not
+    -- install either side, the CT observers or GM commands on other systems.
+    if not MGStartup.usesD20Bindings() then return end
+    MGPlayerRange.install()
+    MGTeleportRequest.install()
+    if not Session.IsHost or ready then return end
+    ready=true
+    if MGMounted then MGMounted.install() end
+    originalReach=TokenManager.getReachUnderlayGridUnits
+    if originalReach then TokenManager.getReachUnderlayGridUnits=hoverRadius end
+    installMapHandlers()
+    installD20Trackers()
     for _,image in ipairs(ImageManager.getActiveImages()) do opened(image) end
     MGDebug.install()
     MGTrial.install()

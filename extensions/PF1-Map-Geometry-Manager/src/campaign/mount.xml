@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <root>
-    <windowclass name="charsheet_combat" merge="join">
+    <windowclass name="charsheet_combat" merge="join" ruleset="PFRPG|3.5E">
         <sheetdata>
             <button_text_sm name="mg_mount_panel">
                 <anchored to="attackframe" position="insidetopleft" offset="303,14" width="50" height="18" />
@@ -9,7 +9,7 @@
             </button_text_sm>
         </sheetdata>
     </windowclass>
-    <windowclass name="npc" merge="join">
+    <windowclass name="npc" merge="join" ruleset="PFRPG|3.5E">
         <sheetdata>
             <button_text_sm name="mg_mount_panel">
                 <anchored to="area_controls" position="insidebottomright" offset="6,5" width="54" height="20" />

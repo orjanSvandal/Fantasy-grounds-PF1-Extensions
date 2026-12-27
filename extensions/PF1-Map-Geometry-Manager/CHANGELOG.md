@@ -1,5 +1,11 @@
 # Map & Geometry Manager changelog
 
+## 0.10.1
+
+- Limit attack options, native attack hooks, character transports, CT observers, State registration and GM commands to the existing PFRPG and 3.5E bindings. Retry option registration at tabletop initialization when the ruleset name arrives late.
+- Separate the GM map refresh toolbar from ruleset-specific sheet and weapon merges. Launcher support, saved fields and public APIs are unchanged.
+- Add ordered Lua 5.1 regression results against 251b42f and simulated startup, teardown and XML checks.
+
 ## 0.10.0
 
 - Publish optional State v1 position, elevation, mounted and directed reach changes. Keep spatial calculations and movement in Geo.

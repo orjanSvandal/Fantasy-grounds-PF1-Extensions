@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+    <string name="pf1mg_refresh_tip">Refresh Map Geometry</string>
+    <windowclass name="imagewindow_toolbar" merge="join">
+        <sheetdata>
+            <toolbar_action_right name="pf1mg_refresh" insertbefore="image_separator_mode">
+                <gmvisibleonly />
+                <initbyname />
+                <script>
+                    function onInit()
+                        if not Session.IsHost then setVisible(false) return end
+                        ToolbarManager.initButton(self, getName())
+                    end
+                </script>
+            </toolbar_action_right>
+        </sheetdata>
+    </windowclass>
+</root>
