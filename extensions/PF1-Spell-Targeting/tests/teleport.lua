@@ -17,6 +17,7 @@ MGTeleport = module(geo .. "teleport")
 PF1SpellTargetRules = module(at .. "target_rules")
 PF1SpellTargeting = module(at .. "manager_spell_targeting")
 PF1SpellTeleport = module(at .. "teleport")
+PF1SpellSaves = module(at .. "target_saves")
 local t = PF1SpellTeleport
 assert(not t.available())
 PF1MapGeometry = { version = 1, calculateTeleport = function() end, requestTeleport = function() end }
@@ -27,9 +28,9 @@ local config = PF1SpellTargetRules.read()
 config.shape, config.rangeMode, config.countMode = "teleport", "close", "cl"
 config.countStep, config.countCap = 2, 4
 local settings = assert(PF1SpellTargetRules.resolve(config, 10, "", 5))
-assert(settings.selfOnly and settings.teleport == "map" and settings.range == 50 and settings.cap == 4)
+assert(settings.firstSelf and settings.teleport == "map" and settings.range == 50 and settings.cap == 4)
 local state = { source = { path = "caster", cells = 1, x = 25, y = 75 }, grid = 50, units = 5,
-    rangeFeet = 50, offsetX = 10, offsetY = 20, settings = settings, cursor = { x = 235, y = 95 },
+    rangeFeet = 75, offsetX = 10, offsetY = 20, settings = settings, cursor = { x = 235, y = 95 },
     visible = {}, hits = { { path = "a" }, { path = "b" }, { path = "c" } } }
 for id in pairs(MGRegistry.actors) do state.visible[id] = { path = id } end
 t.advance(state)
@@ -40,7 +41,8 @@ state.vector = { position = state.projection.destination }
 t.preview(state, state.visible)
 local map = assert(state.plan)
 assert(map.anchor == "caster" and map.tokens[1].requested.x == 7 and map.tokens[3].requested.x == 13)
-assert(not t.project(state, { distance = 51, direction = 0 }))
+local _, outside = t.project(state, { distance = 100, direction = 0 })
+assert(not outside)
 local _, valid = t.project(state, { position = { x = 11, y = 1 } })
 assert(not valid)
 local south = assert(t.project(state, { distance = 20, direction = 180 }))
@@ -64,6 +66,43 @@ assert(#t.survivors(swap, { a = true, d = true }) == 0)
 state.primary, state.hits = { "a" }, { state.visible.b }
 assert(#t.swapPlan(state).pairs == 1)
 
+-- A compass displacement can exceed placement range if it crosses the caster.
+local pstate = { grid = 50, units = 5, rangeFeet = 60, source = state.source, visible = state.visible,
+    primary = { "c" }, index = 1 }
+local function projected(vector, expected)
+    local plan, legal = t.project(pstate, vector)
+    assert(plan and legal == expected)
+    pstate.projection = plan
+    local left, right = t.placementSpan(pstate, plan.destination.y)
+    assert((left ~= nil and left <= plan.destination.x and plan.destination.x < right) == expected)
+    return plan
+end
+projected({ distance = 20, direction = 90 }, false)
+assert(projected({ distance = 90, direction = 270 }, true).destination.x == -9)
+projected({ position = { x = 13, y = 1 } }, false)
+projected({ position = { x = -12, y = 1 } }, true)
+pstate.index = nil
+pstate.primary = { "caster", "c" }
+projected({ position = { x = 4, y = 1 } }, false)
+projected({ position = { x = -3, y = 1 } }, true)
+pstate.primary, pstate.index = { "b" }, 1
+projected({ position = { x = -13, y = 1 } }, true) -- second column touches limit
+pstate.visible.b.z = 100
+projected({ position = { x = -13, y = 1 } }, false)
+pstate.visible.b.z = 0
+local origin = { cell = { x = 0, y = 1, size = 2 }, z = 0, units = 5, grid = 50, diag = "*" }
+local cell = { x = 4, y = 6, size = 1 }
+assert(t.distance(origin, cell, 0) == 25)
+origin.diag = 1
+assert(t.distance(origin, cell, 0) == 20)
+origin.diag = 1.5
+assert(t.distance(origin, cell, 0) == 25 and t.distance(origin, cell, 250) == 35)
+pstate.hits = { state.visible.d }
+assert(not t.swapPlan(pstate))
+pstate.hits = { state.visible.a }
+assert(t.swapPlan(pstate))
+print("Passed caster-relative group, individual, compass, swap and footprint span tests")
+
 local events, requests, handlers, messages, checks = {}, {}, {}, {}, {}
 ActorManager = { getCTNodeName = function(id) return id end, getOwner = function() return "owner" end }
 GameManager = { addEventFunction = function(name, fn) events[name] = fn end }
@@ -71,9 +110,12 @@ Comm = { addChatMessage = function(msg) table.insert(messages, msg.text) end }
 OOBManager = {}
 local receive
 DB = { addHandler = function(path, event, fn)
-    assert(path == "charsheet.*.pf1at_teleport_cast" and event == "onUpdate")
-    receive = fn
+    if path == "charsheet.*.pf1at_teleport_cast" then receive = fn end
 end }
+DB.findNode = function(id) return id end
+CombatManager = { getTokenFromCT = function() return {} end }
+PF1MapGeometry.validateTeleport = function(q) assert(q.radius == 0); return { valid = true } end
+PF1MapGeometry.mountedStatus = function() return {} end
 ActionsManager = {
     getResultHandler = function(name) return handlers[name] end,
     registerResultHandler = function(name, fn) handlers[name] = fn end,
@@ -197,7 +239,7 @@ ActorManager.resolveActor = function(id) return id end
 ActorManager.getCTNode = function() return "caster" end
 ActorManager.getCreatureNode = ActorManager.resolveActor
 local values = { type = "cast", ["pf1at.shape"] = "teleport", ["pf1at.rangeMode"] = "fixed",
-    ["pf1at.rangeFixed"] = 50, ["pf1at.faction"] = "all" }
+    ["pf1at.rangeFixed"] = 75, ["pf1at.countCap"] = 1, ["pf1at.faction"] = "all" }
 DB = { getValue = function(id, key, default)
     if key == "space" then return MGRegistry.actors[id].size*5 end
     return values[key] or default
@@ -232,7 +274,7 @@ manager.click(input, 125, 75)
 assert(window.pf1at_map_confirm.visible)
 manager.confirm(input)
 assert(#requests == 4 and requests[4].q.destinations.caster.x == 2)
-values["pf1at.participants"] = "targets"
+values["pf1at.participants"], values["pf1at.countCap"] = "targets", 2
 open()
 manager.click(input, 175, 125)
 manager.click(input, 475, 225)
@@ -253,20 +295,25 @@ manager.confirm(input)
 assert(#requests == 6 and requests[6].q.destinations.c.x == 3 and requests[6].q.destinations.a.x == 9)
 values["pf1at.destination"] = "individual"
 open()
+assert(window.pf1at_map_status.value:find("Select target 1 of 2"))
 manager.click(input, 175, 125)
-manager.click(input, 475, 225)
-manager.confirm(input)
-assert(window.pf1at_map_status.value:find("Destination for Combatant (1/2)", 1, true))
+assert(window.pf1at_map_status.value:find("Select destination for Combatant"))
+assert(not window.pf1at_map_confirm.visible)
 manager.click(input, 225, 125)
-manager.confirm(input)
-assert(window.pf1at_map_reset.value == "Back" and window.pf1at_map_status.value:find("(2/2)", 1, true))
+assert(window.pf1at_map_confirm.visible and window.pf1at_map_status.value:find("Select target 2 of 2"))
+manager.click(input, 175, 125)
+assert(window.pf1at_map_status.value:find("Already selected"))
+manager.reset(input)
+assert(window.pf1at_map_reset.value == "Undo" and not window.pf1at_map_confirm.visible)
+manager.click(input, 325, 125)
+manager.click(input, 475, 225)
 local submit
 Interface.openWindow = function() return { load = function(_, fn) submit = fn end } end
 manager.castMarked(input)
 assert(submit({ direction = 90, distance = 10 }))
-manager.reset(input)
-manager.click(input, 325, 125)
-manager.confirm(input)
+assert(not submit({ direction = 0, distance = 5 }))
+assert(window.pf1at_map_status.value:find("Maximum targets selected"))
+assert(window.pf1at_map_status.value:find("Combatant → (6, 2)", 1, true))
 assert(#requests == 6 and window.pf1at_map_confirm.value == "Cast")
 manager.confirm(input)
 assert(#requests == 7)
@@ -315,6 +362,55 @@ dialog.update()
 dialog.confirm()
 assert(selected.direction == 347.5 and selected.distance == 40.5)
 print("Passed simulated compass and slider input, range limit and fractional edits")
+
+-- Early Cast, manual caster inclusion despite a legacy exclusion, Undo,
+-- cancellation, changing configuration and stale compass callback.
+values["pf1at.destination"], values["pf1at.participants"] = "individual", "self"
+open()
+assert(window.pf1at_map_status.value:find("Select destination"))
+manager.click(input, 75, 75)
+assert(#requests == 9 and window.pf1at_map_confirm.visible)
+manager.confirm(input)
+assert(#requests == 10 and #requests[10].q.tokens == 1 and requests[10].q.tokens[1] == "caster")
+values["pf1at.participants"], values["pf1at.excludeSelf"] = "targets", 1
+open()
+assert(window.pf1at_map_status.value:find("Select target 1"))
+manager.click(input, 25, 75)
+manager.castMarked(input)
+local staleDirection = submit
+manager.reset(input)
+manager.click(input, 175, 125)
+assert(not staleDirection({ direction = 0, distance = 5 }))
+manager.click(input, 25, 75)
+manager.click(input, 475, 225)
+manager.click(input, 325, 125)
+manager.stop(input)
+manager.confirm(input)
+assert(#requests == 10 and not input.visible)
+open()
+manager.click(input, 175, 125)
+manager.click(input, 25, 75)
+values["pf1at.countCap"] = 3
+manager.confirm(input)
+assert(#requests == 10 and not input.visible)
+values["pf1at.countCap"] = 2
+open()
+manager.click(input, 175, 125)
+local savedToken = tokens.a
+tokens.a = nil
+manager.motion(input, 175, 125)
+assert(not input.visible)
+tokens.a = savedToken
+open()
+manager.stop(input, true)
+manager.confirm(input)
+assert(#requests == 10)
+open()
+manager.click(input, 175, 125)
+open()
+assert(window.pf1at_map_status.value:find("Select target 1"))
+manager.stop(input)
+print("Passed First Target Self, early Cast, manual caster, cancellation, map close, removal and stale callback tests")
 
 -- Simulate a player picking another player's PC and an NPC. The client can
 -- only post intent. The host reads its own action, binds actual native targets
@@ -377,17 +473,16 @@ local function playerCast(mode)
     Session.IsHost, PF1SpellTeleportCast = false, client
     assert(manager.start(action, function() error("player must not roll twice") end))
     manager.click(input, 175, 125)
-    if mode ~= "swap" then manager.click(input, 475, 225) end
-    manager.confirm(input)
-    if mode == "swap" then
-        manager.click(input, 475, 225)
-    else
+    if mode == "individual" then
         manager.click(input, 225, 75)
-        if mode == "individual" then
-            manager.confirm(input)
-            manager.castMarked(input)
-            assert(submit({ distance = 15, direction = 180 }))
-        end
+        manager.click(input, 475, 225)
+        manager.castMarked(input)
+        assert(submit({ distance = 15, direction = 180 }))
+    else
+        if mode == "map" then manager.click(input, 475, 225) end
+        manager.confirm(input)
+        if mode == "swap" then manager.click(input, 475, 225)
+        else manager.click(input, 225, 75) end
     end
     manager.confirm(input)
     assert(values.pf1at_teleport_cast == "encoded")
@@ -395,19 +490,19 @@ local function playerCast(mode)
 end
 inline = false
 playerCast("individual")
-assert(casts == 0 and #requests == 9)
+assert(casts == 0 and #requests == 10)
 receive({})
 receive({})
-assert(casts == 1 and not result and #requests == 9)
+assert(casts == 1 and not result and #requests == 10)
 events.onSavePostResolve(npc, "caster", saveRoll)
-assert(#requests == 9)
+assert(#requests == 10)
 saveRoll.sResult = "success"
 events.onSavePostResolve(ally, "caster", saveRoll)
 events.onSavePostResolve(ally, "caster", saveRoll)
-assert(#requests == 10 and not result)
-assert(requests[10].q.destinations[npc].y == 7 and not requests[10].q.destinations[ally])
-requests[10].finish({ status = "cancelled" })
-requests[10].finish({ status = "completed" })
+assert(#requests == 11 and not result)
+assert(requests[11].q.destinations[npc].y == 7 and not requests[11].q.destinations[ally])
+requests[11].finish({ status = "cancelled" })
+requests[11].finish({ status = "completed" })
 assert(result.status == "cancelled")
 onReply(result)
 assert(messages[#messages]:find("cancelled"))
@@ -417,21 +512,171 @@ receive({})
 assert(casts == 2)
 events.onSavePostResolve(ally, "caster", saveRoll)
 events.onSavePostResolve(npc, "caster", saveRoll)
-assert(result.status == "completed" and #requests == 11)
-assert(requests[11].q.destinations[ally].x == 7 and requests[11].q.destinations[npc].x == 13)
+assert(result.status == "completed" and #requests == 12)
+assert(requests[12].q.destinations[ally].x == 7 and requests[12].q.destinations[npc].x == 13)
 playerCast("swap")
 receive({})
 assert(casts == 3)
 events.onSavePostResolve(ally, "caster", saveRoll)
 saveRoll.sResult = "success"
 events.onSavePostResolve(npc, "caster", saveRoll)
-assert(result.status == "resisted" and #requests == 11)
+assert(result.status == "resisted" and #requests == 12)
 playerCast("swap")
 packet.rows[1].x = 999
 receive({})
-assert(result.status == "rejected" and casts == 3 and #requests == 11)
+assert(result.status == "rejected" and casts == 3 and #requests == 12)
 playerCast("map")
 packet.action = "charsheet.other.actions.id-1"
 receive({})
-assert(result.status == "rejected" and casts == 3 and #requests == 11)
+assert(result.status == "rejected" and casts == 3 and #requests == 12)
 print("Passed mixed-owner player targeting, host-only Cast, save filtering, cancellation and invalid intent")
+
+-- Host decides eligibility from the configured action, even for a player.
+ActorManager.getFaction = function(id) return id == npc and "foe" or "friend" end
+values["pf1at.saveFilter"] = "enemies"
+local function selectiveSwap(outcome, expected)
+    local before = #requests
+    playerCast("swap")
+    receive({})
+    assert(not result and #requests == before)
+    events.onSavePostResolve(ally, "caster", { sSaveDesc = saveRoll.sSaveDesc, sResult = "success" })
+    assert(#requests == before)
+    saveRoll.sResult = outcome
+    events.onSavePostResolve(npc, "caster", saveRoll)
+    events.onSavePostResolve(npc, "caster", saveRoll)
+    assert(result.status == expected)
+    if expected == "completed" then
+        assert(#requests == before + 1)
+        local q = requests[#requests].q
+        assert(q.destinations[ally].x == 9 and q.destinations[npc].x == 3 and #q.tokens == 2)
+    else assert(#requests == before) end
+end
+selectiveSwap("success", "resisted")
+selectiveSwap("failure", "completed")
+PF1MapGeometry.validateTeleport = function() return { valid = false } end
+selectiveSwap("failure", "failed")
+PF1MapGeometry.validateTeleport = function() return { valid = true } end
+PF1MapGeometry.mountedStatus = function(id)
+    return { id = id, mounted = true, mount = "horse", native = {size=3}, effective = {size=2} }
+end
+selectiveSwap("failure", "failed")
+PF1MapGeometry.mountedStatus = function() return {} end
+values["pf1at.saveFilter"] = "none"
+playerCast("swap")
+receive({})
+assert(result.status == "completed")
+values["pf1at.saveFilter"] = "enemies"
+playerCast("individual")
+receive({})
+assert(not result)
+saveRoll.sResult = "success"
+events.onSavePostResolve(npc, "caster", saveRoll)
+assert(result.status == "completed")
+local final = requests[#requests].q
+assert(#final.tokens == 1 and final.destinations[ally].x == 4 and not final.destinations[npc])
+values["pf1at.targetRange"] = "10"
+local count = #requests
+Session.IsHost = true
+open()
+manager.click(input, 175, 125)
+assert(window.pf1at_map_status.value:find("targeting range"))
+manager.stop(input)
+assert(#requests == count)
+print("Passed selective host eligibility, player swap atomicity, invalid geometry, mounted risk and partial resistance")
+-- A filtered save cannot bypass SR. Change one partner's live position
+-- during resolution and ensure a stale swap fails without a partial request.
+local currentPair = { source = state.source, units = 5, grid = 50, rangeFeet = 75,
+    primary = { "b" }, hits = { { path = npc } }, visible = { b = { z = 0 }, [npc] = { z = 0 } } }
+local original = assert(t.swapPlan(currentPair))
+values["pf1at.saveFilter"] = "none"
+local function delayedSR()
+    local rolls = { { sType="cast", sActionPath=action }, { sType="castclc" }, { sType="castsave", sDesc="Will" } }
+    assert(cast.dispatch(original, function()
+        events.onActionPostTargeting("caster", { { "b" }, { npc } }, rolls)
+        for _, id in ipairs({ "b", npc }) do
+            handlers.cast("caster", id, rolls[1])
+            handlers.castclc("caster", id, rolls[2])
+        end
+        return true
+    end, action))
+    assert(#requests == count)
+end
+delayedSR()
+checks.b.message = "[FAILURE]"
+handlers.clc("caster", "b", checks.b)
+assert(#requests == count)
+delayedSR()
+checks.b.message = "[SUCCESS]"
+MGRegistry.actors.b.x = 7
+handlers.clc("caster", "b", checks.b)
+assert(#requests == count)
+MGRegistry.actors.b.x = 6
+delayedSR()
+local caster = MGRegistry.actors.caster
+caster.x = 50
+checks.b.message = "[SUCCESS]"
+handlers.clc("caster", "b", checks.b)
+assert(#requests == count + 1)
+caster.x = 0
+print("Passed deferred SR on exempt targets, changed swap positions and frozen caster origin")
+
+DB.addHandler = noop
+-- Native attack, confirmation, miss chance and automatic spell failure
+-- checks may finish after the top-level Cast returns.
+local function followUpTest()
+    local nested, failure, attackRoll
+    local function launch(source, target, kind)
+        local nextRoll = { sType = kind, nTarget = 20 }
+        ActionsManager.roll(source, { target }, nextRoll)
+    end
+    ActionsManager.roll = function(_, _, roll) nested = roll end
+    ActionsManager.total = function(roll) return roll.nTotal end
+    handlers.attack = function(source, target) launch(source, target, "critconfirm") end
+    handlers.critconfirm = function(source, target) launch(source, target, "misschance") end
+    handlers.misschance = function() end
+    handlers.spellfailure = function() end
+    handlers.cast = function(source)
+        failure = { sType = "spellfailure", nTarget = 20 }
+        events.onActionPostTargeting(source, { {} }, { failure })
+    end
+    local observer = module(at .. "teleport_cast")
+    observer.onTabletopInit()
+    local function run()
+        local rolls = { { sType = "cast" }, { sType = "attack", sResult = "hit" } }
+        assert(observer.dispatch(self, function()
+            events.onActionPostTargeting("caster", { { "caster" } }, rolls)
+            handlers.cast("caster", "caster", rolls[1])
+            attackRoll = rolls[2]
+            return true
+        end))
+        handlers.attack("caster", "caster", attackRoll)
+        assert(nested.sPF1ATTeleport and nested.sType == "critconfirm")
+        nested.sResult = "miss"
+        handlers.critconfirm("caster", "caster", nested)
+        assert(nested.sType == "misschance")
+    end
+    local count = #requests
+    run()
+    nested.nTotal = 95
+    handlers.misschance("caster", "caster", nested)
+    assert(#requests == count)
+    failure.nTotal = 1
+    handlers.spellfailure("caster", nil, failure)
+    assert(#requests == count)
+    run()
+    failure.nTotal = 95
+    handlers.spellfailure("caster", nil, failure)
+    nested.nTotal = 5
+    handlers.misschance("caster", "caster", nested)
+    assert(#requests == count)
+    run()
+    failure.nTotal = 95
+    handlers.spellfailure("caster", nil, failure)
+    nested.nTotal = 95
+    assert(#requests == count)
+    handlers.misschance("caster", "caster", nested)
+    handlers.misschance("caster", "caster", nested)
+    assert(#requests == count + 1)
+end
+followUpTest()
+print("Passed delayed critical confirmation, miss chance and spell failure")

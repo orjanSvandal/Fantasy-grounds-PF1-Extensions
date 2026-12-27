@@ -6,7 +6,9 @@ local spreadKeyword, suggestedSpread, wallOptions, suggestion
 local chooseSkill = "— Choose a skill —"
 local savedTeleport
 local tChoices = {
-    participants = { { "self", "Self" }, { "targets", "Targets" } },
+    participants = { { "self", "Yes" }, { "targets", "No" } },
+    saveFilter = { { "normal", "Normal" }, { "enemies", "Enemies only" },
+        { "allies", "Allies only" }, { "none", "None" } },
     destination = { { "map", "Group Teleport" }, { "individual", "Individual Teleport" }, { "swap", "Creature Swap" } },
     shape = { { "off", "Off" }, { "targets", "Targets" }, { "circle", "Circle" },
         { "cone", "Cone" }, { "line", "Line" }, { "burst", "Burst" }, { "cubes", "Shapable cubes" },
@@ -117,7 +119,7 @@ local function loadConfig(config, note, spellSpreads)
     config.endOrigin = PF1SpellTargetRules.endpoint(config)
     suggestion = note and ("Suggested from the spell record. " .. note) or ""
     savedTeleport = config.shape == "teleport"
-    local choiceControls = { participants = participants, destination = destination, shape = shape, origin = origin, endOrigin = endOrigin, faction = faction, excludeSelf = excludeSelf,
+    local choiceControls = { saveFilter = saveFilter, participants = participants, destination = destination, shape = shape, origin = origin, endOrigin = endOrigin, faction = faction, excludeSelf = excludeSelf,
         sizeMode = sizeMode, rangeMode = rangeMode, countMode = countMode, spread = spread, spacingMode = spacingMode }
     numbers = { sizeFixed = sizeFixed, sizeMultiplier = sizeMultiplier, rangeFixed = rangeFixed,
         rangeMultiplier = rangeMultiplier, countFixed = countFixed, countMultiplier = countMultiplier,
@@ -150,6 +152,7 @@ local function loadConfig(config, note, spellSpreads)
     config.spread = suggestedSpread or config.spread
     for key, control in pairs(choiceControls) do fillChoices(key, control, config[key]) end
     for key, control in pairs(numbers) do control.setValue(tostring(config[key])) end
+    targetRange.setValue(config.targetRange or "")
     createToken.setValue(config.createToken)
     legacyRounds = config.tokenRounds
     tokenRounds.setValue(config.tokenRounds < 0 and "Auto" or tostring(config.tokenRounds))
@@ -271,8 +274,13 @@ function update()
     destination.setVisible(teleport)
     factionLabel.setVisible(not wall)
     faction.setVisible(not wall)
-    selfLabel.setVisible(not wall)
-    excludeSelf.setVisible(not wall)
+    selfLabel.setVisible(not wall and not teleport)
+    excludeSelf.setVisible(not wall and not teleport)
+    targetRangeLabel.setVisible(teleport)
+    targetRange.setVisible(teleport)
+    local showSaves = not manual and not wall and mode ~= "off" and PF1SpellTargeting.hasNativeCasting()
+    saveFilterLabel.setVisible(showSaves)
+    saveFilter.setVisible(showSaves)
     wallHint.setVisible(wall)
     local size = usesSize(mode, selected("origin"))
     local sizeRule = selected("sizeMode")
@@ -311,7 +319,7 @@ function update()
     local canSpread = mode == "circle" or mode == "burst" or mode == "cone" or cubes
     spreadLabel.setVisible(canSpread)
     spread.setVisible(canSpread)
-    local targets = mode == "targets" or (teleport and selected("participants") == "targets")
+    local targets = mode == "targets" or teleport
     spacingModeLabel.setVisible(targets)
     spacingMode.setVisible(targets)
     maxSpacingLabel.setVisible(targets)
@@ -335,6 +343,14 @@ local function readConfig()
     if selected("shape") == "wall" then return { shape = "wall" } end
     local config = {}
     for key in pairs(choices) do config[key] = selected(key) end
+    if config.shape == "teleport" then
+        config.excludeSelf = 0
+        local range = (targetRange.getValue() or ""):lower():match("^%s*(.-)%s*$")
+        if range ~= "" and range ~= "unlimited" and not (tonumber(range) and tonumber(range) >= 0 and tonumber(range) < math.huge) then
+            return nil, "Enter targeting range in feet, Unlimited or leave it blank."
+        end
+        config.targetRange = range
+    end
     config.createToken = config.shape == "teleport" and 0 or createToken.getValue()
     if durationDetails then
         config.tokenRounds = legacyRounds

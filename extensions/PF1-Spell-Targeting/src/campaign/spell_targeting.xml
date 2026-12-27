@@ -132,7 +132,7 @@
             <pf1at_form_choice name="shape"><bounds>18,115,260,27</bounds></pf1at_form_choice>
             <pf1at_form_label name="originLabel"><bounds>300,94,274,20</bounds><static text="Start / center" /></pf1at_form_label>
             <pf1at_form_choice name="origin"><bounds>300,115,274,27</bounds></pf1at_form_choice>
-            <pf1at_form_label name="participantsLabel"><bounds>300,94,274,20</bounds><static text="First selection" /><invisible /></pf1at_form_label>
+            <pf1at_form_label name="participantsLabel"><bounds>300,94,274,20</bounds><static text="First target self" /><invisible /></pf1at_form_label>
             <pf1at_form_choice name="participants"><bounds>300,115,274,27</bounds><invisible /></pf1at_form_choice>
             <pf1at_form_label name="destinationLabel"><bounds>18,218,260,20</bounds><static text="Destination" /><invisible /></pf1at_form_label>
             <pf1at_form_choice name="destination"><bounds>18,240,260,27</bounds><invisible /></pf1at_form_choice>
@@ -140,10 +140,19 @@
                 <bounds>18,164,550,36</bounds><font>pf1at_dialog_hint</font>
                 <static text="Cast opens Wall Draw to choose the wall's form, dimensions, and durability." /><invisible /><readonly />
             </stringcontrol>
-            <pf1at_form_label name="factionLabel"><bounds>18,152,260,20</bounds><static text="Creatures" /></pf1at_form_label>
-            <pf1at_form_choice name="faction"><bounds>18,173,260,27</bounds></pf1at_form_choice>
-            <pf1at_form_label name="selfLabel"><bounds>300,152,274,20</bounds><static text="Caster in selection" /></pf1at_form_label>
-            <pf1at_form_choice name="excludeSelf"><bounds>300,173,274,27</bounds></pf1at_form_choice>
+            <pf1at_form_label name="factionLabel"><bounds>18,152,173,20</bounds><static text="Creatures" /></pf1at_form_label>
+            <pf1at_form_choice name="faction"><bounds>18,173,173,27</bounds></pf1at_form_choice>
+            <pf1at_form_label name="selfLabel"><bounds>397,152,177,20</bounds><static text="Caster in selection" /></pf1at_form_label>
+            <pf1at_form_choice name="excludeSelf"><bounds>397,173,177,27</bounds></pf1at_form_choice>
+
+            <pf1at_form_label name="saveFilterLabel"><bounds>205,152,178,20</bounds><static text="Saving throws" /><invisible /></pf1at_form_label>
+            <pf1at_form_choice name="saveFilter"><bounds>205,173,178,27</bounds><invisible />
+                <tooltip text="Choose which selected creatures attempt the spell's native saving throw. Does not change spell resistance." />
+            </pf1at_form_choice>
+            <pf1at_form_label name="targetRangeLabel"><bounds>300,218,274,20</bounds><static text="Targeting range (ft)" /><invisible /></pf1at_form_label>
+            <pf1at_form_amount name="targetRange"><bounds>300,240,274,27</bounds><invisible />
+                <tooltip text="Creature range from caster. Enter feet, Unlimited, or leave blank to use the placement range." />
+            </pf1at_form_amount>
 
             <pf1at_form_label name="sizeLabel"><bounds>18,218,125,20</bounds></pf1at_form_label>
             <pf1at_form_choice name="sizeMode"><bounds>18,240,125,27</bounds></pf1at_form_choice>

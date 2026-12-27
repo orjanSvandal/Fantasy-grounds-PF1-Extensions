@@ -1,6 +1,6 @@
 # Spell Targeting
 
-Current version: 1.30.0
+Current version: 1.31.0
 
 Copy the .ext to the Fantasy Grounds data folder under `extensions/`. Replace any earlier copy before enabling it. See [installation](../../README.md#installation).
 
@@ -12,48 +12,70 @@ The wall placement API declares version 7. Wall Draw registers a provider and a 
 
 The native adapter wraps `SpellManager.onSpellAction`, `PowerActionManagerCore.performAction`, and `ActionsManager.actionDirect`. It temporarily wraps `TargetingManager.getFullTargets` for target substitution and attaches marker cleanup to combat callbacks. Compatible cast adapters wrap available ruleset managers. Other map-capture or Cast extensions can affect preview and dispatch.
 
-## Teleport in 1.30.0
+## Teleport in 1.31.0
 
-For a PFRPG or 3.5E Cast action, choose **Area Targets → Teleport**. Enable [Geometry Map Manager 0.5.0](../PF1-Map-Geometry-Manager/TELEPORT.md) on host and clients and use a square grid. New configurations require `PF1MapGeometry.version == 1`, `teleportVersion == 2` and both projection and request functions. Older or missing Geo versions leave saved settings intact. Re-enable a compatible Geo version to use or edit them.
+Use **Area Targets → Teleport** on a PFRPG or 3.5E Cast action with a square map and [Geometry Map Manager](../PF1-Map-Geometry-Manager/TELEPORT.md) on host and clients. Geo API version 1 with teleport version 2 is required. Disabling Geo hides Teleport for new configurations and preserves existing spells.
 
-**Self** starts with the caster selected. **Targets** uses the ordinary creature picker, faction, caster exclusion, count, spacing, range and formula controls. Review the highlights and choose **Choose destination**. The original `pf1at.destination` values `map` and `swap` keep their meaning.
+**First target self** reads the previous Self/Targets choice. Yes selects the caster first, counting toward the limit. No lets you click the caster when eligible. Teleport ignores the old **Caster in selection** value and clears the exclusion when saved. Other shapes keep their existing caster filter.
 
-| Destination | How to use it |
+| Destination | Selection |
 | --- | --- |
-| Group Teleport | Place the caster's reference point, even if the caster stays behind. The preview follows the pointer and preserves each occupied square, gap and orientation. |
-| Individual Teleport | Choose a destination for each creature in selection order. The name and progress appear on the map. The range ring and compass follow the current creature. Earlier destinations stay blue. Click **Next creature** to continue or **Back** to revise a choice. |
-| Creature Swap | Select the same number of distinct partners in order. First swaps with first, second with second, and so on. Both groups participate in the Cast. Each creature keeps its own footprint at its partner's original top-left cell. |
+| Group Teleport | Select creatures, choose **Choose destination** and point at the caster's projected position, even when the caster stays behind. Click again to adjust. The whole formation translates without rotation, preserving gaps and token sizes. |
+| Individual Teleport | Click a creature, then its square. Repeat in any order. With First target self the first prompt asks for the caster's destination. Earlier footprints stay blue. The summary shows names and top-left grid cells. Hover for the full list. |
+| Creature Swap | Select primaries, choose **Choose destination**, then pick an equal number of distinct partners in order. First swaps with first and second with second. Each participant retains its own footprint and elevation at the partner's original top-left cell. |
 
-Click a square to lock a map destination and click again to change it. **Direction & Distance** accepts compass clicks, dragging and numeric input. Bearings increase clockwise from north (0°, east 90°, south 180°, west 270°). Set feet with the slider or edit the field. With unlimited range the slider starts at 100 ft and larger values can be typed. Confirm returns to the map with the choice selected. Cancel keeps the existing selections. Geo snaps to cells, so the final displacement may differ from the entered distance.
+In Individual mode, **Undo** reopens the last destination. Use it again to remove the pending creature. The required first caster stays selected. **Cast** is available between completed pairs, including before the limit. At the limit, Cast or Undo. No selection moves a token or spends the spell. Cancel or close the map to discard the preview. If the source, grid, settings or participants change, check the updated selection or reopen it after cancellation.
 
-**Cast** starts resolution after all selections are complete. Map destinations require no sight, line of effect or path. Previews draw requested cells only and never query occupancy, walls or possible alternatives at the destination.
+### Two ranges
 
-### Resolution and authority
+* **Targeting range** uses native distance between the caster and a live creature. Enter feet or Unlimited. Leave blank to follow Placement range, including formulas.
+* **Placement range** applies separately to every intended destination from the original caster. Geo supplies snapped footprints. Hypothetical distance uses the nearest occupied cells, elevation difference and campaign diagonal setting. The blue boundary shows where the cursor can place the formation. Red footprints indicate an out-of-range request. The numeric readout shows the farthest destination and remains available when the outline is suppressed at low zoom or extreme range. The client never checks destination occupancy or undiscovered walls.
+* **Direction & Distance** uses the current creature for Individual and the caster for Group. Click the dial, drag the slider or edit degrees and feet. Bearings run clockwise from north at 0°, east at 90°, south at 180° and west at 270°. Cancel returns to the map. Confirm applies Geo's snapped displacement to the preview. The slider bounds travel, which can exceed placement range. A creature 40 ft east can travel 100 ft west to land 60 ft west of the caster. Moving 25 ft farther east would be out of range.
+* Existing creature filters, count formulas, spacing and line-of-effect warnings still apply. Blind placement needs no destination sight, clear path or line of effect. No new destination visibility override is introduced.
 
-* `PF1MapGeometry.calculateTeleport(request)` projects a group or a single creature using `anchor`, `tokens` and either `position` or `direction` with `distance`. Spell Targeting stores each `requested` position and renders the returned `footprint`. Swap derives both endpoints from a zero-distance projection.
-* A player uses their own PC sheet. Targets can include other PCs and NPCs. The player sends ordered choices via the temporary owner-writable `pf1at_teleport_cast` field. The GM clears the field, checks the sheet, action, participants, map and settings, then rebuilds the preview with Geo. A mismatch rejects the request. The host runs the native Cast once for that PC. The player's local modifier stack is not transferred. Only a private outcome goes back over OOB. The client never supplies a verdict or issues a movement request.
-* CoreRPG's `onActionPostTargeting` binds the host's native roll group and target list to the plan. Result wrappers observe Cast, attack, castclc and any resulting clc roll. The native save description carries the cast ID to `onSavePostResolve` after native target removal. Each target waits only for phases present in this Cast. Successful saves and failed SR checks exclude creatures even if automatic removal is disabled. Duplicates are ignored. No timer or extra resource deduction is used.
-* The host consumes the job once all results arrive and dispatch succeeds. It drops resisted creatures, or the entire original pair if either partner resisted. An empty result ends there. Otherwise it checks the map with a projection and calls `PF1MapGeometry.requestTeleport({anchor=caster, tokens=ids, destinations=positions}, callback)` once. Each remaining CT path has exactly one original `{x,y}` cell. No group translation or re-pairing is applied at execution.
-* Geo handles validation, alternatives, GM review, movement and geometry updates. The callback can run during submission or later. Cancellation, rejection and failure do not retry or refund resources. Pending rolls are session-local and cleared on shutdown. If a native result never arrives the spell cannot authorize movement. Both peers need matching extensions and an active connection.
+### Saving throws
 
-### Verification
+Set **Saving throws** alongside **Creatures** on the Cast action. This applies to native configured shapes including Targets and areas, independently of who can be selected. It leaves the configured save type and DC intact. Manual save sub-rolls are unchanged.
 
-Run from the repository root with Lua 5.1 and Python 3.
+| Setting | Who attempts a configured save |
+| --- | --- |
+| Normal (default) | All targets selected by native Cast |
+| Enemies only | Friend versus foe in either direction |
+| Allies only | Same known friend or foe faction, plus the caster themself |
+| None | Nobody |
+
+Neutral, missing and unrecognized factions match neither selective option. The caster always counts as their own ally. Select Normal if an unknown relationship should roll. With All creatures, Enemies only and Will negates, two allies remain affected without rolling, while each enemy makes its own Will save. All four still undergo applicable attack and spell resistance checks.
+
+### Resolution and compatibility
+
+The host reconstructs player choices from the owned PC's Cast record and issues one native Cast. The player's local modifier stack does not transfer. Teleport waits for actual results, filters by CT identity and submits one batch. Independent survivors keep their original cells. A successful save, missed attack or failed SR check removes both members of a swap pair. Geo must validate all surviving swaps at their exact positions before submission. An invalid batch stops. For other modes Geo can offer GM review with a conservative alternative radius, sometimes zero near a range boundary. Cancellation after casting does not refund the spell.
+
+See [the public API and integration limits](API.md) for the save predicate, linked actions, mounted creatures, Geo rollback and the Power Words change needed for ONCAST on exempt targets. Use Normal for existing Power Words automation that must resolve on every target until that integration is available.
+
+## Verification
+
+From the repository root run the following commands. The optional last test uses locally installed ruleset scripts with a simulated engine.
 
 ```sh
 lua5.1 extensions/PF1-Spell-Targeting/tests/teleport.lua
+lua5.1 extensions/PF1-Spell-Targeting/tests/saves.lua
 lua5.1 extensions/PF1-Map-Geometry-Manager/tests/teleport.lua
+lua5.1 extensions/PF1-Map-Geometry-Manager/tests/mounted.lua
 lua5.1 tests/smoke.lua
-python3 tools/build.py build PF1-Spell-Targeting
-python3 tools/build.py verify PF1-Spell-Targeting
+python3 tools/build.py validate all
+python3 tools/build.py build all
+python3 tools/build.py verify all
+lua5.1 extensions/PF1-Spell-Targeting/tests/saves.lua /tmp/fg-native-rulesets/current
 ```
 
-The Spell Targeting suite uses Geo's projection code and simulated map controls, rolls, transport and request callbacks. Geo's own simulation exercises conflicts and GM decisions. No live Fantasy Grounds version has been verified. Repeat these checks in PFRPG and 3.5E with a GM and a player. Other rulesets retain their existing adapters without Teleport.
+The Lua tests exercise Geo projection, map controls, filtering, roll order, actor IDs, permissions, stale callbacks, failed checks, repeated notifications and batch submission with simulated inputs. They do not start Fantasy Grounds Unity.
 
-1. Open a five-foot grid. Place caster A and creatures B, C and D apart. Make C Large (2×2). Hide another token and mask part of the map. Set 50 ft range. With Self, Group Teleport and no save or SR, click four cells east and Cast. Expect one native Cast and one resource use.
-2. Select B and C. Verify count, filters and spacing. Move the cursor across a wall and over masked cells. Expect five highlighted cells, unchanged gaps, no rotation and no hidden information. Lock four cells east of A. Both participants should move four cells east and A should stay put.
-3. Select B then C for Individual Teleport. Set B's square and advance. Check C's name, progress, 2×2 footprint and B's blue cell. Enter 180° and 20 ft for C. Go back, edit B, advance and Cast. C should land four cells south of its own origin. Check all four cardinal bearings and an oblique angle. Reject 51 ft. Cancel the compass and verify selections remain.
-4. Give B and C Will saves and C spell resistance. Delay the last roll and vary the order. Expect no GM review or movement before all results. Let B save and C fail with SR overcome. Expect only C at its planned destination. Repeat with both resisting, SR alone, and automatic target removal on and off.
-5. Test Creature Swap with Self and one partner, then A/B followed by C/D. Reject duplicate, overlapping and incomplete groups. Confirm A↔C and B↔D. Let C save and verify only B↔D moves. Have one member of each pair save and expect no request.
-6. Cast as a player on another PC and an NPC. Block a landing. Verify the GM alone sees one review after resolution. Try alternative placement, force, cancellation and closing the review in separate casts. Verify the player's outcome and that cancellation leaves all tokens in place. Check modifier handling and resource use on both machines.
-7. Reload with Geo disabled or 0.4.0. Check a new spell and a previously saved Teleport, then re-enable Geo 0.5.0 and verify settings. Repeat ordinary Chain Lightning with primary spacing, a normal save spell, circle, burst, line, cone and cubes. Compare highlights, target removal, markers and resource use with the previous release.
+### Live Fantasy Grounds checklist, still required
+
+Repeat with PFRPG and 3.5E, recording the engine build and extension versions.
+
+1. **P0 — Player and GM.** On a five-foot grid set three targets, All creatures, Will negates and Enemies only. Alternate ally → cell, enemy → cell. Cast early and then repeat to the cap with First target self. Delay saves and SR. Verify one Cast, one resource use, no premature movement and no reassignment of a resisted target's cell. Test two allies and two foes with both PC and NPC casters, then Normal, Allies only, None and no save configured.
+2. **P0 — Swap.** Swap an ally and enemy, then two pairs including the caster. Try two allies and two enemies. Test both, one and neither saving, a failed attack and SR. Verify intact surviving pairs and no movement on an occupied, overlapping or invalid footprint. Repeat with a Large participant, elevation, a rider and a mount. Inspect movement and reaction events.
+3. **P0 — Placement.** Test the 40/60 ft example by pointer and compass, including all cardinal bearings and an oblique angle. Include the caster, a 2×2 token, elevation and separated group members. Compare the outline and final cells. Hide an NPC and mask terrain. Confirm no disclosure. Test GM conflict choices and cancellation after delayed resolution.
+4. **P1 — Lifecycle.** Undo, cancel during each stage, close and reopen the map, change settings, delete a CT participant, move the caster to another map and disconnect the owner. Check stale callbacks, resource use and marker cleanup. Disable Geo and reopen saved spells. Repeat ordinary targeting without optional extensions.
+5. **P1 — Integration.** Compare ordinary Chain Lightning, circles, burst, cone, line, cubes, marker durations and automatic save removal. Repeat with Auto Damage linked rows, Trigger reactions and Power Words ONCAST, PASSSAVE, FAILSAVE and ROLLVAR. Verify exempt actors cause no save events and check the Power Words limitation in the API notes.

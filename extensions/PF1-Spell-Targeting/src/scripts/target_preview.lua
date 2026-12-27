@@ -762,8 +762,59 @@ local function template(state, area, valid)
     end
 end
 
+-- Outline reachable cursor positions, including the half-square shift of
+-- even-sized tokens. Cache the outline as the cursor translates the group.
+local function drawPlacement(state)
+    local p, plan, camera = state.placement, state.projection, state.camera
+    if not plan or not p.limit then state.rangeDrawing = nil; return end
+    local side = state.grid * camera.zoom
+    local radius = math.floor(p.limit / p.units)
+    -- Avoid thousands of widgets on strategic maps. The exact numeric
+    -- distance and the valid/invalid destination tint remain available.
+    if radius > 128 or side < 3 then state.rangeDrawing = nil; return end
+    local shift = (plan.destination.size - 1)/2
+    local x, y = toScreen(camera, { x = state.offsetX + shift*state.grid, y = state.offsetY + shift*state.grid })
+    local key = { x, y, side, radius }
+    for _, row in ipairs(plan.tokens) do
+        key[#key+1] = row.requested.x - plan.destination.x
+        key[#key+1] = row.requested.y - plan.destination.y
+        key[#key+1] = row.requested.size
+        key[#key+1] = state.visible[row.id].z
+    end
+    local signature = table.concat(key, "/")
+    if state.rangeDrawing and state.rangeDrawing.signature == signature then
+        state.widgetCount = state.rangeDrawing.count
+        return
+    end
+    local function line(a, b, c, d)
+        if a == c and b == d then return end
+        PF1SpellTargetGraphics.line(state, x+a*side, y+b*side, x+c*side, y+d*side, sRangeColor, 2)
+    end
+    local row = plan.tokens[1].requested
+    local center = p.cell.y - (row.y - plan.destination.y)
+    local prevL, prevR
+    for j = center-radius-row.size+1, center+radius+p.cell.size do
+        local l, r = PF1SpellTeleport.placementSpan(state, j)
+        if l and prevL then
+            line(prevL, j, l, j)
+            line(prevR, j, r, j)
+        elseif l then line(l, j, r, j)
+        elseif prevL then line(prevL, j, prevR, j) end
+        if l then
+            line(l, j, l, j+1)
+            line(r, j, r, j+1)
+        end
+        prevL, prevR = l, r
+    end
+    state.rangeDrawing = { signature = signature, count = state.widgetCount }
+end
+
 function drawRange(state, origin)
     local range = state.settings.range
+    if state.settings.teleport then
+        if state.stage == "map" then return drawPlacement(state) end
+        range = state.settings.targetRange and state.settings.targetRange * state.scale
+    end
     if range then
         local defaultHeight = state.settings.origin == "point" and 0 or state.source.z
         local height = state.startHeight or (origin and origin.z) or defaultHeight
@@ -775,7 +826,7 @@ function drawRange(state, origin)
         return
     end
 
-    local center = state.reference or state.source
+    local center = state.source
     local camera = state.camera
     local x, y = toScreen(camera, center)
     local r = range*camera.zoom
@@ -850,7 +901,7 @@ function draw(state, area, valid, origin, hits)
     drawRange(state, origin)
     for _, leg in ipairs(state.wallLines or {}) do template(state, leg, true) end
     if area then template(state, area, valid) end
-    if state.stage == "map" then
+    if state.stage == "map" or state.saved then
         local side = state.grid * state.camera.zoom
         local function footprint(row, color)
             for _, cell in ipairs(row.footprint) do
