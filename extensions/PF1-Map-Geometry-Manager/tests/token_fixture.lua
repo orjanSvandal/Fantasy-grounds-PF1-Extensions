@@ -8,7 +8,7 @@ end
 for name,file in assert(io.open(dir.."extension.xml")):read("*a"):gmatch('<script name="(.-)" file="(.-)"') do
     _G[name]=loadScript(file)
 end
-Session={IsHost=true}
+Session={RulesetName=Session and Session.RulesetName or "PFRPG",IsHost=true}
 local G,R,A=MGGrid,MGRegistry,PF1MapGeometry
 assert(A.version==1 and A.teleportVersion==2)
 local image={path="image.test.image"}

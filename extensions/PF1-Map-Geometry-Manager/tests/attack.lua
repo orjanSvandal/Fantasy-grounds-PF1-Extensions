@@ -19,7 +19,7 @@ local function deep(t)
     for k,v in pairs(t) do out[k]=deep(v) end
     return out
 end
-Session={IsHost=true}
+Session={RulesetName="PFRPG",IsHost=true}
 UtilityManager={performAllKeyCallbacks=noop,copyDeep=deep}
 ModifierManager=native("CoreRPG","modifier")
 ModifierStack={reset=noop}

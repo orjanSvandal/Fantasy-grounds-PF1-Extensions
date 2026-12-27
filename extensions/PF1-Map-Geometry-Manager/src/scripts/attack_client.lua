@@ -129,8 +129,10 @@ local function dispatch(s,targets,rolls,...)
     if not sent or value==false then return finish(id) end
 end
 function install()
-    if not (OOBManager and Utility and Utility.encodeJSON and Utility.decodeJSON and Comm and Comm.deliverOOBMessage) then return end
+    if not MGStartup.usesD20Bindings() then return end
+    if not (OOBManager and OOBManager.registerOOBMsgHandler and Utility and Utility.encodeJSON and Utility.decodeJSON and Comm and Comm.deliverOOBMessage) then return end
     local host=Session.IsHost
+    if not host and (wrapper or not ActionsManager or not ActionsManager.actionRoll) then return end
     OOBManager.registerOOBMsgHandler(host and request or reply,function(msg)
         if type(msg.data)~="string" or #msg.data>65536 then return end
         local ok,q=pcall(Utility.decodeJSON,msg.data)

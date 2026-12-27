@@ -18,7 +18,7 @@
             <tooltip text="Click to cycle through default, modified and static reach" />
         </button_stringcycler>
     </template>
-    <windowclass name="charsheet_combat" merge="join">
+    <windowclass name="charsheet_combat" merge="join" ruleset="PFRPG|3.5E">
         <sheetdata>
             <button_text_sm name="mg_settings">
                 <anchored to="attackframe" position="insidetopleft" offset="182,14" width="50" height="18" />

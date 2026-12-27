@@ -42,7 +42,7 @@ local image={
 }
 local contents=""
 local wall=""
-Session={IsHost=false}
+Session={RulesetName="PFRPG",IsHost=false}
 Image={getGridSize=function() return 50,50 end,getDistanceBaseUnits=function() return 5 end,
     getDistanceSuffix=function() return "ft" end,getSize=function() return 1510,1520 end}
 ImageManager={getActiveImages=function() return {image} end}

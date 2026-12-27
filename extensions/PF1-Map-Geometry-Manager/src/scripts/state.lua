@@ -266,7 +266,9 @@ local function before(event,resume)
     if reason then return false,reason end
     return decision
 end
+local hooked
 function onTabletopInit()
+    if not MGStartup.usesD20Bindings() then return end
     if not PF1TR or PF1TR.version~=1 or not TRState or type(TRState.registerProperty)~="function" then return end
     local add=TRState.registerProperty
     for _,phase in pairs({"before","after"}) do
@@ -280,8 +282,12 @@ function onTabletopInit()
     for key,label in pairs({mounted="Mounted",hasRider="Has rider",mount="Mount identity",rider="Rider identity"}) do
         add("mounted",key,label,"after")
     end
-    if Session.IsHost then PF1MapGeometry.beforeMovement("pf1geo.state",before) end
+    if Session.IsHost then
+        PF1MapGeometry.beforeMovement("pf1geo.state",before)
+        hooked=true
+    end
 end
 function onClose()
-    if Session.IsHost and PF1MapGeometry then PF1MapGeometry.beforeMovement("pf1geo.state",nil) end
+    if hooked and PF1MapGeometry then PF1MapGeometry.beforeMovement("pf1geo.state",nil) end
+    hooked=nil
 end
