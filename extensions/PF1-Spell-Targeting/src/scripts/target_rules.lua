@@ -2,6 +2,7 @@
 -- the resolved values to map pixels before testing geometry.
 -- A spread setting of -1 follows the selected shape and spell text.
 local tDefaults = {
+    saveFilter = "normal", targetRange = "",
     shape = "circle", participants = "self", destination = "map", origin = "point", endOrigin = "", faction = "all", excludeSelf = 0,
     sizeMode = "fixed", sizeFixed = 20, sizeBase = 0, sizeStep = 1, sizeMultiplier = 1, sizeSkill = "",
     rangeMode = "spell", rangeFixed = 30, rangeBase = 0, rangeStep = 1, rangeMultiplier = 1, rangeSkill = "",
@@ -18,6 +19,7 @@ local sLevelRequired = "Set the caster level on this spell's casting group to us
 function read(node, spellRange)
     local config = {}
     for key, value in pairs(tDefaults) do config[key] = node and DB.getValue(node, "pf1at." .. key, value) or value end
+    if config.shape == "teleport" then config.excludeSelf = 0 end
     if config.countMode == "clplusone" then config.countMode, config.countBase = "cl", 1 end
     -- Older Cast actions stored a request to read the original spell text.
     if config.rangeMode == "spell" and spellRange ~= nil then
@@ -31,8 +33,9 @@ function hasSavedSettings(node)
 end
 
 function save(node, config)
+    if config.shape == "teleport" then config.excludeSelf = 0 end
     for key, default in pairs(tDefaults) do
-        if config.shape == "teleport" or (key ~= "participants" and key ~= "destination") then
+        if config.shape == "teleport" or (key ~= "participants" and key ~= "destination" and key ~= "targetRange") then
             DB.setValue(node, "pf1at." .. key, type(default), config[key] or default)
         end
     end
@@ -187,7 +190,16 @@ function resolve(config, cl, spellRange, reach, spreadKeyword, actor)
     result.range, errorText, result.rangeUnknown = resolveRange(config, cl, spellRange, reach, actor)
     if errorText then return nil, errorText end
     if config.shape == "teleport" then
-        result.teleport, result.selfOnly = config.destination, config.participants == "self"
+        result.teleport, result.firstSelf = config.destination, config.participants == "self"
+        result.excludeSelf = false
+        result.targetRange = result.range
+        local text = tostring(config.targetRange or ""):lower():match("^%s*(.-)%s*$")
+        if text == "unlimited" then result.targetRange = nil
+        elseif text ~= "" then
+            local feet = tonumber(text)
+            if not feet or feet < 0 or feet >= math.huge then return nil, "Enter target range in feet or Unlimited." end
+            result.targetRange = feet
+        end
         result.shape, result.origin, result.createToken = "targets", "caster", false
     elseif config.shape ~= "targets" or config.origin ~= "caster" then
         result.size, errorText = configuredQuantity(config, "size", cl, actor)
@@ -198,6 +210,7 @@ function resolve(config, cl, spellRange, reach, spreadKeyword, actor)
     if errorText then return nil, errorText end
     if config.countCap > 0 then result.cap = math.min(result.cap or config.countCap, config.countCap) end
     if result.cap then result.cap = math.floor(result.cap) end
+    if result.teleport and result.cap and result.cap < 1 then return nil, "Teleport requires at least one target." end
     if config.shape == "cubes" then
         if not result.cap or result.cap < 1 then return nil, "Set a maximum of at least one cube in Area Targets." end
         result.origin, result.cubeLimit, result.cap = "point", result.cap, nil

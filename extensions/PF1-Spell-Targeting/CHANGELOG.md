@@ -1,5 +1,13 @@
 # Spell Targeting changelog
 
+## 1.31.0
+
+- Alternate Individual Teleport creature and destination clicks with early Cast, Undo, progress, destination summaries and persistent footprints.
+- Retain First target self and retire the conflicting teleport caster exclusion. Separate targeting range from caster-relative placement across map, compass, group and swap.
+- Add per-action saving throw filters and public eligibility API v1. Skip only exempt save rolls and keep independent attack and SR checks.
+- Validate surviving swap pairs together, check mounted footprint risks and bound Geo alternatives. Track automatic failure and attack follow-ups and invalidate stale previews.
+- Add native-script and simulated regression coverage, integration limits and a prioritized tabletop checklist.
+
 ## 1.30.0
 
 - Renamed Map Location to Group Teleport and Swap to Creature Swap while retaining saved configurations.

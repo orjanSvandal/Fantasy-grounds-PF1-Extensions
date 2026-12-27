@@ -37,7 +37,7 @@ function update()
     end
     graphics.endFrame(track)
     graphics.endFrame(dial)
-    hint.setValue(limit and string.format("0 – %g ft", limit) or "Unlimited range")
+    hint.setValue(limit and string.format("Travel 0 – %g ft", limit) or "Unlimited range")
 end
 
 function load(maximum, callback, vector)
@@ -66,5 +66,5 @@ function confirm()
         return hint.setValue("Check direction and distance.")
     end
     if submit({ direction = angle % 360, distance = feet }) then close()
-    else hint.setValue("Destination unavailable.") end
+    else hint.setValue("Check placement range from caster.") end
 end
