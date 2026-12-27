@@ -14,11 +14,24 @@ local sVolumeGuide = "#A084ADC3"
 local tFigureColors = { "#FFFF9DC8", "#FFACC2FF", "#FF8DD9FF", "#FFFFA489", "#FFDEB0FF", "#FF8DE6AD" }
 local tFootprint = { { -1, -1 }, { 1, -1 }, { 1, 1 }, { -1, 1 } }
 
+-- Viewpoint coordinates, tokens and grid sizes stay in image pixels.
+-- Mouse callbacks, control dimensions and widget bounds share local UI units.
+-- Convert the zoom once at this boundary, including for passive range rings.
+local function uiScale()
+    local raw = Interface and Interface.getUIScale and Interface.getUIScale()
+    local scale = tonumber(raw)
+    if not scale or not (scale > 0 and scale < math.huge) then return 1, raw end
+    -- Accept either /scaleui percentages (50..200) or a normalized ratio.
+    if scale >= 50 then scale = scale / 100 end
+    return scale, raw
+end
+
 function view(image, input)
     local x, y, zoom = image.getViewpoint()
     local w, h = input.getSize()
     if not x or not y or not zoom or zoom <= 0 or not w or not h or w <= 0 or h <= 0 then return end
-    return { x = x, y = y, zoom = zoom, w = w, h = h }
+    local scale, raw = uiScale()
+    return { x = x, y = y, zoom = zoom / scale, nativeZoom = zoom, w = w, h = h, rawScale = raw }
 end
 
 function toMap(camera, x, y)
@@ -27,6 +40,31 @@ end
 
 function toScreen(camera, point)
     return (point.x - camera.x)*camera.zoom + camera.w/2, (point.y - camera.y)*camera.zoom + camera.h/2
+end
+
+-- Local, opt-in samples only. Clicking the caster centre off-axis gives
+-- an independent reference for checking the projected position in FGU.
+local diagnostics = false
+function onInit()
+    if not Comm or not Comm.registerSlashHandler then return end
+    Comm.registerSlashHandler("pf1atscale", function(_, args)
+        local mode = (args or ""):lower():match("^%s*(.-)%s*$")
+        if mode == "on" or mode == "off" then diagnostics = mode == "on" end
+        Comm.addChatMessage({ font = "systemfont", text = "Spell Targeting coordinate logging "
+            .. (diagnostics and "on" or "off") .. " (/pf1atscale on|off)" })
+    end, "on|off")
+end
+
+function logClick(state)
+    if not diagnostics or not Debug or not Debug.console then return end
+    local c, source, cursor = state.camera, state.source, state.cursor
+    local x, y = toScreen(c, source)
+    Debug.console(string.format("PF1AT scale=%s zoom=%.5f uiZoom=%.5f view=(%.2f,%.2f) control=%gx%g "
+        .. "grid=%g gridUI=%.2f offset=(%g,%g) clickUI=(%.2f,%.2f) clickMap=(%.2f,%.2f) "
+        .. "sourceMap=(%.2f,%.2f) sourceUI=(%.2f,%.2f)",
+        tostring(c.rawScale or "unavailable"), c.nativeZoom, c.zoom, c.x, c.y, c.w, c.h,
+        state.grid, state.grid*c.zoom, state.offsetX, state.offsetY, state.pointerX, state.pointerY,
+        cursor.x, cursor.y, source.x, source.y, x, y))
 end
 
 local function arrowhead(state, x, y, dx, dy, color, size, width)

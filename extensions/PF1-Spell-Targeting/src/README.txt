@@ -1,4 +1,4 @@
-PF1 Spell Targeting 1.31.0
+PF1 Spell Targeting 1.31.1
 
 Open Area Targets on a PFRPG or 3.5E Cast. Creatures selects eligible
 targets. Saving throws independently selects Normal, Enemies only,
@@ -23,3 +23,7 @@ for native checks before sending one request to Geo.
 
 Power Words currently needs an update to resolve ONCAST on exempt targets.
 See the extension README and API.md in the repository for integration limits.
+
+Map targeting follows the local UI scale. For alignment troubleshooting
+use /pf1atscale on, click the caster centre away from the map centre and
+compare clickUI with sourceUI in /console. Use /pf1atscale off to stop.

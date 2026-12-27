@@ -1,6 +1,6 @@
 # Spell Targeting
 
-Current version: 1.31.0
+Current version: 1.31.1
 
 Copy the .ext to the Fantasy Grounds data folder under `extensions/`. Replace any earlier copy before enabling it. See [installation](../../README.md#installation).
 
@@ -12,7 +12,15 @@ The wall placement API declares version 7. Wall Draw registers a provider and a 
 
 The native adapter wraps `SpellManager.onSpellAction`, `PowerActionManagerCore.performAction`, and `ActionsManager.actionDirect`. It temporarily wraps `TargetingManager.getFullTargets` for target substitution and attaches marker cleanup to combat callbacks. Compatible cast adapters wrap available ruleset managers. Other map-capture or Cast extensions can affect preview and dispatch.
 
-## Teleport in 1.31.0
+## Map alignment and UI scaling
+
+Keep your preferred UI scale. Spell Targeting reads it when refreshing a map preview. Targeting clicks, marker positions, grid cells and the passive range ring share one conversion. WASD pans by a map cell and preserves native zoom.
+
+For live verification, try 75%, 100%, 125%, 150% and 200% at low, normal and high map zoom. Pan to put the caster away from the centre. Check the creature ring, each cone corner, grid outlines for circle, burst, line and cubes, and a large teleport footprint. Repeat after panning, resizing and changing scale. Check both a player and the GM.
+
+To investigate a mismatch, enter `/pf1atscale on`, open Targets, and click the centre of the caster away from the viewport centre. In `/console`, compare clickUI with sourceUI and clickMap with sourceMap. Repeat after panning and zooming. Record the scale, map zoom, engine build and a screenshot. A scale value of unavailable means the client did not provide a UI scale and the original conversion was used. Enter `/pf1atscale off` to stop. Samples stay local and contain no token names or hidden map geometry.
+
+## Teleport
 
 Use **Area Targets → Teleport** on a PFRPG or 3.5E Cast action with a square map and [Geometry Map Manager](../PF1-Map-Geometry-Manager/TELEPORT.md) on host and clients. Geo API version 1 with teleport version 2 is required. Disabling Geo hides Teleport for new configurations and preserves existing spells.
 
@@ -68,7 +76,7 @@ python3 tools/build.py verify all
 lua5.1 extensions/PF1-Spell-Targeting/tests/saves.lua /tmp/fg-native-rulesets/current
 ```
 
-The Lua tests exercise Geo projection, map controls, filtering, roll order, actor IDs, permissions, stale callbacks, failed checks, repeated notifications and batch submission with simulated inputs. They do not start Fantasy Grounds Unity.
+The teleport test includes a simulated UI scale matrix with five scales, three zoom levels and two viewport positions. It models the viewpoint zoom in display pixels per image pixel. The Lua tests exercise Geo projection, map controls, filtering, roll order, actor IDs, permissions, stale callbacks, failed checks, repeated notifications and batch submission with simulated inputs. They do not start Fantasy Grounds Unity.
 
 ### Live Fantasy Grounds checklist, still required
 

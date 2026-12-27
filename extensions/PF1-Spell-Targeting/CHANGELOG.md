@@ -1,5 +1,11 @@
 # Spell Targeting changelog
 
+## 1.31.1
+
+- Convert image zoom to local UI units once for mouse picking, area cells, caster corners, target and range rings, and teleport previews. Keep native zoom unchanged when panning.
+- Add opt-in local click diagnostics with `/pf1atscale on` and `/pf1atscale off`. Document the live alignment checks.
+- Exercise the map controller and renderer across five simulated UI scales, different zooms and viewport centres, including live changes to the simulated scale.
+
 ## 1.31.0
 
 - Alternate Individual Teleport creature and destination clicks with early Cast, Undo, progress, destination summaries and persistent footprints.

@@ -1060,7 +1060,7 @@ function keyPressed(input, keycode)
     if not camera then return false end
     -- Pan the local view by one grid cell. Refresh under the same screen
     -- cursor so an uncommitted start or endpoint follows the new viewpoint.
-    state.image.setViewpoint(camera.x + delta[1]*state.grid, camera.y + delta[2]*state.grid, camera.zoom)
+    state.image.setViewpoint(camera.x + delta[1]*state.grid, camera.y + delta[2]*state.grid, camera.nativeZoom)
     refresh(state)
     return true
 end
@@ -1773,6 +1773,7 @@ function click(input, x, y, shift)
     local state = current
     if not state or state.input ~= input then return false end
     if not refresh(state, x, y) or current ~= state then return true end
+    PF1SpellTargetPreview.logClick(state)
     if state.invalidHeight then return true end
     local settings = state.settings
     state.message = nil

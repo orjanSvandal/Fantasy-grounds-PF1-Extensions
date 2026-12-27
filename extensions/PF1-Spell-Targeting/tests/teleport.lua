@@ -266,6 +266,8 @@ local function open()
         return true
     end))
 end
+PF1SpellTargetCubes = module(at .. "target_cubes")
+dofile("extensions/PF1-Spell-Targeting/tests/fixtures/ui_scale.lua")(image, input, values, open)
 open()
 assert(window.pf1at_map_marked.visible)
 manager.motion(input, 125, 75)
