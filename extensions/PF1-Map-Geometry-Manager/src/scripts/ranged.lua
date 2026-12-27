@@ -47,7 +47,7 @@ function nearest(a,t,node,view)
     local text=DB.getValue(node,"mg_target_distance","")
     local max=tonumber(text)
     if text~="" and (not max or max<0) then return end
-    local speed=DB.getValue(a.record,"speed.final",DB.getValue(a.record,"speed.total",0))
+    local speed=MGActorData.sheetSpeed(a.record,0)
     if a.mountID or a.riderID then speed=MGMounted.budget(a).remaining or 0 end
     local increment=DB.getValue(node,"rangeincrement",0)
     local function obj(mode)

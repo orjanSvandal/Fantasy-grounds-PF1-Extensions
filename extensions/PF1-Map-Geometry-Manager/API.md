@@ -133,6 +133,10 @@ A closed door, toggleable wall or window blocks effect and movement. Windows per
 
 Freshness refers to the last capture. After door or wall changes the GM must click Refresh Map Geometry for that image or run /mgrefresh for all images before planning or executing a route. Recheck isCurrent and discard stale previews. Hovering does not refresh geometry.
 
+## Actor inputs in 0.10.2
+
+The API remains v1. Use `getActor(ref)`, `reach(ref,level)` and `mountedMovement(ref)` for current actor data. The tracker supplies space, base reach and faction. Linked PCs use their sheet for reach profiles and NPCs use their individual tracker records. A zero reach or speed remains zero. A missing movement speed can remain nil. A caller that already knows a legal movement allowance can still provide its own budget. The internal reader is not an extension integration point.
+
 ## Reach and reactions
 
 `reach(actor,level)` defaults to geometric. Other levels are raw and active. The result contains cells, covered (additional attackable squares with cover, excluded from threats), status, config, base, effective, minimum and registrations. Config holds enabled, ignoreAllies, active (1 or 2) and two indexed profiles with mode (empty for default, add or static), value and minimum. `switchProfile(actor,index)` writes the selected profile to the underlying record and returns true. Native sheet changes flow through the same watchers.
@@ -608,7 +612,7 @@ Initiative Nanny is optional. Geo recognizes the [CombatManagerTF implementation
 
 ## Spatial State Change v1
 
-Geo 0.10.1 is an optional producer for [Trigger Manager State v1](../PF1-Trigger-Reaction-Manager/STATE.md). Geo registers picker metadata with TRState on each peer. Only the host evaluates positions and publishes. No State service is required for existing Geo APIs. Power Words 2.2 historical conditions are optional.
+Geo 0.10.2 is an optional producer for [Trigger Manager State v1](../PF1-Trigger-Reaction-Manager/STATE.md). Geo registers picker metadata with TRState on each peer. Only the host evaluates positions and publishes. No State service is required for existing Geo APIs. Power Words 2.2 historical conditions are optional.
 
 | Category | Properties | Timing |
 | --- | --- | --- |

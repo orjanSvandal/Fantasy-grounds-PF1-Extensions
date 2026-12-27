@@ -509,14 +509,10 @@ function attackGeometry(a,b,opt)
         local c,err=request(a,{targets={b.id},partners=opt.partners,partnerRanges=opt.partnerRanges})
         if not c then return nil,err end
         -- Check actual partner availability only for plausible geometrical partners.
+        local checkHealth=MGActorData.partnerHealthAvailable()
         for id,v in pairs(c.partners) do
-            if not v.actor.config.enabled then c.partners[id]=nil
-            elseif ActorHealthManager and ActorHealthManager.getHealthStatus and ActorHealthManager.isDyingOrDeadStatus
-                and MGGrid.inRange(map,v.actor,t,v.min,v.max) then
-                local status=ActorHealthManager.getHealthStatus(id)
-                if status and (ActorHealthManager.isDyingOrDeadStatus(status)
-                    or status==ActorHealthManager.STATUS_UNCONSCIOUS) then c.partners[id]=nil end
-            end
+            if not v.actor.config.enabled or (checkHealth and MGGrid.inRange(map,v.actor,t,v.min,v.max)
+                and MGActorData.incapacitated(id)) then c.partners[id]=nil end
         end
         c.m,c.a=map,q
         raw.flanking=flank(c,q,t,opt.min or a.minimum,opt.max or a.effective)

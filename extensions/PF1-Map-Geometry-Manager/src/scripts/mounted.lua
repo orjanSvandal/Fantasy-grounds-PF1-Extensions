@@ -236,22 +236,9 @@ end
 
 -- The mount owns one distance ledger. A mode changes the allowance,
 -- never the amount already spent. Explicit allowances support double moves.
-local function speeds(a)
-    local modes={}
-    if not a.record or not DB then return modes end
-    local function read(k,d) return DB.getValue(a.record,k,d) end
-    local text=tostring(read("speed.special",""))
-    if a.pc then modes.land=tonumber(read("speed.final",read("speed.total",nil)))
-    else text=tostring(read("speed","")).." "..text end
-    modes.land=modes.land or tonumber(text:match("^%s*(%d+)"))
-    for mode,n in text:lower():gmatch("(%a+)%s+(%d+)") do
-        if mode=="fly" or mode=="swim" or mode=="climb" or mode=="burrow" or mode=="land" then modes[mode]=tonumber(n) end
-    end
-    return modes
-end
 function budget(a)
     local h=MGRegistry.actors[a.mountID or a.id]
-    local modes=speeds(h)
+    local modes=MGActorData.speeds(h)
     local mode=value(h.id,"mg_mode","land")
     if not modes[mode] then
         for _,name in ipairs({"land","fly","swim","climb","burrow"}) do

@@ -1,5 +1,11 @@
 # Map & Geometry Manager changelog
 
+## 0.10.2
+
+- Keep both members of a mounted pair in `traceMovement` so a personal exemption cannot hide the partner's exposure.
+- Centralize PFRPG and 3.5E actor inputs for tracker updates, reach profiles, token sizing, movement modes, weapon hover and health checks. Keep existing units, native effects, sheet fields and API v1.
+- Test scoped movement exposure against the Trigger Manager movement preset, including steps, Withdraw, simulated Acrobatics, pauses and cleanup. Add actor input fixtures for both supported rulesets.
+
 ## 0.10.1
 
 - Limit attack options, native attack hooks, character transports, CT observers, State registration and GM commands to the existing PFRPG and 3.5E bindings. Retry option registration at tabletop initialization when the ruleset name arrives late.

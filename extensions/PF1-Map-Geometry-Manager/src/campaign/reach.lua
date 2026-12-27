@@ -1,10 +1,7 @@
 local watched = {}
 function update()
     local node = getDatabaseNode()
-    local ct = ActorManager.getCTNode(node)
-    local _,base = ActorCommonManager.getSpaceReach(node)
-    if ct then base = DB.getValue(ct,"reach",base) end
-    base = base or GameSystem.getDistanceUnitsPerGrid()
+    local base=MGActorData.sheetReach(node)
     local config = MGNative.config(node)
     local values,unused,maxima={mg_value1,mg_value2},{unused1,unused2},{max1,max2}
     for i=1,2 do

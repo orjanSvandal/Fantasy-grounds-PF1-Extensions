@@ -6,15 +6,7 @@ local relocating={} -- Only CT actors currently being written by the teleport ba
 function relocatingActor(id) return relocating[id] end
 local busy,timerFailed=false,false
 local probe
-function config(node)
-    local cfg={ignoreAllies=DB.getValue(node,"mg_ignore_allies",0)==1,enabled=DB.getValue(node,"mg_disabled",0)==0,
-        active=DB.getValue(node,"mg_profile","")=="2" and 2 or 1}
-    for i=1,2 do
-        cfg[i]={mode=DB.getValue(node,"mg_mode"..i,""),value=DB.getValue(node,"mg_value"..i,0),
-            minimum=DB.getValue(node,"mg_min"..i,0)}
-    end
-    return cfg
-end
+function config(node) return MGActorData.config(node) end
 function problems() return errors end
 function controls() return images end
 function actorForToken(key) return MGRegistry.actors[byToken[key]] end
@@ -88,14 +80,6 @@ local function commit(a)
     elseif current.faction=="friend" or (prior and prior.faction=="friend") then MGOverlay.changed(current.map) end
     return event
 end
-local function tokenSize(m,ct)
-    local space=DB.getValue(ct,"space",m.units)
-    local size=math.max(1,math.ceil(space/m.units))
-    if GameSystem.getDistanceUnitsPerGrid()==m.units and TokenManager.calcTokenSpace then
-        size=math.ceil(TokenManager.calcTokenSpace(space))
-    end
-    return space,size
-end
 local function sync(ct)
     if not ct then return end
     local id=DB.getPath(ct)
@@ -104,7 +88,7 @@ local function sync(ct)
     local token,map=tokenKey(t)
     local m=MGRegistry.maps[map]
     if MGMounted then MGMounted.checkMap(ct,id,map) end
-    if not m or DB.getValue(ct,"pf1at_marker",0)==1 or DB.getValue(ct,"pf1wd_wall","")~="" then
+    if not m or MGActorData.excluded(ct) then
         forget(id)
         return
     end
@@ -114,22 +98,15 @@ local function sync(ct)
         MGOverlay.changed(old.map)
         MGTeleportRequest.removed(id)
     end
-    local actor=ActorManager.resolveActor(ct)
-    local pc=ActorManager.getRecordType(actor)=="charsheet"
-    local record=pc and ActorManager.getCreatureNode(actor) or ct
-    local space,size=tokenSize(m,ct)
-    if size>32 then forget(id); return end
-    local x,y,z,px,py=locate(m,t,size)
-    local a={id=id,token=token,instance=t,map=map,x=x,y=y,z=z,px=px,py=py,space=space,size=size,
-        record=record,name=DB.getValue(ct,"name",""),owner=ActorManager.getOwner(actor) or "",
-        faction=DB.getValue(ct,"friendfoe","neutral"),base=DB.getValue(ct,"reach",m.units),
-        config=config(record)}
-    a.pc=pc
+    local a=MGActorData.read(m,ct)
+    if not a then forget(id); return end
+    a.id,a.token,a.instance,a.map=id,token,t,map
+    a.x,a.y,a.z,a.px,a.py=locate(m,t,a.size)
     if old and (old.mountID or old.riderID) then
         if old.map~=map or old.token~=token then
             MGTravel.detach(old.id)
             MGMounted.detach(old)
-            a.space,a.size=tokenSize(m,ct)
+            a.space,a.size=MGActorData.tokenSize(m,ct)
             a.x,a.y=locate(m,t,a.size)
         else
             a.mountID,a.riderID=old.mountID,old.riderID
@@ -172,7 +149,7 @@ function align(r,h,apply,linked,destination)
             if u~=x or v~=y then error("alignment refused") end
         elseif destination then
             -- Preserve the requested top-left cell across odd/even grid sizes.
-            local _,n=tokenSize(m,DB.findNode(r.id))
+            local _,n=MGActorData.tokenSize(m,DB.findNode(r.id))
             if n~=r.size then
                 t.setPosition(m.ox+(destination.x+n/2)*m.grid,m.oy+(destination.y+n/2)*m.grid)
             end
@@ -181,7 +158,7 @@ function align(r,h,apply,linked,destination)
         for _,a in ipairs({r,h}) do
             local ct=DB.findNode(a.id)
             local size=a.size
-            if ct then a.space,size=tokenSize(m,ct) end
+            if ct then a.space,size=MGActorData.tokenSize(m,ct) end
             local valid,p=pcall(sample,m,a,size)
             if valid and p then
                 p.force=true
@@ -272,11 +249,7 @@ local function writePosition(m,a,p)
     if MGState then return pcall(MGState.writePosition,a,x,y) end
     return pcall(a.instance.setPosition,x,y)
 end
-function canContinue(id)
-    if not ActorHealthManager or not ActorHealthManager.isDyingOrDead then return true end
-    local actor=ActorManager.resolveActor(id)
-    return actor and not ActorHealthManager.isDyingOrDead(actor)
-end
+function canContinue(id) return MGActorData.canContinue(id) end
 function commitStep(a,p)
     local m=MGRegistry.maps[a.map]
     local t=a.instance
@@ -510,7 +483,7 @@ function visibleActor(id)
         if DB.getPath(image.getDatabaseNode())==map then
             local m=gridInfo(map,image)
             if not m then return end
-            local _,size=tokenSize(m,ct)
+            local _,size=MGActorData.tokenSize(m,ct)
             if size<1 or size>32 then return end
             local x,y=locate(m,t,size)
             return {id=id,token=token,map=map,x=x,y=y,size=size},m
