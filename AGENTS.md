@@ -16,3 +16,15 @@
 The cloud environment's startup instructions prepare read-only copies of CoreRPG, 3.5E, PFRPG, and 5E under `/tmp/fg-native-rulesets/current/`, one subdirectory per ruleset. Start with each ruleset's `base.xml` to locate its scripts and includes. The references are regenerated from the separately selected private checkout at `/workspace/Fantasy-Grounds-Reference` when needed. On other machines, use an equivalent private directory outside this repository.
 
 Never commit native ruleset files, extracted copies, or authentication credentials to the public repository. Keep native reference files out of extension builds and public releases. The references are for inspection during development, and any runtime compatibility claim still requires appropriate testing.
+
+## UI Layout and Extension Compatibility
+
+- Prefer native Fantasy Grounds UI templates, relative anchoring, anchor chains and dynamic layouts over absolute coordinates.
+- When adding controls to existing native windows, reuse the native layout and stacking mechanisms wherever possible, including `relation="relative"` and `relation="current"` where appropriate.
+- Avoid independent controls competing for the same fixed position, particularly in shared headers, toolbars, character sheets, Combat Tracker entries and action editors.
+- Inspect the native ruleset and other repository extensions that modify the same window before introducing new controls.
+- Ensure controls accommodate resizing, UI scaling, visibility changes, variable content and additional controls introduced by other extensions.
+- Fixed coordinates are acceptable in self-contained custom dialogs where dynamic layout provides no meaningful benefit.
+- Avoid unnecessary replacement of native window classes, controls and anchoring definitions.
+- Test affected extension combinations and different window sizes and UI scaling settings. Document remaining layout compatibility limitations.
+- Apply these principles to new UI development and when modifying existing UI. Do not perform unrelated large-scale UI refactoring solely to replace fixed coordinates.
