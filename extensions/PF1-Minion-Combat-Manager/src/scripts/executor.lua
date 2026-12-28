@@ -374,19 +374,31 @@ local function move(e,npc)
     local opt={}
     for key,value in pairs(a.options) do opt[key]=value end
     assert(opt.budget<=budget and opt.type==a.movement and a.cost<=opt.budget,"Movement allowance changed")
-    opt.map,opt.context=npc.map,e.id
+    opt.map=npc.map
+    opt.context={execution=e.id,stateSource=e.actor,parentAction=opt.execution}
+    -- Conditional is a search partition, never permission to bypass an
+    -- opportunity. Validate it first, even when no check could be offered.
+    local strict=e.plan.template.policy==0
+    if opt.conditional or a.checks then
+        validate(e,opt)
+        opt.conditional,opt.safe=nil,false
+    end
     if a.checks then
         -- Validate against the original snapshot before changing any leases.
         -- Now request the identical route under the new epoch. Failed checks
         -- must allow real leave reactions through the normal movement channel.
         assert(not npc.restricted and npc.speed==e.npc.speed,"Acrobatics no longer legal")
-        validate(e,opt)
         stage(e,"Threat suppression")
         MCMAcrobatics.suppress(e)
-        opt.snapshot,opt.safe,opt.conditional=nil,false,nil
+        opt.snapshot=nil
     end
     opt.allowed=function(_,event)
-        local current=MCMEconomy.state(npc,e.spent)
+        if live~=e then return false,"Execution cancelled" end
+        if strict and not MCMDanger.clearDeparture(e.plan,event) then
+            return false,"New movement opportunity on strict route"
+        end
+        local current=MCMActor.movementState(npc,e.spent)
+        if not current then return false,"Mover unavailable" end
         local allowance=current.remaining*(a.movement=="double" and 2 or 1)
         return active(e) and MCMEconomy.legal(current,a) and a.cost<=allowance
             and event.freshness=="valid" and MCMActor.opponent(a.target,npc.map)~=nil
@@ -401,7 +413,10 @@ local function move(e,npc)
                 assert(current.speed==npc.speed,"Speed changed")
                 if a.attack then MCMPlan.recheck(current,a,true) end
                 local status=assert(PF1MapGeometry.getMovementStatus(event.movementID))
-                validate(e,{map=npc.map,start=event.index,budget=status.remaining,safe=opt.safe,type=opt.type,execution=opt.execution})
+                local remaining={}
+                for key,value in pairs(opt) do remaining[key]=value end
+                remaining.start,remaining.budget,remaining.snapshot=event.index,status.remaining,nil
+                validate(e,remaining)
                 stage(e,"Movement")
                 assert(resume(true),"Movement continuation expired")
             end)
@@ -486,9 +501,14 @@ local function execute(e,a)
             elseif a.path then move(e,fresh(e)) else attack(e,1) end
         end
         if a.stand then
+            assert(npc.state.stand,"Cannot stand")
+            -- TRM owns the declared stand opportunity while Prone is live.
+            -- Condition observers receive the subsequent native change.
             provoke(e,"stand",npc.id,nil,function()
                 stage(e,"Stand up")
-                MCMResolve.stand(fresh(e))
+                local current=fresh(e)
+                assert(current.x==npc.x and current.y==npc.y,"Moved during stand declaration")
+                MCMResolve.stand(current)
                 MCMEconomy.spend(e.spent,"move")
                 a.stand=nil
                 deferred(e,function() boundary(e,proceed) end)

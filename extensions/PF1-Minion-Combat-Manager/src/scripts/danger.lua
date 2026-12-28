@@ -6,13 +6,37 @@ local function usable(t)
     return not max or DB.getValue(node,"aoo",0)<max
 end
 
-function query(plan,tr)
+-- TRM registers all reach consumers in Geo, including stand, enter
+-- and zero-cost notifications. A second bounded search may admit these
+-- for inspection, never for automatic suppression.
+function reviewPolicy(plan)
+    if plan.template.policy~=0 or not (PF1TR and PF1TR.api and PF1TR.api.query) then return end
+    for _,target in ipairs(plan.targets) do
+        local reach=PF1MapGeometry.reach and PF1MapGeometry.reach(target.id)
+        for key,data in pairs(reach and reach.registrations or {}) do
+            if type(data)=="string" and key=="pf1tr."..data then
+                return function(mover,reactor,k,payload)
+                    return mover.id==plan.npc.id and plan.byID[reactor.id]~=nil
+                        and type(payload)=="string" and k=="pf1tr."..payload
+                end
+            end
+        end
+    end
+end
+
+function query(plan,tr,live)
     local risks={}
+    -- A rider and mount may have different height, eligibility and leases.
+    -- Never roll for, or suppress, a linked partner's departure.
+    local member=tr.members and tr.members[plan.npc.id] or tr
     local api=PF1TR and PF1TR.api
-    for _,exposure in ipairs({tr.conditionalExposure or {},tr.movementExposure or {}}) do
+    for _,exposure in ipairs({member.conditionalExposure or {},member.movementExposure or {}}) do
         for id,regs in pairs(exposure) do
             local t=plan.byID[id]
-            if usable(t) then
+            if live and t and DB.findNode(id) then t=MCMActor.target(id) end
+            if not t then
+                risks[#risks+1]={id=id,unknown=true,priority=-1}
+            elseif usable(t) then
                 for key,data in pairs(regs) do
                     local verified=false
                     if api and api.query and type(data)=="string" and key=="pf1tr."..data then
@@ -39,6 +63,15 @@ function query(plan,tr)
         return (a.key or "")<(b.key or "")
     end)
     return risks
+end
+
+function clearDeparture(plan,tr)
+    if not tr.movementExposure then return false end
+    if not next(tr.movementExposure) then return true end
+    for id,member in pairs(tr.members or {}) do
+        if id~=plan.npc.id and (not member.movementExposure or next(member.movementExposure)) then return false end
+    end
+    return #query(plan,tr,true)==0
 end
 
 function routines(t)
@@ -84,23 +117,32 @@ end
 
 function prepare(plan,a,row)
     a.provocations={}
-    if not a.path or row.kind=="step" then return true end
+    a.movementRisk=a.provocations
+    if not a.path then return true end
+    if row.freshness~="valid" then return false end
+    if row.kind=="step" then return true end
     if not next(row.conditionalExposure) and not next(row.movementExposure) then return true end
     local v=PF1MapGeometry.validatePath(plan.npc.id,row.path,row.options)
     if not v or not v.valid or v.freshness~="valid" then return false end
     local route={transitions={},terrainStatus=v.terrainStatus}
     for _,tr in ipairs(v.transitions) do
+        for id,member in pairs(tr.members or {}) do
+            if id~=plan.npc.id and (next(member.movementExposure or {}) or next(member.conditionalExposure or {})) then
+                a.partnerExposure=true
+            end
+        end
         local risks=query(plan,tr)
         route.transitions[#route.transitions+1]={mcmThreats=risks,index=tr.index,to=tr.to,terrain=tr.terrain,cost=tr.cost}
         for _,risk in ipairs(risks) do
+            if risk.unknown then a.unknownRisk=true end
             local old=a.provocations[risk.id]
             if not old or (risk.link or "")~="" and (old.link or "")=="" then a.provocations[risk.id]=risk end
         end
     end
-    if next(a.provocations) and plan.template.policy==0 then return false end
+    if (a.partnerExposure or next(a.provocations)) and plan.template.policy==0 then return false end
     local checks,fast,cost=MCMAcrobatics.requirements(plan,row,route)
     a.checks,a.fast,a.cost=checks,fast,cost or row.cost
-    a.safe=not next(a.provocations)
+    a.safe=not a.partnerExposure and not next(a.provocations)
     for _,c in ipairs(checks or {}) do a.provocations[c.id].chance=c.chance end
     return true
 end
@@ -144,9 +186,7 @@ function estimate(plan,a)
         end
     end
     if a.stand then
-        local g=PF1MapGeometry
-        local cells=g.squares(plan.npc.map,plan.npc.id)
-        for id in pairs(g.threats(plan.npc.map,cells,false) or {}) do include(plan.byID[id],nil,1) end
+        for id in pairs(threats(plan.cache,plan.npc,plan.npc)) do include(plan.byID[id],nil,1) end
     end
     if a.special and a.special.provokes then include(plan.byID[a.target],nil,1) end
     a.loss,a.fall=MCMStats.incoming(d,math.max(1,plan.self.hp or plan.npc.hp))
@@ -166,7 +206,9 @@ function threats(cache,n,pos)
     if not cache.threatMap[key] then
         local g=PF1MapGeometry
         local cells=assert(g.squares(n.map,{x=pos.x,y=pos.y,size=n.size}))
-        cache.threatMap[key]=assert(g.threats(n.map,cells,false,{mover=n.id}))
+        local ids,freshness=g.threats(n.map,cells,false,{mover=n.id})
+        assert(ids and freshness=="valid",freshness or "No threat information")
+        cache.threatMap[key]=ids
     end
     return cache.threatMap[key]
 end

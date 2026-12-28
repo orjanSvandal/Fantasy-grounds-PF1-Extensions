@@ -393,6 +393,94 @@ do
     assert(events["Locked route"] and events["Skill Checks request"] and events["Result guard1"]:find("success=false"))
     assert(events["Suppress guard1"] and events.Released and events["Executing locked path"])
     assert(events.Search and events.Recommendation and events["No eligible leave AoO"])
+    -- A candidate can have a conditional search predicate even though
+    -- terrain precludes Acrobatics. The TRM hook must see real departures.
+    do
+        local api=PF1TR.api
+        local gate,offers,notice=nil,0,0
+        api.available={movement=true}
+        api.has=function(event,phase) return event=="movement" and phase=="leave" end
+        api.publish=function(event,done)
+            if event.source~="m" or not event.transition.movementID then return end
+            if event.candidates.guard1 then
+                assert(done and not gate and event.transition.type=="normal")
+                assert(event.transition.context.stateSource=="m")
+                assert(event.transition.context.parentAction==event.transition.execution)
+                gate=done
+                offers=offers+1
+            end
+            if event.candidates.general then notice=notice+1 end
+            if not event.candidates.guard1 and done then done() end
+            return "test"
+        end
+        TRSpace.sync()
+        local general={owner="guard1",id="general",enabled=true,event="movement",phase="leave",range="reach",costs={}}
+        registry.register(general)
+        local function selectMove(kind)
+            begin()
+            local tactics=templates.get("Rogue")
+            tactics.full=0
+            MCMRun.start("m",false,tactics)
+            assert(selection,table.concat(issues," / "))
+            for i,a in ipairs(selection.plan.actions) do
+                if a.target=="victim" and a.movement==kind and a.attack and (kind=="step" or not a.attack.full) then
+                    if kind=="normal" then assert(a.options.conditional and not a.checks) end
+                    MCMRun.choose(selection.id,i)
+                    return
+                end
+            end
+            error("No "..kind.." choice")
+        end
+        -- Elevated movement cost on the destination removes the check.
+        put("victim",7,5)
+        assert(g.setTerrainProvider(map.id,function(_,x) return x==6 and 2 or 1 end))
+        selectMove("normal")
+        assert(gate and offers==1 and moved==0 and #hits==0,table.concat(issues," / "))
+        local done=gate
+        gate=nil
+        done()
+        assert(advanced==1 and moved==1 and offers==1 and #hits==1,table.concat(issues," / "))
+        assert(g.setTerrainProvider(map.id,nil))
+        notice=0
+        selectMove("step")
+        assert(not gate and offers==1 and notice==1 and advanced==1 and #hits==1,table.concat(issues," / "))
+        local function strictChoice()
+            begin()
+            local strict=templates.get("Defensive")
+            strict.step,strict.full,strict.count=0,0,20
+            MCMRun.start("m",false,strict)
+            assert(selection,table.concat(issues," / "))
+            for i,a in ipairs(selection.plan.actions) do
+                if a.target=="victim" and a.movement=="normal" and a.attack then
+                    assert(a.safe and not a.checks and not next(a.movementRisk))
+                    return i
+                end
+            end
+        end
+        assert(not strictChoice(),"Strict route permitted a live AoO")
+        registry.enable("guard1",false)
+        local index=assert(strictChoice(),"Zero-cost leave blocked a safe attack")
+        notice=0
+        MCMRun.choose(selection.id,index)
+        assert(advanced==1 and #hits==1 and offers==1 and notice==1,table.concat(issues," / "))
+        registry.enable("guard1",true)
+        -- Explicitly interrupt a proposed normal move in the pre-step hook.
+        -- A new loss of movement must prevent even the first token write.
+        assert(g.setTerrainProvider(map.id,function(_,x) return x==6 and 2 or 1 end))
+        selectMove("normal")
+        done=assert(gate)
+        gate=nil
+        mover.effects={{label="Prone"}}
+        done()
+        assert(moved==0 and #hits==0 and advanced==0 and #issues==1)
+        mover.effects={}
+        assert(g.setTerrainProvider(map.id,nil))
+        TRSpace.disconnect()
+        api.has,api.available,api.publish=nil,nil,nil
+        put("victim",9,5)
+        g.registerReaction("guard1","pf1tr.guard1","guard1")
+        print("Geo conditional planning cleared before real TRM departure, step exemption and zero-cost trigger passed")
+    end
     command("mcm","acro off")
     assert(not MCMTurn.traceAcro())
     g.unregisterReaction("guard1","pf1tr.notice")

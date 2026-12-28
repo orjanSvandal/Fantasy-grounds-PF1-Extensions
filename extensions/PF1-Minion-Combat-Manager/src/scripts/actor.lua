@@ -56,7 +56,8 @@ function incapacitated(node)
         if condition(name) then return name end
     end
     if status and (status==h.STATUS_DEAD or status==h.STATUS_DESTROYED or status==h.STATUS_UNCONSCIOUS or status=="Dead") then return status end
-    if DB.getValue(node,"wounds",0)>DB.getValue(node,"hp",0) then
+    local hp=DB.getValue(node,"hp",0)
+    if hp>0 and DB.getValue(node,"wounds",0)>hp then
         local traits=field(node,"specialqualities"):lower()
         if (not traits:find("orc ferocity",1,true) and traits:find("%f[%a]ferocity%f[%A]")) or
             field(node,"feats"):lower():find("%f[%a]diehard%f[%A]") or condition("Ferocity") or condition("Diehard") then
@@ -234,6 +235,22 @@ local function restriction(native,fx,speed,traits)
     if speed:find("load") or traits:find("medium load") or traits:find("heavy load") then return "load" end
 end
 
+local function landSpeed(speed)
+    return tonumber(speed:match("^%s*(%d+)%s*ft") or speed:match("^%s*(%d+)%s*$"))
+end
+
+-- A reaction can change the mover between validation and a committed step.
+-- Re-read movement inputs without parsing attack routines at every hook.
+function movementState(npc,spent)
+    local node=DB.findNode(npc.id)
+    if not node then return end
+    local reason,limited=incapacitated(node)
+    if reason then return end
+    local mover={native=npc.native,disabled=limited,speed=landSpeed(field(node,"speed"):lower())}
+    if not EffectManager or not EffectManager.hasCondition then mover.effects=effects(node) end
+    return MCMEconomy.state(mover,spent)
+end
+
 function read(id)
     local node=DB.findNode(id)
     assert(canAct(node),"NPC unavailable or unable to act")
@@ -256,7 +273,7 @@ function read(id)
     local count,sides=traits:match("sneak%s+attack%s*:?%s*%+?%s*(%d+)[dD](%d+)")
     local npc={id=id,name=DB.getValue(node,"name",""),source=identity(node),native=ActorManager.resolveActor(node),
         map=a.map,x=a.x,y=a.y,size=a.size,token=a.token,faction=a.faction,reach=a.effective,baseReach=a.base,minimum=a.minimum,
-        speed=tonumber(speed:match("^%s*(%d+)%s*ft") or speed:match("^%s*(%d+)%s*$")),
+        speed=landSpeed(speed),
         intelligence=intelligence(node),hp=DB.getValue(node,"hp",0)-DB.getValue(node,"wounds",0),health=ActorHealthManager.getHealthStatus(node),
         acrobatics=acro and tonumber((acro:gsub("%s",""))),effectKey=signature,effects=fx,
         caster=caster(node),entries={},attacks={}}

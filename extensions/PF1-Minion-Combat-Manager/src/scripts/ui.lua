@@ -106,7 +106,7 @@ function describe(a)
     end
     if a.feat and a.feat.key~="" then text=text.." | "..a.feat.key end
     if a.unknownRisk then text=text.." | Incomplete threats" end
-    if a.movementRisk and next(a.movementRisk) then text=text.." | Unsafe - movement AoO" end
+    if not a.checks and a.movementRisk and next(a.movementRisk) then text=text.." | Unsafe - movement AoO" end
     if a.attackRisk and next(a.attackRisk) then text=text.." | Attack AoO" end
     if a.cover and a.cover.kind~="none" then text=text.." | Cover "..a.cover.kind end
     if a.penalty and a.penalty<0 then text=text.." | Range "..a.penalty end
@@ -153,12 +153,14 @@ function detail(a)
         parts[#parts+1]=a.flank and "Flanking" or "No flank"
         parts[#parts+1]=out.sneak and "Sneak Attack" or out.ambiguous and "Precision uncertain" or "No sneak"
     end
+    if a.partnerExposure then parts[#parts+1]="Linked partner exposed" end
     if a.path then
         parts[#parts+1]=a.distance.." ft / cost "..a.cost
         if a.checks then
             parts[#parts+1]=a.fast and "Conditional full speed" or "Conditional slowed departures"
             for _,c in ipairs(a.checks) do parts[#parts+1]=c.name.." "..percent(c.chance) end
-        else parts[#parts+1]=a.safe and "Safe movement" or "Exposed movement" end
+        elseif a.movement=="step" then parts[#parts+1]="Step - no movement AoO"
+        else parts[#parts+1]=a.safe and "No eligible registered movement AoO" or "Exposed movement" end
     end
     if out then parts[#parts+1]=next(a.attackRisk) and "Attack AoO" or "No attack AoO" end
     if a.teamPoints and (a.teamPoints~=0 or a.controlPoints~=0 or a.futurePoints~=0) then

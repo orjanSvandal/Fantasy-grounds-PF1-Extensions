@@ -18,6 +18,7 @@ local function modes(plan)
             if kind=="normal" or st.full then
                 if f.policy~=2 then add("safe") end
                 if plan.slow then add(plan.slow) end
+                if plan.review then add(plan.review) end
                 if f.policy~=0 then add("normal") end
             end
         end
@@ -135,6 +136,7 @@ function build(plan)
     local f,n=plan.template,plan.npc
     plan.choices,plan.prices={},{}
     plan.slow=MCMAcrobatics.policy(plan)
+    plan.review=MCMDanger.reviewPolicy(plan)
     local movement=modes(plan)
     for _,ref in ipairs(n.attacks) do
         plan.choices[ref.key]=MCMFeats.alternatives(n,ref)

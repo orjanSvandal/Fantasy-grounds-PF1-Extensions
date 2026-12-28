@@ -1,5 +1,11 @@
 # Minion Combat Manager changelog
 
+## 0.5.2
+
+- Remove the conditional search predicate before executing the locked route, including when terrain rules preclude an Acrobatics check. Only successful scoped leases suppress departures.
+- Check strict paths against eligible registered movement opportunities and preserve other Leave notifications. Keep rider and mount exposure separate.
+- Recheck movement eligibility after interruptions, carry the Geo State context through resume and verify the standing location after the TRM gate.
+
 ## 0.5.1
 
 - Subscribe to Combat Rewind host lifecycle v1. Park safe decisions, invalidate execution and history before restoration, block replay automation and require fresh-turn confirmation.

@@ -335,7 +335,8 @@ settings.step=1
 local release
 PF1TR.api.has=function(event,phase) return event=="mcm_provoke" and phase=="stand" end
 PF1TR.api.publish=function(event,resume)
-    assert(event.source=="a" and event.phase=="stand")
+    assert(event.source=="a" and event.phase=="stand" and event.target==nil and event.map==map.id)
+    assert(event.metadata.execution==selected.id and n.effects[1].label=="Prone")
     release=resume
     return 101
 end

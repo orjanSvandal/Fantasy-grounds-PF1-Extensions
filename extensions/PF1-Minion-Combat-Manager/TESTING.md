@@ -120,3 +120,10 @@ Three interleaved runs of five plans each on the same eight-opponent, four-routi
 ## Rewind host lifecycle
 
 Run tests/redesign.lua in this package from the repository root and the Combat Rewind tests/rewind.lua fixture. In live FGU open overlapping GM and player offers during selection, cancel in both orders and check for a single restored view. Open during a roll, wait for damage and decline. Resume explicitly. Verify a live Geo movement still blocks preflight. Commit with the same actor and a different round, ensure no replay attack and confirm /mcm fresh only with an unused turn. Repeat with rollback, a delayed prior callback and a change of active actor before confirmation. No automated session constitutes a live check.
+
+## Live departure and standing checks for 0.5.2
+
+1. Register Movement AoO and a separate zero-cost Leave trigger on the same guard. Give a Rogue high Acrobatics and a destination with terrain cost 2. Walk out of reach without an eligible check. Expect one movement offer before the token commits. Apply Prone during the prompt and verify no further movement, attack or automatic advance.
+2. Repeat on ordinary terrain with a legal step. Expect no movement AoO and retain the general Leave notification. Compare an ordinary five-foot move. A shot at the destination has independent exposure.
+3. Try Defensive with steps disabled. A live movement AoO bars the route. Disable only the AoO registration and verify the general Leave trigger still fires along the accepted route. Repeat after pausing and changing the guard's resources.
+4. Enable Stand Up from Prone. Declare a stand and inspect the prompt while Prone is present. Resolve once and verify one removal and one move cost. Move the actor during the prompt and verify interruption.

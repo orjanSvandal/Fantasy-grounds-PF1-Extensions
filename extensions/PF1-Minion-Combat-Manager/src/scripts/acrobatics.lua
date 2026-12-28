@@ -33,8 +33,8 @@ function policy(plan)
     if f.rule~=0 or f.policy==0 then return reject(plan,"strict target or safe policy") end
     if not n.acrobatics then return reject(plan,"missing Acrobatics modifier") end
     if n.restricted or not n.speed or n.speed<=0 then return reject(plan,"movement restriction or missing speed") end
-    return function(_,reactor,key,data)
-        return type(data)=="string" and key=="pf1tr."..data and plan.byID[reactor.id]~=nil
+    return function(mover,reactor,key,data)
+        return mover.id==n.id and type(data)=="string" and key=="pf1tr."..data and plan.byID[reactor.id]~=nil
     end
 end
 
