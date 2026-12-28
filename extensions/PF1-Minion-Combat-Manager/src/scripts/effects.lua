@@ -119,6 +119,35 @@ local function read(cache,n,t,range)
     return v
 end
 
+function ability(n,stat,data)
+    local score=n[stat]
+    if not score or score<=0 or not n.native or not EffectManager or not EffectManager.getBonusMod then return 0 end
+    data=data or {bIgnoreExpire=true}
+    local key=stat=="strength" and "STR" or stat=="dexterity" and "DEX" or "CHA"
+    local base=EffectManager.getMaxMod and EffectManager.getMaxMod(n.native,"B"..key,data) or score
+    local mod=EffectManager.getBonusMod(n.native,key,data) or 0
+    local c=n.state.conditions
+    if key~="CHA" then
+        if c.Exhausted then mod=mod-6 elseif c.Fatigued then mod=mod-2 end
+        if key=="DEX" then mod=mod-(c.Entangled and 4 or 0)-(c.Grappled and 4 or 0) end
+    end
+    return math.floor((base+mod)/2)-math.floor(score/2)
+end
+
+-- Preview the numeric skill adjustments from ActionSkill.modSkill. The
+-- actual check always receives the unmodified skill and situational DC.
+function skill(n,name,stat)
+    local q=EffectManager
+    if not (q and q.getBonusDiceMod and q.hasCondition and n.native) then return 0,{} end
+    local data={bIgnoreExpire=true}
+    local dice,value=q.getBonusDiceMod(n.native,"SKILL",{bIgnoreExpire=true,tFilter={stat,name}})
+    local function has(key) return q.hasCondition(n.native,key,data) end
+    if has("Frightened") or has("Panicked") or has("Shaken") then value=value-2 end
+    if has("Sickened") then value=value-2 end
+    if stat=="dexterity" and has("Blinded") then value=value-4 end
+    return value+ability(n,stat,data)-(q.getBonusMod(n.native,"NLVL",data) or 0),dice
+end
+
 function snapshot(cache,n,t,profile)
     cache.effects=cache.effects or {}
     local range=profile.type=="ranged" and "R" or "M"

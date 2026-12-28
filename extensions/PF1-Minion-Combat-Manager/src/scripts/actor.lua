@@ -101,6 +101,32 @@ local function number(node,key)
     if node then return tonumber((DB.getValue(node,key,""))) end
 end
 
+local races={human=true,elf=true,dwarf=true,halfling=true,gnome=true,halfelf=true,
+    halforc=true,orc=true,goblin=true,hobgoblin=true,kobold=true}
+local otherTypes={"monstrous humanoid","magical beast","aberration","animal","construct",
+    "dragon","fey","ooze","outsider","plant","undead","vermin"}
+local function classify(s)
+    s=(s or ""):lower():gsub("[%p%s]+"," "):gsub("^ ",""):gsub(" $","")
+    if s=="" then return end
+    local main=s:match("^(.-) augmented ") or s
+    if main:find("%f[%a]monstrous humanoid%f[%A]") then return "other" end
+    if main:find("%f[%a]humanoid%f[%A]") then return "humanoid" end
+    for _,kind in ipairs(otherTypes) do
+        if (" "..main.." "):find(" "..kind.." ",1,true) then return "other" end
+    end
+    if races[(main:gsub(" ",""))] then return "humanoid" end
+end
+
+function creatureType(explicit,race)
+    local known=classify(explicit)
+    if known then return known end
+    local basic=(race or ""):lower():gsub("%b()",""):gsub("^%s+",""):gsub("%s+$","")
+    if basic=="monstrous humanoid" then return "other" end
+    for _,kind in ipairs(otherTypes) do if basic==kind then return "other" end end
+    if classify(race)=="humanoid" then return "humanoid" end
+    return "unknown"
+end
+
 function target(id,actor)
     local n=assert(DB.findNode(id),"Target removed")
     local native=ActorManager.resolveActor(n)
@@ -182,13 +208,23 @@ function target(id,actor)
             if DB.getValue(v,"label",""):lower()=="sense motive" then t.sense=number(v,"total") end
         end
     end
+    local explicit=field(n,"creaturetype")
+    if explicit=="" then explicit=field(n,"type") end
+    local sheetType=sheet and DB.getValue(sheet,"creaturetype","") or ""
+    if sheetType=="" and sheet then sheetType=DB.getValue(sheet,"type","") end
+    local race=sheet and DB.getValue(sheet,"race","") or ""
+    if race=="" then race=field(n,"race") end
+    t.creatureType=classify(sheetType) or creatureType(explicit,race)
     t.intelligence=number(sheet,"abilities.intelligence.score") or intelligence(n)
+    local intText=field(n,"intelligence"):lower():gsub("%s","")
+    t.mindless=t.intelligence==0 or t.traits:find("%f[%a]mindless%f[%A]")~=nil
+        or not t.intelligence and (intText=="-" or intText=="—" or intText=="–")
     t.concentration=tonumber(spells:match("concentration%s*([+-]%d+)"))
     t.cmb=number(n,"grapple") or number(sheet,"attackbonus.grapple.total")
     t.init=number(n,"initresult")
     t.body=PF1MapGeometry.getActor(id)
     if ActorCommonManager and ActorCommonManager.getSize then
-        t.sizeCategory=ActorCommonManager.getSize(native,{bIgnoreExpire=true})
+        t.sizeCategory,t.baseSize=ActorCommonManager.getSize(native,{bIgnoreExpire=true})
     end
     local reason,limited=incapacitated(n)
     t.disabled,t.incapacitated=limited,reason
@@ -196,7 +232,7 @@ function target(id,actor)
     if actor then
         local c=MCMEconomy.maneuverConditions(t,actor)
         t.applied=c
-        t.denied=t.denied or c["Flat-Footed"] or c.Flatfooted or c["@CA"] or false
+        t.denied=t.denied or not t.uncanny and (c["Flat-Footed"] or c.Flatfooted) or c["@CA"] or false
     end
     if t.body then t.x,t.y,t.map=t.body.x,t.body.y,t.body.map end
     if actor then t.distance=assert(PF1MapGeometry.measure(actor.map,actor.id,id,"distance")) end
@@ -291,6 +327,8 @@ function read(id)
         end
     end
     npc.feintTarget=field(node,"mcm.feint")
+    local expires=tonumber(field(node,"mcm.feintUntil"))
+    if expires and DB.getValue("combattracker.round",0)>expires then npc.feintTarget="" end
     npc.bluff=tonumber((skills:gsub("([+-])%s+","%1"):match("%f[%a]bluff%s*([+-]%d+)")))
     -- Skill Checks also accepts standard untrained skills. Require a real
     -- ability score so a missing sheet field cannot create a guessed bonus.
@@ -308,6 +346,7 @@ function read(id)
     npc.cmb=number(node,"grapple") or number(node,"cmb")
     if not npc.cmb or npc.cmb==0 then npc.cmb=printed or npc.cmb end
     npc.strength,npc.dexterity=tonumber(field(node,"strength")),tonumber(field(node,"dexterity"))
+    npc.charisma=tonumber(field(node,"charisma"))
     if npc.strength and npc.strength>0 then npc.str=math.floor((npc.strength-10)/2) end
     if npc.dexterity and npc.dexterity>0 then npc.dex=math.floor((npc.dexterity-10)/2) end
     if ActorCommonManager and ActorCommonManager.getSize then

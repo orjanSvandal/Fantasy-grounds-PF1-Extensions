@@ -1,5 +1,11 @@
 # Minion Combat Manager changelog
 
+## 0.5.6
+
+- Default the saved MCM_REPLACE switch to On. Use recorded CMB and the better Weapon Finesse alternative for all house-rule CMB checks, preserving iterative costs, maneuver bonuses and native effects.
+- Recognize PC races, explicit creature types and animal or mindless targets for Feint. Allow Bluff to replace a melee slot and keep Improved Feint as a move action.
+- Include supported native skill adjustments in predictions. Test against native grapple roll and effect code.
+
 ## 0.5.5
 
 - Check targeted and conditional effects with the acting opponent before proposing and committing maneuvers. Avoid duplicate conditions after reactions.

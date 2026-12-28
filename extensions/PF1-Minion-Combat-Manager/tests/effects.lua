@@ -113,6 +113,63 @@ dst.list={effect("IFT: Prone; ATK: 2"),effect("Prone")}
 dst.list[2].nActive=0
 assert(not MCMEconomy.maneuverConditions(t,n).Prone)
 print("Native conditional, targeted, composite and disabled maneuver conditions passed")
+-- Compare a read-only estimate to actual PFRPG modAttack on a native
+-- getGrappleRoll. Stub only engine services, CT actor reads and dice handling.
+do
+    load("ActionAttack",root.."/3.5E/scripts/manager_action_attack")
+    load("ActorManagerD20",root.."/CoreRPG/scripts/manager_actor_d20")
+    local old=GameManager.callFunction
+    local executing=false
+    GameManager.isOption=function(k,value) return k=="atktype" or value=="PF" end
+    GameManager.callFunction=function(k,a,b)
+        if k=="onActorGetAbilityScore" then return a[b] end
+        if k=="onEffectCheckApply" and executing then return q.checkEffectApplyDefault(a) end
+        return old(k,a,b)
+    end
+    ActorManager35E={hasRollSpecialAbility=function() return false end}
+    ActionAttackCore={clearCritState=function() end,decodeRollData=function() end}
+    VisionManager={isConcealedFrom=function() return false end}
+    ModifierManager={getKey=function() return false end}
+    Interface={getString=function() return "CMB" end}
+    Input={isShiftPressed=function() return false end}
+    DataCommon={isPFRPG=function() return true end,ability_ltos={strength="STR",dexterity="DEX"},
+        ability_stol={STR="strength",DEX="dexterity"},sizeCombatMod={[-2]=2,[-1]=1,[0]=0,[1]=-1,[2]=-2}}
+    DiceRollManager={getActorDice=function(d) return d end,
+        addRollEffectDiceMod=function(_,roll,_,mod) roll.nMod=roll.nMod+mod end}
+    EffectManager.buildEffectDiceModOutput=function() return "effects" end
+    local original=EffectManager.applyEffectExpiration
+    EffectManager.applyEffectExpiration=function() assert(executing) end
+    ActorCommonManager={getSize=function(a) return a.size,a.base end}
+    local function test(base,size,feats,label,expected,stat)
+        src.base,src.size,src.strength,src.dexterity=base,size,14,20
+        src.list={effect(label)}
+        dst.list={}
+        local actor={native=src,cmb=9,bab=6,str=2,dex=5,strength=14,dexterity=20,feats=feats,
+            sizeCategory=size,baseSize=base,state={conditions={}}}
+        MCMCMB.inspect(actor,9)
+        local ref={profiles={{name="greatclub"},{name="greatclub"}},steps={
+            {attack={modifier=37,label="+5 greatclub"}},{attack={modifier=32,label="+5 greatclub"}}}}
+        local value,ability=MCMCMB.base(actor,ref,{kind="Blind",slot=2,cost="replace"},{replace=true})
+        local bonus=MCMCMB.modifiers({npc=actor,cache={}},t,ability).attack
+        assert(ability==stat and value+bonus==expected,value.."/"..ability.."/"..bonus)
+        executing=true
+        local roll=ActionAttack.getGrappleRoll(src,{modifier=value,stat=ability,range="M",label="Blind"})
+        roll.tNotifications={}
+        ActionAttack.modAttack(src,dst,roll)
+        executing=false
+        assert(roll.nMod==expected,roll.sDesc.." = "..roll.nMod)
+    end
+    -- 6 BAB + 5 Dex + 1 Large + 2 feat - 5 iterative + 2 Dex + 1 size + 3 - 2
+    test(1,2,"weapon finesse, improved dirty trick","DEX: 4; ATK: 3; CMB: -2",13,"dexterity")
+    test(0,-1,"","STR: 4; ATK: -3; CMB: 2",4,"strength")
+    test(-2,-2,"weapon finesse","DEX: -2; ATK: -1; CMB: -1",1,"dexterity")
+    test(0,0,"weapon finesse","STR: 6; ATK: 2; CMB: 2",11,"strength")
+    src.list={effect("ATK: 100; CMB: 100; SKILL: 3 bluff")}
+    local mod=MCMEffects.skill(n,"bluff","charisma")
+    assert(mod==3)
+    EffectManager.applyEffectExpiration=original
+    print("Native grapple rolls match house prediction, stat choice, signs, size changes and iterative costs")
+end
 
 -- CoreRPG itself returns nil for delayed writes even when they will succeed.
 load("EffectManager",root.."/CoreRPG/scripts/manager_effect")

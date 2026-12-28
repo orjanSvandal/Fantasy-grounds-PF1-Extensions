@@ -17,9 +17,14 @@ local function reject(plan,reason)
     return nil
 end
 
-local function probability(n,t,adjust)
+local function probability(plan,t,adjust)
+    local n=plan.npc
     if not t or not t.cmd or not n.acrobatics then return 0 end
-    return math.max(0,math.min(1,(21+n.acrobatics-t.cmd-adjust)/20))
+    if not plan.skill then
+        local value,dice=MCMEffects.skill(n,"acrobatics","dexterity")
+        plan.skill={bonus=n.acrobatics+value,dice=dice}
+    end
+    return MCMStats.maneuverChance(plan.cache or {},plan.skill.bonus,t.cmd+adjust,plan.skill.dice,true)
 end
 
 function policy(plan)
@@ -96,7 +101,7 @@ function requirements(plan,row,v)
         end
         c.adjust=dcOffset(c.prior,c.fast,false)
         c.dc=t.cmd and t.cmd+c.adjust
-        c.chance=probability(plan.npc,t,c.adjust)
+        c.chance=probability(plan,t,c.adjust)
         if MCMTurn.traceAcro() then
             MCMTurn.acro(plan.owner,"Leave AoO",string.format("%s CMD=%s DC=%s chance=%.0f%%",c.id,tostring(t.cmd),
                 tostring(t.cmd and t.cmd+c.adjust),c.chance*100))

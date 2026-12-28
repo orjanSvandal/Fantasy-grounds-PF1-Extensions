@@ -136,3 +136,9 @@ Run tests/redesign.lua in this package from the repository root and the Combat R
 ### Conditions and effect timing
 
 Use a composite effect with Prone and Blinded, then an inactive copy and a condition targeted to only one attacker. Compare both attackers' menus, also changing conditions during a maneuver reaction. Check one application at most. Run the same Power Attack with native effects alone and with Remove Effects enabled. Record the addon version, full console message, delayed-update state, effect count and native roll modifier. Verify no duplicate Power Attack or lost linked damage.
+
+### House rule and native comparison
+
+1. Check a fresh campaign and a saved MCM_REPLACE Off campaign. Verify the other homebrew options remain independent. With the rule on, use BAB 6, DEX 20, Large, recorded CMB 9 and Weapon Finesse with a greatclub. Expect base 12. Compare standard and replacement rolls against a known CMD, then add Improved Dirty Trick and try a −5 iterative. Test STR, DEX, size, positive and negative ATK and CMB changes individually.
+2. Try a Human PC, a custom race, an outsider, an INT 2 elephant and a mindless creature. Expect Bluff adjustments 0, 0, −4, −8 and no Feint. Replace slot three of a three-attack routine. Verify one Bluff check before two attacks and only the first qualifying melee hit attempt gets ordinary Feint advantage. Repeat on failure, with Improved Feint as a move and with replacements off.
+3. For the native comparison fixture, set FG_NATIVE to the private ruleset root and run tests/effects.lua from this extension using Lua 5.1 from repository root. It calls the real effect query, ability, grapple roll builder and modifier handler with simulated host services.

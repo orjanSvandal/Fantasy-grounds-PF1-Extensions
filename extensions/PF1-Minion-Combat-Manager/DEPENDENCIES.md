@@ -1,10 +1,10 @@
-# Host integration contracts for 0.5.5
+# Host integration contracts for 0.5.6
 
 Minion Combat Manager loads at 1250. No provider changes or client requests are required.
 
 | Dependency | Host use | Failure behavior |
 | --- | --- | --- |
-| [Geometry 0.10.2](../PF1-Map-Geometry-Manager/API.md) v1 | Actor, map, footprint measurement, rangedWeapon, rangedAttack, attackEligibility, tacticalSearch, continueTactical, hypothetical, isCurrent, previewPath, occupants, validatePath, executeMovement, getMovementStatus, cancelMovement, suppressThreat and releaseSuppression | Stale or unresolved priorities stop further search. Revalidate the identical raw route after owned leases change the epoch. |
+| [Geometry 0.10.3](../PF1-Map-Geometry-Manager/API.md) v1 | Actor, map, footprint measurement, rangedWeapon, rangedAttack, attackEligibility, tacticalSearch, continueTactical, hypothetical, isCurrent, previewPath, occupants, validatePath, executeMovement, getMovementStatus, cancelMovement, suppressThreat and releaseSuppression | Stale or unresolved priorities stop further search. Revalidate the identical raw route after owned leases change the epoch. |
 | [Skill Checks 1.6.1](../PF1-Skill-Checks/src/API.md) apiVersion 1 | Optional execute with native actors, Acrobatics, CMD, opposed false and separate DC adjustments. Keep cancellation through the final callback. | Missing API disables conditional movement. Error or cancellation stops execution. A resolved false verdict permits the exposed route. |
 | [Auto Damage 1.6.4](../PF1-Auto-Damage/src/PF1-Auto-Damage-Action-Data-API.md) | PF1AutoDamageRecords.npcChoices, PF1AutoDamage.npcReady, executeNPCStep, awaitingChoice. Native attack data and linked damage go to exactly one target. | Automation needs enabled damage tracking. Wait for each context and handle problems before dispatching again. |
 | [Trigger & Reaction 0.1.16](../PF1-Trigger-Reaction-Manager/API.md) v1 | subscribe, pending and query for eligible leave reactions | Respect outstanding prompts. Unknown registrations never receive a lease. |
@@ -16,7 +16,7 @@ TRM 0.1.16 has no documented reverse lookup from Geometry registrations to AoO d
 
 ## Native evaluation and modifiers
 
-Use Geo 0.10.2 host v1 `rangedWeapon` for native labels and metadata, `rangedAttack` for live or projected shots and `attackEligibility` for effective cover and flanking. The shared catalogue replaces the Minion ranged tables. Geo has no corresponding melee reach catalogue. The planner uses tactical rows directly for single components and checks mixed profiles through `hypothetical`. It rechecks geometry and modifier eligibility at execution.
+Use Geo 0.10.3 host v1 `rangedWeapon` for native labels and metadata, `rangedAttack` for live or projected shots and `attackEligibility` for effective cover and flanking. The shared catalogue replaces the Minion ranged tables. Geo has no corresponding melee reach catalogue. The planner uses tactical rows directly for single components and checks mixed profiles through `hypothetical`. It rechecks geometry and modifier eligibility at execution.
 
 The independent Geo options `PF1MG_COVER`, `PF1MG_FLANK`, `PF1MG_RANGE` and `PF1MG_FIREARM` delegate native application when set to all or the attacker’s faction. Auto Damage builds the native roll. If its label omits a custom increment after the damage text, Geo's automatic hook may lack that information. Prefer a matching native weapon record. There is no per-roll acknowledgement to detect missing metadata or a bypassed hook before dispatch. Special ammunition, scatter and misfires require GM review.
 
@@ -26,7 +26,7 @@ CoreRPG EffectManager queries use `bIgnoreExpire=true`, native target and filter
 
 ## Maneuvers and response estimates
 
-The reference source combination is Geo 0.10.2, TRM 0.1.16, Auto Damage 1.6.4, optional Skill Checks 1.6.1 and optional Power Words 2.3.0. Runtime checks use public capabilities. PFRPG CMB dispatch uses ActionAttack.getGrappleRoll and ActionsManager.actionDirect with one explicit target. Auto Damage action data onResolved/offResolved, actorId and getValue identify a matching source, target, roll type and unique description. CMB requires a final RESULT. Native ActionDamageD20 grapple damage waits for DAMAGEAPPLIED. The Geo automatic attack hook accepts attack rolls only, so grapple rolls carry their own Geo cover and flank adjustment. Feint uses Skill Checks execute with Bluff and a fixed DC. Its final verdict controls native combat advantage and the existing precision adapter.
+The reference source combination is Geo 0.10.3, TRM 0.1.16, Auto Damage 1.6.4, optional Skill Checks 1.6.1 and optional Power Words 2.3.0. Runtime checks use public capabilities. PFRPG CMB dispatch uses ActionAttack.getGrappleRoll and ActionsManager.actionDirect with one explicit target. Auto Damage action data onResolved/offResolved, actorId and getValue identify a matching source, target, roll type and unique description. CMB requires a final RESULT. Native ActionDamageD20 grapple damage waits for DAMAGEAPPLIED. The Geo automatic attack hook accepts attack rolls only, so grapple rolls carry their own Geo cover and flank adjustment. Feint uses Skill Checks execute with Bluff and a fixed DC. Its final verdict controls native combat advantage and the existing precision adapter.
 
 The host registers a TRM event named `mcm_provoke` with pausable phases `stand`, `maneuver` `greaterTrip` and `ranged`. Source is the provoking CT actor. The maneuver target is the defender. Greater Trip uses the tripped creature as source and the tripper as target. Stand has no target. Metadata includes the execution ID and action kind when applicable. The continuation waits for registered jobs and cancellation. Register only relevant reactions with the native AoO cost, enemy relationship, reach and applicable owner restrictions. A movement-only registration does not authorize these separate provocations. Do not also configure duplicate responses on native CMB.
 
@@ -41,13 +41,13 @@ These signatures describe proposed additions to other providers. Minion does not
 * `PF1AutoDamage.executeCMB(source,target,action,callback)` returning the final adjusted defense, margin, verdict and complete context receipt would remove dependence on the native result description and the roll's nDefenseVal. When a provider supplies only total and verdict, duration and reverse Trip use the available CMD. Missing or ambiguous verdicts stop execution. Concealed CMB targets are excluded because the public result cannot always correlate miss chance.
 * `turnResources(actor)` returning spent actions, remaining distance, grapple owner, maintenance status and reaction pools would reconcile manual actions and other extensions. Only Minion's own commitments and visible effects and counters are tracked. The current host has no universal turn ledger. Plan from a fresh NPC turn.
 
-## Ranged opportunities in 0.5.5
+## Ranged opportunities in 0.5.6
 
 Geo squares and threats with the mover context supply geometric reach at each firing footprint. The threat map is planar. Threat estimates can include unregistered guards. At execution Minion rechecks the live position and publishes the optional TRM v1 mcm_provoke / ranged phase before each threatened shot with eligible responders. Source is the shooter and target is the intended victim. Register session entries for the ranged phase with an enemy source filter, native AoO cost and destination source. The engine filters candidate IDs to one eligible registration per threatening owner, waits for the continuation and revalidates before dispatch. A matching native attack / before AoO already found by query takes precedence for that owner. Never register both routes for a rule that needs roll metadata unavailable until native dispatch.
 
 TRM 0.1.16 offers separate Movement, Ranged Attack and Stand Up from Prone presets. Configure each needed preset explicitly. No movement preset grants an attack on another event. Without a matching registration no new attack is launched. Native attack / before pauses at resolution, after the roll. Independent CMB hooks cannot reliably distinguish automatic opportunities from unrelated reactions. A future TRM API could accept an action-scoped provocation tag and a suppression flag specific to that tag, preserving other attack and CMB hooks. Minion never disables global reach or native event handlers.
 
-## 0.5.5 host selection and native boundaries
+## 0.5.6 host selection and native boundaries
 
 No changes to provider APIs. Internal Lua seam `MCMSelector.choose(ranked, cfg, draw)` takes a dense ranked array of eligible group representatives, settings {enabled, count, below, prefer, maneuver} and an optional integer draw(n) returning 1 through n. Returns the original action or nil, reason, ordinary pool and preferred pool. No actor writes. Objects belong to one plan only. Reset replaces that plan. Host only, no network endpoints.
 
@@ -59,7 +59,7 @@ At tabletop init Minion subscribes by identity to [Combat Rewind lifecycle v1](.
 
 **Public query** `MCMRun.rewindStatus() -> ready, reason`. Feature-test the function after initialization. Dot call, no arguments. Host only, read-only, synchronous and valid only at call time. Returns true when no Minion execution is live or its decision/continuation is parked for a rewind and can be invalidated safely. Otherwise returns false and the stage string, or false and "host only" on a client. This covers the current Minion execution. A consumer must retain its own preflight for provider jobs, already dispatched work after manual abort, remote dice, GM windows and player decisions. Recheck immediately before applying. Never use readiness to infer remaining actions. Combat Rewind checkpoints do not include Minion's action ledger.
 
-## Movement and standing with Geo 0.10.2
+## Movement and standing with Geo 0.10.3
 
 Geo safe search excludes registered threats. A registration may serve another event or a zero-cost notification. Prefer safe templates also inspect a bounded conditional search for TRM registrations. MCMDanger.query checks each relevant departure against TRM movement/leave, owner, eligibility and positive AoO cost. Unknown registrations and exposed linked partners cannot certify a safe route. A safe label concerns registered movement opportunities only. A shot, a stand and other reactions have independent gates.
 
@@ -71,10 +71,14 @@ TRM's opportunity("stand",id,ownerPath,link) uses the existing mcm_provoke/stand
 
 Skill Checks manager_pf1_attack_checks.lua runPublicCheck initializes targetmod to zero and adds defenseModifier once. getDefense adds this to the native getCMD result. The Minion integration fixture checks DC 15 and 25 through that adapter. Live defense effects can change native CMD. Use /mcm acro on to compare the planned DC, request and final verdict. The earlier whole-route speed flag could charge +10 to every guard when only some departures exceeded the budget. No additional +10 was reproduced on a fully slowed route.
 
-Geo 0.10.2 grid.lua MGGrid.placement returns "occupied footprint" for hostile overlap. A future host contract would need an opt-in traversal predicate in tacticalSearch, validatePath and executeMovement, plus a failed entry stop at the prior legal anchor and a reaction gate. Minion cannot authorize overlap. Its DC arithmetic includes the occupied-space +5 for validation only. Only departures in the selected route are known. Checks made manually earlier in the round have no shared ledger.
+Geo 0.10.3 grid.lua MGGrid.placement returns "occupied footprint" for hostile overlap. A future host contract would need an opt-in traversal predicate in tacticalSearch, validatePath and executeMovement, plus a failed entry stop at the prior legal anchor and a reaction gate. Minion cannot authorize overlap. Its DC arithmetic includes the occupied-space +5 for validation only. Only departures in the selected route are known. Checks made manually earlier in the round have no shared ledger.
 
 ## Native effect lifecycle
 
 CoreRPG scripts/manager_effect.lua EffectManager.addEffectByTable returns the new effect node after a synchronous host write. It returns nil for invalid inputs, rejected writes, client requests and delayed additions. CoreRPG scripts/manager_actions.lua locks modifiers with startDelayedUpdates and releases them with endDelayedUpdates. The latter drains the queue and raises onEffectDelayedUpdateComplete. Minion waits at the action boundary if this batch is open. The synchronous path still requires the returned node. A wrapper dropping that return would violate the immediate host contract. No Remove Effects source or runtime trace was available to establish whether it does so. Never retry an unconfirmed write.
 
 Native condition queries for maneuver eligibility use the acting opponent as rTarget so CoreRPG EffectQueryManager can resolve targeted entries and IFT components. Global action restrictions remain actor-only. Recheck before provoking, dispatching and applying the result. A concurrent application stops a pending redundant declaration or avoids a duplicate write on completion.
+
+## Native maneuver calculations
+
+PFRPG inherits 3.5E manager_combat2.lua CT grapple and cmd initialization. MCMCMB.base supplies a base modifier and stat to ActionAttack.getGrappleRoll. ActionsManager.actionDirect uses a single explicit target. ActionAttack.modAttack applies ATK, CMB, opposing modifiers, conditions, ability and size effects. Planning reads non-expiring effects and compares the same ability choices. The native CT does not identify every bonus folded into a custom total. Prefer explicit maneuver totals when storing exceptions. Skill Checks handles actual Bluff and Acrobatics modifiers. Feint never calls the grapple roll builder.

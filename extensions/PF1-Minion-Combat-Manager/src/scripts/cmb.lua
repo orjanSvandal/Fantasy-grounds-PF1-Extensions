@@ -12,6 +12,8 @@ end
 
 function inspect(n,printed)
     local generic=n.cmb
+    n.houseBase,n.houseStat=nil,nil
+    n.recordedCMB=generic
     n.cmbStat="strength"
     local base=n.str
     if (n.baseSize or 0)<=-2 or feat(n,"agile maneuvers") and n.dex and n.dex>(base or -100) then
@@ -55,11 +57,33 @@ function defense(t,name,legs)
     return specific(t.maneuverText,"cmd",name) or t.cmd+legs
 end
 
+-- Cache per actor snapshot, never across a reaction or a turn. Native
+-- modAttack applies these deltas itself, so return an unmodified roll base.
+local function houseBase(n)
+    if n.houseBase then return n.houseBase,n.houseStat end
+    local value=n.recordedCMB or n.cmb
+    local stat=n.cmbStat or "strength"
+    if feat(n,"weapon finesse") and n.bab and n.dex then
+        local alt=n.bab+n.dex+sizeMod(n.baseSize)
+        if alt+MCMEffects.ability(n,"dexterity")>value+MCMEffects.ability(n,stat) then
+            value,stat=alt,"dexterity"
+        end
+    end
+    n.houseBase,n.houseStat=value,stat
+    return value,stat
+end
+
 function base(n,r,m,rules)
+    assert(m.kind~="Feint","Feint requires Bluff")
     local name=m.kind=="Blind" and "dirty trick" or m.kind=="Trip" and "trip" or "grapple"
     local printed=specific(n.maneuverText,"cmb",name)
     local value=printed or n.cmb
     local stat=n.cmbStat or "strength"
+    if rules.replace then
+        value,stat=houseBase(n)
+        -- A printed maneuver total already includes specific bonuses.
+        if printed then value=value+printed-(n.recordedCMB or n.cmb) end
+    end
     for _,prefix in ipairs({"improved ","greater "}) do
         if not printed and feat(n,prefix..name) then value=value+2 end
     end
@@ -72,25 +96,12 @@ function base(n,r,m,rules)
         local penalty=tonumber(slot.iterativePenalty) or math.min(0,
             slot.modifier-r.steps[1].attack.modifier-(w+d-first-fd))
         value=value+penalty
-        if name=="trip" or rules.replace then
+        if name=="trip" and not rules.replace then
             value=value+w
             if stat=="strength" and d>0 then value=value+d; stat="dexterity" end
         end
     end
     return value+(m.maintain and 5 or 0),stat
-end
-
-local function ability(n,stat,data)
-    -- The D20 helper also queries conditions without bIgnoreExpire.
-    -- Only query modifiers through the non-consuming effect interface.
-    local score=n[stat]
-    if not score or score<=0 then return 0 end
-    local key=stat=="strength" and "STR" or "DEX"
-    local mod=EffectManager.getBonusMod(n.native,key,data) or 0
-    local c=n.state.conditions
-    if c.Exhausted then mod=mod-6 elseif c.Fatigued then mod=mod-2 end
-    if key=="DEX" then mod=mod-(c.Entangled and 4 or 0)-(c.Grappled and 4 or 0) end
-    return math.floor((score+mod)/2)-math.floor(score/2)
 end
 
 function modifiers(plan,t,stat)
@@ -110,11 +121,13 @@ function modifiers(plan,t,stat)
             for _,die in ipairs(list or {}) do dice[#dice+1]=die end
             return mod or 0
         end
-        bonus=bonus+add(n.native,"CMB",x)+add(t.native,"@CMB",y)+ability(n,stat,x)
+        bonus=bonus+add(n.native,"CMB",x)+add(t.native,"@CMB",y)+MCMEffects.ability(n,stat)
         dc=dc+(q.getBonusMod(t.native,"CMD",y) or 0)-(q.getBonusMod(t.native,"NLVL",y) or 0)
-            +ability(t,"strength",y)+ability(t,"dexterity",y)
+            +MCMEffects.ability(t,"strength",y)+MCMEffects.ability(t,"dexterity",y)
     end
-    bonus=bonus+sizeMod(n.sizeCategory)-sizeMod(n.baseSize)
+    if n.sizeCategory then bonus=bonus+sizeMod(n.sizeCategory)-sizeMod(n.baseSize) end
+    if t.sizeCategory and t.baseSize then dc=dc+sizeMod(t.sizeCategory)-sizeMod(t.baseSize) end
+    if n.state.conditions.Squeezing then bonus=bonus-4 end
     if fx.denied and t.ac and t.flat then dc=dc-(t.ac-t.flat) end
     if t.state.conditions.Stunned then dc=dc-4 end
     return {attack=bonus,defense=dc,cover=fx.cover,noFlank=fx.noFlank,dice=dice}

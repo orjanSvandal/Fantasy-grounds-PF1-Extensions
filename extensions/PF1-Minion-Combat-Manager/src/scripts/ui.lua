@@ -104,7 +104,7 @@ function describe(a)
     if a.special then
         local m=a.special
         local label=m.kind=="Blind" and "Dirty Trick (Blinded)" or m.kind
-        if m.alone then text=(a.path and "Move "..a.cost.." ft and " or "")..label.." vs "..name(a.target)
+        if m.alone then text=(a.stand and "Stand up and " or "")..(a.movement=="step" and "5 ft step and " or a.path and "Move "..a.cost.." ft and " or "")..label.." vs "..name(a.target)
         else text=label.." ("..(m.cost=="replace" and "slot "..m.slot or m.cost)..") + "..text end
         if m.follow then text=text.." | Rapid Grappler (swift)" end
         if m.provokes then text=text.." | Provokes" end

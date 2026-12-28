@@ -24,7 +24,7 @@ function state(a,spent)
     spent=spent or {}
     local c={}
     for _,name in ipairs({"Prone","Staggered","Slowed","Stunned","Dazed","Paralyzed","Unconscious",
-        "Dead","Exhausted","Fatigued","Pinned","Grappled","Blinded","Helpless","Cowering","Entangled","Disabled","Nauseated","Flat-footed"}) do
+        "Dead","Exhausted","Fatigued","Pinned","Grappled","Blinded","Helpless","Cowering","Entangled","Disabled","Nauseated","Squeezing","Flat-footed"}) do
         c[name]=condition(a,name)
     end
     local blocked=a.incapacitated or c.Dead or c.Stunned or c.Dazed or c.Paralyzed or c.Unconscious or c.Helpless or c.Cowering
@@ -77,7 +77,7 @@ end
 
 function options()
     local function on(key) return OptionsManager and OptionsManager.getOption(key)=="on" or false end
-    return {noProvoke=on("MCM_NO_PROVOKE"),replace=on("MCM_REPLACE"),noBackfire=on("MCM_NOBACKFIRE")}
+    return {noProvoke=on("MCM_NO_PROVOKE"),replace=OptionsManager and OptionsManager.getOption("MCM_REPLACE")~="off" or false,noBackfire=on("MCM_NOBACKFIRE")}
 end
 
 function onInit()
@@ -85,10 +85,10 @@ function onInit()
     OptionsManager.registerOptionData({sKey="MCM_NO_PROVOKE",sGroup="Minion Combat Manager - Homebrew",
         sLabel="Combat Maneuvers Never Provoke AoO",bLocal=false,sType="option_entry_cycler",
         tCustom={labels="Off|On",values="off|on",default="off"}})
-    for key,label in pairs({MCM_REPLACE="Allow maneuvers in place of melee attacks",
+    for key,label in pairs({MCM_REPLACE="Maneuver and Feint replacements with Finesse CMB",
         MCM_NOBACKFIRE="Ignore special maneuver failure consequences"}) do
-        OptionsManager.registerOptionData({sKey=key,sGroup="Minion Combat Manager",sLabel=label,bLocal=false,
-            sType="option_entry_cycler",tCustom={labels="Off|On",values="off|on",default="off"}})
+        OptionsManager.registerOptionData({sKey=key,sGroup="Minion Combat Manager - Homebrew",sLabel=label,bLocal=false,
+            sType="option_entry_cycler",tCustom={labels="Off|On",values="off|on",default=key=="MCM_REPLACE" and "on" or "off"}})
     end
 end
 

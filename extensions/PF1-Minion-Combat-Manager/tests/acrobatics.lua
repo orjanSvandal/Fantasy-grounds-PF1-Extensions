@@ -44,6 +44,8 @@ PF1MapGeometry={version=1,validatePath=noop,occupants=function() return {} end,s
 PF1TR={version=1,api={query=noop}}
 MCMTurn={traceAcro=function() return false end}
 MCMActor={opponent=function() return true end}
+MCMEffects=load("extensions/PF1-Minion-Combat-Manager/src/scripts/effects.lua")
+MCMStats=load("extensions/PF1-Minion-Combat-Manager/src/scripts/stats.lua")
 local acro=load("extensions/PF1-Minion-Combat-Manager/src/scripts/acrobatics.lua")
 local plan={slow=true,npc={native=source,acrobatics=12},byID={[target]={cmd=15}}}
 local route={transitions={{index=1,terrain=1,cost=5,mcmThreats={{key="guard",id=target,target=target}}}}}

@@ -39,7 +39,7 @@ local function dice(cache,terms)
     return dist
 end
 
-function maneuverChance(cache,bonus,dc,terms)
+function maneuverChance(cache,bonus,dc,terms,skill)
     local sides={}
     for _,die in ipairs(terms) do
         local value=tonumber((type(die)=="table" and die.type or die):match("^d(%d+)$"))
@@ -49,7 +49,7 @@ function maneuverChance(cache,bonus,dc,terms)
     local chance,severe=0,0
     for extra,p in pairs(dice(cache.dice,sides) or {[0]=1}) do
         local need=dc-bonus-extra
-        chance=chance+p*math.min(.95,math.max(.05,(21-need)/20))
+        chance=chance+p*math.min(skill and 1 or .95,math.max(skill and 0 or .05,(21-need)/20))
         severe=severe+p*math.min(.95,math.max(0,(need-10)/20))
     end
     return chance,severe

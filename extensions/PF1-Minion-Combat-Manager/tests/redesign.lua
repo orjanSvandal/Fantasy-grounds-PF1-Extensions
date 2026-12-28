@@ -18,7 +18,7 @@ Session={IsHost=true}
 DataCommon={isPFRPG=function() return true end}
 local db={}
 DB={findNode=function(id) return db[id] end,getPath=function(n) return n.id end,
-    getValue=function(n,k,d) if k=="sourcelink" then return "npc","" end; return n[k] or d end,
+    getValue=function(n,k,d) if n=="combattracker.round" then return 1 end; if k=="sourcelink" then return "npc","" end; return n[k] or d end,
     getChildList=function(n,k) return n[k] or {} end,setValue=function(n,k,_,v) n[k]=v end}
 ActorManager={resolveActor=function(n) return db[n] or n end,isPC=function() return false end,isRecordType=function() return true end}
 ActorHealthManager={isDyingOrDead=function() return false end,getHealthStatus=function() return "OK" end,isDyingOrDeadStatus=function() return false end}
@@ -193,6 +193,81 @@ n["mcm.tactics"]="Saved|damage=1|effective=3|kill=15|single=0|nearest=0|exposed=
 local legacy=f.resolve(n)
 assert(legacy.eff==75 and legacy.single==0 and legacy.policy==0 and not n["mcm.tactics"]:find("schema"))
 n["mcm.tactics"]=nil
+do
+    local prior=CombatManager2.parseAttackLine
+    local oldPC=ActorManager.isPC
+    local oldType=t.type
+    local calls=0
+    local original=PF1SkillChecks.execute
+    local penalty=0
+    PF1SkillChecks.execute=function(req,cb)
+        assert(req.skill=="Bluff" and req.modifier==penalty and req.dc==16 and not req.defense)
+        calls=calls+1
+        cb({status="resolved",success=true})
+        return function() end
+    end
+    local sheet={race="Human",["abilities.intelligence.score"]=12}
+    t.type=""
+    ActorManager.isPC=function(a) return a==t end
+    ActorManager.getCreatureNode=function() return sheet end
+    local function check(race,kind,int,mod)
+        sheet.race,sheet.creaturetype,sheet["abilities.intelligence.score"]=race,kind,int
+        local actor=MCMActor.target("x",MCMActor.read("a"))
+        assert(MCMSpecial.feintModifier(actor)==mod,race)
+    end
+    for _,race in ipairs({"Human","ELF","Dwarf","halfling","Gnome","Half-Elf","Half Orc","Orc","Goblin","Custom","", "Dragon Knight"}) do
+        check(race,"",12,0)
+    end
+    check("Human","Large Monstrous Humanoid",12,-4)
+    check("Dragon","Medium Humanoid (Human)",12,0)
+    check("Human","Undead (augmented humanoid)",12,-4)
+    check("Elephant","Animal",2,-8)
+    check("Human","Humanoid",1,-8)
+    check("Human","Humanoid",0,nil)
+    start()
+    assert(not find("Feint"))
+    MCMRun.cancel("test")
+    check("Human","",12,0)
+    n.feats=""
+    start()
+    assert(not find("Feint",1,true))
+    MCMRun.cancel("test")
+    rules.MCM_REPLACE="on"
+    CombatManager2.parseAttackLine=function(actor,line)
+        local weapons,damage,order=prior(actor,line)
+        if line=="swords" then
+            weapons[3]={label="dagger",modifier="-2",range="M",count=1}
+            damage[3]=damage[1]
+            order[1][3]=3
+        end
+        return weapons,damage,order
+    end
+    start()
+    local _,choice=find("Feint",3,true)
+    assert(choice and choice.special.cost=="replace")
+    assert(choice.special.bonus==14 and choice.special.onSuccess>choice.special.onFailure)
+    choose("Feint",3,true)
+    assert(#hits==2 and hits[1].attack.label:find("CA") and not hits[2].attack.label:find("CA"))
+    assert(#hits[1].damage.clauses==2 and #hits[2].damage.clauses==1)
+    check("Human","Outsider",13,-4)
+    penalty=-4
+    start()
+    choose("Feint",1,true)
+    assert(#hits==2)
+    check("Elephant","Animal",2,-8)
+    penalty=-8
+    start()
+    local single=choose("Feint")
+    assert(single.special.alone and #hits==0 and n["mcm.feint"]=="x" and calls==3)
+    n["mcm.feint"],n["mcm.feintUntil"]=nil,nil
+    n.feats="Improved Trip, Quick Dirty Trick, Improved Feint"
+    PF1SkillChecks.execute=original
+    CombatManager2.parseAttackLine=prior
+    rules.MCM_REPLACE="off"
+    t.type=oldType
+    ActorManager.isPC,ActorManager.getCreatureNode=oldPC,nil
+    print("PC race, explicit type, animal and mindless Feint, full and standard replacements and one-strike scope passed")
+end
 start()
 assert(not find("Grapple") and not find("Blind",2,true))
 local _,first=find("Trip",1,true)
@@ -593,7 +668,15 @@ do
     local blind={kind="Blind",cost="standard",slot=1}
     assert(MCMCMB.base(attacker,r,blind,{})==9)
     blind.cost,blind.slot="replace",2
-    assert(MCMCMB.base(attacker,r,blind,{replace=true})==10)
+    assert(MCMCMB.base(attacker,r,blind,{replace=true})==7)
+    local heavy={cmb=18,bab=6,dex=4,str=3,baseSize=-1,feats="weapon finesse, improved trip"}
+    MCMCMB.inspect(heavy)
+    assert(MCMCMB.base(heavy,r,trip,{replace=true})==15)
+    assert(MCMCMB.base(heavy,r,{kind="Maintain",maintain=true},{replace=true})==23)
+    heavy.cmb,heavy.feats=0,""
+    MCMCMB.inspect(heavy)
+    assert(MCMCMB.base(heavy,r,blind,{replace=true})==-5)
+    assert(MCMCMB.base(heavy,r,{kind="Grapple",cost="standard"},{replace=true})==0)
     attacker.feats="agile maneuvers, greater grapple, improved grapple"
     MCMCMB.inspect(attacker)
     assert(attacker.cmb==12 and attacker.cmbStat=="dexterity")
@@ -748,6 +831,9 @@ do
     local options={}
     OptionsManager.registerOptionData=function(opt) options[opt.sKey]=opt.tCustom.default end
     MCMSelector.onInit()
+    MCMEconomy.onInit()
+    assert(options.MCM_REPLACE=="on" and options.MCM_NO_PROVOKE=="off" and options.MCM_NOBACKFIRE=="off")
+    assert(rules.MCM_REPLACE=="off" and not MCMEconomy.options().replace)
     assert(options.MCM_RANDOM=="off" and options.MCM_RANDOM_PREFER=="off")
     assert(options.MCM_RANDOM_X=="3" and options.MCM_RANDOM_Y=="15" and options.MCM_RANDOM_Z=="25")
     local printed={maneuverText="cmb +9 (+13 trip); cmd 24 (28 vs. trip)",cmd=24,cmb=9,feats="improved trip, greater trip"}

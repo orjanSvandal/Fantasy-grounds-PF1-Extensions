@@ -15,7 +15,7 @@ local function collect(n,template,e)
     plan.pool,plan.inReach,plan.canHit,plan.families,plan.meleeCosts,plan.costs={},{},{},{},{},{}
     plan.self=MCMActor.target(n.id)
     plan.self.attacks=n.attacks
-    local parts={tostring(plan.rules.noProvoke),tostring(plan.rules.replace),tostring(plan.rules.noBackfire),tostring(n.cmb),tostring(n.str),tostring(n.dex),tostring(n.bluff),
+    local parts={tostring(plan.rules.noProvoke),tostring(plan.rules.replace),tostring(plan.rules.noBackfire),tostring(n.cmb),tostring(n.recordedCMB),tostring(n.bab),tostring(n.baseSize),tostring(n.str),tostring(n.dex),tostring(n.bluff),
         n.feintTarget or "",n.id,n.effectKey,n.rangedAbilities or "",n.maneuverText or "",tostring(n.disabled),tostring(n.hp),n.feats,tostring(n.power),tostring(n.speed),
         tostring(n.acrobatics),tostring(n.restricted),tostring(n.temporary),tostring(n.init),tostring(plan.self.ac),tostring(plan.self.sizeCategory),
         tostring(n.intelligence),n.sneak and n.sneak.count.."d"..n.sneak.sides or "",table.concat(plan.partners,",")}
@@ -38,7 +38,7 @@ local function collect(n,template,e)
         plan.ids[i]=t.id
         local node=DB.findNode(t.id)
         parts[#parts+1]=tostring(DB.getValue(node,"aoo",0)).."/"..tostring(DB.getValue(node,"aoomax",1))
-        for _,k in ipairs({"id","distance","sizeCategory","caster","maneuverText","intelligence","strength","dexterity","speed","feats","traits","bab","sense","wis","init","hp","ac","flat","touch","cmd","effectKey","uncanny","blindFight","conceal","noFlank","noPrecision","noCrit","dr","denied"}) do
+        for _,k in ipairs({"id","distance","sizeCategory","caster","maneuverText","creatureType","mindless","intelligence","strength","dexterity","speed","feats","traits","bab","sense","wis","init","hp","ac","flat","touch","cmd","effectKey","uncanny","blindFight","conceal","noFlank","noPrecision","noCrit","dr","denied"}) do
             parts[#parts+1]=tostring(t[k])
         end
     end

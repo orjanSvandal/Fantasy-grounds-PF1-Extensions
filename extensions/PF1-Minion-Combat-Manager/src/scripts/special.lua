@@ -148,6 +148,12 @@ function redundant(m,t)
     return false
 end
 
+function feintModifier(t)
+    if t.mindless or t.intelligence==0 then return end
+    if t.intelligence==1 or t.intelligence==2 then return -8 end
+    return t.creatureType=="other" and -4 or 0
+end
+
 function feintDC(t)
     local base=t.bab and t.wis and (t.bab+t.wis)
     if not base and not t.sense then return end
@@ -167,10 +173,16 @@ local function proposals(plan,a,t)
         if kind=="Feint" then
             m.dc=feintDC(t)
             if not m.dc then return end
-            m.modifier=(t.intelligence or 3)<=2 and -8 or traits:find("humanoid") and 0 or -4
-            m.bonus=n.bluff+m.modifier
-            m.extended=has(n,"greater feint") or cost=="replace" and has(n,"improved two-weapon feint")
+            m.modifier=feintModifier(t)
+            if not m.modifier then return end
+            if not plan.bluff then
+                local value,dice=MCMEffects.skill(n,"bluff","charisma")
+                plan.bluff={bonus=n.bluff+value,dice=dice}
+            end
+            m.bonus=plan.bluff.bonus+m.modifier
+            m.extended=has(n,"greater feint") or cost=="replace" and slot==1 and r.full and has(n,"improved two-weapon feint")
             m.shared=has(n,"greater feint")
+            if cost=="replace" and #r.steps==1 then m.alone=true end
         else
             local name=kind=="Blind" and "dirty trick" or kind=="Trip" and "trip" or "grapple"
             local improved=has(n,"improved "..name)
@@ -193,19 +205,26 @@ local function proposals(plan,a,t)
             m.greaterTrip=kind=="Trip" and has(n,"greater trip")
             m.backfire=kind=="Trip" and not plan.rules.noBackfire
         end
-        if kind=="Feint" then m.chance=prob(m.bonus,m.dc,true) end
+        if kind=="Feint" then m.chance=MCMStats.maneuverChance(plan.cache,m.bonus,m.dc,plan.bluff.dice,true) end
         list[#list+1]=m
     end
     if r.profiles[1].type=="melee" and n.bluff and PF1SkillChecks and PF1SkillChecks.apiVersion==1 and PF1SkillChecks.execute
-        and not t.denied and not c.Blinded and t.intelligence and t.intelligence>0 and not traits:find("mindless") then
+        and not t.denied and not c.Blinded and feintModifier(t) and n.feintTarget~=t.id then
         local improved=has(n,"improved feint") and n.state.full and not a.stand and a.movement~="normal"
-        offer("Feint",improved and "move" or "standard")
-        if has(n,"two-weapon feint") and r.full and #r.steps>1 and
-            (r.steps[2].attack.offhand or r.line:lower():find("off.hand") or r.profiles[1].name~=r.profiles[2].name) then
-            offer("Feint","replace",1)
+        if improved then offer("Feint","move") end
+        if plan.rules.replace then
+            for i,p in ipairs(r.profiles) do
+                if p.type=="melee" then offer("Feint","replace",i) end
+            end
+        else
+            if not improved then offer("Feint","standard") end
+            if has(n,"two-weapon feint") and r.full and #r.steps>1 and
+                (r.steps[2].attack.offhand or r.line:lower():find("off.hand") or r.profiles[1].name~=r.profiles[2].name) then
+                offer("Feint","replace",1)
+            end
         end
     end
-    if not n.cmb or not t.cmd or not MCMResolve.available() or traits:find("incorporeal") or traits:find("swarm") then return list end
+    if not n.cmb or plan.rules.replace and n.recordedCMB==nil or not t.cmd or not MCMResolve.available() or traits:find("incorporeal") or traits:find("swarm") then return list end
     local snapshot=MCMEffects.snapshot(plan.cache,n,t,r.profiles[1])
     if snapshot.conceal>0 or snapshot.immune.all then return list end
     local held=MCMResolve.held(n,t)

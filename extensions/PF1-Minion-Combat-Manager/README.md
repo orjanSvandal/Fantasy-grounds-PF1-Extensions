@@ -1,12 +1,12 @@
 # PF1 Minion Combat Manager
 
-Current version: 0.5.5
+Current version: 0.5.6
 
 Host automation for hostile PFRPG NPCs. This is a test build. Back up the campaign and run the [live checks](TESTING.md) before using it in play.
 
 ## Getting started
 
-Copy the compressed extensions from `dist/` to the Fantasy Grounds data folder under `extensions/`. Remove older copies. Enable PF1 Minion Combat Manager, Map & Geometry Manager 0.10.2, Auto Damage 1.6.4 and Trigger & Reaction Manager 0.1.16. Enable Skill Checks 1.6.1 for Acrobatics and Feint. See [dependencies and integration contracts](DEPENDENCIES.md).
+Copy the compressed extensions from `dist/` to the Fantasy Grounds data folder under `extensions/`. Remove older copies. Enable PF1 Minion Combat Manager, Map & Geometry Manager 0.10.3, Auto Damage 1.6.4 and Trigger & Reaction Manager 0.1.16. Enable Skill Checks 1.6.1 for Acrobatics and Feint. See [dependencies and integration contracts](DEPENDENCIES.md).
 
 Set Auto Damage on Hit to **Always** for unattended turns. **Ask** waits for decisions. **Off** disables automation. Open the square-grid map on the host, use feet and check geometry with `/mgstatus`. Refresh with `/mgrefresh` after door or toggleable wall edits. Use Trigger & Reaction Manager to configure actual reactions.
 
@@ -40,10 +40,10 @@ Legacy snapshots and custom templates are converted in memory. Check the route p
 
 The planner considers replacing a melee attack with Trip, using Dirty Trick to inflict Blinded, initiating Grapple against identified spellcasters, maintaining its own grapples, dealing grapple damage, pinning and using Bluff to Feint. These appear only with relevant statistics and supported native routines. Inspect the action cost and slot before selecting a recommendation. See the [provider notes](DEPENDENCIES.md) for reactions and the [acceptance checks](TESTING.md) before unattended play.
 
-Three independent campaign options under Minion Combat Manager default to Off.
+Use the campaign options under **Minion Combat Manager - Homebrew**. Existing saved values take precedence over defaults.
 
-* **Allow maneuvers in place of melee attacks** allows Dirty Trick and grapple initiation in ordinary melee slots. Trip already permits replacement. Feint follows its own feats. Grapple maintenance uses its own action.
-* **Ignore special maneuver failure consequences** suppresses reverse Trip on failure by ten. The original failed action still costs its slot. Ordinary opportunity attacks, failed maintenance and reaction processing continue.
+* **Maneuver and Feint replacements with Finesse CMB** defaults to On. This single switch preserves the existing MCM_REPLACE setting. Dirty Trick, grapple initiation and Bluff Feint can replace individual melee attacks. Trip already permits replacement. Weapon Finesse compares recorded CMB to BAB + Dexterity modifier + maneuver size for all CMB checks. Turn it off for standard PF1 substitutions. Improved Feint can still use the move action. Grapple maintenance uses its own action.
+* **Ignore special maneuver failure consequences** defaults to Off and suppresses reverse Trip on failure by ten. The original failed action still costs its slot. Ordinary opportunity attacks, failed maintenance and reaction processing continue.
 
 ## Checking Acrobatics
 
@@ -65,7 +65,7 @@ Use `/mcm acro on` for focused host console diagnostics and `/mcm acro off` to s
 
 The host queries CoreRPG effects with expiration disabled, passing the other actor and native attack filters. It combines ATK, DMG, AC, confirmation, typed bonuses, common conditions, concealment, immunities and simple DR or resistance with the printed attack. Queries and probability distributions are cached only for this plan. Live components get fresh eligibility checks. An unrelated DMG bonus no longer disables Sneak Attack.
 
-Cover reduces hit probability. For each category enabled for this attacker, Geo 0.10.2 owns native application. Native partial or ordinary cover subtracts 2 or 4 from attack. The defender only adds any excess effect cover beyond the roll tag. When automatic cover is disabled, Minion supplies the missing penalty unless a manual cover key is selected. Flanking, range penalties and firearm Touch AC each follow their own Geo option. Minion supplies only disabled categories on the freshly parsed step. Firearm Touch AC preserves Deadly Aim eligibility.
+Cover reduces hit probability. For each category enabled for this attacker, Geo 0.10.3 owns native application. Native partial or ordinary cover subtracts 2 or 4 from attack. The defender only adds any excess effect cover beyond the roll tag. When automatic cover is disabled, Minion supplies the missing penalty unless a manual cover key is selected. Flanking, range penalties and firearm Touch AC each follow their own Geo option. Minion supplies only disabled categories on the freshly parsed step. Firearm Touch AC preserves Deadly Aim eligibility.
 
 Power Attack and Deadly Aim require a recognized feat and positive BAB. The optional Power Words 2.3.0 expression is `1 + [SOURCE.BAB] // 4`. The same calculation works from the NPC BAB field alone. Every legal combination is scored before search and again at the returned position. Mindless enables applicable feats. The first native attack applies named one-round effects at the actor’s initiative. A mixed routine receives its common damage bonus through the effect and the component-specific remainder through fresh native damage clauses. The effects remain active on abort once an attack has started.
 
@@ -78,11 +78,11 @@ Power Attack and Deadly Aim require a recognized feat and positive BAB. The opti
 * Land movement assumes ordinary terrain when Geometry has no terrain data. Acrobatics excludes known difficult or unavailable terrain, observed movement restrictions and enemy-occupied spaces. Explicitly check armor, load, special terrain and conditions that the stat block omits. A missing skill, provider or verifiable AoO registration excludes that conditional option. Missing CMD gives a conservative 0% estimate. The provider still decides a selected check.
 * Bounded Geometry searches can be inconclusive. Stale routes, failed checks at the API level, interrupted actions, removed targets or NPC death return control to the GM. No partial attack retry. Missing door updates require a manual Geometry refresh.
 * Technical watchdogs need an asynchronous `Timer.start`. Movement allows 60 ticks without progress, other technical waits 120. Pauses and recognized prompts suspend accounting. Without timers, use `/mcm stop` for missing callbacks. Elapsed time never acknowledges an action.
-* Maneuvers currently require a native melee routine and usable CMB/CMD. The planner considers one intervention per routine. It can substitute Trip, Quick Dirty Trick at the first full-attack slot, Two-Weapon Feint or a permitted house-rule replacement. Improved Feint and Greater Grapple can use a move, Rapid Grappler can chain a swift damage attempt, and dropping an owned grapple is free. Direct attacks can use other native offensive feats. Arbitrary third-party action grants and simultaneous combinations of multiple optional feats are outside the supported data.
+* Maneuvers require a native melee routine. CMB checks require usable CMB/CMD. Feint uses Bluff and its own DC. The −4 penalty requires a known nonhumanoid type. INT 1–2 uses −8 instead. Confirmed mindless targets cannot be feinted. The planner considers one intervention per routine. It can substitute Trip, Quick Dirty Trick at the first full-attack slot, Two-Weapon Feint or a permitted house-rule replacement. Improved Feint and Greater Grapple can use a move, Rapid Grappler can chain a swift damage attempt, and dropping an owned grapple is free. Direct attacks can use other native offensive feats. Arbitrary third-party action grants and simultaneous combinations of multiple optional feats are outside the supported data.
 * Grapples are tracked for pairs initiated here. Damage uses a recognized light, dagger, natural or unarmed attack. Check hand availability, size categories sharing a footprint, additional legs, airborne or unusual bodies, spell levels, special senses and printed maneuver-specific bonuses. Remove a Dirty Trick condition manually if the target spends an action removing it. The planner estimates this choice. Ordinary external inputs cannot establish all these facts.
 * Configure the matching TRM opportunity presets for movement, ranged attacks and standing up. Provoking maneuvers and Greater Trip still need explicit registrations. Review [missing contracts](DEPENDENCIES.md#missing-public-contracts) before using these mechanics. Verify any interrupted native action before continuing manually.
 
-## Maneuvers and opportunity attacks in 0.5.5
+## Maneuvers and opportunity attacks in 0.5.6
 
 In Semi-automatic use **Maneuvers** to inspect eligible sequences from all returned positions, including groups below the recommendation limit. Expand groups to see individual replacements. **Recommendations** returns to the normal ranking. **More choices** can search further. Strict movement restrictions, risk ceilings and the selected template still apply. Utility profiles include Moderate, High and Rogue. The raw and nearest profiles retain their strict policies. Sneak Attack affects the potential payoff. Same-turn Feint plus attack requires a legal cost such as Improved Feint or Two-Weapon Feint.
 
@@ -90,7 +90,7 @@ In Semi-automatic use **Maneuvers** to inspect eligible sequences from all retur
 
 For ranged weapons the planner checks Geo reach at the projected firing position for each component, independently of movement. It respects exhausted CT resources, reaction restrictions and Point-Blank Master with a matching weapon in parentheses. Other unstructured exceptions need GM review. See DEPENDENCIES.md for reaction registration.
 
-## Host controls in 0.5.5
+## Host controls in 0.5.6
 
 INT 1–2 defaults to Animal. Absent INT defaults to Mindless. Individual and type settings take precedence. Use the Tactics reset controls to remove a saved assignment. Semi-automatic and Automatic advance past incapacitated actors before planning, even without a token. An entire cycle of skipped actors stops on the first repeated actor to avoid a runaway round loop. Manual mode stays manual. A staggered or disabled actor retains a limited turn. Diehard and ordinary Ferocity permit limited actions below zero unless dead or explicitly incapacitated. Limited-use Orc Ferocity needs an explicit active Ferocity condition. Manage self-damage and limited uses manually.
 

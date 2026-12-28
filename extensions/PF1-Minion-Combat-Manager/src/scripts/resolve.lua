@@ -83,7 +83,7 @@ end
 
 function dispatch(e,n,t,m,callback)
     if m.kind=="Feint" then
-        assert(MCMSpecial.feintDC(t)==m.dc and n.bluff,"Feint data changed")
+        assert(MCMSpecial.feintDC(t)==m.dc and MCMSpecial.feintModifier(t)==m.modifier and n.bluff,"Feint data changed")
         local done=false
         local stop=PF1SkillChecks.execute({source=n.native,target=t.native,skill="Bluff",dc=m.dc,
             modifier=m.modifier,opposed=false},function(result)
@@ -97,9 +97,9 @@ function dispatch(e,n,t,m,callback)
     if m.kind=="Grapple" then assert(t.caster and not t.state.bound and not n.state.bound,"Invalid grapple") end
     local ref,_,s=MCMPlan.recheck(n,e.action)
     local base,stat=MCMCMB.base(n,ref,m,MCMEconomy.options())
-    assert(base==m.bonus and stat==m.stat,"Maneuver modifiers changed")
+    MCMTurn.log(e,"Native CMB",m.kind.." base="..base.." stat="..stat.." planned="..m.bonus)
     local fx=MCMEffects.snapshot({},n,t,{type="melee"})
-    -- Geo 0.9.1's automatic modifier hook explicitly handles sType
+    -- Geo 0.10.3's automatic modifier hook explicitly handles sType
     -- "attack" only. Native CMB uses "grapple".
     local mod=base+(s[m.slot].flank and not fx.noFlank and 2 or 0)-math.max(0,s[m.slot].cover-fx.cover)
     -- The ruleset reads the generic CT/sheet CMD, not printed exceptions.
@@ -127,7 +127,10 @@ function apply(e,n,t,m,result,callback)
     elseif m.kind=="Feint" then
         a.feinted,a.extended=true,m.extended
         if m.shared then add(t,"@CA",n,1) end
-        if m.alone then set(n.id,"feint",t.id) end
+        if m.alone and not m.shared then
+            set(n.id,"feint",t.id)
+            set(n.id,"feintUntil",tostring(DB.getValue("combattracker.round",0)+1))
+        end
     elseif m.kind=="Grapple" then
         set(n.id,"holding",t.id)
         set(n.id,"grip",add(n,"Grappled",n))
@@ -146,8 +149,9 @@ end
 function start(n,a)
     local id=field(n.id,"feint")
     if id~="" then
-        if id==a.target and a.attack and a.attack.hasMelee then a.feinted=true end
+        if n.feintTarget==id and id==a.target and a.attack and a.attack.hasMelee then a.feinted=true end
         set(n.id,"feint")
+        set(n.id,"feintUntil")
     end
     if not (a.special and a.special.maintain) and field(n.id,"holding")~="" then release(n) end
 end
