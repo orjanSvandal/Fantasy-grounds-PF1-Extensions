@@ -1,0 +1,48 @@
+local root="extensions/PF1-Auto-Damage/"
+local api={}
+setfenv(assert(loadfile(root.."src/scripts/mechanics.lua")),setmetatable(api,{__index=_G}))()
+local f={noPrecision=false,conceal=0,haste=true,represented={haste={attack=1}}}
+local input={ruleset="PFRPG",actor={bab=11,requested={powerAttack=true,deadlyAim=true}},
+    attack={mode="melee"},facts=f,routine={full=true},geometry={flanking=true,hypothetical=true},
+    sneakAttack={requested=true,available=true,dice={count=2,sides=6}},damage={clauses={{dmgtype="piercing"}}}}
+for _,row in ipairs({{"greatsword",1.5,1.5,9},{"primary",1,1,6},{"secondary",.5,.5,3},{"offhand",1,.5,3}}) do
+    input.attack.role,input.attack.abilityMultiplier,input.attack.powerAttackMultiplier=row[1],row[2],row[3]
+    local r=api.evaluate(input)
+    assert(r.attack.modifier==-3 and r.damage.modifier==row[4] and r.damage.precision.mult==1)
+end
+local function eligible() return api.evaluate(input).damage.precision~=nil end
+input.geometry.flanking=false
+assert(not eligible())
+f.denied=true
+assert(eligible())
+input.attack.mode="ranged"
+assert(not eligible() and api.evaluate(input).damage.modifier==6)
+input.geometry.distance=30
+assert(eligible())
+input.geometry.distance=31
+assert(not eligible())
+input.sneakAttack.maxRange=60
+assert(eligible())
+for _,k in ipairs({"noPrecision","precision","conceal"}) do
+    local old=f[k]; f[k]=k=="conceal" and .2 or true; assert(not eligible()); f[k]=old
+end
+input.damage.clauses[2]={dice={"d6"}}
+assert(not eligible())
+input.damage.clauses[2]=nil
+assert(#api.evaluateRoutine(input).grants==1)
+input.routine.full=false
+assert(#api.evaluateRoutine(input).grants==0)
+input.attack.mode="melee"
+input.attack.powerAttackMultiplier=1.5
+EffectManager={hasTextOrTag=function(_,tag,opt) assert(opt.bIgnoreExpire); return tag=="Power Attack" end}
+EffectQueryManager={getEffectsDataByTag=function(_,tag,opt)
+    assert(opt.bIgnoreExpire)
+    return {{nActive=1,sLabel="Power Attack; ATK: -3 melee; DMG: 3 melee"}}
+end}
+input.facts=api.snapshot({},nil,{mode="melee"})
+local r=api.evaluate(input)
+assert(r.attack.modifier==0 and r.damage.modifier==6)
+assert(input.damage.clauses[1].mult==nil and input.facts.represented.powerAttack.damage==3)
+input.ruleset="3.5E"
+assert(not api.evaluate(input))
+print("Shared mechanics: mixed roles, Double Slice, precision, range, Haste and Minion effects passed")

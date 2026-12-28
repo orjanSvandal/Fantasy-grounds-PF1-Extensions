@@ -1,0 +1,183 @@
+-- Host or local read-only adapter. Only snapshot touches FG. Evaluation
+-- accepts detached facts so a planner can reuse them at many positions.
+version = 1
+local ordered = ipairs or function(t) return PF1AutoDamageRecords.ordered(t) end
+
+local function nativeContributions(source, filter, facts)
+    local q = EffectQueryManager
+    if not q or not q.getEffectsDataByTag then return end
+    -- Only attribute a simple labelled pair. A matching number on an
+    -- unrelated effect isn't evidence of a feat.
+    for _, tag in ordered({"ATK","DMG"}) do
+        for _, effect in ordered(q.getEffectsDataByTag(source, tag, filter)) do
+            local label = (effect.sLabel or ""):lower()
+            local key = label:match("^power%s*attack%s*;") and "powerAttack"
+                or label:match("^deadly%s*aim%s*;") and "deadlyAim"
+                or label:match("^haste%s*;") and "haste"
+            if key and effect.nActive == 1 then
+                local item = facts.represented[key] or {}
+                facts.represented[key] = item
+                local field = tag == "ATK" and "attack" or "damage"
+                local raw = label:match(";%s*" .. tag:lower() .. ":%s*([^;]+)")
+                local amount = raw and tonumber(raw:match("^([+-]?%d+)%s*[%a%s]*$"))
+                if item[field] or not amount or label:find(";%s*ift?%s*:") then item.ambiguous = true end
+                item[field] = amount
+            end
+        end
+    end
+end
+
+function snapshot(source, target, opt)
+    opt = opt or {}
+    local q = EffectManager
+    if not source or not q or not q.hasTextOrTag then return nil, "missing_effect_queries" end
+    local melee = opt.mode == "melee"
+    local filter = ActionCore and ActionCore.buildEffectFilter and ActionCore.buildEffectFilter({sRange=melee and "M" or "R"})
+        or {melee and "melee" or "ranged","weapon"}
+    local a = {bIgnoreExpire=true,rTarget=target,tFilter=filter,tActionTags=opt.tags}
+    local b = {bIgnoreExpire=true,rTarget=source,tFilter=filter,tActionTags=opt.tags}
+    local function has(tag) return q.hasTextOrTag(source,tag,a) end
+    local f = {powerAttack=has("POWERATTACK") or has("Power Attack"),
+        deadlyAim=has("DEADLYAIM") or has("Deadly Aim"),
+        haste=has("Haste") or has("PF1ADHASTE"), represented={}}
+    nativeContributions(source,a,f)
+    if not target or not opt.precision then return f end
+    if not q.getBonusData or not q.getCompsDataByTag or not q.hasCondition or not q.getMaxMod then return f end
+    local function dst(tag) return q.hasTextOrTag(target,tag,b) end
+    local function condition(name) return q.hasCondition(target,name,b) end
+    local function src(name) return q.hasCondition(source,name,a) end
+    local function ability(name)
+        return dst(name) or (ActorManager35E and ActorManager35E.hasSpecialAbility and ActorManager35E.hasSpecialAbility(target,name))
+    end
+    local blind = condition("Blinded")
+    local blindFight = ActorManager35E and ActorManager35E.hasFeat and ActorManager35E.hasFeat(target,"Blind-Fight")
+    local unseen = (src("Invisible") or blind) and not (melee and blindFight)
+    f.noFlank = ability("Improved Uncanny Dodge") or ability("Cannot be flanked") or false
+    local uncanny = ability("Uncanny Dodge") or ability("Improved Uncanny Dodge")
+    f.denied = condition("Stunned") or condition("Cowering") or blind or condition("Pinned")
+        or condition("Running") or condition("Climbing") or dst("@CA") or has("CA")
+        or (not uncanny and (unseen or condition("Flat-Footed") or condition("Flatfooted"))) or false
+    local key = ModifierManager and ModifierManager.getKey
+    f.conceal = math.max((q.getMaxMod(target,"VCONC",b) or 0)/100,(q.getMaxMod(source,"@VCONC",a) or 0)/100,
+        (dst("TCONC") or condition("Invisible") or src("Blinded") or dst("Displacement") or key and key("DEF_TCONC")) and .5
+        or (dst("CONC") or dst("Blur") or key and key("DEF_CONC")) and .2 or 0)
+    f.noPrecision = ability("Fortification") or ability("Immune to precision") or false
+    for _,comp in ordered(q.getCompsDataByTag(target,"IMMUNE",b)) do
+        for _,kind in ordered(comp.remainder or {}) do
+            if kind:lower()=="precision" or kind:lower()=="all" then f.noPrecision=true end
+        end
+    end
+    for _,data in ordered({q.getBonusData(source,"DMG",a), q.getBonusData(target,"@DMG",b)}) do
+        for kind in pairs(data) do if kind:find("precision") then f.precision=true end end
+    end
+    if EffectQueryManager and EffectQueryManager.getEffectsDataByTag then
+        for _,e in ordered(EffectQueryManager.getEffectsDataByTag(source,"DMG",a)) do
+            if e.nActive==1 and e.sLabel:lower():match("sneak attack[^;]*;%s*dmg:") then f.precision=true end
+        end
+    end
+    return f
+end
+
+local function reject(item,reason,status)
+    item.status,item.reason,item.eligible = status or "ineligible",reason,false
+    return item
+end
+
+local function precision(input, f, attack)
+    local s, g, dmg = input.sneakAttack or {}, input.geometry or {}, input.damage or {}
+    local item = {scope="hit",active=false}
+    if not s.requested or not s.available or dmg.precisionApplicable==false then return reject(item,"disabled") end
+    local dice = s.dice
+    if not dice or not tonumber(dice.count) or not tonumber(dice.sides) or dice.count%1~=0 or dice.sides%1~=0
+        or dice.count<1 or dice.count>50 or dice.sides<2 or dice.sides>100 then return reject(item,"missing_dice","unknown") end
+    if f.noPrecision then return reject(item,"precision_immunity") end
+    if (f.conceal or 0)>0 then return reject(item,"concealment") end
+    if f.noPrecision==nil or f.conceal==nil then return reject(item,"missing_defenses","unknown") end
+    local ranged = attack.mode=="ranged"
+    if ranged then
+        if g.distance==nil or g.freshness and g.freshness~="valid" then return reject(item,"unknown_distance","unknown") end
+        if g.distance>(s.maxRange or 30) then return reject(item,"out_of_range") end
+    end
+    if not (s.manual or f.denied or g.denied) then
+        if not ranged and (g.flanking==nil or g.freshness and g.freshness~="valid") then return reject(item,"missing_geometry","unknown") end
+        if ranged or not g.flanking or f.noFlank or g.noFlank then return reject(item,"no_opening") end
+    end
+    local clauses = dmg.clauses or {}
+    local base = clauses[dmg.base or 1]
+    if not base or f.precision or dmg.existingPrecision or dmg.ambiguousPrecision then
+        return reject(item,"ambiguous_precision","ambiguous")
+    end
+    local kind = base.dmgtype or ""
+    for _,clause in ordered(clauses) do
+        local k = (clause.dmgtype or ""):lower()
+        if k:find("precision") or clause~=base and #(clause.dice or {})>0 and (k=="" or k==kind:lower()) then
+            return reject(item,"ambiguous_precision","ambiguous")
+        end
+    end
+    local terms = {}
+    for i=1,dice.count do terms[i]="d"..dice.sides end
+    item.clause={dice=terms,modifier=0,mult=1,dmgtype=(kind~="" and kind.."," or "").."precision"}
+    item.status,item.active,item.eligible="eligible",true,true
+    return item
+end
+
+local function haste(f)
+    local represented = (f.represented or {}).haste or {}
+    local item = {active=f.haste==true,scope="routine",attack=f.haste and 1 or 0,
+        representedAttack=represented.attack or 0}
+    item.additionalAttackModifier = item.active and not represented.attack and not represented.ambiguous and 1 or 0
+    return item
+end
+
+function evaluateRoutine(input)
+    if input.ruleset~="PFRPG" then return nil,"unsupported_ruleset" end
+    local h = haste(input.facts or {})
+    local grants = {}
+    if h.active and input.routine and input.routine.full then
+        grants[1]={key="haste",group="haste-equivalent",count=1,scope="routine",
+            fullAttackOnly=true,highestAttackBonus=true,duplicateFirstOnlyRows=false}
+    end
+    return {haste=h,grants=grants}
+end
+
+local function feat(input,key,mode)
+    local a, actor, f = input.attack,input.actor or {},input.facts or {}
+    local request = (actor.requested or {})[key]
+    if request==nil then request=f[key] end
+    local item = {requested=request==true,available=(actor.available or {})[key],active=false,scope="attack"}
+    if a.mode~=mode or a[key.."Applicable"]==false or a.touch and not a.firearm then return reject(item,"not_applicable") end
+    if not request or item.available==false then return reject(item,"disabled") end
+    local bab = actor.bab
+    if type(bab)~="number" or bab%1~=0 or bab<1 then return reject(item,"missing_bab","unknown") end
+    local scale = mode=="ranged" and 1 or a.powerAttackMultiplier
+    local p = 1+math.floor(bab/4)
+    if type(scale)~="number" or scale<0 or scale>10 or (2*p*scale)%1~=0 then
+        return reject(item,"invalid_multiplier","unknown")
+    end
+    local rep = (f.represented or {})[key] or {}
+    if rep.ambiguous then return reject(item,"conflicting_effect","ambiguous") end
+    item.status,item.active,item.eligible="eligible",true,true
+    item.attack,item.damage,item.multiplier=-p,2*p*scale,scale
+    item.representedAttack,item.representedDamage=rep.attack or 0,rep.damage or 0
+    return item
+end
+
+function evaluate(input)
+    if input.ruleset~="PFRPG" then return nil,"unsupported_ruleset" end
+    local a,f = input.attack or {},input.facts or {}
+    if a.mode~="melee" and a.mode~="ranged" then return nil,"missing_attack_mode" end
+    local h = haste(f)
+    local m = {haste=h,powerAttack=feat(input,"powerAttack","melee"),
+        deadlyAim=feat(input,"deadlyAim","ranged"),sneakAttack=precision(input,f,a)}
+    local result = {attack={modifier=h.additionalAttackModifier},damage={modifier=0,precision=m.sneakAttack.clause},
+        mechanics=m,missing={},warnings={}}
+    for _,item in ordered({m.powerAttack,m.deadlyAim,m.sneakAttack}) do
+        if item.status=="unknown" then table.insert(result.missing,item.reason)
+        elseif item.status=="ambiguous" then table.insert(result.warnings,item.reason)
+        elseif item.active and item.attack then
+            result.attack.modifier=result.attack.modifier+item.attack-item.representedAttack
+            result.damage.modifier=result.damage.modifier+item.damage-item.representedDamage
+        end
+    end
+    return result
+end
