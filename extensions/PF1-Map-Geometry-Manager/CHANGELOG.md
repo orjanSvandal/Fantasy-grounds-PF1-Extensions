@@ -1,5 +1,9 @@
 # Map & Geometry Manager changelog
 
+## 0.10.3
+
+- Default automatic cover, flanking, range penalties and firearm touch attacks to All. Keep saved campaign values.
+
 ## 0.10.2
 
 - Keep both members of a mounted pair in `traceMovement` so a personal exemption cannot hide the partner's exposure.

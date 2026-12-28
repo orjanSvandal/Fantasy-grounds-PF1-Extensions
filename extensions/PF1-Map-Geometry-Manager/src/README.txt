@@ -1,4 +1,4 @@
-PF1 Map & Geometry Manager 0.10.2
+PF1 Map & Geometry Manager 0.10.3
 PFRPG and 3.5E tabletop test build
 
 Optional Trigger & Reaction Manager State v1
@@ -16,7 +16,7 @@ Dismount before disabling Geo to restore independent space.
 
 GM campaign options under Map & Geometry Manager
 Automatic Cover, Automatic Flanking, Automatic Range Penalties and Automatic
-Firearm Touch Attacks default to None. Filter by attacker faction.
+Firearm Touch Attacks default to All. Filter by attacker faction.
 PF1 range costs 2 per extra increment or 1 with Far Shot. Early firearms use
 Touch AC for one increment and advanced firearms for five. Check range warnings.
 Leave range penalties off for controllers that already include them.

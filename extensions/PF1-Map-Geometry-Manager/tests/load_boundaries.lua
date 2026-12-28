@@ -70,7 +70,7 @@ local function check(system,host,late,network,chain)
     w.ActionsManager={getModHandler=function(key) assert(key=="attack"); return handler end,
         registerModHandler=function(key,f) assert(key=="attack"); handler=f end,actionRoll=original}
     w.OptionsManager={registerOptionData=function(o)
-        assert(not opts[o.sKey] and o.bLocal==false and o.tCustom.default=="none")
+        assert(not opts[o.sKey] and o.bLocal==false and o.tCustom.default=="all")
         opts[o.sKey]=true
     end,registerCallback=record(events),getOption=function() return "none" end}
     w.Comm={registerSlashHandler=record(cmd),deliverOOBMessage=noop,addChatMessage=noop}

@@ -553,7 +553,7 @@ assert(geo.unregisterAttackEligibility(key))
 
 ### Resolution and stacking
 
-1. The GM controls `PF1MG_COVER`, `PF1MG_FLANK`, `PF1MG_RANGE` and `PF1MG_FIREARM` under Map & Geometry Manager. Values none, all, foe and friend refer to the attacker. Only all includes neutral. All default to none.
+1. The GM controls `PF1MG_COVER`, `PF1MG_FLANK`, `PF1MG_RANGE` and `PF1MG_FIREARM` under Map & Geometry Manager. Values none, all, foe and friend refer to the attacker. Only all includes neutral. All four default to all unless the campaign stores a value.
 2. CoreRPG normally targets attacks individually. For an owned PC the client requests host decisions for visible CT pairs before the original actionRoll locks modifiers. The host checks current source record, ownership for reply routing, visibility and supplied token positions. A private reply carries only the cover key, flank flag, range penalty, out-of-range flag and touch decision per pair. No maps, partners, blocker identities or raw evaluations are returned. A bonus or penalty can itself imply that a circumstance exists. OOB lacks an authenticated sender parameter. Replies go only to the sheet owner. The rolling client rechecks token positions. Manual controls are read at native dispatch time, so leave them unchanged while waiting.
 3. Geo wraps the registered attack **modifier** callback. It calls the previous handler once with the appropriate native boolean key, releasing only a key Geo added. Identical manual selections use that same boolean. A different manual cover selection wins to preserve mutual exclusion. The native 3.5E handler inherited by PFRPG uses DEF_PCOVER for partial and DEF_COVER for ordinary cover, including the respective soft grades. DEF_SCOVER means superior cover. No soft-only button exists. The ruleset emits its own cover tag and adjusts the roll by −2 or −4. Native defender cover effects account for that tag. Geo adds [Auto Cover] for its own selection. Total cover only warns in GM chat.
 4. Neither reference has a flanking key. ATT_CA is combat advantage and changes defence. Geo uses CoreRPG's roll modifier helper for the approved [Flanke +2] melee bonus. It never edits the actor's base bonus or writes temporary effects. Arbitrary numeric modifiers and ATK effects cannot be identified as flanking and can stack.
@@ -612,7 +612,7 @@ Initiative Nanny is optional. Geo recognizes the [CombatManagerTF implementation
 
 ## Spatial State Change v1
 
-Geo 0.10.2 is an optional producer for [Trigger Manager State v1](../PF1-Trigger-Reaction-Manager/STATE.md). Geo registers picker metadata with TRState on each peer. Only the host evaluates positions and publishes. No State service is required for existing Geo APIs. Power Words 2.2 historical conditions are optional.
+Geo 0.10.3 is an optional producer for [Trigger Manager State v1](../PF1-Trigger-Reaction-Manager/STATE.md). Geo registers picker metadata with TRState on each peer. Only the host evaluates positions and publishes. No State service is required for existing Geo APIs. Power Words 2.2 historical conditions are optional.
 
 | Category | Properties | Timing |
 | --- | --- | --- |

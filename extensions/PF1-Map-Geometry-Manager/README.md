@@ -1,12 +1,12 @@
 # Map & Geometry Manager
 
-Current version: 0.10.2
+Current version: 0.10.3
 
 A standalone **PFRPG and 3.5E** extension for Fantasy Grounds Unity. Test candidate for square-grid play. It provides a host geometry service, PC reach settings, local map highlights and movement previews. The GM can explicitly execute a previewed route. Host extensions can also supply a route. The controller handles actions, attack rolls and reaction eligibility.
 
 [Public API](API.md) · [Teleportation](TELEPORT.md) · [Design and measurements](DESIGN.md) · [Tabletop test plan](TESTING.md) · [Changes](CHANGELOG.md)
 
-### Testing 0.10.2
+### Testing 0.10.3
 
 This build consolidates how Geo reads PFRPG and 3.5E character and tracker values. Mounted movement traces now report both members when one has a movement exemption. Keep just one version of the extension installed. Verify the Combat tab, NPC Mount button, weapon editor, GM map refresh and native attacks on both peers using the [startup checklist](TESTING.md#startup-isolation). Existing campaign settings need no conversion. CoreRPG and 5E are still excluded from the launcher.
 
@@ -25,7 +25,7 @@ With Trigger & Reaction Manager State v1, guided movement can pause before or af
 
 ## Automatic attack modifiers
 
-In campaign options under **Map & Geometry Manager**, the GM can independently set **Automatic Cover**, **Automatic Flanking**, **Automatic Range Penalties** and **Automatic Firearm Touch Attacks** to **None** (default), **All**, **Enemy Only** (foe) or **Ally Only** (friend). The attacker's Combat Tracker faction selects the rule, regardless of PC or NPC. Neutral attackers qualify only under All.
+In campaign options under **Map & Geometry Manager**, the GM can independently set **Automatic Cover**, **Automatic Flanking**, **Automatic Range Penalties** and **Automatic Firearm Touch Attacks** to **None**, **All** (default), **Enemy Only** (foe) or **Ally Only** (friend). The attacker's Combat Tracker faction selects the rule, regardless of PC or NPC. Neutral attackers qualify only under All.
 
 Use a linked attacker and a visible target on the same open GM map. Refresh Map Geometry after wall or door edits. Partial cover uses the native partial button. Ordinary cover uses the native Cover button. Creature screens use the same two grades as walls. A different manual cover choice takes priority. Total cover warns the GM and leaves the attack running. Eligible melee attacks show **[Flanke +2]**. Neither ruleset has a native flanking preset. Avoid adding another numerical +2 manually.
 

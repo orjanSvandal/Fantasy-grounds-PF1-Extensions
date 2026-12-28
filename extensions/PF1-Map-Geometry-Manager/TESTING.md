@@ -16,7 +16,7 @@ The startup test simulates both peers with normal and late session identity, mis
 
 Live checks for both supported rulesets, using a disposable campaign and an existing campaign copy
 
-1. Start the GM then join as a player. Verify one chat announcement and all four automatic options with saved values intact. On a fresh campaign they default to None.
+1. Start the GM then join as a player. Verify one chat announcement and all four automatic options with saved values intact. On a fresh campaign they default to All.
 2. Check PC Reach, profile and Mount, NPC Mount, weapon Clear shot and its distance fields. Verify the GM alone sees Refresh Map Geometry. Check the log for missing classes, templates and anchors.
 3. Try a GM and player attack with options disabled, then enable cover. Verify one native modifier for a covered target, a clear second target, and a critical confirmation. Repeat with Trigger Manager and Auto Damage.
 4. Reload with an open map, reconnect and test hover, `/mgrefresh`, a guided move, and one State reaction. Verify single delivery and normal native reach for unmanaged tokens.
@@ -27,7 +27,7 @@ Run `lua5.1 extensions/PF1-Map-Geometry-Manager/tests/actor_data.lua` from the r
 
 ## Setup and first ten minutes
 
-1. Enable only **PF1 Map & Geometry Manager**. Check that `PF1 Map & Geometry Manager v0.10.2 loaded.` appears once and there is no MGGrid initialization error. Repeat with all eight PF1 extensions selected. Open a 30 by 30 square grid, five feet per square. Make a second map with a different offset. Put two friendly PCs and one hostile NPC on the first from the CT. Check /mgstatus and /mghelp.
+1. Enable only **PF1 Map & Geometry Manager**. Check that `PF1 Map & Geometry Manager v0.10.3 loaded.` appears once and there is no MGGrid initialization error. Repeat with all eight PF1 extensions selected. Open a 30 by 30 square grid, five feet per square. Make a second map with a different offset. Put two friendly PCs and one hostile NPC on the first from the CT. Check /mgstatus and /mghelp.
 2. Give a player ownership of one PC. Connect a second observer without ownership. Compare the Combat tab with an unmodified sheet, looking for clipping, overlap or broken attack fields. Try narrow and expanded windows, alternate themes and UI scaling. Check the Reach editor opens and closes, Enable Reach starts checked, and profile 1 defaults to CT reach.
 3. Hover a Medium PC on open ground before selecting an overlay. Expect eight mint squares at 5 feet and no second native reach ring. Drag one square and check immediate geometry. With 20 feet of reach or a Large PC, a timer host should show gold until one second after the last move. Repeat moves less than a second apart. Expect immediate geometry on timerless hosts. Without live walls expect cyan for saved walls or gold if neither source works. Check independent updates with /mgoverlay all.
 4. Set profile 2 to Base + value, value 5, minimum 10. Toggle on the sheet and check a 10-foot band without adjacent cells. Try Static 15, then minimum 20 for a valid empty result. Change native CT reach and space. Check default and modified profiles follow CT reach while static stays fixed. Disable reach and verify /mgdistance still works. Save, restart and reconnect to verify persistence and synchronization.
@@ -183,7 +183,7 @@ On a clear five-foot grid place a Medium attacker at (1,1), a friendly screen at
 
 Repeat on PFRPG and 3.5E with a GM, an owning player and an observer. Record versions, load order, roll descriptions, totals, target AC, result and linked damage count. Use manual dice with a fixed noncritical result first.
 
-1. Start without other extensions. Verify both settings default to None and cannot be set by players. Compare a PC and a manually operated NPC with Geo disabled. Try melee and ranged from host and owner. Check that other preset buttons and manual stack entries behave identically.
+1. Start without other extensions. Verify both settings default to All and cannot be set by players. Compare a PC and a manually operated NPC with Geo disabled. Try melee and ranged from host and owner. Check that other preset buttons and manual stack entries behave identically.
 2. Set each option separately to None, All, Enemy Only and Ally Only, then enable both. Switch CT factions without changing actor type. Only the attacking faction should matter. Check neutral under All and under the faction filters.
 3. With a fixed target and attack, confirm cover via `/mgcover melee` or `/mgcover ranged`. Test clear, partial, wall cover, an intervening creature and a solid barrier. Refresh after edits. Compare manual-only, automatic-only and both with identical buttons. Expect 0, −2, −4, −2 or −4 depending on the screen, and GM-only warning respectively. Repeat with PCOVER, COVER and SCOVER effects, superior manual cover and unrelated modifiers. Confirm the same native totals and no second penalty.
 4. Use opposite allies, a displaced partner, a wall-blocked partner and a dying partner. Repeat with a Large defender and a reach weapon with minimum reach. Compare +2 on qualified melee attacks to a manual numeric +2 baseline, then check ranged receives none. Test existing ATK effects separately. A separate numeric +2 can stack.

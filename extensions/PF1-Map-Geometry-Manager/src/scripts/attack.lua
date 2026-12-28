@@ -11,7 +11,7 @@ local function registerOptions()
         [rangeOption]="Automatic Range Penalties",[touchOption]="Automatic Firearm Touch Attacks"}) do
         OptionsManager.registerOptionData({sKey=key,sGroup="Map & Geometry Manager",sLabel=label,
             bLocal=false,sType="option_entry_cycler",
-            tCustom={labels="None|All|Enemy Only|Ally Only",values="none|all|foe|friend",default="none"}})
+            tCustom={labels="None|All|Enemy Only|Ally Only",values="none|all|foe|friend",default="all"}})
     end
     optionsRegistered=true
 end

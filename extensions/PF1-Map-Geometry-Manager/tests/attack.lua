@@ -65,6 +65,11 @@ local function run(s,b,range,key)
     return r
 end
 local function config(c,f) opts.PF1MG_COVER,opts.PF1MG_FLANK=c,f end
+assert(opts.PF1MG_COVER=="all" and opts.PF1MG_FLANK=="all")
+assert(opts.PF1MG_RANGE=="all" and opts.PF1MG_FIREARM=="all")
+assert(MGAttack.active() and run(a,t,"M").nMod==12)
+config("none","none")
+opts.PF1MG_RANGE,opts.PF1MG_FIREARM="none","none"
 assert(not MGAttack.active() and run(a,t,"M").nMod==10)
 local function query(opt) return assert(A.attackEligibility(a,t,opt or {type="melee"})) end
 assert(query().effective.flanking)
