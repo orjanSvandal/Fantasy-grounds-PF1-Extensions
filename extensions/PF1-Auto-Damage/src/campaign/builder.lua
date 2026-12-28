@@ -116,12 +116,9 @@ function navigate(op)
             local _,msg=PF1AutoDamageBuilder.request(sheet,selected[1])
             return status.setValue(msg)
         end
-        local line=1
-        if level>1 then
-            local attacks=PF1AutoDamageBuilder.rows(selected[1],"components")
-            for j=1,#attacks do if DB.getPath(attacks[j])==DB.getPath(selected[2]) then line=j end end
-        end
-        return status.setValue("Saved. Base preview before effects: "..table.concat(preview,"   |   ",line,math.min(#preview,line+2)))
+        local w=Interface.openWindow("pf1ad_summary","")
+        if w then w.summary.setValue(DB.getValue(selected[1],"name","Routine").."  /  Before effects\n\n"..table.concat(preview,"\n\n")) end
+        return status.setValue("Saved. Preview excludes active effects and target-specific modifiers.")
     elseif op=="back" then level=level-1
     elseif op=="deeper" and i then
         level=level+1

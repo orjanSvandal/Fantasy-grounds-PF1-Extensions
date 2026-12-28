@@ -41,6 +41,37 @@ function attack(source,step)
     return a
 end
 
+-- Show only values available before selecting a target. Do not roll, query
+-- consumable bonuses or change the sheet while previewing a routine.
+local function describe(source,step,route,row)
+    if not route then return "no link" end
+    if route.kind~="damage" then return route.kind.." / "..route.label end
+    local node=DB.findNode(route.path)
+    if PF1AutoDamageRecords.recordKind(node)~="weapon" then
+        return route.label..string.format(" %+d",row and row.modifier or 0)
+    end
+    local _,action=CharManager.getWeaponDamageRollStructures(node)
+    assert(action and action.clauses and action.clauses[1],"Missing damage for "..route.label)
+    local damage=PF1AutoDamageRecords.copy(action)
+    local settings={ability=step.settings.ability,base=step.settings.base}
+    if PF1AutoDamagePlayer.pf() and not settings.base then
+        settings.base=DB.getValue(DB.findNode(step.weaponPath),"pf1ad_offense.base","")
+    end
+    PF1AutoDamagePlayer.adjustDamage({source=source,step={settings=settings},row=row},damage)
+    local parts={}
+    for _,clause in ordered(damage.clauses) do
+        local dice={}
+        for _,die in ordered(clause.dice or {}) do
+            dice[#dice+1]=type(die)=="table" and die.type or tostring(die)
+        end
+        local amount=table.concat(dice,"+")
+        if amount=="" then amount=tostring(clause.modifier or 0)
+        elseif (clause.modifier or 0)~=0 then amount=amount..string.format("%+d",clause.modifier) end
+        parts[#parts+1]=amount.." "..(clause.dmgtype or "")
+    end
+    return route.label.."  "..table.concat(parts," + ")
+end
+
 local function compileSteps(source,record)
     local sheet=ActorManager.getCreatureNode(source)
     local root=DB.getPath(sheet)
@@ -55,7 +86,8 @@ local function compileSteps(source,record)
         assert(step.slot<=4 and (step.slot==1 or step.offset==0),"Choose native slot OR iterative offset")
         local a=attack(source,step)
         step.label=a.label
-        local desc=string.format("%d. %s %+d",i,a.label or "Attack",a.modifier)
+        local times=number(node,"count",1)
+        local desc=string.format("%d. %dx %s %+d",i,times,a.label or "Attack",a.modifier)
         if step.link=="replace" then
             step.damageRows={}
             for _,child in ordered(rows(node,"damageactions")) do
@@ -66,13 +98,19 @@ local function compileSteps(source,record)
                 local times=number(child,"count",1)
                 assert(#step.damageRows+times<=40,"Too many damage rolls")
                 for j=1,times do table.insert(step.damageRows,row) end
-                desc=desc..string.format(" / %dx %s %+d",times,route.label,row.modifier)
+                desc=desc..string.format("\n    %dx %s",times,describe(source,step,route,row))
+                    ..(row.critical and "" or " [no crit]")..(row.original and " [original only]" or "")
+                    ..(row.settings.precision=="off" and " [no auto precision]" or "")
             end
             assert(#step.damageRows>0,"Replace requires damage actions")
         else
             assert(step.link=="inherit" or step.link=="disabled","Invalid link mode")
             local route=step.link=="inherit" and PF1AutoDamageRecords.characterRoute(source,path)
-            desc=desc.." / "..(route and route.label or "no link")
+            if step.link=="inherit" then
+                assert(route or DB.getValue(DB.findNode(path),"pf1ad_damage_link","")=="off","Broken On Hit link for "..step.label)
+                assert(not PF1AutoDamageRecords.loopAction(route),"Circular On Hit link")
+            end
+            desc=desc.."\n    "..describe(source,step,route)
         end
         local haste=DB.getValue(node,"haste","auto")
         if haste=="template" then
@@ -82,8 +120,7 @@ local function compileSteps(source,record)
             local role=step.settings.role or DB.getValue(DB.findNode(path),"pf1ad_offense.role","mainhand")
             if role=="mainhand" and step.slot==1 and step.offset==0 then suggested=#list+1 end
         end
-        local times=number(node,"count",1)
-        preview[i]=desc.." ("..times.." attacks)"
+        preview[i]=desc
         assert(#list+times<=60,"Too many attacks")
         for j=1,times do
             local copy={}
@@ -94,7 +131,13 @@ local function compileSteps(source,record)
     end
     assert(#list>0,"Add an attack first")
     if DB.getValue(record,"full","yes")=="yes" then
-        list.template=chosen or suggested
+        list.full=true
+        if PF1AutoDamagePlayer.pf() then list.template=chosen or suggested end
+        if list.template then
+            local template=list[list.template]
+            local bonus=attack(source,{weaponPath=template.weaponPath,slot=1,modifier=template.modifier,offset=0})
+            preview[#preview+1]=string.format("If hasted: %s %+d (after attack %d)",template.label,bonus.modifier,list.template)
+        end
     else
         assert(#list==1,"Single attack requires exactly one attack")
     end
@@ -123,10 +166,20 @@ function request(sheet,record)
 end
 
 local function receive(field)
+    if not Session.IsHost then return end
     local sheet=DB.getParent(field)
-    local id=DB.getValue(field,""):match("^(id%-%d+) [%w%-]+$")
-    if not id or not sheet or (DB.getOwner(sheet) or "")=="" then return end
-    DB.setValue(field,"string","")
+    if not sheet then return end
+    local value=DB.getValue(sheet,"pf1ad_request","")
+    if type(value)~="string" or value=="" then return end
+    DB.setValue(sheet,"pf1ad_request","string","")
+    local id=value:match("^(id%-%d+) [%w%-]+$")
+    local user=DB.getOwner(sheet)
+    if not id or not user or user=="" then return end
+    local active=false
+    for _,identity in ordered(User.getActiveIdentities(user) or {}) do
+        if identity==DB.getName(sheet) or identity==DB.getPath(sheet) then active=true end
+    end
+    if not active then return end
     local record=DB.getChild(sheet,"pf1ad_routines."..id)
     if not record then return end
     local ok,why=PF1AutoDamage.runBuilder(ActorManager.resolveActor(sheet),record)
@@ -134,10 +187,16 @@ local function receive(field)
 end
 
 function onTabletopInit()
-    if Session.IsHost then DB.addHandler("charsheet.*.pf1ad_request","onUpdate",receive) end
+    if Session.IsHost then
+        DB.addHandler("charsheet.*.pf1ad_request","onUpdate",receive)
+        DB.addHandler("charsheet.*.pf1ad_request","onAdd",receive)
+    end
 end
 function onClose()
-    if Session.IsHost then DB.removeHandler("charsheet.*.pf1ad_request","onUpdate",receive) end
+    if Session.IsHost then
+        DB.removeHandler("charsheet.*.pf1ad_request","onUpdate",receive)
+        DB.removeHandler("charsheet.*.pf1ad_request","onAdd",receive)
+    end
 end
 
 function hasted(source)

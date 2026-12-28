@@ -213,6 +213,9 @@ end
 local function markDamage(previous, actor, action, ...)
     local roll = previous(actor, action, ...)
     local path = spellActionPath("damage") or (action and (action.pf1adDamageRecord or action.weaponPath))
+    if roll and not Session.IsHost and action and action.pf1adDamageRecord then
+        roll.sPF1ADLocalDamage = path
+    end
     if roll and Session.IsHost and action then
         roll.sPF1ADDamageRecord = path
         if path then roll.sPF1ADDamageRange = action.range end
@@ -406,7 +409,8 @@ local function playLinkedAction(ticket)
                 -- still trips the existing chain guard.
                 PF1AutoDamage.launchLinked(ticket.source, resultTarget, resultRoute, trail,
                     ticket.bSecret, ticket.bTower, ticket.critical, ticket.context,
-                    sameActor(target, resultTarget) and ticket.cause or nil)
+                    sameActor(target, resultTarget) and ticket.cause or nil,
+                    sameActor(target, resultTarget) and ticket.offense or nil)
             end, function() complete(ticket) end, ticket.context)
         return
     end
@@ -523,10 +527,10 @@ local function playLink(ticket)
     return Data.dispatch(ticket.context, playLinkedAction, ticket)
 end
 
-function launchLinked(source, target, route, chain, secret, tower, critical, context, cause)
+function launchLinked(source, target, route, chain, secret, tower, critical, context, cause, offense)
     if not enabled() or not route then return end
     local ticket = newAttempt(source, target, route, route.label, nil, context)
-    ticket.cause = cause
+    ticket.cause, ticket.offense = cause, offense
     ticket.chain, ticket.bSecret, ticket.bTower, ticket.critical = chain, secret, tower, critical == true
     playLink(ticket)
 end
@@ -674,6 +678,11 @@ local function finishAttack(ticket)
         or (needsConcealment and not concealment and bHit)
         or (concealment and concealment.result == nil)
     if concealment and concealment.result == "miss" then bHit = false end
+    -- Freeze the opening before synchronous resolved listeners can move actors.
+    if bHit and not uncertain and ticket.route and PF1AutoDamagePlayer and ticket.producer and ActorManager.isPC(ticket.source) then
+        local ok, input = pcall(PF1AutoDamagePlayer.entitlement, ticket)
+        if ok then ticket.offense = input else tell("Combat settings unavailable: "..tostring(input)) end
+    end
     if ticket.openingRoll then
         local result = attack.result
         if concealment and concealment.result == "miss" then result = "miss"
@@ -726,10 +735,6 @@ local function finishAttack(ticket)
         return
     end
     ticket.critical = bCritical
-    if PF1AutoDamagePlayer and ticket.producer and ActorManager.isPC(ticket.source) then
-        local ok, input = pcall(PF1AutoDamagePlayer.entitlement, ticket)
-        if ok then ticket.offense = input else tell("Combat settings unavailable: "..tostring(input)) end
-    end
     sLastAttack = mode() == "ask" and "Hit confirmed. Waiting for the confirmation window." or "Hit confirmed. Running the action link."
     offerLink(ticket)
 end
@@ -966,7 +971,7 @@ local function applyModernModifiers(previous, source, target, roll, ...)
         if roll.sType=="attack" then
             path=ticket and ticket.producer or kind=="W" and id
         elseif roll.sType=="damage" and not kind then
-            path=roll.sPF1ADDamageRecord
+            path=roll.sPF1ADDamageRecord or (not Session.IsHost and roll.sPF1ADLocalDamage)
         end
         if path then
             local ok,problem=pcall(PF1AutoDamagePlayer.modify,source,target,roll,path,ticket and ticket.step)
@@ -1400,14 +1405,24 @@ function advance(sequence)
     if rSequence ~= sequence or sequence.current or sequence.decision then return end
     local step = sequence.steps[sequence.index]
     if not step then rSequence = nil; return end
-    if step.grant and not PF1AutoDamageBuilder.hasted(sequence.source) then
-        sequence.index=sequence.index+1
-        return PF1AutoDamage.advance(sequence)
-    end
     if not DB.findNode(sequence.sourceKey) then
         rSequence = nil
         tell("The attacker has left the Combat Tracker. Full Attack stopped.")
         return
+    end
+    if step.componentId and EffectManager and EffectManager.isDelayedUpdate and EffectManager.isDelayedUpdate()
+        and GameManager and GameManager.addEventFunction then
+        sequence.waitingEffects=true
+        return
+    end
+    sequence.waitingEffects=nil
+    if step.grant then
+        local ok,active=pcall(PF1AutoDamageBuilder.hasted,sequence.source)
+        if not ok then tell("Unable to verify Haste. Skipping bonus attack.") end
+        if not ok or not active then
+            sequence.index=sequence.index+1
+            return PF1AutoDamage.advance(sequence)
+        end
     end
     -- A native drop names its target for the whole batch. The target list can
     -- be empty or point somewhere else, and active initiative is unrelated.
@@ -1436,7 +1451,7 @@ function advance(sequence)
             if step.damageRows and #step.damageRows>0 then
                 route={kind="damage",label=tostring(#step.damageRows).." damage actions"}
             end
-            if #sequence.steps>1 then addFullTag(native) end
+            if sequence.steps.full then addFullTag(native) end
             return native
         end)
         if not ok then rSequence=nil; tell(tostring(built)); return end
@@ -1877,6 +1892,13 @@ local function install()
     pcall(wrap, Comm, "deliverChatMessage", cleanChatDelivery)
     pcall(wrap, Comm, "addChatMessage", cleanChatDelivery)
     if nativeEvents then
+        GameManager.addEventFunction("onEffectDelayedUpdateComplete",function()
+            local sequence=rSequence
+            if sequence and sequence.waitingEffects then
+                sequence.waitingEffects=nil
+                defer(function() PF1AutoDamage.advance(sequence) end)
+            end
+        end)
         GameManager.addEventFunction("onActionPostTargeting", prepareAttackGroup)
         GameManager.addEventFunction("onActionPostTargeting", prepareDamageGroup)
         GameManager.addEventFunction("onAttackPostResolve", rememberNativeResult)

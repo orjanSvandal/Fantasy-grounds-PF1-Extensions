@@ -95,3 +95,45 @@ ticket.step={settings={ability="1",pamult="0.5",role="offhand"}}
 hit()
 assert(damage()[1].modifier==9)
 print("PC native adapter, changing Geo, hit-time entitlement and Double Slice passed")
+-- Native defenses and contributions can change between the confirmed hit
+-- and its damage. Never add a second precision source or persist a modifier.
+ticket.step=nil
+src.list={effect("POWERATTACK")}
+flank=true
+hit()
+src.list[2]=effect("DMG: 1d6 precision")
+assert(#damage()==1)
+src.list[2]=nil
+dst.specialqualities="Improved Uncanny Dodge"
+hit()
+assert(#damage()==1)
+dst.specialqualities="Fortification"
+hit()
+assert(#damage()==2)
+dst.specialqualities=nil
+src.list={effect("Power Attack; ATK: -3 melee; DMG: 3 melee")}
+hit()
+assert(damage()[1].modifier==9) -- native +3 still to come
+ticket.step={settings={pa="off"}}
+hit()
+assert(damage()[1].modifier==0) -- cancel only identified +3
+assert(api.snapshot(src,dst,{mode="melee"}).powerAttack)
+src.list={effect("POWERATTACK")}
+ticket.step=nil
+weapon.pf1ad_offense.penalty,weapon.pf1ad_offense.included="yes","yes"
+roll.nMod=7
+player.modify(src,dst,roll,weapon.id)
+hit()
+assert(roll.nMod==7 and damage()[1].modifier==3)
+local added,removed
+EffectManager.notifyAddEffect=function(_,e) added=e end
+EffectManager.notifyRemoveEffect=function(_,e) removed=e end
+src.list={}
+DB.getChildList=function() return {} end
+player.toggle(src,"POWERATTACK")
+assert(added.sName=="POWERATTACK" and added.nDuration==1 and added.sSource==dst.id)
+local marker={label="POWERATTACK"}
+DB.getChildList=function() return {marker} end
+player.toggle(src,"POWERATTACK")
+assert(removed==marker)
+print("Native effect recheck, scoped opt-out, sheet adjustments and one-round marker controls passed")

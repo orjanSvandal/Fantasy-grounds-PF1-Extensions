@@ -124,4 +124,16 @@
             </pf1ad_dialog_button>
         </sheetdata>
     </windowclass>
+    <windowclass name="pf1ad_summary">
+        <frame>pf1ad_dialog_panel_frame</frame>
+        <placement><size width="580" height="470" /><nosave /></placement>
+        <sheetdata>
+            <pf1ad_dialog_close name="exit" />
+            <stringcontrol name="summary">
+                <bounds>22,30,516,416</bounds><font>pf1ad_dialog_label</font>
+                <multilinespacing>20</multilinespacing><readonly />
+            </stringcontrol>
+            <scrollbar_list name="scroll"><anchored to="summary" /><target>summary</target></scrollbar_list>
+        </sheetdata>
+    </windowclass>
 </root>

@@ -944,6 +944,9 @@ do
             if k=="damageactions" then return n.rows or {} end
             return oldList(n,k)
         end
+        sword.pf1ad_damage_link="weaponlist.missing"
+        assert(not builder.compile(a,routine))
+        sword.pf1ad_damage_link="off"
         local steps=assert(builder.compile(a,routine))
         assert(#steps==3 and steps[1].weaponPath==sword.id and steps[3].weaponPath==crossbow.id)
         two.slot="2"
@@ -965,6 +968,24 @@ do
         assert(not ad.runBuilder(a,routine))
         Session.IsHost=true
         DB.isOwner=owner
+        local previousUser,resolve,parent,getOwner=User,ActorManager.resolveActor,DB.getParent,DB.getOwner
+        builder.onTabletopInit()
+        DB.getParent=function() return pc end
+        DB.getOwner=function() return "Ada" end
+        User={getActiveIdentities=function(name) assert(name=="Ada"); return {"direct"} end}
+        ActorManager.resolveActor=function(n) if n==pc then return a end return resolve(n) end
+        pc["pf1ad_routines.id-00001"]=routine
+        local delayed=true
+        EffectManager.isDelayedUpdate=function() return delayed end
+        local count=#attacks
+        changes["charsheet.*.pf1ad_requestonAdd"]({})
+        changes["charsheet.*.pf1ad_requestonUpdate"]({})
+        assert(pc.pf1ad_request=="" and #attacks==count and not ad.npcReady())
+        delayed=false
+        GameManager.callEventFunctions("onEffectDelayedUpdateComplete")
+        assert(#attacks==count+3 and ad.npcReady())
+        EffectManager.isDelayedUpdate=nil
+        User,ActorManager.resolveActor,DB.getParent,DB.getOwner=previousUser,resolve,parent,getOwner
         -- One confirmed attack, two independently applied arrows. A separate
         -- Haste swing inherits only the first damage row.
         local oldQ=EffectManager
@@ -990,6 +1011,15 @@ do
         local secondRow={id="arrow2",action="weaponlist.bow",critical="off",precision="off",original="on"}
         nodes.arrow1,nodes.arrow2=firstRow,secondRow
         one.rows={firstRow,secondRow}
+        local plan,preview=builder.compile(a,routine)
+        assert(plan and preview[1]:find("no crit") and preview[3]:find("If hasted"))
+        firstRow.base="2"
+        assert(not builder.compile(a,routine))
+        firstRow.base=nil
+        haste=false
+        builder.grant(a,plan)
+        haste=true
+        assert(#plan==2)
         local function launch()
             reset()
             b.threat=true

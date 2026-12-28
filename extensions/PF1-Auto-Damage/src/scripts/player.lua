@@ -1,6 +1,6 @@
 -- PC adapters only. Native construction supplies the base ability contribution.
 local ordered = ipairs or function(t) return PF1AutoDamageRecords.ordered(t) end
-local fields = {"role","pa","aim","pamult","sneak","dice","distance","base","ability","precision","manual"}
+local fields = {"role","pa","aim","pamult","sneak","dice","distance","base","ability","precision","manual","included","penalty","firearm"}
 
 function pf()
     return DataCommon and DataCommon.isPFRPG and DataCommon.isPFRPG()
@@ -32,10 +32,13 @@ function weapon(source,path)
     if node and DB.getValue(node,"type",0)~=2 then return node,sheet end
 end
 
-local function geometry(source,target,mode)
+local function geometry(source,target,mode,roll)
     local geo=PF1MapGeometry
     if not Session.IsHost or not geo or geo.version~=1 or not geo.attackEligibility then return {} end
-    local result=geo.attackEligibility(source,target,{type=mode})
+    local result=geo.attackEligibility(source,target,{type=mode,properties={
+        range=roll.sRange or roll.sPF1ADRange,description=roll.sDesc or "",
+        full=(roll.sDesc or ""):find("[FULL]",1,true)~=nil,
+        touch=(roll.sDesc or ""):find("[TOUCH]",1,true)~=nil}})
     if not result or result.errors and #result.errors>0 then return {} end
     local g={flanking=result.effective.flanking}
     if mode=="ranged" and geo.measure then g.distance=geo.measure(result.map,source,target,"distance") end
@@ -54,27 +57,24 @@ local function profile(source,target,path,step,roll,hit)
     local enabled=hit and (spec.sneak or DB.getValue(sheet,"pf1ad_combat.sneak","off"))=="on"
     if spec.manual=="force" then enabled=hit elseif spec.manual=="skip" then enabled=false end
     local count,sides=tostring(spec.dice or DB.getValue(sheet,"pf1ad_combat.dice","")):match("^(%d+)[dD](%d+)$")
-    local facts=PF1AutoDamageMechanics.snapshot(source,target,{mode=mode,tags=roll.tActionTags,precision=enabled}) or {}
-    if enabled and target then
-        local ct=ActorManager.getCTNode(target)
-        local kind=ct and DB.getValue(ct,"type",""):lower() or ""
-        if kind:find("ooze") or kind:find("swarm") or kind:find("elemental") or kind:find("incorporeal") then
-            facts.noPrecision=true
-        end
-    end
+    local facts=PF1AutoDamageMechanics.snapshot(source,target,{mode=mode,tags=roll.tActionTags,precision=enabled,opportunity=roll.bOpportunity}) or {}
     return {ruleset="PFRPG",source=PF1AutoDamageData.actorId(source),target=PF1AutoDamageData.actorId(target),
         facts=facts,settings=spec,actor={bab=DB.getValue(sheet,"attackbonus.base",0)},
-        attack={mode=mode,touch=(roll.sDesc or ""):find("[TOUCH]",1,true)~=nil},
-        geometry=enabled and geometry(source,target,mode) or {},
+        attack={mode=mode,firearm=spec.firearm=="yes",touch=(roll.sDesc or ""):find("[TOUCH]",1,true)~=nil},
+        geometry=enabled and geometry(source,target,mode,roll) or {},
         sneakAttack={available=true,requested=enabled,manual=spec.manual=="force",
             dice={count=tonumber(count),sides=tonumber(sides)},
             maxRange=tonumber(spec.distance or DB.getValue(sheet,"pf1ad_combat.distance","")) or 30}}
 end
 
-local function evaluate(input,spec,clauses)
-    local attack=overlay(input.attack,{role=spec.role or "mainhand",powerAttackApplicable=spec.pa~="off",
+local function evaluate(input,spec,clauses,abilityBonus)
+    local attack=overlay(input.attack,{abilityMultiplier=tonumber(spec.ability),role=spec.role or "mainhand",powerAttackApplicable=spec.pa~="off",
         deadlyAimApplicable=spec.aim~="off",powerAttackMultiplier=tonumber(spec.pamult) or 1})
     local damage={clauses=clauses,base=tonumber(spec.base) or 1,precisionApplicable=spec.precision~="off"}
+    if abilityBonus then
+        local base=clauses[damage.base]
+        damage.abilityBonus,damage.nativeMultiplier,damage.cap=abilityBonus,base.statmult,base.statmax
+    end
     return PF1AutoDamageMechanics.evaluate(overlay(input,{attack=attack,damage=damage}))
 end
 
@@ -84,11 +84,11 @@ function modify(source,target,roll,path,step)
     local input=profile(source,target,path,step,roll,false)
     if not input then return end
     local result=evaluate(input,input.settings)
-    local adjustment=result.attack.modifier
+    local adjustment=input.settings.penalty=="yes" and result.mechanics.haste.additionalAttackModifier or result.attack.modifier
     if roll.sType=="damage" then
         local base=roll.clauses and roll.clauses[tonumber(input.settings.base) or 1]
         if not base or roll.bSpell or roll.bOngoing then return end
-        adjustment=result.damage.modifier
+        adjustment=input.settings.included=="yes" and 0 or result.damage.modifier
         base.modifier=(base.modifier or 0)+adjustment
     end
     roll.nMod=(roll.nMod or 0)+adjustment
@@ -100,17 +100,6 @@ function entitlement(ticket)
     end
 end
 
-local function abilityDelta(source,base,mult)
-    if not mult or mult==(base.statmult or 1) then return 0 end
-    if not base.stat or base.stat=="" then error("Selected clause has no native ability") end
-    local bonus=ActorManager35E.getAbilityBonus(source,base.stat)
-    if (base.statmax or 0)>0 then bonus=math.min(bonus,base.statmax) end
-    local old=base.statmult or 1
-    base.statmult=mult
-    if bonus<=0 then return 0 end
-    return math.floor(bonus*mult)-math.floor(bonus*old)
-end
-
 function adjustDamage(ticket,damage)
     local row=ticket.row or {}
     local input=ticket.offense
@@ -118,15 +107,31 @@ function adjustDamage(ticket,damage)
     local clauses=damage.clauses
     local base=clauses[tonumber(spec.base) or 1]
     if not base then error("Missing base damage clause") end
-    local bonus=(row.modifier or 0)+abilityDelta(ticket.source,base,tonumber(spec.ability))
+    local bonus,mult,ability=row.modifier or 0,tonumber(spec.ability)
+    if mult and mult~=(base.statmult or 1) then
+        if not base.stat or base.stat=="" then error("Selected clause has no native ability") end
+        ability=ActorManager35E.getAbilityBonus(ticket.source,base.stat)
+    end
     if input then
-        local result=evaluate(input,spec,clauses)
-        bonus=bonus+result.damage.modifier
+        -- Keep the hit's opening and activation, but don't add a second
+        -- precision clause if a reaction has since supplied one.
+        local now=PF1AutoDamageMechanics.snapshot(ticket.source,ticket.target,
+            {mode=input.attack.mode,tags=damage.tActionTags,precision=input.sneakAttack.requested})
+        local facts=overlay(input.facts,{})
+        if now then
+            facts.represented=now.represented
+            facts.precision=facts.precision or now.precision
+        end
+        local result=evaluate(overlay(input,{facts=facts}),spec,clauses,ability)
+        bonus=bonus+(spec.included=="yes" and (result.damage.abilityAdjustment or 0) or result.damage.modifier)
         if result.damage.precision and not input.precisionSpent then
             clauses[#clauses+1]=result.damage.precision
             input.precisionSpent=true
         end
+    elseif ability then
+        bonus=bonus+PF1AutoDamageMechanics.abilityAdjustment(ability,base.statmult,mult,base.statmax)
     end
+    if mult then base.statmult=mult end
     base.modifier=(base.modifier or 0)+bonus
 end
 

@@ -13,14 +13,15 @@ local function nativeContributions(source, filter, facts)
             local label = (effect.sLabel or ""):lower()
             local key = label:match("^power%s*attack%s*;") and "powerAttack"
                 or label:match("^deadly%s*aim%s*;") and "deadlyAim"
-                or label:match("^haste%s*;") and "haste"
+                or (label:match("^haste%s*;") or label:match("^pf1adhaste%s*;")) and "haste"
             if key and effect.nActive == 1 then
                 local item = facts.represented[key] or {}
                 facts.represented[key] = item
                 local field = tag == "ATK" and "attack" or "damage"
                 local raw = label:match(";%s*" .. tag:lower() .. ":%s*([^;]+)")
                 local amount = raw and tonumber(raw:match("^([+-]?%d+)%s*[%a%s]*$"))
-                if item[field] or not amount or label:find(";%s*ift?%s*:") then item.ambiguous = true end
+                local _,matches = label:gsub(";%s*" .. tag:lower() .. ":", "")
+                if item[field] or matches~=1 or not amount or label:find(";%s*ift?%s*:") then item.ambiguous = true end
                 item[field] = amount
             end
         end
@@ -32,7 +33,7 @@ function snapshot(source, target, opt)
     local q = EffectManager
     if not source or not q or not q.hasTextOrTag then return nil, "missing_effect_queries" end
     local melee = opt.mode == "melee"
-    local filter = ActionCore and ActionCore.buildEffectFilter and ActionCore.buildEffectFilter({sRange=melee and "M" or "R"})
+    local filter = ActionCore and ActionCore.buildEffectFilter and ActionCore.buildEffectFilter({sRange=melee and "M" or "R",bOpportunity=opt.opportunity})
         or {melee and "melee" or "ranged","weapon"}
     local a = {bIgnoreExpire=true,rTarget=target,tFilter=filter,tActionTags=opt.tags}
     local b = {bIgnoreExpire=true,rTarget=source,tFilter=filter,tActionTags=opt.tags}
@@ -46,8 +47,10 @@ function snapshot(source, target, opt)
     local function dst(tag) return q.hasTextOrTag(target,tag,b) end
     local function condition(name) return q.hasCondition(target,name,b) end
     local function src(name) return q.hasCondition(source,name,a) end
+    local ct=ActorManager and ActorManager.getCTNode and ActorManager.getCTNode(target)
+    local traits=ct and (DB.getValue(ct,"specialqualities","").." "..DB.getValue(ct,"type","")):lower() or ""
     local function ability(name)
-        return dst(name) or (ActorManager35E and ActorManager35E.hasSpecialAbility and ActorManager35E.hasSpecialAbility(target,name))
+        return dst(name) or traits:find(name:lower(),1,true)~=nil or (ActorManager35E and ActorManager35E.hasSpecialAbility and ActorManager35E.hasSpecialAbility(target,name))
     end
     local blind = condition("Blinded")
     local blindFight = ActorManager35E and ActorManager35E.hasFeat and ActorManager35E.hasFeat(target,"Blind-Fight")
@@ -61,7 +64,8 @@ function snapshot(source, target, opt)
     f.conceal = math.max((q.getMaxMod(target,"VCONC",b) or 0)/100,(q.getMaxMod(source,"@VCONC",a) or 0)/100,
         (dst("TCONC") or condition("Invisible") or src("Blinded") or dst("Displacement") or key and key("DEF_TCONC")) and .5
         or (dst("CONC") or dst("Blur") or key and key("DEF_CONC")) and .2 or 0)
-    f.noPrecision = ability("Fortification") or ability("Immune to precision") or false
+    f.noPrecision = ability("Immune to precision") or traits:find("immune:%s*precision")~=nil
+        or traits:find("ooze")~=nil or traits:find("swarm")~=nil
     for _,comp in ordered(q.getCompsDataByTag(target,"IMMUNE",b)) do
         for _,kind in ordered(comp.remainder or {}) do
             if kind:lower()=="precision" or kind:lower()=="all" then f.noPrecision=true end
@@ -88,14 +92,15 @@ local function precision(input, f, attack)
     local item = {scope="hit",active=false}
     if not s.requested or not s.available or dmg.precisionApplicable==false then return reject(item,"disabled") end
     local dice = s.dice
-    if not dice or not tonumber(dice.count) or not tonumber(dice.sides) or dice.count%1~=0 or dice.sides%1~=0
+    if type(dice)~="table" or type(dice.count)~="number" or type(dice.sides)~="number" or dice.count%1~=0 or dice.sides%1~=0
         or dice.count<1 or dice.count>50 or dice.sides<2 or dice.sides>100 then return reject(item,"missing_dice","unknown") end
     if f.noPrecision then return reject(item,"precision_immunity") end
     if (f.conceal or 0)>0 then return reject(item,"concealment") end
     if f.noPrecision==nil or f.conceal==nil then return reject(item,"missing_defenses","unknown") end
     local ranged = attack.mode=="ranged"
     if ranged then
-        if g.distance==nil or g.freshness and g.freshness~="valid" then return reject(item,"unknown_distance","unknown") end
+        if s.maxRange~=nil and (type(s.maxRange)~="number" or s.maxRange<0) then return reject(item,"invalid_range","unknown") end
+        if type(g.distance)~="number" or g.distance<0 or g.freshness and g.freshness~="valid" then return reject(item,"unknown_distance","unknown") end
         if g.distance>(s.maxRange or 30) then return reject(item,"out_of_range") end
     end
     if not (s.manual or f.denied or g.denied) then
@@ -125,12 +130,15 @@ local function haste(f)
     local represented = (f.represented or {}).haste or {}
     local item = {active=f.haste==true,scope="routine",attack=f.haste and 1 or 0,
         representedAttack=represented.attack or 0}
+    if represented.ambiguous then item.status,item.reason="ambiguous","conflicting_effect"
+    elseif f.haste==nil then item.status,item.reason="unknown","missing_effects"
+    else item.status=item.active and "active" or "inactive" end
     item.additionalAttackModifier = item.active and not represented.attack and not represented.ambiguous and 1 or 0
     return item
 end
 
 function evaluateRoutine(input)
-    if input.ruleset~="PFRPG" then return nil,"unsupported_ruleset" end
+    if type(input)~="table" or input.ruleset~="PFRPG" then return nil,"unsupported_ruleset" end
     local h = haste(input.facts or {})
     local grants = {}
     if h.active and input.routine and input.routine.full then
@@ -145,8 +153,15 @@ local function feat(input,key,mode)
     local request = (actor.requested or {})[key]
     if request==nil then request=f[key] end
     local item = {requested=request==true,available=(actor.available or {})[key],active=false,scope="attack"}
-    if a.mode~=mode or a[key.."Applicable"]==false or a.touch and not a.firearm then return reject(item,"not_applicable") end
-    if not request or item.available==false then return reject(item,"disabled") end
+    if a.mode~=mode then return reject(item,"not_applicable") end
+    local rep = (f.represented or {})[key] or {}
+    if rep.ambiguous then return reject(item,"conflicting_effect","ambiguous") end
+    item.representedAttack,item.representedDamage=rep.attack or 0,rep.damage or 0
+    local excluded=a[key.."Applicable"]==false or a.touch and not (mode=="ranged" and a.firearm)
+    if excluded or not request or item.available==false then
+        if (excluded or request==false) and (rep.attack or rep.damage) then item.attack,item.damage=0,0 end
+        return reject(item,excluded and "not_applicable" or "disabled")
+    end
     local bab = actor.bab
     if type(bab)~="number" or bab%1~=0 or bab<1 then return reject(item,"missing_bab","unknown") end
     local scale = mode=="ranged" and 1 or a.powerAttackMultiplier
@@ -154,16 +169,21 @@ local function feat(input,key,mode)
     if type(scale)~="number" or scale<0 or scale>10 or (2*p*scale)%1~=0 then
         return reject(item,"invalid_multiplier","unknown")
     end
-    local rep = (f.represented or {})[key] or {}
-    if rep.ambiguous then return reject(item,"conflicting_effect","ambiguous") end
     item.status,item.active,item.eligible="eligible",true,true
     item.attack,item.damage,item.multiplier=-p,2*p*scale,scale
-    item.representedAttack,item.representedDamage=rep.attack or 0,rep.damage or 0
     return item
 end
 
+-- The native clause already includes its printed ability. Apply only
+-- the difference, preserving the cap and unscaled negative bonuses.
+function abilityAdjustment(bonus,original,mult,cap)
+    if cap and cap>0 then bonus=math.min(bonus,cap) end
+    if bonus<=0 or not mult then return 0 end
+    return math.floor(bonus*mult)-math.floor(bonus*(original or 1))
+end
+
 function evaluate(input)
-    if input.ruleset~="PFRPG" then return nil,"unsupported_ruleset" end
+    if type(input)~="table" or input.ruleset~="PFRPG" then return nil,"unsupported_ruleset" end
     local a,f = input.attack or {},input.facts or {}
     if a.mode~="melee" and a.mode~="ranged" then return nil,"missing_attack_mode" end
     local h = haste(f)
@@ -171,13 +191,23 @@ function evaluate(input)
         deadlyAim=feat(input,"deadlyAim","ranged"),sneakAttack=precision(input,f,a)}
     local result = {attack={modifier=h.additionalAttackModifier},damage={modifier=0,precision=m.sneakAttack.clause},
         mechanics=m,missing={},warnings={}}
+    if h.status=="ambiguous" then table.insert(result.warnings,h.reason) end
     for _,item in ordered({m.powerAttack,m.deadlyAim,m.sneakAttack}) do
         if item.status=="unknown" then table.insert(result.missing,item.reason)
         elseif item.status=="ambiguous" then table.insert(result.warnings,item.reason)
-        elseif item.active and item.attack then
+        elseif item.attack then
             result.attack.modifier=result.attack.modifier+item.attack-item.representedAttack
             result.damage.modifier=result.damage.modifier+item.damage-item.representedDamage
         end
+    end
+    local damage=input.damage or {}
+    if a.abilityMultiplier~=nil and (type(a.abilityMultiplier)~="number" or a.abilityMultiplier<0
+        or a.abilityMultiplier>10 or a.abilityMultiplier*2%1~=0) then
+        table.insert(result.missing,"invalid_ability_multiplier")
+    elseif damage.abilityBonus and a.abilityMultiplier~=nil then
+        local delta=abilityAdjustment(damage.abilityBonus,damage.nativeMultiplier,a.abilityMultiplier,damage.cap)
+        result.damage.abilityAdjustment=delta
+        result.damage.modifier=result.damage.modifier+delta
     end
     return result
 end

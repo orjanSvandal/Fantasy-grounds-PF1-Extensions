@@ -46,3 +46,13 @@ assert(input.damage.clauses[1].mult==nil and input.facts.represented.powerAttack
 input.ruleset="3.5E"
 assert(not api.evaluate(input))
 print("Shared mechanics: mixed roles, Double Slice, precision, range, Haste and Minion effects passed")
+input.ruleset="PFRPG"
+input.actor.requested.powerAttack=false
+local off=api.evaluate(input)
+assert(off.attack.modifier==3 and off.damage.modifier==-3)
+assert(api.abilityAdjustment(-2,1,.5)==0 and api.abilityAdjustment(7,1,1.5,4)==2)
+input.actor.requested.powerAttack=true
+input.attack.abilityMultiplier=1
+input.damage.abilityBonus,input.damage.nativeMultiplier=6,.5
+local mixed=api.evaluate(input)
+assert(mixed.damage.abilityAdjustment==3 and mixed.damage.modifier==9)
