@@ -29,7 +29,7 @@ function weapon(source,path)
     local sheet=ActorManager.getCreatureNode(source)
     if not sheet or path:match("^(.-)%.weaponlist%.[^.]+$")~=DB.getPath(sheet) then return end
     local node=DB.findNode(path)
-    if node and DB.getValue(node,"type",0)~=2 then return node,sheet end
+    if node then return node,sheet end
 end
 
 local function geometry(source,target,mode,roll)
@@ -47,16 +47,17 @@ end
 
 local function profile(source,target,path,step,roll,hit)
     local node,sheet=weapon(source,path)
-    if roll.sType=="grapple" then
+    if roll.sType=="grapple" and not node then
         sheet=ActorManager.getCreatureNode(source)
         node=sheet
     end
-    if not node then return end
+    if not node or (roll.sType~="grapple" and DB.getValue(node,"type",0)==2) then return end
     local config=DB.getChild(node,"pf1ad_offense")
     local modern=DB.getValue(sheet,"pf1ad_combat.modern",0)==1
     if not modern and not config and not step and (not EffectManager or not EffectManager.hasTextOrTag) then return end
     local spec=overlay(settings(config),step and step.settings)
-    local range=roll.sType=="grapple" and "M" or roll.sRange or roll.sPF1ADRange
+    local range=roll.sRange or roll.sPF1ADRange
+    if roll.sType=="grapple" and range~="R" then range="M" end
     local mode=range=="M" and "melee" or range=="R" and "ranged"
     if not mode then return end
     local dice=DB.getValue(sheet,"pf1ad_combat.dice","")
@@ -81,7 +82,7 @@ local function profile(source,target,path,step,roll,hit)
     end
     local input={ruleset="PFRPG",source=PF1AutoDamageData.actorId(source),target=PF1AutoDamageData.actorId(target),
         facts=facts,settings=spec,actor={bab=DB.getValue(sheet,"attackbonus.base",0)},
-        attack={mode=mode,firearm=firearm,touch=(roll.sDesc or ""):find("[TOUCH]",1,true)~=nil},
+        attack={mode=mode,maneuver=roll.sType=="grapple",firearm=firearm,touch=(roll.sDesc or ""):find("[TOUCH]",1,true)~=nil},
         geometry=enabled and geometry(source,target,mode,roll) or {},
         sneakAttack={available=true,requested=enabled,manual=spec.manual=="force",
             dice=parsed,maxRange=limit,unlimited=modern and limit==0}}
@@ -101,7 +102,7 @@ end
 local function evaluate(input,spec,clauses,abilityBonus)
     local scale=tonumber(spec.offmult) or (input.attack.mode=="melee" and tonumber(spec.pamult)) or 1
     local attack=overlay(input.attack,{abilityMultiplier=tonumber(spec.ability),role=spec.role or "mainhand",powerAttackApplicable=scale>0 and spec.pa~="off",
-        deadlyAimApplicable=scale>0 and spec.aim~="off",powerAttackMultiplier=scale,deadlyAimMultiplier=scale})
+        deadlyAimApplicable=not input.attack.maneuver and scale>0 and spec.aim~="off",powerAttackMultiplier=scale,deadlyAimMultiplier=scale})
     local damage={clauses=clauses,base=baseIndex(clauses,spec),precisionApplicable=spec.precision~="off"}
     if abilityBonus then
         local base=clauses[damage.base]
@@ -124,7 +125,7 @@ end
 -- Apply once, on the per-target copy, before the native modifier stage.
 function modify(source,target,roll,path,step)
     local routineText=""
-    if step and roll.sType=="attack" then
+    if step and (roll.sType=="attack" or roll.sType=="grapple") then
         if (step.common or 0)~=0 then routineText=note("Common ATK",step.common) end
         local delta=(step.offset or 0)+(step.modifier or 0)-(step.common or 0)
         if delta~=0 then routineText=routineText..note("Attack Adjustment",delta) end
@@ -156,7 +157,7 @@ function modify(source,target,roll,path,step)
 end
 
 function entitlement(ticket)
-    if pf() and ticket.producer and ticket.openingRoll then
+    if pf() and ticket.producer and ticket.openingRoll and ticket.openingRoll.sType~="grapple" then
         return profile(ticket.source,ticket.target,ticket.producer,ticket.step,ticket.openingRoll,true)
     end
 end

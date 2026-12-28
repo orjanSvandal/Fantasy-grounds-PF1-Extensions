@@ -590,7 +590,7 @@ local function isContinuation(frame, source, targets, roll)
     if not matched or other then return false end
     local parent, kind = frame.roll.sType, roll.sType
     if parent == "castclc" and kind == "clc" then return true end
-    return (parent == "attack" or parent == "critconfirm")
+    return (parent == "attack" or parent == "grapple" or parent == "critconfirm")
         and (kind == "critconfirm" or kind == "misschance" or kind:find("mirror", 1, true) ~= nil)
 end
 

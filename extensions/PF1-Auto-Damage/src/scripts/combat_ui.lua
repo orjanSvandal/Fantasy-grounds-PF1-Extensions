@@ -23,8 +23,8 @@ function add(sheet)
     edit(record)
 end
 
-function run(record)
-    local ok,msg=PF1AutoDamageBuilder.request(DB.getChild(record,"..."),record)
+function run(record,target)
+    local ok,msg=PF1AutoDamageBuilder.request(DB.getChild(record,"..."),record,target)
     if not ok then PF1AutoDamage.tell(msg) end
 end
 
@@ -70,7 +70,7 @@ function multiplier(node,key,button,cycle)
     if cycle then
         local index=0
         for i,v in ordered(items) do if value==v then index=i end end
-        value=items[index%#items+1]
+        value=index==0 and "Custom" or items[index%#items+1]
         if value=="Custom" then
             local w=Interface.openWindow("pf1ad_custom","")
             if w then w.setup(node,key,button) end

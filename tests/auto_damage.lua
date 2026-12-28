@@ -69,7 +69,7 @@ GameManager = {addEventFunction=function(k,fn)
     hasOption=function(k) return k=="nonlethal" end,
     setRecordFieldValue=function(t,k,_,v) update(t,k,v) end}
 local attacks, rolls, writes, packets = {}, 0, 0, {}
-ActionsManager = {applyModifiers=noop,getResultHandler=function(k) return handlers[k] end,
+ActionsManager = {actionDrop=noop,applyModifiers=noop,getResultHandler=function(k) return handlers[k] end,
     registerResultHandler=function(k,f) handlers[k]=f end,
     actionDirect=function(s,_,rs,targets)
         GameManager.callEventFunctions("onActionPostTargeting",s,targets,rs)
@@ -83,16 +83,22 @@ ActionsManager = {applyModifiers=noop,getResultHandler=function(k) return handle
         else rolls=rolls+1 end
         for _,target in ipairs(targets) do ActionsManager.resolveAction(s,target,r) end
     end, resolveAction=function(s,t,r) handlers[r.sType](s,t,r) end}
-CharManager = {getWeaponAttackRollStructures=function(n) return a,{label=n.name,range=n.type==1 and "R" or "M",stat=n.stat,crit=n.critatkrange} end,
+CharManager = {getWeaponAttackRollStructures=function(n) return a,{label=n.name,cm=n.type==2,range=n.type==1 and "R" or "M",stat=n.stat,crit=n.critatkrange} end,
     getWeaponDamageRollStructures=function(n) return a,{label=n.name,range=n.type==1 and "R" or "M",clauses={{}}} end}
 ActionCore = {isActionText=noop}
 ActionAttack = {getRoll=function(_,act)
-    return {sType="attack",sDesc=act.label,sRange=act.range,nMod=act.modifier or 0,nCrit=act.crit,order=act.order,nTotal=25,aDice={{type="d20",result=17}}}
+    return {sType=act.cm and "grapple" or "attack",sDesc=act.label,sRange=act.range,nMod=act.modifier or 0,nCrit=act.crit,order=act.order,nTotal=25,aDice={{type="d20",result=17}}}
 end}
 ActionAttack.handleApplyAoO=function(msg) node(msg.sSourceNode).aoo=node(msg.sSourceNode).aoo+1 end
 local removed=0
 ActionAttack.onAttackResolve=function(s,t,r)
     if r.sResult=="miss" and not r.sDesc:find("[FULL]",1,true) then removed=removed+1 end
+end
+local maneuverRoll
+handlers.grapple=function(s,t,r)
+    maneuverRoll=r
+    r.nDefenseVal=t.cmd
+    r.sResult=r.nTotal>=t.cmd and "hit" or "miss"
 end
 handlers.attack=function(s,t,r)
     if t.miss then
@@ -453,6 +459,24 @@ do
         for i=1,4 do
             assert(attack.getRoll(a,records.weaponAttack(spear,i)).nMod==sheet.calcAttackBonus(i))
         end
+        spear.type=2
+        pc["attackbonus.grapple.misc"]=5
+        local saved=CharManager
+        CharManager=builder
+        local cm=records.weaponAttack(spear,1)
+        CharManager=saved
+        attack.ActionCore={encodeActionText=function() return "[CMB]" end}
+        local roll=attack.getRoll(a,cm)
+        assert(roll.sType=="grapple" and roll.sRange=="M" and roll.nMod==sheet.calcAttackBonus(1))
+        local defense=script("DefenseReference",native.."/3.5E/scripts/manager_actor_35E.lua")
+        defense.ActorManager={getCreatureNode=node,getCTNode=node,isPC=noop,hasCT=noop}
+        defense.ActionAttackCore={decodeRangeText=function() return "M" end}
+        defense.ActorManager35E={getAbilityBonus=function() return 0 end,getSizeEffectsBonusForDefender=function() return 0 end}
+        defense.VisionManager={isConcealedFrom=noop}
+        defense.EffectManager={getMaxMod=noop}
+        b.cmd,b.ac_final=30,12
+        assert(defense.getDefenseValue(a,b,roll)==30)
+        b.cmd,b.ac_final,spear.type=nil,nil,nil
         DB.getChild=oldChild
         print("Native sheet and roll builder agree for all four iterative slots")
     end
@@ -985,6 +1009,29 @@ do
         GameManager.callEventFunctions("onEffectDelayedUpdateComplete")
         assert(#attacks==count+3 and ad.npcReady())
         EffectManager.isDelayedUpdate=nil
+        routine["..."]=pc
+        local drag={getSlot=function() return 1 end,setSlot=noop}
+        drag.getType=function() return drag.kind end
+        drag.setMetaData=function(k,v) drag[k]=v end
+        drag.getMetaData=function(k) return drag[k] end
+        ActionsManager.performMultiAction=function(d,actor,k) assert(actor==a);d.kind=k end
+        assert(ad.dragRoutine(routine,drag))
+        if native then
+            local drop=script("DropReference",native.."/CoreRPG/scripts/manager_combat_drop.lua")
+            drop.CombatDropManager=drop
+            local handled,accepted=drop.handleActionDropEvent(drag,c.id)
+            assert(handled and accepted)
+        else
+            assert(ActionsManager.actionDrop(drag,c))
+        end
+        assert(#attacks==count+6 and attacks[count+4].target==c and attacks[count+6].target==c)
+        Session.IsHost=false
+        DB.isOwner=function() return true end
+        assert(ActionsManager.actionDrop(drag,c))
+        Session.IsHost=true
+        DB.isOwner=owner
+        changes["charsheet.*.pf1ad_requestonUpdate"]({})
+        assert(#attacks==count+9 and attacks[#attacks].target==c and TargetingManager.getFullTargets()[1]==b)
         User,ActorManager.resolveActor,DB.getParent,DB.getOwner=previousUser,resolve,parent,getOwner
         -- One confirmed attack, two independently applied arrows. A separate
         -- Haste swing inherits only the first damage row.
@@ -1004,6 +1051,25 @@ do
             measure=function() return 30 end}
         pc["attackbonus.base"]=8
         pc["pf1ad_combat.dice"]="2d6"
+        sword.type,sword.pf1ad_damage_link,one.count=2,"","1"
+        b.cmd=20
+        haste=false
+        local before=#attacks
+        assert(ad.runBuilder(a,routine))
+        assert(maneuverRoll.sType=="grapple" and maneuverRoll.sResult=="hit" and maneuverRoll.nMod==-2)
+        assert(#attacks==before+1 and ad.npcReady() and not next(packets))
+        sword.pf1ad_damage_link="weaponlist.bow"
+        b.cmd=30
+        assert(ad.runBuilder(a,routine) and maneuverRoll.sResult=="miss" and not next(packets))
+        b.cmd=20
+        assert(ad.runBuilder(a,routine) and #packets==1 and not packets[1].roll.bCritical)
+        assert(#packets[1].roll.clauses==1 and not ad.npcReady())
+        receive()
+        decline()
+        assert(ad.npcReady() and #attacks==before+3)
+        sword.type,sword.pf1ad_damage_link,b.cmd=0,"off",nil
+        haste=true
+        print("Host and owner drops, mixed grapple, implicit damage suppression and explicit On Hit passed")
         one.action,one.count,one.link,one.sneak="attack:weaponlist.bow","1","replace","on"
         one.haste,one.offset="template","-5"
         two.action="attack:weaponlist.sword"

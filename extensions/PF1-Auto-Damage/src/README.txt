@@ -1,4 +1,4 @@
-PF1 and 3.5E Auto Damage 1.8.0
+PF1 and 3.5E Auto Damage 1.8.1
 ===============================
 
 Replace the earlier Auto Damage .ext in the Fantasy Grounds Unity
@@ -9,7 +9,10 @@ On Actions, use Settings in the Weapons heading to set character-wide
 Sneak Attack damage, distance and category, plus PA and DA formulas.
 Use the PA and DA toggles for persistent one-round activation. Edit the
 weapon multiplier below native damage. Click + Full Attack to configure
-a routine. Choose a tracker target and click Full Attack on its row.
+a routine. Click the sword for one selected target or drag it to a token or CT
+entry. The gear edits the routine. Hit Bonus adjusts the first weapon
+bonus. Custom multipliers offer Apply or Next. PFRPG Combat Maneuver
+weapons use CMB against CMD and require explicit links for damage.
 The host handles rolls and prompts. Old routines retain advanced editing.
 
 See Combat-Settings.md for examples, supported overrides and a live test

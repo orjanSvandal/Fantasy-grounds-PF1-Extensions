@@ -37,6 +37,7 @@ end
 function attack(source,step)
     local node=assert(PF1AutoDamagePlayer.weapon(source,step.weaponPath),"Missing or incompatible weapon")
     local a=assert(PF1AutoDamageRecords.weaponAttack(node,step.slot),"Cannot build weapon attack")
+    if a.cm and a.range~="R" then a.range="M" end
     a.modifier=(a.modifier or 0)+step.modifier+step.offset
     return a
 end
@@ -72,6 +73,43 @@ local function describe(source,step,route,row)
     return route.label.."  "..table.concat(parts," + ")
 end
 
+local function component(sheet,record,node)
+    local path=resolve(sheet,node,"attack").path
+    local step={weaponPath=path,componentId=DB.getName(node),settings=options(node),
+        modifier=number(node,"modifier",0),offset=number(node,"offset",0),slot=number(node,"slot",1),
+        link=DB.getValue(node,"link","inherit"),routineRecord=DB.getPath(record)}
+    if DB.getValue(record,"compact",0)==1 then
+        step.common=number(record,"common",0)
+        step.modifier=step.common
+        step.slot=1
+        step.link="inherit"
+    end
+    assert(step.slot<=4 and (step.slot==1 or step.offset==0),"Choose native slot OR iterative offset")
+    return step
+end
+
+-- Sheet display only. Never construct damage, query effects or run grants.
+function bonuses(source,record)
+    local sheet=ActorManager.getCreatureNode(source)
+    local result={}
+    for _,node in ordered(rows(record,"components")) do
+        local ok,a=pcall(function() return attack(source,component(sheet,record,node)) end)
+        local count=tonumber(DB.getValue(node,"count","1")) or 1
+        for i=1,math.min(20,math.max(1,count)) do
+            result[#result+1]={value=ok and a.modifier or nil,label=ok and a.label or "Missing or invalid attack"}
+        end
+    end
+    return result
+end
+
+function inherited(source,step)
+    local path=step.weaponPath
+    local link=DB.getValue(DB.findNode(path),"pf1ad_damage_link","")
+    -- Empty is the implicit weapon damage link on normal weapons only.
+    if link=="off" or (step.maneuver and link=="") then return end
+    return assert(PF1AutoDamageRecords.characterRoute(source,path),"Broken On Hit link for "..step.label)
+end
+
 local function compileSteps(source,record)
     local sheet=ActorManager.getCreatureNode(source)
     local root=DB.getPath(sheet)
@@ -79,19 +117,11 @@ local function compileSteps(source,record)
     local list,preview={},{}
     local suggested,chosen
     for i,node in ordered(rows(record,"components")) do
-        local path=resolve(sheet,node,"attack").path
-        local step={weaponPath=path,componentId=DB.getName(node),settings=options(node),
-            modifier=number(node,"modifier",0),offset=number(node,"offset",0),slot=number(node,"slot",1),
-            link=DB.getValue(node,"link","inherit"),routineRecord=DB.getPath(record)}
-        if DB.getValue(record,"compact",0)==1 then
-            step.common=number(record,"common",0)
-            step.modifier=step.common
-            step.slot=1
-            step.link="inherit"
-        end
-        assert(step.slot<=4 and (step.slot==1 or step.offset==0),"Choose native slot OR iterative offset")
+        local step=component(sheet,record,node)
+        local path=step.weaponPath
         local a=attack(source,step)
         step.label=a.label
+        step.maneuver=a.cm==true
         local times=number(node,"count",1)
         local desc=string.format("%d. %dx %s %+d",i,times,a.label or "Attack",a.modifier)
         if step.link=="replace" then
@@ -111,9 +141,8 @@ local function compileSteps(source,record)
             assert(#step.damageRows>0,"Replace requires damage actions")
         else
             assert(step.link=="inherit" or step.link=="disabled","Invalid link mode")
-            local route=step.link=="inherit" and PF1AutoDamageRecords.characterRoute(source,path)
+            local route=step.link=="inherit" and inherited(source,step)
             if step.link=="inherit" then
-                assert(route or DB.getValue(DB.findNode(path),"pf1ad_damage_link","")=="off","Broken On Hit link for "..step.label)
                 assert(not PF1AutoDamageRecords.loopAction(route),"Circular On Hit link")
             end
             desc=desc.."\n    "..describe(source,step,route)
@@ -133,7 +162,7 @@ local function compileSteps(source,record)
             chosen=#list+1
         elseif haste=="auto" and not suggested then
             local role=step.settings.role or DB.getValue(DB.findNode(path),"pf1ad_offense.role","mainhand")
-            if role=="mainhand" and step.slot==1 and step.offset==0 then suggested=#list+1 end
+            if not step.maneuver and role=="mainhand" and step.slot==1 and step.offset==0 then suggested=#list+1 end
         end
         preview[i]=desc
         assert(#list+times<=60,"Too many attacks")
@@ -173,10 +202,16 @@ end
 
 -- The character's owner writes a request on that same character. No
 -- unauthenticated OOB actor, target, bonus or roll is accepted.
-function request(sheet,record)
-    if Session.IsHost then return PF1AutoDamage.runBuilder(ActorManager.resolveActor(sheet),record) end
+function request(sheet,record,target)
+    if Session.IsHost then return PF1AutoDamage.runBuilder(ActorManager.resolveActor(sheet),record,target) end
     if not DB.isOwner(sheet) then return nil,"Only the character owner can run this routine" end
-    DB.setValue(sheet,"pf1ad_request","string",DB.getName(record).." "..PF1AutoDamage.nextId())
+    local suffix=""
+    if target then
+        local ct=ActorManager.getCTNode(target)
+        if not ct then return nil,"Missing drop target" end
+        suffix=" "..DB.getPath(ct)
+    end
+    DB.setValue(sheet,"pf1ad_request","string",DB.getName(record).." "..PF1AutoDamage.nextId()..suffix)
     return true,"Requested host execution"
 end
 
@@ -188,6 +223,8 @@ local function receive(field)
     if type(value)~="string" or value=="" then return end
     DB.setValue(sheet,"pf1ad_request","string","")
     local id=value:match("^(id%-%d+) [%w%-]+$")
+    local path
+    if not id then id,path=value:match("^(id%-%d+) [%w%-]+ (combattracker%.list%.[%w_%-]+)$") end
     local user=DB.getOwner(sheet)
     if not id or not user or user=="" then return end
     local active=false
@@ -197,7 +234,14 @@ local function receive(field)
     if not active then return end
     local record=DB.getChild(sheet,"pf1ad_routines."..id)
     if not record then return end
-    local ok,why=PF1AutoDamage.runBuilder(ActorManager.resolveActor(sheet),record)
+    local target
+    if path then
+        local ct=DB.findNode(path)
+        if not ct or CombatManager.isCTHidden(ct) then return end
+        target=ActorManager.resolveActor(ct)
+        if not target then return end
+    end
+    local ok,why=PF1AutoDamage.runBuilder(ActorManager.resolveActor(sheet),record,target)
     if not ok then PF1AutoDamage.tell(why) end
 end
 

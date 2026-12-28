@@ -1,5 +1,12 @@
 # Auto Damage changelog
 
+## 1.8.1
+
+- Use native weapon controls for routine editing, deletion and execution. Support dragging a full routine to a CT entry or map token.
+- Display current signed attack bonuses in a wrapping list. Rename Attack to Hit Bonus without changing stored offsets.
+- Add Next to custom multiplier editing and remember previously applied custom values.
+- Allow Combat Maneuver weapons in mixed routines. Keep native grapple resolution, explicit links and queue completion without implicit damage.
+
 ## 1.8.0
 
 - Add PC Weapons heading controls, character-wide precision damage and editable PA and DA formulas. Use semantic CT markers with in-place renewal, native conditional queries, application counters and effect editor fields.

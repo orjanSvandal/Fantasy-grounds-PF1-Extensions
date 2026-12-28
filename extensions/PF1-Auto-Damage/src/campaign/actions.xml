@@ -53,34 +53,51 @@
         </sheetdata>
     </windowclass>
     <windowclass name="pf1ad_entry">
-        <sizelimits>
-            <minimum height="34" />
-        </sizelimits>
+        <sizelimits><minimum height="28" /></sizelimits>
+        <script file="campaign/routine_entry.lua" />
         <sheetdata>
+            <anchor_listitem_left />
+            <anchor_listitem_right />
+            <anchor_listitem_top />
+            <button_listitem_idelete_left name="idelete" />
+            <buttonc_listitem_right name="activatedetail">
+                <icon normal="button_details" pressed="button_details_down" />
+                <tooltip text="Edit Full Attack" />
+                <script>function onButtonPress() PF1AutoDamageUI.edit(window.getDatabaseNode()) end</script>
+            </buttonc_listitem_right>
+            <buttonc_listitem_right name="button_attack">
+                <icon normal="button_action_attack" pressed="button_action_attack_down" />
+                <tooltip text="Full Attack — click for selected target or drag onto a token or tracker entry" />
+                <script>
+                    function onButtonPress() PF1AutoDamageUI.run(window.getDatabaseNode()) end
+                    function onDragStart(button,x,y,draginfo)
+                        return PF1AutoDamage.dragRoutine(window.getDatabaseNode(),draginfo)
+                    end
+                </script>
+            </buttonc_listitem_right>
             <stringfield name="name">
-                <anchored height="24">
-                    <top offset="4" />
-                    <left offset="12" />
-                    <right offset="-217" />
-                </anchored>
+                <bounds>27,2,130,22</bounds>
                 <font>sheetlabel</font>
                 <readonly />
             </stringfield>
-            <pf1ad_dialog_button name="ad_Full">
-                <anchored position="insidetopright" offset="113,4" width="96" height="25" />
-                <text>Full Attack</text>
-                <script>function onButtonPress() PF1AutoDamageUI.run(window.getDatabaseNode()) end</script>
-            </pf1ad_dialog_button>
-            <pf1ad_dialog_button name="ad_Edit">
-                <anchored position="insidetopright" offset="62,4" width="47" height="25" />
-                <text>Edit</text>
-                <script>function onButtonPress() PF1AutoDamageUI.edit(window.getDatabaseNode()) end</script>
-            </pf1ad_dialog_button>
-            <pf1ad_dialog_button name="ad_Delete">
-                <anchored position="insidetopright" offset="3,4" width="55" height="25" />
-                <text>Delete</text>
-                <script>function onButtonPress() DB.deleteNode(window.getDatabaseNode()) end</script>
-            </pf1ad_dialog_button>
+            <windowlist name="bonuses">
+                <anchored><top offset="2" /><left offset="162" /><right offset="-54" /></anchored>
+                <class>pf1ad_bonus</class>
+                <columns width="34" />
+                <noscroll />
+            </windowlist>
+        </sheetdata>
+    </windowclass>
+    <windowclass name="pf1ad_bonus">
+        <sizelimits><minimum height="23" width="34" /></sizelimits>
+        <sheetdata>
+            <simplenumber name="bonus">
+                <bounds>1,0,31,20</bounds><readonly /><displaysign />
+            </simplenumber>
+            <stringcontrol name="invalid">
+                <bounds>8,0,20,20</bounds><readonly /><font>sheetlabel</font><static text="?" />
+                <tooltip text="Missing or invalid attack" />
+            </stringcontrol>
         </sheetdata>
     </windowclass>
     <windowclass name="char_weapon_editor_main" merge="join">
@@ -123,10 +140,16 @@ function onButtonPress() PF1AutoDamageUI.multiplier(window.getDatabaseNode(),"pf
                 <frame name="pf1ad_dialog_input_frame" offset="3,1,3,1" />
             </stringcontrol>
             <pf1ad_dialog_button name="accept">
-                <bounds>185,59,140,25</bounds>
+                <bounds>177,59,74,25</bounds>
                 <text>Apply</text>
                 <tooltip text="Apply" />
                 <script>function onButtonPress() window.apply() end</script>
+            </pf1ad_dialog_button>
+            <pf1ad_dialog_button name="advance">
+                <bounds>256,59,74,25</bounds>
+                <text>Next</text>
+                <tooltip text="Skip Custom and continue cycling" />
+                <script>function onButtonPress() window.advance() end</script>
             </pf1ad_dialog_button>
         </sheetdata>
     </windowclass>
@@ -199,7 +222,7 @@ function onButtonPress() PF1AutoDamageUI.multiplier(window.getDatabaseNode(),"pf
                 <bounds>20,159,68,25</bounds>
                 <readonly />
                 <font>pf1ad_dialog_label</font>
-                <static text="Attack" />
+                <static text="Hit Bonus" />
             </stringcontrol>
             <stringfield name="paattack" source="pf1ad_combat.paattack">
                 <bounds>92,159,208,25</bounds>
@@ -258,7 +281,7 @@ function onButtonPress() PF1AutoDamageUI.multiplier(window.getDatabaseNode(),"pf
                 <bounds>20,375,68,25</bounds>
                 <readonly />
                 <font>pf1ad_dialog_label</font>
-                <static text="Attack" />
+                <static text="Hit Bonus" />
             </stringcontrol>
             <stringfield name="daattack" source="pf1ad_combat.daattack">
                 <bounds>92,375,208,25</bounds>
@@ -409,10 +432,10 @@ function onButtonPress() PF1AutoDamageUI.multiplier(window.getDatabaseNode(),"pf
                 <static text="Linked weapon" />
             </stringcontrol>
             <stringcontrol name="col1">
-                <bounds>180,85,64,25</bounds>
+                <bounds>175,85,78,25</bounds>
                 <readonly />
                 <font>pf1ad_dialog_label</font>
-                <static text="Attack" />
+                <static text="Hit Bonus" />
             </stringcontrol>
             <stringcontrol name="col2">
                 <bounds>255,85,78,25</bounds>

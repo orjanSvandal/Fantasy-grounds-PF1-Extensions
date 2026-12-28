@@ -20,6 +20,7 @@ local nSerial, nProfileSlot = 0, 0
 local sSessionKey, sLastAttack
 local sMarker = "%s*%[PF1AD ([WNQFDS]) ([%w%.%-_]+)%]"
 local sSequenceReply = "pf1ad_sequence_damage_applied"
+local sRoutineDrag = "pf1adroutine"
 local sRetargetDrag = "pf1adretarget"
 local tPauseOutcomes = { dying = true, dead = true, gone = true }
 
@@ -671,6 +672,7 @@ local function finishAttack(ticket)
     local bHit = attack.result == "hit" or attack.result == "crit" or attack.threat
     local bCritical = attack.result == "crit" and not attack.threat
     if confirm then bCritical = confirm.result == "crit" end
+    if ticket.step and ticket.step.maneuver then bCritical=false end
     -- Failed confirmation still leaves the original hit intact. Conversely,
     -- a critical threat or concealment check with no known result is unfinished.
     local needsConcealment = attack.missChance > 0 or (confirm and confirm.missChance > 0)
@@ -704,7 +706,7 @@ local function finishAttack(ticket)
                 critical = bCritical == true, opportunity = roll.bOpportunity,
                 attackType = range == "M" and "melee" or range == "R" and "ranged" or nil,
                 attackLabel = roll.sLabel or roll.sPF1ADLabel or ticket.label,
-                repeatable = Data.rememberAttack(ticket.context, ticket.source, key, weapon and path, ticket.component),
+                repeatable = roll.sType~="grapple" and Data.rememberAttack(ticket.context, ticket.source, key, weapon and path, ticket.component),
                 weaponPath = weapon and path or nil, properties = weapon and DB.getValue(weapon, "properties", "") or nil,
                 spellPath = phase == "cast" and path or nil,
                 sequence = ticket.sequence and ticket.sequence.id, swing = ticket.swing,
@@ -896,7 +898,7 @@ local function rememberNativeResult(source, target, roll)
     local frame = rResultFrame
     if frame then
         if sameActor(source, frame.ticket.source) and sameActor(target, frame.ticket.target)
-            and roll.sType == frame.kind then frame.nativeResult = roll end
+            and roll.sType == frame.roll.sType then frame.nativeResult = roll end
         return
     end
     -- Some native or extension-owned actions call the resolver directly.
@@ -974,6 +976,7 @@ local function applyModernModifiers(previous, source, target, roll, ...)
         local path
         if roll.sType=="attack" then
             path=ticket and ticket.producer or kind=="W" and id
+        elseif roll.sType=="grapple" and ticket then path=ticket.producer
         elseif roll.sType=="damage" and not kind then
             path=roll.sPF1ADDamageRecord or (not Session.IsHost and roll.sPF1ADLocalDamage)
         end
@@ -1450,8 +1453,9 @@ function advance(sequence)
         local ok, built = pcall(function()
             local action = PF1AutoDamageBuilder.attack(sequence.source,step)
             local native = PF1AutoDamageRecords.attackManager().getRoll(sequence.source,action)
-            if not native or native.sType~="attack" or isSkillCheck(native) then error("Unsupported attack") end
-            if step.link=="inherit" and not step.damageRows then route=PF1AutoDamageRecords.characterRoute(sequence.source,step.weaponPath) end
+            if not native or native.sType~=(step.maneuver and "grapple" or "attack") or isSkillCheck(native) then error("Unsupported attack") end
+            if step.maneuver and not tResultHooks.grapple then error("Native maneuver handler unavailable") end
+            if step.link=="inherit" and not step.damageRows then route=PF1AutoDamageBuilder.inherited(sequence.source,step) end
             if step.damageRows and #step.damageRows>0 then
                 route={kind="damage",label=tostring(#step.damageRows).." damage actions"}
             end
@@ -1495,7 +1499,7 @@ function advance(sequence)
     if not ActorManager.isPC(sequence.source) then addFullTag(roll) end
     setMarker(roll, "Q", ticket.id)
     Data.associate(ticket.lease, sequence.source, roll, target)
-    local ok, err = pcall(ActionsManager.actionDirect, sequence.source, "attack", { roll }, { { target } })
+    local ok, err = pcall(ActionsManager.actionDirect, sequence.source, roll.sType, { roll }, { { target } })
     if not ok or err == false then
         rSequence = nil
         complete(ticket)
@@ -1511,12 +1515,12 @@ local function startSequence(source, steps, firstTarget, fixedTarget)
     PF1AutoDamage.advance(rSequence)
 end
 
-function runBuilder(source,record)
+function runBuilder(source,record,dropped)
     if not Session.IsHost or not npcReady() then return nil,"Enable Auto Damage and finish any active Full Attack." end
     if PF1CombatRewind and PF1CombatRewind.isRestoring and PF1CombatRewind.isRestoring() then return nil,"Restoring combat" end
     if not source or not ActorManager.isPC(source) or not ActorManager.getCTNode(source) then return nil,"Add the PC to the tracker." end
-    local target=selectedTarget(source)
-    if not target then return nil,"Select exactly one tracker target." end
+    local target=dropped or selectedTarget(source)
+    if not target or not ActorManager.getCTNode(target) then return nil,"Select exactly one tracker target." end
     local steps,why=PF1AutoDamageBuilder.compile(source,record)
     if not steps then return nil,why end
     PF1AutoDamageBuilder.grant(source,steps)
@@ -1586,8 +1590,29 @@ local function droppedNPC(source, rolls)
     return source
 end
 
+function dragRoutine(record,drag)
+    local sheet=DB.getChild(record,"...")
+    if not sheet or not (Session.IsHost or DB.isOwner(sheet)) then return false end
+    local roll={sType=sRoutineDrag,sDesc=DB.getValue(record,"name","Full Attack"),aDice={},nMod=0}
+    ActionsManager.performMultiAction(drag,ActorManager.resolveActor(sheet),sRoutineDrag,{roll})
+    drag.setSlot(1)
+    drag.setMetaData(sRoutineDrag,DB.getPath(record))
+    return true
+end
+
 local function nativeDrop(previous, drag, target, ...)
     local kind = drag and drag.getType()
+    if kind==sRoutineDrag then
+        local slot=drag.getSlot()
+        drag.setSlot(1)
+        local path=drag.getMetaData(sRoutineDrag)
+        drag.setSlot(slot)
+        local record=path and path:match("^charsheet%.[%w_%-]+%.pf1ad_routines%.id%-%d+$") and DB.findNode(path)
+        if record and target and ActorManager.getCTNode(target) then
+            PF1AutoDamageUI.run(record,target)
+        end
+        return true
+    end
     if kind == sRetargetDrag then
         -- The native combat drop supplies the token's or row's actor. The
         -- drag only changes the queued target. It carries no attack dice.
@@ -1838,6 +1863,13 @@ local function install()
     local damage = PF1AutoDamageRecords.damageManager()
     local attack = PF1AutoDamageRecords.attackManager()
     local nativeEvents = GameManager and GameManager.addEventFunction
+    -- Share the ticket result phase without changing the native roll type.
+    hookResult("grapple",function(previous,source,target,roll,...)
+        if roll and marker(roll.sDesc)=="Q" then
+            return observeResult(previous,"attack",source,target,roll,...)
+        end
+        return previous(source,target,roll,...)
+    end)
     local attackReady = hookResult("attack", function(previous, ...) return observeResult(previous, "attack", ...) end)
     bReady = damage and (attackReady or nativeEvents) and true or false
     if not bReady then
@@ -1851,11 +1883,16 @@ local function install()
     end
     local retargetAction = { sIcon = "action_attack", sTargeting = "each", bUseModStack = false }
     if GameManager and GameManager.addAction then
+        GameManager.addAction(sRoutineDrag, PF1AutoDamageRecords.copy(retargetAction))
         GameManager.addAction(sRetargetDrag, retargetAction)
     elseif GameSystem and GameSystem.actions then
+        GameSystem.actions[sRoutineDrag] = PF1AutoDamageRecords.copy(retargetAction)
         GameSystem.actions[sRetargetDrag] = retargetAction
     end
-    if ActionsManager.registerResultHandler then ActionsManager.registerResultHandler(sRetargetDrag, function() end) end
+    if ActionsManager.registerResultHandler then
+        ActionsManager.registerResultHandler(sRoutineDrag, function() end)
+        ActionsManager.registerResultHandler(sRetargetDrag, function() end)
+    end
     sDamageManager = damage == ActionDamageD20 and "ActionDamageD20" or "ActionDamage"
     -- Supplemental defenses and HP callbacks vary by ruleset and extension.
     -- Register each available stage without disabling ordinary hits when a

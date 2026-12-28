@@ -186,3 +186,58 @@ weapon["pf1ad_offense.offmult"]="0"
 ui.multiplier(weapon,"pf1ad_offense.offmult",ctl,true)
 assert(ctl.tooltip:find("0.5",1,true))
 print("Character form defaults, saving precision and live value tooltips passed")
+
+local dialog=script("campaign/custom",{caption=control(),amount=control(),close=function() end})
+Interface.openWindow=function(class) assert(class=="pf1ad_custom");return dialog end
+for _,pair in ipairs({{weapon,"pf1ad_offense.offmult"},{second,"ability"},{second,"offmult"}}) do
+    local row,key=pair[1],pair[2]
+    row[key]="1.5"
+    ui.multiplier(row,key,ctl,true)
+    dialog.amount.setValue("0.75")
+    dialog.apply()
+    assert(row[key]=="0.75")
+    ui.multiplier(row,key,ctl,true)
+    dialog.amount.setValue("9")
+    dialog.advance()
+    assert(row[key]==(row==weapon and "0" or ""))
+    row[key]="1.5"
+    ui.multiplier(row,key,ctl,true)
+    assert(dialog.amount.getValue()=="0.75")
+    dialog.advance()
+end
+local list,callbacks={},{}
+DB.getPath=function(n,path) return path and n.path.."."..path or n.path end
+DB.addHandler=function(path,event,fn) callbacks[path..event]=fn end
+DB.removeHandler=function(path,event) callbacks[path..event]=nil end
+WindowManager={getWindowReadOnlyState=function() return false end}
+CharManager.getWeaponAttackRollStructures=function(n) return sheet,{modifier=n.bonus,label=n.name} end
+weapon.bonus=15
+for i=2,12 do
+    local row=ui.addRow(routine)
+    row.action=second.action
+    row.offset=tostring(1-i)
+end
+local entry=script("campaign/routine_entry",{getDatabaseNode=function() return routine end,
+    idelete={setLockMode=function(locked) assert(not locked) end},
+    bonuses={closeAll=function() list={} end,createWindow=function()
+        local row={invalid=control(),bonus=control()}
+        list[#list+1]=row
+        return row
+    end}})
+entry.onInit()
+assert(#list==12 and list[1].bonus.text==8 and list[12].bonus.text==2)
+weapon.bonus=17
+callbacks[sheet.path..".weaponlist.*onChildUpdate"]()
+assert(list[1].bonus.text==10)
+routine.common="-3"
+callbacks[routine.path..".commononUpdate"]()
+assert(list[1].bonus.text==9 and not second.bonus)
+entry.onClose()
+assert(not next(callbacks))
+local xml=assert(io.open(root.."campaign/actions.xml"))
+local markup=xml:read("*a")
+xml:close()
+for _,pattern in ipairs({"button_listitem_idelete_left","button_details","button_action_attack","onDragStart","<columns","Hit Bonus"}) do
+    assert(markup:find(pattern,1,true))
+end
+print("Native controls, dynamic twelve-attack display and Custom Apply / Next passed")
