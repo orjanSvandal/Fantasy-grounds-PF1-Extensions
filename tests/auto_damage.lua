@@ -69,12 +69,13 @@ GameManager = {addEventFunction=function(k,fn)
     hasOption=function(k) return k=="nonlethal" end,
     setRecordFieldValue=function(t,k,_,v) update(t,k,v) end}
 local attacks, rolls, writes, packets = {}, 0, 0, {}
-ActionsManager = {getResultHandler=function(k) return handlers[k] end,
+ActionsManager = {applyModifiers=noop,getResultHandler=function(k) return handlers[k] end,
     registerResultHandler=function(k,f) handlers[k]=f end,
     actionDirect=function(s,_,rs,targets)
         GameManager.callEventFunctions("onActionPostTargeting",s,targets,rs)
         for _,r in ipairs(rs) do
             if r.sType=="attack" then r.nMod=r.nMod+(targets[1][1].effect or 0) end
+            ActionsManager.applyModifiers(s,targets[1][1],r)
             ActionsManager.roll(s,targets[1],r)
         end
     end, roll=function(s,targets,r)
@@ -113,7 +114,7 @@ CombatManager2={parseAttackLine=function(_,line)
     return {{label="Claw",range="M",modifier="+18/+13"}},{{label="Claw damage",clauses={{}}}},{{1}}
 end}
 ActionDamageD20 = {getRoll=function(_,act)
-    return {sType="damage",sDesc=act.label,bSpell=act.bSpell,sRange=act.range,nTotal=12,nMod=4,aDice={{type="d8",result=8}}}
+    return {sType="damage",clauses=act.clauses,sDesc=act.label,bSpell=act.bSpell,sRange=act.range,nTotal=12,nMod=4,aDice={{type="d8",result=8}}}
 end, notifyApplyDamage=function(s,t,r)
     packets[#packets+1]={source=s,target=t,roll=r}
 end}
@@ -929,6 +930,44 @@ do
         local _,unknown=inspect(b,nil)
         assert(not unknown.weaponPath)
         decline()
+    end
+    do
+        local builder=PF1AutoDamageBuilder
+        local routine={id=pc.id..".pf1ad_routines.id-00001"}
+        local one={id=routine.id..".components.id-00001",action="attack:weaponlist.sword",modifier="-2",count="2"}
+        local two={id=routine.id..".components.id-00002",action="attack:weaponlist.bow",offset="-5",link="disabled"}
+        nodes[one.id],nodes[two.id],nodes[routine.id]=one,two,routine
+        local oldList,oldName=DB.getChildList,DB.getName
+        DB.getName=function(n) return n.id:match("[^.]+$") end
+        DB.getChildList=function(n,k)
+            if n==routine and k=="components" then return {two,one} end
+            if k=="damageactions" then return n.rows or {} end
+            return oldList(n,k)
+        end
+        local steps=assert(builder.compile(a,routine))
+        assert(#steps==3 and steps[1].weaponPath==sword.id and steps[3].weaponPath==crossbow.id)
+        two.slot="2"
+        assert(not builder.compile(a,routine))
+        two.slot=nil
+        local beforeCount=#attacks
+        local oldEffect=b.effect
+        b.effect=0
+        assert(ad.runBuilder(a,routine))
+        assert(#attacks==beforeCount+3 and attacks[beforeCount+1].roll.nMod==-2
+            and attacks[#attacks].roll.nMod==-5 and ad.npcReady())
+        one.action="attack:weaponlist.missing"
+        assert(not ad.runBuilder(a,routine))
+        one.action="attack:weaponlist.sword"
+        local owner=DB.isOwner
+        DB.isOwner=function() return true end
+        Session.IsHost=false
+        assert(builder.request(pc,routine) and pc.pf1ad_request:match("^id%-00001 "))
+        assert(not ad.runBuilder(a,routine))
+        Session.IsHost=true
+        DB.isOwner=owner
+        b.effect=oldEffect
+        DB.getChildList,DB.getName=oldList,oldName
+        print("PC routine order, repeated offsets, invalid slots, ownership and missing records passed")
     end
     local cfg=TRRecords.cleavingFinish("source",a.id)
     cfg.enabled=true

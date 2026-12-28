@@ -57,3 +57,7 @@ function toggle(tag)
     PF1AutoDamagePlayer.toggle(actor,tag)
     PF1AutoDamage.defer(function() if pa then refresh() end end)
 end
+
+function openBuilder()
+    PF1AutoDamageBuilder.open(sheet)
+end

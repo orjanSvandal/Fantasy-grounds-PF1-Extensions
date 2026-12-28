@@ -13,6 +13,7 @@
         <script name="PF1AutoDamageRecords" file="scripts/manager_auto_damage_records.lua" />
         <script name="PF1AutoDamageMechanics" file="scripts/mechanics.lua" />
         <script name="PF1AutoDamagePlayer" file="scripts/player.lua" />
+        <script name="PF1AutoDamageBuilder" file="scripts/builder.lua" />
         <script name="PF1AutoDamageData" file="scripts/manager_auto_damage_data.lua" />
         <script name="PF1AutoDamageRoll" file="scripts/manager_auto_damage_roll.lua" />
         <script name="PF1AutoDamageAfter" file="scripts/manager_auto_damage_after.lua" />

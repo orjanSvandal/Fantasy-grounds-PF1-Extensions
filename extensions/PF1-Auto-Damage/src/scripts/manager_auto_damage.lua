@@ -1393,6 +1393,18 @@ function advance(sequence)
     local route = step.route
     if step.damage and step.damage.clauses and #step.damage.clauses > 0 then route = { damage = step.damage } end
     local roll = step.roll
+    if step.componentId then
+        local ok, built = pcall(function()
+            local action = PF1AutoDamageBuilder.attack(sequence.source,step)
+            local native = PF1AutoDamageRecords.attackManager().getRoll(sequence.source,action)
+            if not native or native.sType~="attack" or isSkillCheck(native) then error("Unsupported attack") end
+            if step.link=="inherit" then route=PF1AutoDamageRecords.characterRoute(sequence.source,step.weaponPath) end
+            if #sequence.steps>1 then addFullTag(native) end
+            return native
+        end)
+        if not ok then rSequence=nil; tell(tostring(built)); return end
+        roll=built
+    end
     if not roll then
         local attack = PF1AutoDamageRecords.copy(step.attack)
         attack.pf1adDamage = step.damage
@@ -1408,6 +1420,7 @@ function advance(sequence)
     end
     local ticket = newAttempt(sequence.source, target, route, step.label, sequence)
     ticket.startedDown = downStatus(target)
+    ticket.step = step.componentId and step or nil
     ticket.producer = step.weaponPath
     ticket.component = step.attack and step.damage and step or (route and route.component)
     ticket.swing = sequence.index
@@ -1440,6 +1453,18 @@ local function startSequence(source, steps, firstTarget, fixedTarget)
     rSequence = { id = nextId(), source = source, sourceKey = PF1AutoDamageRecords.sourceKey(source), steps = steps,
         index = 1, firstTarget = firstTarget, fixedTarget = fixedTarget }
     PF1AutoDamage.advance(rSequence)
+end
+
+function runBuilder(source,record)
+    if not Session.IsHost or not npcReady() then return nil,"Enable Auto Damage and finish any active Full Attack." end
+    if PF1CombatRewind and PF1CombatRewind.isRestoring and PF1CombatRewind.isRestoring() then return nil,"Restoring combat" end
+    if not source or not ActorManager.isPC(source) or not ActorManager.getCTNode(source) then return nil,"Add the PC to the tracker." end
+    local target=selectedTarget(source)
+    if not target then return nil,"Select exactly one tracker target." end
+    local steps,why=PF1AutoDamageBuilder.compile(source,record)
+    if not steps then return nil,why end
+    startSequence(source,steps,nil,target)
+    return true,"Started routine"
 end
 
 local function canAutomateNPC(source)

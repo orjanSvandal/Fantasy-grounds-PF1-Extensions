@@ -36,6 +36,10 @@
                 <bounds>180,510,140,30</bounds><text>Deadly Aim</text>
                 <script>function onButtonPress() window.toggle("DEADLYAIM") end</script>
             </pf1ad_dialog_button>
+            <pf1ad_dialog_button name="builder">
+                <bounds>332,510,174,30</bounds><text>Full Attack Builder</text>
+                <script>function onButtonPress() window.openBuilder() end</script>
+            </pf1ad_dialog_button>
             <pf1ad_dialog_primary name="save">
                 <bounds>518,510,112,30</bounds><text>Save</text>
                 <script>function onButtonPress() window.persist() end</script>
@@ -54,6 +58,69 @@
             <pf1ad_dialog_button name="option">
                 <bounds>302,2,291,28</bounds><text>Choose</text>
                 <script>function onButtonPress() window.change() end</script>
+            </pf1ad_dialog_button>
+        </sheetdata>
+    </windowclass>
+    <windowclass name="pf1ad_builder">
+        <frame>pf1ad_dialog_panel_frame</frame>
+        <placement><size width="666" height="614" /><nosave /></placement>
+        <script file="campaign/builder.lua" />
+        <sheetdata>
+            <pf1ad_dialog_close name="exit" />
+            <stringcontrol name="title"><bounds>18,12,590,26</bounds><font>pf1ad_dialog_title</font><readonly /></stringcontrol>
+            <windowlist name="fields"><bounds>20,122,602,330</bounds><class>pf1ad_setting</class><skipempty /></windowlist>
+            <scrollbar_list name="scroll"><anchored to="fields" /><target>fields</target></scrollbar_list>
+            <stringcontrol name="status">
+                <bounds>20,465,620,76</bounds><font>pf1ad_dialog_hint</font><multilinespacing>16</multilinespacing><readonly />
+            </stringcontrol>
+
+            <pf1ad_dialog_button name="previous">
+                <bounds>18,45,87,29</bounds><text>Previous</text>
+                <script>function onButtonPress() window.navigate("previous") end</script>
+            </pf1ad_dialog_button>
+            <pf1ad_dialog_button name="next">
+                <bounds>108,45,87,29</bounds><text>Next</text>
+                <script>function onButtonPress() window.navigate("next") end</script>
+            </pf1ad_dialog_button>
+            <pf1ad_dialog_button name="add">
+                <bounds>198,45,87,29</bounds><text>Add</text>
+                <script>function onButtonPress() window.navigate("add") end</script>
+            </pf1ad_dialog_button>
+            <pf1ad_dialog_button name="duplicate">
+                <bounds>288,45,87,29</bounds><text>Duplicate</text>
+                <script>function onButtonPress() window.navigate("duplicate") end</script>
+            </pf1ad_dialog_button>
+            <pf1ad_dialog_button name="remove">
+                <bounds>378,45,87,29</bounds><text>Remove</text>
+                <script>function onButtonPress() window.navigate("remove") end</script>
+            </pf1ad_dialog_button>
+            <pf1ad_dialog_button name="up">
+                <bounds>468,45,87,29</bounds><text>Up</text>
+                <script>function onButtonPress() window.navigate("up") end</script>
+            </pf1ad_dialog_button>
+            <pf1ad_dialog_button name="down">
+                <bounds>558,45,87,29</bounds><text>Down</text>
+                <script>function onButtonPress() window.navigate("down") end</script>
+            </pf1ad_dialog_button>
+            <pf1ad_dialog_button name="actionbutton">
+                <bounds>18,83,622,29</bounds><text>Choose action</text>
+                <script>function onButtonPress() window.navigate("pick") end</script>
+            </pf1ad_dialog_button>
+            <pf1ad_dialog_button name="back">
+                <bounds>18,555,150,29</bounds><text>Back</text>
+                <script>function onButtonPress() window.navigate("back") end</script>
+            </pf1ad_dialog_button>
+            <pf1ad_dialog_button name="deeper">
+                <bounds>175,555,150,29</bounds><text>Attacks</text>
+                <script>function onButtonPress() window.navigate("deeper") end</script>
+            </pf1ad_dialog_button>
+            <pf1ad_dialog_button name="preview">
+                <bounds>332,555,150,29</bounds><text>Save / Preview</text>
+                <script>function onButtonPress() window.navigate("preview") end</script>
+            </pf1ad_dialog_button>
+            <pf1ad_dialog_button name="run">
+                <bounds>489,555,150,29</bounds><text>Run routine</text>
+                <script>function onButtonPress() window.navigate("run") end</script>
             </pf1ad_dialog_button>
         </sheetdata>
     </windowclass>
