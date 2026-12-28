@@ -9,6 +9,7 @@ lua5.1 tests/smoke.lua
 lua5.1 tests/map_geometry_perf.lua
 lua5.1 tests/reactions.lua
 lua5.1 tests/minion.lua
+lua5.1 extensions/PF1-Minion-Combat-Manager/tests/acrobatics.lua
 lua5.1 extensions/PF1-Minion-Combat-Manager/tests/tactics.lua
 lua5.1 extensions/PF1-Minion-Combat-Manager/tests/effects.lua
 lua5.1 extensions/PF1-Minion-Combat-Manager/tests/redesign.lua
@@ -142,3 +143,7 @@ Use a composite effect with Prone and Blinded, then an inactive copy and a condi
 1. Check a fresh campaign and a saved MCM_REPLACE Off campaign. Verify the other homebrew options remain independent. With the rule on, use BAB 6, DEX 20, Large, recorded CMB 9 and Weapon Finesse with a greatclub. Expect base 12. Compare standard and replacement rolls against a known CMD, then add Improved Dirty Trick and try a −5 iterative. Test STR, DEX, size, positive and negative ATK and CMB changes individually.
 2. Try a Human PC, a custom race, an outsider, an INT 2 elephant and a mindless creature. Expect Bluff adjustments 0, 0, −4, −8 and no Feint. Replace slot three of a three-attack routine. Verify one Bluff check before two attacks and only the first qualifying melee hit attempt gets ordinary Feint advantage. Repeat on failure, with Improved Feint as a move and with replacements off.
 3. For the native comparison fixture, set FG_NATIVE to the private ruleset root and run tests/effects.lua from this extension using Lua 5.1 from repository root. It calls the real effect query, ability, grapple roll builder and modifier handler with simulated host services.
+
+### Standing against reach
+
+Put a prone speed 30 melee NPC 10 ft from a guard with 10 ft reach. Enable TRM Stand Up from Prone. Verify the stand, step and standard attack row at full HP and one HP, with a single visible group. Compare the risk tooltip. Decline the opportunity and verify exactly one move action, a step without a departure AoO and a single attack. Repeat with a new Prone record, stagger or incapacitation during the prompt. Verify no stale step or attack, no initiative advance and readable chat. Inspect the original and new Prone entries before resuming manually.

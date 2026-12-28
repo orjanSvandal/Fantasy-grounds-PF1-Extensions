@@ -1,3 +1,3 @@
 function onTabletopInit()
-    Comm.addChatMessage({font="systemfont", text="PF1 Minion Combat Manager v0.5.6 loaded."})
+    Comm.addChatMessage({font="systemfont", text="PF1 Minion Combat Manager v0.5.7 loaded."})
 end

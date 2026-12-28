@@ -462,6 +462,36 @@ PF1TR.api.publish=function(event,resume)
     return 101
 end
 MGNative.commitStep=function(_,pos) put("a",pos.x,pos.y,"foe"); return true end
+do
+    local before=advances
+    EffectQueryManager={getEffectsDataByText=function(_,name,data)
+        assert(name=="Prone" and data.bIgnoreExpire)
+        return {{node=n.effects[1]}}
+    end}
+    for _,reason in ipairs({"knocked prone","incapacitated","remaining action"}) do
+        n.effects={{label="Prone",id="first"}}
+        start()
+        local index
+        for i,a in ipairs(selected.plan.actions) do
+            if a.stand and a.movement=="step" and not a.special then index=i; break end
+        end
+        MCMRun.choose(selected.id,assert(index))
+        if reason=="knocked prone" then n.effects={{label="Prone",id="again"}}
+        elseif reason=="incapacitated" then n.wounds=n.hp+1
+        else
+            EffectManager.removeCondition=function(actor) actor.effects={{label="Staggered"}} end
+        end
+        release({}); release({})
+        assert(#hits==0 and advances==before and #errors==1,table.concat(errors," / "))
+        assert(errors[1]:find(reason) and not errors[1]:find(".lua",1,true),errors[1])
+        if reason=="knocked prone" then assert(n.effects[1].id=="again") end
+        n.wounds=nil
+        errors={}
+        EffectManager.removeCondition=function(actor) actor.effects={} end
+    end
+    EffectQueryManager=nil
+    n.effects={{label="Prone"}}
+end
 start()
 local step
 for i,a in ipairs(selected.plan.actions) do

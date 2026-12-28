@@ -40,6 +40,12 @@ local function release(e,why)
 end
 
 local interruptions={
+    ["Cannot stand"]="the minion can no longer stand",
+    ["Maneuver no longer available"]="the maneuver is no longer available",
+    ["Unexpected attack position"]="the minion changed position",
+    ["Movement no longer legal"]="movement is no longer legal",
+    ["Destination missed"]="the planned destination was not reached",
+    ["Speed changed"]="the minion's speed changed",
     ["Condition already active"]="the target already has this condition",
     ["Knocked prone"]="the minion was knocked prone",
     ["Prone is still active"]="the minion is still prone",
@@ -59,7 +65,7 @@ local interruptions={
 }
 local function interruption(key)
     if interruptions[key] then return interruptions[key] end
-    for _,name in ipairs({"Target unavailable","Target removed","Target removed or ineligible","Invalid target","Target changed"}) do
+    for _,name in ipairs({"Target unavailable","Target removed","Target removed or ineligible","Maneuver target lost","Invalid target","Target changed"}) do
         if key==name then return "the target is no longer available" end
     end
 end
@@ -342,6 +348,7 @@ attack=function(e,index)
     local a=e.action
     if not a.attack or index>#a.attack.steps then return finish(e) end
     local npc=fresh(e)
+    assert(not e.stood or not npc.state.prone,"Knocked prone")
     assert(npc.x==a.destination.x and npc.y==a.destination.y,"Unexpected attack position")
     local targetNode=DB.findNode(a.target)
     if e.spent.standard and targetNode and ActorHealthManager.isDyingOrDead(targetNode) then
@@ -482,6 +489,10 @@ local function move(e,npc)
         done,e.movement=true,nil
         MCMAcrobatics.release(e)
         deferred(e,function()
+            if result.status=="interrupted" then
+                MCMTurn.log(e,"Geo interruption",result.reason)
+                error(interruption(result.reason) and result.reason or "Invalid path")
+            end
             assert(result.status=="completed",result.reason or result.status)
             MCMEconomy.spend(e.spent,a.movement,a.cost)
             MCMTurn.log(e,"Movement complete",result.cost)
@@ -553,11 +564,14 @@ local function execute(e,a)
             assert(npc.state.stand,"Cannot stand")
             -- TRM owns the declared stand opportunity while Prone is live.
             -- Condition observers receive the subsequent native change.
+            local prone=MCMResolve.proneRecords(npc)
             provoke(e,"stand",npc.id,nil,function()
                 stage(e,"Stand up")
                 local current=fresh(e)
                 assert(current.x==npc.x and current.y==npc.y,"Moved during stand declaration")
+                assert(not current.state.prone or MCMResolve.proneRecords(current)==prone,"Knocked prone")
                 MCMResolve.stand(current)
+                e.stood=true
                 MCMEconomy.spend(e.spent,"move")
                 a.stand=nil
                 deferred(e,function()

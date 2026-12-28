@@ -42,6 +42,19 @@ function release(n)
     for _,k in ipairs({"grip","held","pin","holding"}) do set(n.id,k) end
 end
 
+-- A stand declaration applies only to the Prone records that were
+-- present before the reaction. Never remove a newly applied knockdown.
+function proneRecords(n)
+    local query=EffectQueryManager and EffectQueryManager.getEffectsDataByText
+    if not query then return end
+    local ids={}
+    for _,record in ipairs(query(n.native,"Prone",{bIgnoreExpire=true})) do
+        if record.node then ids[#ids+1]=DB.getPath(record.node) end
+    end
+    table.sort(ids)
+    return table.concat(ids,"|")
+end
+
 function stand(n)
     assert(n.state.stand,"Cannot stand")
     EffectManager.removeCondition(n.native,"Prone")

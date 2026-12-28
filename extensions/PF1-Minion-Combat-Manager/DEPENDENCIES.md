@@ -1,4 +1,4 @@
-# Host integration contracts for 0.5.6
+# Host integration contracts for 0.5.7
 
 Minion Combat Manager loads at 1250. No provider changes or client requests are required.
 
@@ -41,13 +41,13 @@ These signatures describe proposed additions to other providers. Minion does not
 * `PF1AutoDamage.executeCMB(source,target,action,callback)` returning the final adjusted defense, margin, verdict and complete context receipt would remove dependence on the native result description and the roll's nDefenseVal. When a provider supplies only total and verdict, duration and reverse Trip use the available CMD. Missing or ambiguous verdicts stop execution. Concealed CMB targets are excluded because the public result cannot always correlate miss chance.
 * `turnResources(actor)` returning spent actions, remaining distance, grapple owner, maintenance status and reaction pools would reconcile manual actions and other extensions. Only Minion's own commitments and visible effects and counters are tracked. The current host has no universal turn ledger. Plan from a fresh NPC turn.
 
-## Ranged opportunities in 0.5.6
+## Ranged opportunities in 0.5.7
 
 Geo squares and threats with the mover context supply geometric reach at each firing footprint. The threat map is planar. Threat estimates can include unregistered guards. At execution Minion rechecks the live position and publishes the optional TRM v1 mcm_provoke / ranged phase before each threatened shot with eligible responders. Source is the shooter and target is the intended victim. Register session entries for the ranged phase with an enemy source filter, native AoO cost and destination source. The engine filters candidate IDs to one eligible registration per threatening owner, waits for the continuation and revalidates before dispatch. A matching native attack / before AoO already found by query takes precedence for that owner. Never register both routes for a rule that needs roll metadata unavailable until native dispatch.
 
 TRM 0.1.16 offers separate Movement, Ranged Attack and Stand Up from Prone presets. Configure each needed preset explicitly. No movement preset grants an attack on another event. Without a matching registration no new attack is launched. Native attack / before pauses at resolution, after the roll. Independent CMB hooks cannot reliably distinguish automatic opportunities from unrelated reactions. A future TRM API could accept an action-scoped provocation tag and a suppression flag specific to that tag, preserving other attack and CMB hooks. Minion never disables global reach or native event handlers.
 
-## 0.5.6 host selection and native boundaries
+## 0.5.7 host selection and native boundaries
 
 No changes to provider APIs. Internal Lua seam `MCMSelector.choose(ranked, cfg, draw)` takes a dense ranked array of eligible group representatives, settings {enabled, count, below, prefer, maneuver} and an optional integer draw(n) returning 1 through n. Returns the original action or nil, reason, ordinary pool and preferred pool. No actor writes. Objects belong to one plan only. Reset replaces that plan. Host only, no network endpoints.
 
@@ -82,3 +82,5 @@ Native condition queries for maneuver eligibility use the acting opponent as rTa
 ## Native maneuver calculations
 
 PFRPG inherits 3.5E manager_combat2.lua CT grapple and cmd initialization. MCMCMB.base supplies a base modifier and stat to ActionAttack.getGrappleRoll. ActionsManager.actionDirect uses a single explicit target. ActionAttack.modAttack applies ATK, CMB, opposing modifiers, conditions, ability and size effects. Planning reads non-expiring effects and compares the same ability choices. The native CT does not identify every bonus folded into a custom total. Prefer explicit maneuver totals when storing exceptions. Skill Checks handles actual Bluff and Acrobatics modifiers. Feint never calls the grapple roll builder.
+
+For stand declarations, Minion queries the registered opportunity link once per plan. The executor uses CoreRPG EffectQueryManager.getEffectsDataByText when available to compare Prone record identities on either side of the reaction. Native removeCondition can remove a standalone Prone entry. A composite effect still granting Prone requires GM review. An in-place rewrite of the same record without a distinct condition transition may be indistinguishable.

@@ -1,5 +1,10 @@
 # Minion Combat Manager changelog
 
+## 0.5.7
+
+- Use registered standing attack links in risk estimates. Protect newly applied Prone records during standing reactions.
+- Verify interruption recovery after renewed knockdown, incapacitation, lost standard actions and interrupted Geo paths.
+
 ## 0.5.6
 
 - Default the saved MCM_REPLACE switch to On. Use recorded CMB and the better Weapon Finesse alternative for all house-rule CMB checks, preserving iterative costs, maneuver bonuses and native effects.

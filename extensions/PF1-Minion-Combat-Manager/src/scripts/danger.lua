@@ -162,7 +162,20 @@ function estimate(plan,a)
         used[t.id]=(used[t.id] or 0)+1
     end
     if a.stand then
-        for id in pairs(threats(plan.cache,plan.npc,plan.npc)) do include(plan.byID[id],nil,1) end
+        local exposed=threats(plan.cache,plan.npc,plan.npc)
+        if not plan.standLinks then
+            plan.standLinks={}
+            local api=PF1TR.api
+            if api.has and api.has("mcm_provoke","stand") and api.query then
+                local _,links=registrations({event="mcm_provoke",phase="stand",source=plan.npc.id,map=plan.npc.map,
+                    metadata={execution=plan.owner.id}},exposed)
+                plan.standLinks=links
+            end
+        end
+        for id in pairs(exposed) do
+            local response=plan.standLinks[id]
+            include(plan.byID[id],response and response.link,1)
+        end
         a.standRisk=#d>0
     end
     for _,risk in pairs(a.provocations or {}) do include(risk.target,risk.link,1-(risk.chance or 0)) end
