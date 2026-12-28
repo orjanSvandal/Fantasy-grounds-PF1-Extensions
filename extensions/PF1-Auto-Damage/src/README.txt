@@ -1,21 +1,21 @@
-PF1 and 3.5E Auto Damage 1.7.0
+PF1 and 3.5E Auto Damage 1.8.0
 ===============================
 
 Replace the earlier Auto Damage .ext in the Fantasy Grounds Unity
 extensions folder. Enable
 "Feature: PF1 and 3.5E Auto Damage" when loading a PFRPG or 3.5E campaign.
 
-Open Combat Settings in the PC weapon editor. Save to opt that weapon
-into Pathfinder automation. The Power Attack and Deadly Aim buttons use
-one-round tracker effects. Open Full Attack Builder to add a routine,
-then Attacks to add components. Choose Replace to specify ordered damage
-rows. Save / Preview checks references. Select one tracker target and
-run the routine. The host handles rolls and prompts for saved routines.
+On Actions, use Settings in the Weapons heading to set character-wide
+Sneak Attack damage, distance and category, plus PA and DA formulas.
+Use the PA and DA toggles for persistent one-round activation. Edit the
+weapon multiplier below native damage. Click + Full Attack to configure
+a routine. Choose a tracker target and click Full Attack on its row.
+The host handles rolls and prompts. Old routines retain advanced editing.
 
 See Combat-Settings.md for examples, supported overrides and a live test
 checklist. PF1-Auto-Damage-Action-Data-API.md includes mechanics v1.
 No Minion or Geometry installation is required. Without current geometry
-Auto Damage cannot infer flanking or ranged Sneak Attack distance.
+Auto Damage cannot infer flanking or measure ranged distance.
 
 Direct damage from a host-built PC weapon or parsed NPC component can
 supply melee or ranged State metadata without a hit. Trigger Manager

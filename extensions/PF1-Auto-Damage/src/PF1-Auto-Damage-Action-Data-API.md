@@ -103,7 +103,7 @@ After tabletop initialization, use these on the host. Keep returned tables local
 
 ## State Change in 1.6.0
 
-Use Auto Damage 1.7.0 and Trigger & Reaction Manager (TRM) 0.1.16 together on the host. Power Words 2.3.0 is optional. TRM 0.1.7 has State v1 but lacks the observer handoff, deferred final notification and discarded-roll callback. Upgrade both packages for the blocking After path. TRM now includes a State picker and saves conditions on the actor.
+Use Auto Damage 1.8.0 and Trigger & Reaction Manager (TRM) 0.1.16 together on the host. Power Words 2.3.0 is optional. TRM 0.1.7 has State v1 but lacks the observer handoff, deferred final notification and discarded-roll callback. Upgrade both packages for the blocking After path. TRM now includes a State picker and saves conditions on the actor.
 
 ### Producer timing and lifetime
 
@@ -204,7 +204,7 @@ The third argument of the State continuation carries the approved ID or nil. Onl
 
 ## Shared combat mechanics v1
 
-Auto Damage 1.7.0 exports `PF1AutoDamageMechanics.version == 1`. Test for the package and version before use. There is no dependency on Minion. The PC adapter and external callers use the same functions. The provider does not read NPC attack lines, select hands, construct NPC routines or predict tactical outcomes.
+Auto Damage 1.8.0 exports `PF1AutoDamageMechanics.version == 1`. Test for the package and version before use. There is no dependency on Minion. The PC adapter and external callers use the same functions. The provider does not read NPC attack lines, select hands, construct NPC routines or predict tactical outcomes.
 
 | Call | Result |
 | --- | --- |
@@ -241,12 +241,18 @@ For a detached prediction replace `facts` with a plain table. For example, with 
 ### Inputs, results and scope
 
 - `actor.bab` is a positive integer. `actor.available` and `actor.requested` use boolean keys `powerAttack` and `deadlyAim`. Explicit false availability blocks a feat. Omitted requests follow snapshot flags. Availability defaults to caller authorization, as in the sheet controls. The caller must verify feat ownership.
-- `attack.mode` is mandatory. `role` is caller metadata (`mainhand`, `offhand`, `primary`, `secondary`). Supply multipliers explicitly. The provider derives none from names or roles. `touch`, `firearm`, `powerAttackApplicable` and `deadlyAimApplicable` are booleans. The ranged firearm exception applies to Deadly Aim. With p = 1 + floor(BAB / 4), each applicable active feat gives −p to attack. Power Attack adds 2p times its multiplier, Deadly Aim adds 2p. The API accepts a Power Attack multiplier in [0,10] giving integral damage. The sheet uses half steps. Ability multipliers use half steps independently. Supply `damage.abilityBonus` before native scaling for an ability delta.
+- `attack.mode` is mandatory. `role` is caller metadata (`mainhand`, `offhand`, `primary`, `secondary`). Supply multipliers explicitly. The provider derives none from names or roles. `touch`, `firearm`, `powerAttackApplicable` and `deadlyAimApplicable` are booleans. The ranged firearm exception applies to Deadly Aim. With p = 1 + floor(BAB / 4), each applicable active feat gives −p to attack. Power Attack adds 2p times its multiplier, Deadly Aim adds 2p. The API accepts a Power Attack multiplier in [0,10] and an optional `deadlyAimMultiplier` (default 1). Zero disables that automatic feat. Fractional scaled bonuses are rounded down. Ability multipliers remain independent. Supply `damage.abilityBonus` before native scaling for an ability delta.
 - `facts` contains activation flags, optional `represented={powerAttack={attack=-3,damage=3},haste={attack=1}}` and analogous `deadlyAim`. Use only verified amounts already included in the caller’s base. `ambiguous=true` on a represented entry prevents speculative correction. Snapshot recognition is limited to simple named numeric effects. Untagged numbers cannot be safely attributed. Native effects still run during execution.
 - `attack.modifier` and `damage.modifier` on the result are **incremental** signed numbers. Apply each once to its corresponding native roll, including the latter in the selected weapon clause. The latter includes `damage.abilityAdjustment` when provided. Never add the nominal mechanic values again. A disabled hypothetical alternative can subtract identified native contributions. `mechanics.powerAttack` and `mechanics.deadlyAim` expose scope, requested, active, eligible, status, optional reason, nominal attack/damage and representedAttack/representedDamage when known.
 - Precision needs `sneakAttack.available`, `requested`, and dice. Optional `manual=true` supplies an opening only. Defense facts include `noPrecision`, `conceal` (fraction), `denied`, `noFlank` and `precision` (already present). Geometry fields include `flanking` (effective), `denied`, `noFlank`, `distance` in feet and optional `freshness`. Ranged needs a valid distance at most `maxRange` (default 30) and an opening other than flanking. Supply `damage.clauses` and a 1-based `base`. Mark known statblock duplication via `damage.existingPrecision` or `ambiguousPrecision`. Set `precisionApplicable=false` to exclude a row. The returned `damage.precision` is an optional fresh native clause. Callers own the once-per-hit allocation across rows. The PC path freezes eligibility facts before publishing the conclusive hit and checks for intervening precision sources before constructing damage.
 - `mechanics.sneakAttack` has hit scope. Inspect `eligible`, `status` and `reason` on each feat. Statuses include eligible, ineligible, unknown and ambiguous. Examples include `no_opening`, `missing_geometry`, `unknown_distance`, `missing_defenses`, `out_of_range`, `missing_bab`, `ambiguous_precision` and `conflicting_effect`. See `missing` and `warnings` for diagnostic arrays. Omitted optional data is not proof of eligibility.
 - `mechanics.haste` and the routine result’s `haste` expose active, status, attack, representedAttack, additionalAttackModifier and scope. The attack delta already contains the incremental +1 when appropriate. With active Haste and `routine.full=true`, `grants` contains one `{key="haste",group="haste-equivalent",count=1,scope="routine",fullAttackOnly=true,highestAttackBonus=true,duplicateFirstOnlyRows=false}`. Deduplicate by group within one routine. Do not issue one grant per weapon. Revalidate before dispatch. The provider never inserts or executes an NPC attack.
+
+### Optional 1.8.0 inputs
+
+The version and signatures remain unchanged. For hypothetical custom contributions pass `actor.bonuses.powerAttack` or `actor.bonuses.deadlyAim` as a detached table of numbers. For example, `{attack=-3,damage=6,attackExtra=-1,scaled=2,flat=0}` gives −4 and +12 at multiplier 1.5 before compensation. The attack is the sum of attack and attackExtra. Damage is floor((damage + scaled) × multiplier) + flat. Omit the base values for standard BAB calculations. The caller determines which conditions match. The PC adapter queries native conditions and passes these numbers to the same evaluator. Evaluation cannot spend a use.
+
+`sneakAttack.dice.modifier` adds flat precision to the nonmultiplying clause. For flat-only damage use `{count=0,sides=6,modifier=10}`. Pass `sneakAttack.unlimited=true` to omit only the ranged distance check. The character UI maps zero feet to this flag. Existing API consumers retain their original maxRange semantics.
 
 ### Builder and existing action contexts
 

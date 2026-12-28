@@ -1,6 +1,6 @@
 # Auto Damage
 
-Current version: 1.7.0
+Current version: 1.8.0
 
 Copy the .ext to the Fantasy Grounds data folder under `extensions/`. Replace any earlier copy before enabling it. See [installation](../../README.md#installation).
 
@@ -16,9 +16,9 @@ Native adapters include `ActionAttack` and health/damage callbacks, weapon and s
 
 Version 1.5.0 exposes optional [external link execution](src/PF1-Auto-Damage-Action-Data-API.md#external-links-in-150), private stored-roll seeds and a completion callback for participating work. Auto Damage has no dependency on a reaction manager.
 
-## Combat Settings and Full Attack Builder in 1.7.0
+## Combat Settings and Full Attack Builder in 1.8.0
 
-Open a PC weapon editor and select **Combat Settings**. Save the weapon to enable PFRPG automation on normal rolls. **Full Attack Builder** opens saved character routines in either ruleset. No conversion is required. Existing weapons, NPC execution and Action Links keep their defaults.
+On **Actions → Weapons**, use **Settings** for character-wide PFRPG mechanics. PA and DA show when recognized or enabled. **+ Full Attack** creates a routine in either ruleset. Select one target and click the routine’s **Full Attack** button. Edit opens a single ordered list for new routines and the advanced editor for existing routines. Native weapon entries remain independent.
 
 * [Player setup and examples](src/Combat-Settings.md) covers mixed natural attacks, independent off-hand multipliers, multiple arrows, Haste and the host queue.
 * [Shared combat mechanics v1](src/PF1-Auto-Damage-Action-Data-API.md#shared-combat-mechanics-v1) covers read-only evaluation, snapshots, modifiers and grants.

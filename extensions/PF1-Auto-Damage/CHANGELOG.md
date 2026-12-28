@@ -1,5 +1,12 @@
 # Auto Damage changelog
 
+## 1.8.0
+
+- Add PC Weapons heading controls, character-wide precision damage and editable PA and DA formulas. Use semantic CT markers with in-place renewal, native conditional queries, application counters and effect editor fields.
+- Add compact weapon and component multipliers, numeric roll annotations and a single-screen routine editor. Keep advanced records and sheet-relative references.
+- Run saved routines directly from Actions. Apply common adjustments to Haste and keep individual offsets and extra damage on original attacks.
+- Cover routine editing, native critical handling, additional effects, first attacks, CMB, AoOs, marker renewal and ordered State reactions in Lua tests.
+
 ## 1.7.0
 
 - Expose read-only PFRPG combat mechanics v1 for actual and hypothetical attacks, scoped effect contributions, precision eligibility and one Haste grant per Full Attack.
