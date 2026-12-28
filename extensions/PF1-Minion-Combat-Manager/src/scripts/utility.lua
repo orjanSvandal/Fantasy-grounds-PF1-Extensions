@@ -72,7 +72,15 @@ function score(plan,a)
         directValue=direct(f,{expected=out.expected*survive,effective=out.effective*survive,kill=p*survive},b)
     end
     a.direct=directValue*100
-    if f.rule~=0 then return a.direct end
+    -- Value recovery while a move is available. The discount reflects a
+    -- future move saved and loss of the prone melee disadvantage.
+    local risk=a.excess or 0
+    if f.policy==0 and a.path and a.safe==false then risk=risk+100 end
+    if a.stand then
+        local recovery=50*survive-100*(a.fall or 0)
+        risk=risk-recovery
+    end
+    if f.rule~=0 then return a.direct*survive-risk end
     a.switch=switch(plan,a)*f.persist
     a.position=style(plan,a)*f.position
     local ally,control,future=0,0,0
@@ -91,7 +99,7 @@ function score(plan,a)
         if math.abs(position)>math.abs(future) then future=0 else position=0 end
     end
     a.teamPoints,a.controlPoints,a.futurePoints=ally,control,future
-    return a.direct+survive*(position+ally+control+future)-f.protect*(a.loss or 0)-a.switch
+    return a.direct+survive*(position+ally+control+future)-f.protect*(a.loss or 0)-a.switch-risk
 end
 
 function better(plan,x,y)
@@ -99,7 +107,8 @@ function better(plan,x,y)
     if f.rule==2 then
         local d,e=plan.costs[x.target] or math.huge,plan.costs[y.target] or math.huge
         if d~=e then return d<e end
-        if x.target~=y.target then return x.target<y.target end
+        if x.target~=y.target then return (x.target or "")<(y.target or "") end
+        if plan.npc.state.stand and x.score~=y.score then return x.score>y.score end
         if x.rank~=y.rank then return x.rank<y.rank end
         if x.order~=y.order then return x.order<y.order end
     elseif x.score~=y.score then return x.score>y.score end

@@ -35,6 +35,30 @@ local function release(e,why)
     pcall(MCMUI.closeExecution)
 end
 
+local interruptions={
+    ["Knocked prone"]="the minion was knocked prone",
+    ["Prone is still active"]="the minion is still prone",
+    ["Moved during stand declaration"]="the minion changed position",
+    ["Mover unavailable"]="the minion is incapacitated",
+    ["NPC unavailable or unable to act"]="the minion is incapacitated",
+    ["NPC no longer active or able to act"]="the minion is incapacitated or no longer active",
+    ["Remaining action restricted"]="the remaining action is no longer legal",
+    ["Attack position no longer legal"]="the attack position is no longer legal",
+    ["Stale plan"]="the combat state changed",
+    ["Reaction cancelled"]="the reaction was cancelled",
+    ["Movement restricted"]="the minion can no longer move",
+    ["Movement allowance changed"]="movement allowance changed",
+    ["Route changed during Acrobatics"]="the route changed during Acrobatics",
+    ["Invalid path"]="the planned route is no longer valid",
+    ["Actor, geometry or target changed"]="the planned route is no longer valid",
+}
+local function interruption(key)
+    if interruptions[key] then return interruptions[key] end
+    for _,name in ipairs({"Target unavailable","Target removed","Target removed or ineligible","Invalid target","Target changed"}) do
+        if key==name then return "the target is no longer available" end
+    end
+end
+
 function cancel(reason,failed)
     local e=live
     if not e then return end
@@ -42,7 +66,14 @@ function cancel(reason,failed)
     release(e,reason)
     e.stage=failed and "Failed" or "Cancelled"
     MCMTurn.log(e,e.stage,reason)
-    if failed then MCMTurn.tell(previous.." - "..tostring(reason)..". Manual control.") end
+    if failed then
+        local raw=tostring(reason)
+        local message=interruption(raw:match(":%d+: (.+)$") or raw)
+        if message then
+            local kind=previous:find("Movement") and "Movement" or "Action"
+            MCMTurn.tell(kind.." interrupted: "..message..". Manual control.")
+        else MCMTurn.tell(previous.." - "..raw..". Manual control.") end
+    end
 end
 
 function removed(id)
@@ -322,10 +353,6 @@ attack=function(e,index)
         e.rangedIndex=index
         MCMPlan.recheck(npc,a)
         local risks=MCMDanger.ranged({},npc,p,npc)
-        if next(risks) and e.auto then
-            MCMTurn.log(e,"Stop ranged routine","New attack exposure")
-            return finish(e)
-        end
         if next(risks) then
             return provoke(e,"ranged",npc.id,a.target,function() attack(e,index) end,risks)
         end
@@ -355,7 +382,10 @@ end
 
 local function validate(e,opt)
     local v,why=PF1MapGeometry.validatePath(e.actor,e.action.path,opt)
-    assert(v and v.valid and v.freshness=="valid",why or (v and v.reason) or "Invalid path")
+    if not v or not v.valid or v.freshness~="valid" then
+        MCMTurn.log(e,"Path validation",why or v and v.reason)
+        error("Invalid path")
+    end
 end
 
 local function move(e,npc)
@@ -378,7 +408,6 @@ local function move(e,npc)
     opt.context={execution=e.id,stateSource=e.actor,parentAction=opt.execution}
     -- Conditional is a search partition, never permission to bypass an
     -- opportunity. Validate it first, even when no check could be offered.
-    local strict=e.plan.template.policy==0
     if opt.conditional or a.checks then
         validate(e,opt)
         opt.conditional,opt.safe=nil,false
@@ -394,14 +423,13 @@ local function move(e,npc)
     end
     opt.allowed=function(_,event)
         if live~=e then return false,"Execution cancelled" end
-        if strict and not MCMDanger.clearDeparture(e.plan,event) then
-            return false,"New movement opportunity on strict route"
-        end
         local current=MCMActor.movementState(npc,e.spent)
         if not current then return false,"Mover unavailable" end
+        if current.prone then return false,"Knocked prone" end
+        if not MCMActor.opponent(a.target,npc.map) then return false,"Target unavailable" end
         local allowance=current.remaining*(a.movement=="double" and 2 or 1)
         return active(e) and MCMEconomy.legal(current,a) and a.cost<=allowance
-            and event.freshness=="valid" and MCMActor.opponent(a.target,npc.map)~=nil
+            and event.freshness=="valid"
             and (not a.checks or (event.terrain==1 and event.terrainStatus~="unavailable")),
             "Actor, geometry or target changed"
     end
@@ -493,8 +521,10 @@ local function execute(e,a)
         local npc=fresh(e)
         if a.kind=="end" then return finish(e) end
         assert(MCMPlan.current(e.plan,npc),"Stale plan")
-        assert(MCMActor.opponent(a.target,npc.map),"Invalid target")
-        e.startHP=e.plan.byID[a.target].hp
+        if a.kind~="stand" then
+            assert(MCMActor.opponent(a.target,npc.map),"Invalid target")
+            e.startHP=e.plan.byID[a.target].hp
+        end
         MCMResolve.start(npc,a)
         local function proceed()
             if a.checks then checks(e,1)
@@ -511,7 +541,27 @@ local function execute(e,a)
                 MCMResolve.stand(current)
                 MCMEconomy.spend(e.spent,"move")
                 a.stand=nil
-                deferred(e,function() boundary(e,proceed) end)
+                deferred(e,function()
+                    boundary(e,function()
+                        local now=fresh(e)
+                        local state=MCMEconomy.state(now,e.spent)
+                        assert(not state.prone,"Knocked prone")
+                        if not a.attack then return finish(e) end
+                        assert(MCMActor.opponent(a.target,now.map),"Target unavailable")
+                        assert(now.x==npc.x and now.y==npc.y,"Moved during stand declaration")
+                        assert(MCMEconomy.legal(state,a),"Remaining action restricted")
+                        MCMPlan.recheck(now,a)
+                        -- Removing Prone can invalidate Geo's search epoch.
+                        -- Keep the exact step, validate against the live map.
+                        if a.path then
+                            local options={}
+                            for k,v in pairs(a.options) do options[k]=v end
+                            options.snapshot=nil
+                            a.options=options
+                        end
+                        proceed()
+                    end)
+                end)
             end)
         else proceed() end
     end)

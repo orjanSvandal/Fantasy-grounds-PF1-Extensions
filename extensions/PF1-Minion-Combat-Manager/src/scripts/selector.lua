@@ -30,7 +30,7 @@ function onInit()
 end
 
 function eligible(a)
-    return a.valid~=false and a.executable~=false and not a.disabled and not a.provokingShot and
+    return a.valid~=false and a.executable~=false and not a.disabled and
         not (a.special and a.special.disabled) and type(a.score)=="number" and a.score==a.score
 end
 
@@ -58,9 +58,8 @@ end
 function recommend(plan,ranked)
     local cfg=settings()
     local best=ranked[1]
-    -- Preserve the utility planner's existing deliberate end-turn cutoff.
-    if not best or plan.template.rule==0 and best.score<0 then
-        MCMTurn.log(plan.owner,"Selection",best and "End turn, best="..best.score or "No eligible group")
+    if not best then
+        MCMTurn.log(plan.owner,"Selection","No eligible group")
         return
     end
     local selected,why,normal,preferred=choose(ranked,cfg)

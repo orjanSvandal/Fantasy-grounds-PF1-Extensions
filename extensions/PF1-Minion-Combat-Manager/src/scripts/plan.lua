@@ -210,11 +210,7 @@ end
 
 local function admit(plan,a)
     if not MCMEconomy.legal(plan.npc.state,a) then return end
-    if not MCMDanger.estimate(plan,a) then
-        if a.special then MCMTurn.log(plan.owner,"Risk limit",a.special.kind.." vs "..a.target) end
-        return
-    end
-    if a.provokingShot and plan.owner.auto then return end
+    MCMDanger.estimate(plan,a)
     local id=a.target
     if a.routeCost and a.kind~="away" then
         plan.costs[id]=math.min(plan.costs[id] or math.huge,a.routeCost)
@@ -266,8 +262,9 @@ local function rank(plan,total)
     local groups,index={},{}
     for _,item in ipairs(plan.pool) do
         item.score=MCMUtility.score(plan,item)
-        local key=item.target.."/"..(item.attack and item.attack.key or item.kind.."/"..item.movement)
+        local key=(item.target or "").."/"..(item.attack and item.attack.key or item.kind.."/"..item.movement)
         if item.attack and item.movement=="normal" then key=key.."/move" end
+        if item.stand then key=key.."/stand" end
         if item.special then key=key.."/"..item.special.kind end
         local g=index[key]
         if not g then g={key=key,items={},indices={}}; groups[#groups+1]=g; index[key]=g end
@@ -304,7 +301,7 @@ local function rank(plan,total)
     end
     for i,g in ipairs(groups) do
         local special=g.items[1].special
-        local visible=i<=total or plan.recommendation and g.candidate==plan.recommendation
+        local visible=i<=total or g.items[1].stand and not special or plan.recommendation and g.candidate==plan.recommendation
         if visible then plan.groups[#plan.groups+1]=g end
         if special then
             plan.specialGroups[#plan.specialGroups+1]=g
@@ -333,7 +330,7 @@ local function fill(plan,total)
     if report and not report.complete and not report.reason and not plan.extended then
         local groups,count={},0
         for _,item in ipairs(plan.pool) do
-            local key=item.target.."/"..(item.attack and item.attack.key or item.kind)
+            local key=(item.target or "").."/"..(item.attack and item.attack.key or item.kind)
             if not item.provokingShot and not groups[key] then groups[key]=true; count=count+1 end
         end
         if count<plan.template.count then
@@ -380,8 +377,8 @@ function generate(n,e,template)
     end
     plan.base=MCMStats.reference(n)
     MCMObjectives.build(plan)
-    if n.state.stand and plan.targets[1] and EffectManager and EffectManager.removeCondition then
-        admit(plan,{actor=n.id,target=plan.targets[1].id,stand=true,kind="stand",movement="stationary",
+    if n.state.stand and EffectManager and EffectManager.removeCondition then
+        admit(plan,{actor=n.id,stand=true,kind="stand",movement="stationary",
             rank=9,cost=0,defense=0})
     end
     local total=e.auto and 1 or f.count

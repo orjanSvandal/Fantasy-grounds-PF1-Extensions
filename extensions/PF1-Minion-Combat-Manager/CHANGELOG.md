@@ -1,5 +1,11 @@
 # Minion Combat Manager changelog
 
+## 0.5.3
+
+- Rank provoking actions in both modes. Keep legal stand, step and standard attack combinations available, including against reach weapons.
+- Value standing relative to incapacitation probability. Recheck remaining actions, target and position after standing.
+- Explain expected movement and action interruptions in chat and retain technical diagnostics.
+
 ## 0.5.2
 
 - Remove the conditional search predicate before executing the locked route, including when terrain rules preclude an Acrobatics check. Only successful scoped leases suppress departures.

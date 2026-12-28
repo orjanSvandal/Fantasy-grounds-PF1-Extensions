@@ -1,4 +1,4 @@
-PF1 Minion Combat Manager 0.5.2
+PF1 Minion Combat Manager 0.5.3
 Host test build for PFRPG. Enable Map & Geometry Manager 0.10.2, Auto Damage
 1.6.4 and Trigger & Reaction Manager 0.1.16. Add Skill Checks 1.6.1 for
 Acrobatics and Feint. Use Auto Damage Always for unattended turns. Open a square-grid
@@ -31,7 +31,7 @@ Combat Maneuvers Never Provoke AoO is off by default under Homebrew.
 Ranged opportunities require configured TRM reactions. See DEPENDENCIES.md.
 
 Reset reads the encounter again. Back returns to Minion Control.
-Incapacitated actors skip automatically. Provoking shots require GM selection.
+Incapacitated actors skip automatically. Provocations affect ranking.
 Randomized Tactical Selection defaults off. When enabled, choose uniformly
 among up to 3 groups within 15% of best. Optional maneuver preference uses
 25% independently and excludes Feint. Semi-automatic waits for your click.

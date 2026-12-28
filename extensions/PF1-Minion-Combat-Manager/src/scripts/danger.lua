@@ -65,15 +65,6 @@ function query(plan,tr,live)
     return risks
 end
 
-function clearDeparture(plan,tr)
-    if not tr.movementExposure then return false end
-    if not next(tr.movementExposure) then return true end
-    for id,member in pairs(tr.members or {}) do
-        if id~=plan.npc.id and (not member.movementExposure or next(member.movementExposure)) then return false end
-    end
-    return #query(plan,tr,true)==0
-end
-
 function routines(t)
     if not t.inspected then
         t.inspected=true
@@ -139,7 +130,6 @@ function prepare(plan,a,row)
             if not old or (risk.link or "")~="" and (old.link or "")=="" then a.provocations[risk.id]=risk end
         end
     end
-    if (a.partnerExposure or next(a.provocations)) and plan.template.policy==0 then return false end
     local checks,fast,cost=MCMAcrobatics.requirements(plan,row,route)
     a.checks,a.fast,a.cost=checks,fast,cost or row.cost
     a.safe=not a.partnerExposure and not next(a.provocations)
@@ -171,7 +161,12 @@ function estimate(plan,a)
         last[t.id]=d[#d]
         used[t.id]=(used[t.id] or 0)+1
     end
+    if a.stand then
+        for id in pairs(threats(plan.cache,plan.npc,plan.npc)) do include(plan.byID[id],nil,1) end
+        a.standRisk=#d>0
+    end
     for _,risk in pairs(a.provocations or {}) do include(risk.target,risk.link,1-(risk.chance or 0)) end
+    if a.special and a.special.provokes then include(plan.byID[a.target],nil,1) end
     for i,s in ipairs(a.scenarios or {}) do
         local exposure=s.exposure or {}
         if next(exposure) and not (a.special and (a.special.alone or a.special.cost=="replace" and a.special.slot==i)) then
@@ -185,12 +180,8 @@ function estimate(plan,a)
             for id in pairs(exposure) do include(plan.byID[id],owners[id] and owners[id].link,1) end
         end
     end
-    if a.stand then
-        for id in pairs(threats(plan.cache,plan.npc,plan.npc)) do include(plan.byID[id],nil,1) end
-    end
-    if a.special and a.special.provokes then include(plan.byID[a.target],nil,1) end
     a.loss,a.fall=MCMStats.incoming(d,math.max(1,plan.self.hp or plan.npc.hp))
-    return a.fall*100<=plan.template.limit+1e-8
+    a.excess=math.max(0,a.fall*100-plan.template.limit)
 end
 
 function available(id)

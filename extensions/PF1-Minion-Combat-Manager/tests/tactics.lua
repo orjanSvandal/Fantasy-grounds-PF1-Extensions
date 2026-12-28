@@ -452,12 +452,13 @@ do
             assert(selection,table.concat(issues," / "))
             for i,a in ipairs(selection.plan.actions) do
                 if a.target=="victim" and a.movement=="normal" and a.attack then
-                    assert(a.safe and not a.checks and not next(a.movementRisk))
+                    assert(not a.checks and a.safe==not next(a.movementRisk))
                     return i
                 end
             end
         end
-        assert(not strictChoice(),"Strict route permitted a live AoO")
+        local risky=assert(strictChoice(),"Exposed route hidden")
+        assert(not selection.plan.actions[risky].safe)
         registry.enable("guard1",false)
         local index=assert(strictChoice(),"Zero-cost leave blocked a safe attack")
         notice=0
@@ -473,6 +474,7 @@ do
         mover.effects={{label="Prone"}}
         done()
         assert(moved==0 and #hits==0 and advanced==0 and #issues==1)
+        assert(issues[1]:find("knocked prone") and not issues[1]:find(".lua",1,true),issues[1])
         mover.effects={}
         assert(g.setTerrainProvider(map.id,nil))
         TRSpace.disconnect()

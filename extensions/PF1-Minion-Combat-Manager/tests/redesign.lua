@@ -331,7 +331,25 @@ MGRegistry.remove("ally")
 t.aoo=0
 n.effects={{label="Prone"}}
 put("x",7,5)
+MGRegistry.put({map=map.id,id="x",token="x",x=7,y=5,record=t,size=1,base=10,faction="friend"},0,nil,true)
 settings.step=1
+do
+    local hp=n.hp
+    n.hp=1
+    start()
+    local risky=false
+    for _,a in ipairs(selected.plan.actions) do
+        if a.stand and a.movement=="step" and not a.special then
+            assert(a.fall>settings.limit/100 and a.fall<1 and not a.attack.full)
+            risky=true
+        end
+    end
+    assert(risky,"Lost a legal stand, step and attack at 10 ft")
+    MCMRun.cancel("test")
+    n.hp=hp
+    local pick=MCMPlan.generate(MCMActor.read("a"),{id=404,auto=true},settings).actions[1]
+    assert(pick.stand and pick.movement=="step" and pick.fall==0 and pick.loss>0)
+end
 local release
 PF1TR.api.has=function(event,phase) return event=="mcm_provoke" and phase=="stand" end
 PF1TR.api.publish=function(event,resume)
@@ -514,7 +532,7 @@ do
         assert(a and a.score==score and #normal==count,why)
         return #preferred
     end
-    local list={{score=200,valid=false},{score=199,executable=false},{score=150,provokingShot=true},
+    local list={{score=200,valid=false},{score=199,executable=false},{score=150,disabled=true},
         {score=110,special={disabled=true}},{score=100},{score=95,special={kind="Feint"}},
         {score=88},{score=86},{score=83},{score=82,special={kind="Trip"},attack={}},
         {score=78,special={kind="Blind"}},{score=65,special={kind="Grapple"}}}
@@ -529,7 +547,7 @@ do
     pick({{score=-100},{score=-115},{score=-116}},-115,2)
     cfg.enabled=false
     assert(MCMSelector.choose(list,cfg,error).score==100)
-    assert(not MCMSelector.choose({{score=1,provokingShot=true}},cfg,error))
+    assert(MCMSelector.choose({{score=1,provokingShot=true}},cfg,error))
     print("Deterministic, injected X/Y/Z, Feint exclusion, unsafe and invalid filters, negative and zero pools passed")
 end
 
@@ -642,7 +660,13 @@ do
     rules.MCM_RANDOM="on"
     assert(best().kind=="stepSingle")
     settings.step=0
-    assert(best().kind=="end")
+    assert(best().kind=="single" and best().provokingShot)
+    MGRegistry.remove("guard2")
+    PF1TR.api.publish=function(event,resume) assert(event.candidates.one and not event.candidates.two); resume({}); return 56 end
+    local before=advances
+    hits={}
+    MCMRun.start("a",true,settings)
+    assert(#hits==1 and advances==before+1,table.concat(errors," / "))
     n.feats="Point-Blank Master (longbow)"
     assert(best().kind=="single")
     n.feats=""
@@ -650,11 +674,13 @@ do
     assert(best().kind=="single")
     t.condition=nil
     n.attacks[2]={id="knife",value="dagger"}
+    rules.MCM_RANDOM="off"
+    MCMUtility.forget("a")
+    settings.protect=300
     local melee=best()
     assert(melee.attack.melee)
     rules.MCM_RANDOM="off"
     n.attacks={{id="knife",value="dagger"}}
-    MGRegistry.remove("guard2")
     n.feats,n.strength,n.dexterity="Weapon Finesse, Improved Trip",12,18
     CombatManager2.parseAttackLine=function(...)
         local a,d,c=parse(...)
@@ -670,7 +696,7 @@ do
     assert(m.stat=="dexterity" and m.bonus==16)
     choose("Trip")
     assert(sent.stat==m.stat and sent.modifier==m.bonus+m.modifier)
-    print("Automatic safe step, no unsafe fallback, Point-Blank Master, condition, melee switch and dispatched CMB passed")
+    print("Automatic safe step, provoking fallback, Point-Blank Master, condition, melee switch and dispatched CMB passed")
 end
 
 do

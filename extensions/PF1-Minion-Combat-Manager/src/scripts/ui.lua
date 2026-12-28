@@ -129,7 +129,8 @@ function detail(a)
             parts[#parts+1]=string.format("Damage on success %.1f / failure %.1f",m.onSuccess,m.onFailure)
         end
     end
-    if a.provokingShot then parts[#parts+1]="Ranged AoO - GM selection only" end
+    if a.standRisk then parts[#parts+1]="Stand AoO" end
+    if a.provokingShot then parts[#parts+1]="Ranged AoO" end
     if a.loss and a.loss>0 then
         parts[#parts+1]="HP risk "..percent(a.loss).." / fall "..percent(a.fall)..(a.fallback and " (estimate)" or "")
     end

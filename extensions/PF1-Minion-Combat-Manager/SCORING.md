@@ -1,8 +1,8 @@
-# Tactical scoring in 0.5.2
+# Tactical scoring in 0.5.3
 
 ## Decision order
 
-The host collects the active NPC and opponents, applies conditions, classifies native alternatives, then orders inexpensive objectives. Geo verifies attack positions and paths. Minion rechecks returned component eligibility, prices complete routines and candidate interventions, enforces risk limits, groups alternatives, orders each group and ranks its best member. Selection and execution are separate. The default automatic selector is deterministic. Optional uniform selection follows ranking. End turn has utility zero when all verified utility actions are negative. Missing dependencies, stale positions and failed native work retain manual recovery.
+The host collects the active NPC and opponents, applies conditions, classifies native alternatives, then orders inexpensive objectives. Geo verifies attack positions and paths. Minion rechecks returned component eligibility, prices complete routines and candidate interventions, prices reaction risk, groups alternatives, orders each group and ranks its best member. Selection and execution are separate. The default automatic selector is deterministic. Optional uniform selection follows ranking. The best verified option remains selectable even at a negative score. Missing dependencies, stale positions and failed native work retain manual recovery.
 
 ## Score
 
@@ -21,7 +21,7 @@ Use fractions for all percentages. With s = 1 − Pr(fall before completing), p�
 * Z starts at S times the change in position index. Ranged uses x/(x+v) where x is the nonnegative distance beyond the nearest operative enemy's reach and v its available speed, with a five-foot floor and actor speed fallback. Melee uses v/(v+c) where c is the Geo approach cost. A moving shot estimates remaining c from the footprint distance change once a route exists. Adaptive has no style term. Same-direction position, forecast defense and own follow-up benefits use the larger magnitude where they overlap. Range penalties are already in damage.
 * W is the fraction of three switches made. Leaving a legal engagement for a target outside reach, leaving the previous still-available opponent and changing a still-available successful action family each cost a third. Session memory updates on completion. A previous target that is no longer attackable adds no target or family penalty.
 * L = E[min(incoming,own HP)] / own HP. Incoming damage convolves each eligible opportunity distribution with zero for successful Acrobatics. The upper bin gives the chance of reaching −1. Apply the fall ceiling before ranking. The same opponent normally receives one departure opportunity per movement. CT limits also cap additional provocations.
-* Raw sorts on X alone, subject to safety and legality. Nearest sorts by minimum verified route cost to an attack position, including the full future cost of a truncated approach. Ties use stable target identity. Within that target use stationary full/single, step full/single, moving single and approach. Unknown damage can demote an unpriced step. Neither strict rule uses utility bonuses.
+* Raw uses survival-adjusted X. All templates price risk above tolerance. Standing adds 50s − 100(1−s) points to value a recovered move and removal of the melee disadvantage, discounted by survival. A high risk of falling can outweigh that credit. Nearest sorts by minimum verified route cost to an attack position, including the full future cost of a truncated approach. Ties use stable target identity. While prone, compare recovery scores first. Otherwise within that target use stationary full/single, step full/single, moving single and approach. Unknown damage can demote an unpriced step. Neither strict rule uses utility bonuses.
 
 ## Priority table
 
@@ -34,8 +34,8 @@ Use fractions for all percentages. With s = 1 − Pr(fall before completing), p�
 | Persistence P | 0–100 | Maximum switching cost |
 | Combat style | Adaptive, Melee, Ranged | Selects position index |
 | Style strength S | 0–100 | Weight of a full position change |
-| Route policy | Strict safe, Calculated, Free | Strict requires safe departures. Calculated also requests detours. Free prioritizes ordinary paths. |
-| Max fall risk | 0–100 | Hard ceiling across estimated provocations |
+| Route policy | Prefer safe, Calculated, Free | Prefer safe charges 100 points for an exposed route. Calculated also requests detours. Free prioritizes ordinary paths. |
+| Fall tolerance | 0–100 | Subtract one point per percentage point of incapacitation probability above tolerance |
 | Self protection R | 0–300 | Cost for losing all current HP |
 | Teamwork T | 0–100 | Share of incremental allied output |
 | Control C | 0–100 | Share of incremental enemy denial |
@@ -48,12 +48,12 @@ Eight independent permissions default on for single attacks, full attacks, five-
 | High | Utility | 100 | 95 | 60 | 6 | Adaptive | 0 | Calculated | 12 | 100 | 85 | 90 | Next turn |
 | Moderate | Utility | 65 | 35 | 70 | 30 | Melee | 20 | Calculated | 15 | 100 | 35 | 40 | Response |
 | Low | Utility | 15 | 8 | 85 | 75 | Melee | 20 | Calculated | 20 | 80 | 5 | 10 | Response |
-| Animal | Raw | 0 | 0 | 70 | 0 | Adaptive | 0 | Strict safe | 0 | 0 | 0 | 0 | Now |
+| Animal | Raw | 0 | 0 | 70 | 0 | Adaptive | 0 | Prefer safe | 0 | 0 | 0 | 0 | Now |
 | Mindless | Nearest | 0 | 0 | 70 | 0 | Adaptive | 0 | Free | 100 | 0 | 0 | 0 | Now |
 | Rogue | Utility | 90 | 65 | 65 | 12 | Adaptive | 0 | Calculated | 10 | 110 | 70 | 65 | Next turn |
 | Ranged | Utility | 75 | 45 | 70 | 15 | Ranged | 80 | Calculated | 8 | 120 | 30 | 45 | Response |
 | Skirmisher | Utility | 70 | 40 | 70 | 10 | Ranged | 95 | Calculated | 12 | 110 | 30 | 45 | Next turn |
-| Defensive | Utility | 85 | 35 | 75 | 25 | Adaptive | 0 | Strict safe | 5 | 180 | 60 | 90 | Response |
+| Defensive | Utility | 85 | 35 | 75 | 25 | Adaptive | 0 | Prefer safe | 5 | 180 | 60 | 90 | Response |
 | Aggressive | Utility | 35 | 55 | 60 | 10 | Melee | 55 | Calculated | 30 | 45 | 15 | 20 | Response |
 
 Migration retains the eight permissions and choice count. The legacy effective share becomes η. K is estimated using B₀ = 10 and the sum of old damage weights. When both were zero, preset defaults apply. The melee minus ranged preference sets style and its absolute magnitude times ten sets strength. Nearest and disabled exposure preserve strict rules. Other values come from the closest preset. Review old proximity, minimum skill, preferred distance, cover, charge, precision and flank settings as they no longer have individual controls.
@@ -73,7 +73,7 @@ One planning context owns member, effect, shot, distribution, reaction and respo
 
 Forecasts compare known ordinary routines, currently available reactions, footprint bands, movement and a bounded charge check. Enemy repositioning after hypothetical moves, exact cover along future responses, unknown initiative ties, opposing resource choices, player actions already spent outside Minion and shared opportunities are estimates. Ally differences are aggregated against remaining HP instead of simulating every ally's rolls. A projected approach discounts the next attack by relative movement speeds. Grapple uses concentration against 10 + grappler CMB + available spell level, with zero for an unknown level, and a one-reference-turn spell proxy when weapon output is lower. Unknown concentration and escape probabilities use 50%. These heuristics change the ranking only.
 
-## Sequence pricing in 0.5.2
+## Sequence pricing in 0.5.3
 
 Perform the maneuver first, charging the selected slot's iterative modifier. Skip exactly that slot in both branches. A standard-only action skips all weapon slots. The successful branch reprices every remaining eligible swing. Feint normally affects only the first melee attack. Extended feats affect further qualifying attacks. Blinded uses the native estimate of −2 AC and denied Dexterity, plus the unseen attacker bonus of 2 except against melee Blind-Fight. Prone changes melee accuracy by +4 and ranged accuracy by −4 without granting precision by itself. Mix entire distributions with weights p and 1−p for success and failure before applying utility. For example, a 70% Feint with branch means 12 and 5 gives 9.9 expected damage. Reverse Trip can further split the failure branch. The live verdict controls actual follow-ups.
 
@@ -87,4 +87,4 @@ Use native CMD, including a readable specific total or +2 per additional leg ver
 
 ## Post-ranking selection
 
-Consider the best eligible member of each group. Preserve the nearest template's target and priority tier. Provoking shots cannot enter either pool. For best B and percentage P accept scores S with B − S ≤ |B| × P / 100. At zero only ties qualify. At −100 and 15% the floor is −115. Utility templates still end the turn if every eligible action is negative. Sample uniformly from the first X qualifying groups. Preferred maneuvers are tested against B using Z before applying X, independently of Y. No selection changes the score, dice or tactical search.
+Consider the best eligible member of each group. Preserve the nearest template's target and priority tier. Provoking shots are eligible in both modes. For best B and percentage P accept scores S with B − S ≤ |B| × P / 100. At zero only ties qualify. At −100 and 15% the floor is −115. Sample uniformly from the first X qualifying groups. Preferred maneuvers are tested against B using Z before applying X, independently of Y. No selection changes the score, dice or tactical search.

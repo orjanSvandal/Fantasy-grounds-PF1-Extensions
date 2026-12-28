@@ -19,7 +19,7 @@ local function modes(plan)
                 if f.policy~=2 then add("safe") end
                 if plan.slow then add(plan.slow) end
                 if plan.review then add(plan.review) end
-                if f.policy~=0 then add("normal") end
+                add("normal")
             end
         end
     end
