@@ -93,12 +93,12 @@ local function precision(input, f, attack)
     if not s.requested or not s.available or dmg.precisionApplicable==false then return reject(item,"disabled") end
     local dice = s.dice
     if type(dice)~="table" or type(dice.count)~="number" or type(dice.sides)~="number" or dice.count%1~=0 or dice.sides%1~=0
-        or dice.count<1 or dice.count>50 or dice.sides<2 or dice.sides>100 then return reject(item,"missing_dice","unknown") end
+        or dice.count<0 or dice.count==0 and (tonumber(dice.modifier) or 0)<=0 or dice.count>50 or dice.sides<2 or dice.sides>100 then return reject(item,"missing_dice","unknown") end
     if f.noPrecision then return reject(item,"precision_immunity") end
     if (f.conceal or 0)>0 then return reject(item,"concealment") end
     if f.noPrecision==nil or f.conceal==nil then return reject(item,"missing_defenses","unknown") end
     local ranged = attack.mode=="ranged"
-    if ranged then
+    if ranged and not s.unlimited then
         if s.maxRange~=nil and (type(s.maxRange)~="number" or s.maxRange<0) then return reject(item,"invalid_range","unknown") end
         if type(g.distance)~="number" or g.distance<0 or g.freshness and g.freshness~="valid" then return reject(item,"unknown_distance","unknown") end
         if g.distance>(s.maxRange or 30) then return reject(item,"out_of_range") end
@@ -121,7 +121,7 @@ local function precision(input, f, attack)
     end
     local terms = {}
     for i=1,dice.count do terms[i]="d"..dice.sides end
-    item.clause={dice=terms,modifier=0,mult=1,dmgtype=(kind~="" and kind.."," or "").."precision"}
+    item.clause={dice=terms,modifier=tonumber(dice.modifier) or 0,mult=1,dmgtype=(kind~="" and kind.."," or "").."precision"}
     item.status,item.active,item.eligible="eligible",true,true
     return item
 end
@@ -157,20 +157,24 @@ local function feat(input,key,mode)
     local rep = (f.represented or {})[key] or {}
     if rep.ambiguous then return reject(item,"conflicting_effect","ambiguous") end
     item.representedAttack,item.representedDamage=rep.attack or 0,rep.damage or 0
-    local excluded=a[key.."Applicable"]==false or a.touch and not (mode=="ranged" and a.firearm)
+    local excluded=a[key.."Multiplier"]==0 or a[key.."Applicable"]==false or a.touch and not (mode=="ranged" and a.firearm)
     if excluded or not request or item.available==false then
         if (excluded or request==false) and (rep.attack or rep.damage) then item.attack,item.damage=0,0 end
         return reject(item,excluded and "not_applicable" or "disabled")
     end
     local bab = actor.bab
     if type(bab)~="number" or bab%1~=0 or bab<1 then return reject(item,"missing_bab","unknown") end
-    local scale = mode=="ranged" and 1 or a.powerAttackMultiplier
+    local scale = mode=="ranged" and (a.deadlyAimMultiplier or 1) or a.powerAttackMultiplier
     local p = 1+math.floor(bab/4)
-    if type(scale)~="number" or scale<0 or scale>10 or (2*p*scale)%1~=0 then
+    if type(scale)~="number" or scale<0 or scale>10 then
         return reject(item,"invalid_multiplier","unknown")
     end
+    local data=(actor.bonuses or {})[key] or {}
+    if data.invalid then return reject(item,"invalid_formula","unknown") end
     item.status,item.active,item.eligible="eligible",true,true
-    item.attack,item.damage,item.multiplier=-p,2*p*scale,scale
+    item.attack=(data.attack or -p)+(data.attackExtra or 0)
+    item.damage=math.floor(((data.damage or 2*p)+(data.scaled or 0))*scale)+(data.flat or 0)
+    item.multiplier=scale
     return item
 end
 
@@ -202,7 +206,7 @@ function evaluate(input)
     end
     local damage=input.damage or {}
     if a.abilityMultiplier~=nil and (type(a.abilityMultiplier)~="number" or a.abilityMultiplier<0
-        or a.abilityMultiplier>10 or a.abilityMultiplier*2%1~=0) then
+        or a.abilityMultiplier>10) then
         table.insert(result.missing,"invalid_ability_multiplier")
     elseif damage.abilityBonus and a.abilityMultiplier~=nil then
         local delta=abilityAdjustment(damage.abilityBonus,damage.nativeMultiplier,a.abilityMultiplier,damage.cap)

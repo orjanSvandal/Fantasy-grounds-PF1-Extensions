@@ -6,7 +6,15 @@ local titles={"Routine","Attack","Damage"}
 local switches={"inherit","on","off"}
 local roles={"inherit","mainhand","offhand","primary","secondary"}
 local function node() return selected[level] end
-local function list() return PF1AutoDamageBuilder.rows(selected[level-1],groups[level]) end
+local function list()
+    local rows=PF1AutoDamageBuilder.rows(selected[level-1],groups[level])
+    if level==1 then
+        for i=#rows,1,-1 do
+            if DB.getValue(rows[i],"compact",0)==1 then table.remove(rows,i) end
+        end
+    end
+    return rows
+end
 local function index(rows)
     for i=1,#rows do if DB.getPath(rows[i])==DB.getPath(node()) then return i end end
 end
@@ -28,6 +36,7 @@ local function choose()
         if current==node() then
             action=item.value
             actionbutton.setText(item.label)
+            actionbutton.setTooltipText(item.label)
         end
     end)
 end
@@ -52,8 +61,10 @@ local function display()
     end
     action=DB.getValue(current,"action","")
     actionbutton.setText("Choose "..titles[level]:lower().." action")
+    actionbutton.setTooltipText("Select a linked "..titles[level]:lower().." action")
     for _,item in PF1AutoDamageRecords.ordered(PF1AutoDamageRecords.listActions(actor)) do
-        if item.value==action then actionbutton.setText(item.label) end
+        if item.value==action then actionbutton.setText(item.label)
+            actionbutton.setTooltipText(item.label) end
     end
     field("count","Repetitions",nil,"1")
     field("modifier",level==2 and "Attack adjustment (also granted)" or "Damage adjustment",nil,"0")
@@ -82,10 +93,10 @@ local function display()
     status.setValue(level==2 and "Replace uses only the Damage rows. Inherit uses the existing On Hit link. Blank multipliers inherit. Use slot 1 with an offset OR a native iterative slot." or "Weapon actions support offensive adjustments. Spell damage uses its own native clauses and the flat adjustment.")
 end
 
-function loadSheet(owner)
+function loadSheet(owner,record)
     sheet,actor,level=owner,ActorManager.resolveActor(owner),1
     selected={[0]=owner}
-    selected[1]=list()[1]
+    selected[1]=record or list()[1]
     display()
 end
 
@@ -94,7 +105,7 @@ local function save()
     if not node() then return true end
     for _,r in PF1AutoDamageRecords.ordered(inputs) do
         if not r.options and r.key~="name" and not PF1AutoDamagePlayer.valid(r.key,r.control.read()) then
-            status.setValue("Invalid "..r.key..". Use integers, or half steps for multipliers.")
+            status.setValue("Invalid "..r.key..". Check the number and multiplier range.")
             return false
         end
     end

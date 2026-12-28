@@ -1,0 +1,540 @@
+<?xml version='1.0' encoding='utf-8'?>
+<root>
+    <windowclass name="char_actions_details" merge="join">
+        <sheetdata>
+            <buttoncontrol name="pf1ad_pa">
+                <anchored to="header_weapon" position="insidetopleft" offset="0,0" width="55" height="20" />
+                <font>sheetlabel</font>
+                <state text="PA" />
+                <tooltip text="PA" />
+                <script>function onButtonPress() PF1AutoDamagePlayer.toggle(ActorManager.resolveActor(window.getDatabaseNode()),"POWERATTACK") end</script>
+            </buttoncontrol>
+            <buttoncontrol name="pf1ad_da">
+                <anchored to="header_weapon" position="insidetopleft" offset="59,0" width="55" height="20" />
+                <font>sheetlabel</font>
+                <state text="DA" />
+                <tooltip text="DA" />
+                <script>function onButtonPress() PF1AutoDamagePlayer.toggle(ActorManager.resolveActor(window.getDatabaseNode()),"DEADLYAIM") end</script>
+            </buttoncontrol>
+            <buttoncontrol name="pf1ad_add">
+                <anchored to="header_weapon" position="insidetopright" offset="0,0" width="90" height="20" />
+                <font>sheetlabel</font>
+                <state text="+ Full Attack" />
+                <tooltip text="+ Full Attack" />
+                <script>function onButtonPress() PF1AutoDamageUI.add(window.getDatabaseNode()) end</script>
+            </buttoncontrol>
+            <buttoncontrol name="pf1ad_settings">
+                <anchored to="header_weapon" position="insidetopright" offset="94,0" width="65" height="20" />
+                <font>sheetlabel</font>
+                <state text="Settings" />
+                <tooltip text="Settings" />
+                <script file="campaign/header.lua" />
+            </buttoncontrol>
+            <windowlist name="pf1ad_routines" insertbefore="spellclasslist">
+                <anchored>
+                    <top parent="weaponlist" anchor="bottom" offset="2" />
+                    <left />
+                    <right />
+                </anchored>
+                <datasource>.pf1ad_routines</datasource>
+                <class>pf1ad_entry</class>
+                <noscroll />
+                <sortby>
+                    <field>order</field>
+                </sortby>
+            </windowlist>
+            <list_spellclass name="spellclasslist">
+                <anchored merge="replace">
+                    <top parent="pf1ad_routines" anchor="bottom" offset="5" />
+                    <left />
+                    <right />
+                </anchored>
+            </list_spellclass>
+        </sheetdata>
+    </windowclass>
+    <windowclass name="pf1ad_entry">
+        <sizelimits>
+            <minimum height="34" />
+        </sizelimits>
+        <sheetdata>
+            <stringfield name="name">
+                <anchored height="24">
+                    <top offset="4" />
+                    <left offset="12" />
+                    <right offset="-217" />
+                </anchored>
+                <font>sheetlabel</font>
+                <readonly />
+            </stringfield>
+            <pf1ad_dialog_button name="ad_Full">
+                <anchored position="insidetopright" offset="113,4" width="96" height="25" />
+                <text>Full Attack</text>
+                <script>function onButtonPress() PF1AutoDamageUI.run(window.getDatabaseNode()) end</script>
+            </pf1ad_dialog_button>
+            <pf1ad_dialog_button name="ad_Edit">
+                <anchored position="insidetopright" offset="62,4" width="47" height="25" />
+                <text>Edit</text>
+                <script>function onButtonPress() PF1AutoDamageUI.edit(window.getDatabaseNode()) end</script>
+            </pf1ad_dialog_button>
+            <pf1ad_dialog_button name="ad_Delete">
+                <anchored position="insidetopright" offset="3,4" width="55" height="25" />
+                <text>Delete</text>
+                <script>function onButtonPress() DB.deleteNode(window.getDatabaseNode()) end</script>
+            </pf1ad_dialog_button>
+        </sheetdata>
+    </windowclass>
+    <windowclass name="char_weapon_editor_main" merge="join">
+        <sheetdata>
+            <pf1ad_dialog_button name="pf1ad_mult">
+                <anchored height="24" width="260">
+                    <top parent="list" anchor="bottom" offset="5" />
+                    <left offset="8" />
+                </anchored>
+                <script>
+function sync()
+ setVisible(PF1AutoDamagePlayer.pf() and DB.getValue(window.getDatabaseNode(),"type",0)~=2)
+ PF1AutoDamageUI.multiplier(window.getDatabaseNode(),"pf1ad_offense.offmult",self)
+end
+function onInit() sync(); DB.addHandler(DB.getPath(window.getDatabaseNode(),"type"),"onUpdate",sync) end
+function onClose() DB.removeHandler(DB.getPath(window.getDatabaseNode(),"type"),"onUpdate",sync) end
+function onButtonPress() PF1AutoDamageUI.multiplier(window.getDatabaseNode(),"pf1ad_offense.offmult",self,true) end
+</script>
+            </pf1ad_dialog_button>
+        </sheetdata>
+    </windowclass>
+    <windowclass name="pf1ad_custom">
+        <script file="campaign/custom.lua" />
+        <frame>pf1ad_dialog_panel_frame</frame>
+        <placement>
+            <size width="350" height="120" />
+            <nosave />
+        </placement>
+        <sheetdata>
+            <pf1ad_dialog_close name="exit" />
+            <stringcontrol name="caption">
+                <bounds>17,17,290,25</bounds>
+                <readonly />
+                <font>pf1ad_dialog_label</font>
+                <static text="Custom multiplier (0–10)" />
+            </stringcontrol>
+            <stringcontrol name="amount">
+                <bounds>20,59,145,25</bounds>
+                <font>pf1ad_dialog_input_text</font>
+                <frame name="pf1ad_dialog_input_frame" offset="3,1,3,1" />
+            </stringcontrol>
+            <pf1ad_dialog_button name="accept">
+                <bounds>185,59,140,25</bounds>
+                <text>Apply</text>
+                <tooltip text="Apply" />
+                <script>function onButtonPress() window.apply() end</script>
+            </pf1ad_dialog_button>
+        </sheetdata>
+    </windowclass>
+    <windowclass name="pf1ad_character">
+        <frame>pf1ad_dialog_panel_frame</frame>
+        <placement>
+            <size width="712" height="620" />
+            <nosave />
+        </placement>
+        <script file="campaign/character.lua" />
+        <sheetdata>
+            <pf1ad_dialog_close name="exit" />
+            <stringcontrol name="title">
+                <bounds>20,12,500,25</bounds>
+                <readonly />
+                <font>pf1ad_dialog_label</font>
+                <static text="Character Combat Settings" />
+            </stringcontrol>
+            <stringcontrol name="dice_caption">
+                <bounds>21,48,218,25</bounds>
+                <readonly />
+                <font>pf1ad_dialog_label</font>
+                <static text="Sneak Attack Damage" />
+            </stringcontrol>
+            <stringcontrol name="dice">
+                <bounds>21,77,218,25</bounds>
+                <font>pf1ad_dialog_input_text</font>
+                <frame name="pf1ad_dialog_input_frame" offset="3,1,3,1" />
+            </stringcontrol>
+            <stringcontrol name="distance_caption">
+                <bounds>264,48,212,25</bounds>
+                <readonly />
+                <font>pf1ad_dialog_label</font>
+                <static text="Distance (ft, 0 unlimited)" />
+            </stringcontrol>
+            <stringfield name="distance" source="pf1ad_combat.distance">
+                <bounds>264,77,212,25</bounds>
+                <font>pf1ad_dialog_input_text</font>
+                <frame name="pf1ad_dialog_input_frame" offset="3,1,3,1" />
+            </stringfield>
+            <stringcontrol name="category_caption">
+                <bounds>510,48,154,25</bounds>
+                <readonly />
+                <font>pf1ad_dialog_label</font>
+                <static text="Applicable Attacks" />
+            </stringcontrol>
+            <pf1ad_dialog_button name="category">
+                <bounds>510,77,154,25</bounds>
+                <text>Both</text>
+                <tooltip text="Both" />
+                <script>function onButtonPress() window.categoryNext(true) end</script>
+            </pf1ad_dialog_button>
+            <button_checkbox name="pa" source="pf1ad_combat.pa">
+                <bounds>22,127,20,20</bounds>
+                <tooltip text="Show even without a recognized feat" />
+            </button_checkbox>
+            <stringcontrol name="pa_name">
+                <bounds>48,125,205,25</bounds>
+                <readonly />
+                <font>pf1ad_dialog_label</font>
+                <static text="Enable Power Attack" />
+            </stringcontrol>
+            <pf1ad_dialog_button name="pa_default">
+                <bounds>527,125,143,25</bounds>
+                <text>Restore defaults</text>
+                <tooltip text="Restore defaults" />
+                <script>function onButtonPress() window.reset("pa") end</script>
+            </pf1ad_dialog_button>
+            <stringcontrol name="pa_atk">
+                <bounds>20,159,68,25</bounds>
+                <readonly />
+                <font>pf1ad_dialog_label</font>
+                <static text="Attack" />
+            </stringcontrol>
+            <stringfield name="paattack" source="pf1ad_combat.paattack">
+                <bounds>92,159,208,25</bounds>
+                <font>pf1ad_dialog_input_text</font>
+                <frame name="pf1ad_dialog_input_frame" offset="3,1,3,1" />
+            </stringfield>
+            <stringcontrol name="pa_dmg">
+                <bounds>326,159,76,25</bounds>
+                <readonly />
+                <font>pf1ad_dialog_label</font>
+                <static text="Damage" />
+            </stringcontrol>
+            <stringfield name="padamage" source="pf1ad_combat.padamage">
+                <bounds>406,159,260,25</bounds>
+                <font>pf1ad_dialog_input_text</font>
+                <frame name="pf1ad_dialog_input_frame" offset="3,1,3,1" />
+            </stringfield>
+            <stringcontrol name="pa_mult">
+                <bounds>20,189,440,25</bounds>
+                <readonly />
+                <font>pf1ad_dialog_label</font>
+                <static text="[X] Apply Weapon Multiplier to Damage (locked)" />
+            </stringcontrol>
+            <pf1ad_dialog_button name="pa_add">
+                <bounds>558,189,110,25</bounds>
+                <text>+ Effect</text>
+                <tooltip text="+ Effect" />
+                <script>function onButtonPress() window.paeffects.createWindow() end</script>
+            </pf1ad_dialog_button>
+            <windowlist name="paeffects">
+                <bounds>22,221,646,105</bounds>
+                <datasource>.pf1ad_combat.paeffects</datasource>
+                <class>pf1ad_effect</class>
+            </windowlist>
+            <scrollbar_list name="paeffects_scroll">
+                <anchored to="paeffects" />
+                <target>paeffects</target>
+            </scrollbar_list>
+            <button_checkbox name="da" source="pf1ad_combat.da">
+                <bounds>22,343,20,20</bounds>
+                <tooltip text="Show even without a recognized feat" />
+            </button_checkbox>
+            <stringcontrol name="da_name">
+                <bounds>48,341,205,25</bounds>
+                <readonly />
+                <font>pf1ad_dialog_label</font>
+                <static text="Enable Deadly Aim" />
+            </stringcontrol>
+            <pf1ad_dialog_button name="da_default">
+                <bounds>527,341,143,25</bounds>
+                <text>Restore defaults</text>
+                <tooltip text="Restore defaults" />
+                <script>function onButtonPress() window.reset("da") end</script>
+            </pf1ad_dialog_button>
+            <stringcontrol name="da_atk">
+                <bounds>20,375,68,25</bounds>
+                <readonly />
+                <font>pf1ad_dialog_label</font>
+                <static text="Attack" />
+            </stringcontrol>
+            <stringfield name="daattack" source="pf1ad_combat.daattack">
+                <bounds>92,375,208,25</bounds>
+                <font>pf1ad_dialog_input_text</font>
+                <frame name="pf1ad_dialog_input_frame" offset="3,1,3,1" />
+            </stringfield>
+            <stringcontrol name="da_dmg">
+                <bounds>326,375,76,25</bounds>
+                <readonly />
+                <font>pf1ad_dialog_label</font>
+                <static text="Damage" />
+            </stringcontrol>
+            <stringfield name="dadamage" source="pf1ad_combat.dadamage">
+                <bounds>406,375,260,25</bounds>
+                <font>pf1ad_dialog_input_text</font>
+                <frame name="pf1ad_dialog_input_frame" offset="3,1,3,1" />
+            </stringfield>
+            <stringcontrol name="da_mult">
+                <bounds>20,405,440,25</bounds>
+                <readonly />
+                <font>pf1ad_dialog_label</font>
+                <static text="[X] Apply Weapon Multiplier to Damage (locked)" />
+            </stringcontrol>
+            <pf1ad_dialog_button name="da_add">
+                <bounds>558,405,110,25</bounds>
+                <text>+ Effect</text>
+                <tooltip text="+ Effect" />
+                <script>function onButtonPress() window.daeffects.createWindow() end</script>
+            </pf1ad_dialog_button>
+            <windowlist name="daeffects">
+                <bounds>22,437,646,105</bounds>
+                <datasource>.pf1ad_combat.daeffects</datasource>
+                <class>pf1ad_effect</class>
+            </windowlist>
+            <scrollbar_list name="daeffects_scroll">
+                <anchored to="daeffects" />
+                <target>daeffects</target>
+            </scrollbar_list>
+            <stringcontrol name="status">
+                <bounds>20,563,480,25</bounds>
+                <readonly />
+                <font>pf1ad_dialog_label</font>
+                <static text="Blank Sneak Attack damage disables automatic precision." />
+            </stringcontrol>
+            <pf1ad_dialog_primary name="done">
+                <bounds>522,563,148,25</bounds>
+                <text>Save and Close</text>
+                <tooltip text="Save and Close" />
+                <script>function onButtonPress() window.save() end</script>
+            </pf1ad_dialog_primary>
+        </sheetdata>
+    </windowclass>
+    <windowclass name="pf1ad_effect">
+        <sizelimits>
+            <minimum height="34" />
+        </sizelimits>
+        <sheetdata>
+            <stringfield name="name">
+                <bounds>5,4,132,25</bounds>
+                <font>pf1ad_dialog_input_text</font>
+                <frame name="pf1ad_dialog_input_frame" offset="3,1,3,1" />
+            </stringfield>
+            <stringfield name="label">
+                <bounds>148,4,330,25</bounds>
+                <font>pf1ad_dialog_input_text</font>
+                <frame name="pf1ad_dialog_input_frame" offset="3,1,3,1" />
+            </stringfield>
+            <buttoncontrol name="gear">
+                <bounds>485,4,26,25</bounds>
+                <state icon="action_option" />
+                <tooltip text="Edit native effect" />
+                <script>function onButtonPress() Interface.openWindow("pf1ad_effect_editor",window.getDatabaseNode()) end</script>
+            </buttoncontrol>
+            <button_checkbox name="scale" source="scale">
+                <bounds>516,7,20,20</bounds>
+                <tooltip text="Apply Weapon Multiplier to Damage" />
+            </button_checkbox>
+            <stringcontrol name="scale_label">
+                <bounds>540,4,46,25</bounds>
+                <readonly />
+                <font>pf1ad_dialog_label</font>
+                <static text="Scale" />
+            </stringcontrol>
+            <pf1ad_dialog_button name="remove">
+                <bounds>586,4,55,25</bounds>
+                <text>Delete</text>
+                <tooltip text="Delete" />
+                <script>function onButtonPress() DB.deleteNode(window.getDatabaseNode()) end</script>
+            </pf1ad_dialog_button>
+        </sheetdata>
+    </windowclass>
+    <windowclass name="pf1ad_effect_editor">
+        <frame>pf1ad_dialog_panel_frame</frame>
+        <placement>
+            <size width="470" height="485" />
+            <nosave />
+        </placement>
+        <sheetdata>
+            <pf1ad_dialog_close name="exit" />
+            <subwindow name="native">
+                <bounds>15,26,437,438</bounds>
+                <class>power_action_editor_effect</class>
+                <activate />
+            </subwindow>
+        </sheetdata>
+    </windowclass>
+    <windowclass name="pf1ad_compact">
+        <script file="campaign/compact.lua" />
+        <frame>pf1ad_dialog_panel_frame</frame>
+        <placement>
+            <size width="815" height="462" />
+            <nosave />
+        </placement>
+        <sheetdata>
+            <pf1ad_dialog_close name="exit" />
+            <stringcontrol name="title">
+                <bounds>20,12,320,25</bounds>
+                <readonly />
+                <font>pf1ad_dialog_label</font>
+                <static text="Full Attack" />
+            </stringcontrol>
+            <stringcontrol name="n">
+                <bounds>20,45,125,25</bounds>
+                <readonly />
+                <font>pf1ad_dialog_label</font>
+                <static text="Routine name" />
+            </stringcontrol>
+            <stringfield name="name">
+                <bounds>145,45,266,25</bounds>
+                <font>pf1ad_dialog_input_text</font>
+                <frame name="pf1ad_dialog_input_frame" offset="3,1,3,1" />
+            </stringfield>
+            <stringcontrol name="c">
+                <bounds>442,45,187,25</bounds>
+                <readonly />
+                <font>pf1ad_dialog_label</font>
+                <static text="Common Attack Bonus" />
+            </stringcontrol>
+            <stringfield name="common">
+                <bounds>633,45,127,25</bounds>
+                <font>pf1ad_dialog_input_text</font>
+                <frame name="pf1ad_dialog_input_frame" offset="3,1,3,1" />
+            </stringfield>
+            <stringcontrol name="col0">
+                <bounds>20,85,155,25</bounds>
+                <readonly />
+                <font>pf1ad_dialog_label</font>
+                <static text="Linked weapon" />
+            </stringcontrol>
+            <stringcontrol name="col1">
+                <bounds>180,85,64,25</bounds>
+                <readonly />
+                <font>pf1ad_dialog_label</font>
+                <static text="Attack" />
+            </stringcontrol>
+            <stringcontrol name="col2">
+                <bounds>255,85,78,25</bounds>
+                <readonly />
+                <font>pf1ad_dialog_label</font>
+                <static text="Ability" />
+            </stringcontrol>
+            <stringcontrol name="col3">
+                <bounds>345,85,85,25</bounds>
+                <readonly />
+                <font>pf1ad_dialog_label</font>
+                <static text="PA / DA" />
+            </stringcontrol>
+            <stringcontrol name="col4">
+                <bounds>439,85,140,25</bounds>
+                <readonly />
+                <font>pf1ad_dialog_label</font>
+                <static text="Extra damage" />
+            </stringcontrol>
+            <stringcontrol name="col5">
+                <bounds>594,85,54,25</bounds>
+                <readonly />
+                <font>pf1ad_dialog_label</font>
+                <static text="Haste" />
+            </stringcontrol>
+            <windowlist name="components">
+                <bounds>18,114,764,244</bounds>
+                <datasource>.components</datasource>
+                <class>pf1ad_compact_row</class>
+                <sortby>
+                    <field>order</field>
+                </sortby>
+            </windowlist>
+            <scrollbar_list name="components_scroll">
+                <anchored to="components" />
+                <target>components</target>
+            </scrollbar_list>
+            <pf1ad_dialog_button name="add">
+                <bounds>20,398,120,25</bounds>
+                <text>+ Attack</text>
+                <tooltip text="+ Attack" />
+                <script>function onButtonPress() PF1AutoDamageUI.addRow(window.getDatabaseNode()) end</script>
+            </pf1ad_dialog_button>
+            <pf1ad_dialog_button name="preview">
+                <bounds>488,398,120,25</bounds>
+                <text>Preview</text>
+                <tooltip text="Preview" />
+                <script>function onButtonPress() window.finish(false) end</script>
+            </pf1ad_dialog_button>
+            <pf1ad_dialog_primary name="done">
+                <bounds>623,398,156,25</bounds>
+                <text>Save and Close</text>
+                <tooltip text="Save and Close" />
+                <script>function onButtonPress() window.finish(true) end</script>
+            </pf1ad_dialog_primary>
+            <stringcontrol name="status">
+                <bounds>20,363,763,25</bounds>
+                <readonly />
+                <font>pf1ad_dialog_label</font>
+                <static text="Offsets use the first native attack. Common bonuses also apply to Haste." />
+            </stringcontrol>
+        </sheetdata>
+    </windowclass>
+    <windowclass name="pf1ad_compact_row">
+        <sizelimits>
+            <minimum height="35" />
+        </sizelimits>
+        <script file="campaign/compact_row.lua" />
+        <sheetdata>
+            <pf1ad_dialog_button name="weapon">
+                <bounds>2,4,150,25</bounds>
+                <text>Weapon</text>
+                <tooltip text="Weapon" />
+                <script>function onButtonPress() window.pick("action") end</script>
+            </pf1ad_dialog_button>
+            <stringfield name="offset">
+                <bounds>166,4,57,25</bounds>
+                <font>pf1ad_dialog_input_text</font>
+                <frame name="pf1ad_dialog_input_frame" offset="3,1,3,1" />
+            </stringfield>
+            <pf1ad_dialog_button name="ability">
+                <bounds>237,4,84,25</bounds>
+                <text>Inherit</text>
+                <tooltip text="Inherit" />
+                <script>function onButtonPress() PF1AutoDamageUI.multiplier(window.getDatabaseNode(),"ability",self,true) end</script>
+            </pf1ad_dialog_button>
+            <pf1ad_dialog_button name="offmult">
+                <bounds>327,4,84,25</bounds>
+                <text>Inherit</text>
+                <tooltip text="Inherit" />
+                <script>function onButtonPress() PF1AutoDamageUI.multiplier(window.getDatabaseNode(),"offmult",self,true) end</script>
+            </pf1ad_dialog_button>
+            <pf1ad_dialog_button name="extra">
+                <bounds>420,4,146,25</bounds>
+                <text>None</text>
+                <tooltip text="None" />
+                <script>function onButtonPress() window.pick("extra") end</script>
+            </pf1ad_dialog_button>
+            <pf1ad_dialog_button name="haste">
+                <bounds>571,4,45,25</bounds>
+                <text>[ ]</text>
+                <tooltip text="[ ]" />
+                <script>function onButtonPress() PF1AutoDamageUI.selectHaste(window.getDatabaseNode()) end</script>
+            </pf1ad_dialog_button>
+            <pf1ad_dialog_button name="up">
+                <bounds>620,4,37,25</bounds>
+                <text>Up</text>
+                <tooltip text="Up" />
+                <script>function onButtonPress() PF1AutoDamageUI.move(window.getDatabaseNode(),-1) end</script>
+            </pf1ad_dialog_button>
+            <pf1ad_dialog_button name="down">
+                <bounds>660,4,48,25</bounds>
+                <text>Down</text>
+                <tooltip text="Down" />
+                <script>function onButtonPress() PF1AutoDamageUI.move(window.getDatabaseNode(),1) end</script>
+            </pf1ad_dialog_button>
+            <pf1ad_dialog_button name="remove">
+                <bounds>712,4,35,25</bounds>
+                <text>X</text>
+                <tooltip text="Delete attack" />
+                <script>function onButtonPress() PF1AutoDamageUI.move(window.getDatabaseNode(),0) end</script>
+            </pf1ad_dialog_button>
+        </sheetdata>
+    </windowclass>
+</root>

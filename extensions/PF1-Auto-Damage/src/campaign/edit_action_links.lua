@@ -6,6 +6,7 @@ local tStages, tRolls = {}, {}
 local function showSaveSuccess()
     local label = (bSaveSuccess and "[X] " or "[ ] ") .. "Also link on a successful save"
     save_success.setText(label, label, label)
+    save_success.setTooltipText(label)
 end
 
 local function showSelection(control, stage)

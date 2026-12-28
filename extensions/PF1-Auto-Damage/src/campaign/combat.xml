@@ -1,17 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <root>
-    <windowclass name="char_weapon_editor_main" merge="join">
-        <sheetdata>
-            <buttoncontrol name="pf1ad_combat_open" insertbefore="header_damage">
-                <anchored height="22" width="144">
-                    <top parent="columnanchor" anchor="bottom" relation="relative" offset="4" />
-                    <right offset="-8" />
-                </anchored>
-                <font>sheetlabel</font><state text="Combat Settings" />
-                <script>function onButtonPress() PF1AutoDamagePlayer.open(window.getDatabaseNode()) end</script>
-            </buttoncontrol>
-        </sheetdata>
-    </windowclass>
     <windowclass name="pf1ad_combat">
         <frame>pf1ad_dialog_panel_frame</frame>
         <placement><size width="660" height="570" /><nosave /></placement>

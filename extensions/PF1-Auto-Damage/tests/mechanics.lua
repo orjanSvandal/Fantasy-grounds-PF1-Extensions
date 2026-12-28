@@ -56,3 +56,9 @@ input.attack.abilityMultiplier=1
 input.damage.abilityBonus,input.damage.nativeMultiplier=6,.5
 local mixed=api.evaluate(input)
 assert(mixed.damage.abilityAdjustment==3 and mixed.damage.modifier==9)
+local detached={ruleset="PFRPG",actor={bab=11,requested={deadlyAim=true}},
+    attack={mode="ranged",deadlyAimMultiplier=0.75},facts={haste=false}}
+assert(api.evaluate(detached).damage.modifier==4)
+detached.attack.deadlyAimMultiplier=0
+local none=api.evaluate(detached)
+assert(none.attack.modifier==0 and none.damage.modifier==0)

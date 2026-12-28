@@ -12,8 +12,10 @@
         <script name="PF1AutoDamageBuild" file="scripts/announce_version.lua" />
         <script name="PF1AutoDamageRecords" file="scripts/manager_auto_damage_records.lua" />
         <script name="PF1AutoDamageMechanics" file="scripts/mechanics.lua" />
+        <script name="PF1AutoDamageOffense" file="scripts/offense.lua" />
         <script name="PF1AutoDamagePlayer" file="scripts/player.lua" />
         <script name="PF1AutoDamageBuilder" file="scripts/builder.lua" />
+        <script name="PF1AutoDamageUI" file="scripts/combat_ui.lua" />
         <script name="PF1AutoDamageData" file="scripts/manager_auto_damage_data.lua" />
         <script name="PF1AutoDamageRoll" file="scripts/manager_auto_damage_roll.lua" />
         <script name="PF1AutoDamageAfter" file="scripts/manager_auto_damage_after.lua" />
@@ -23,6 +25,7 @@
         <includefile source="graphics/dialog.xml" />
         <includefile source="campaign/windows_auto_damage.xml" />
         <includefile source="campaign/combat.xml" />
+        <includefile source="campaign/actions.xml" />
         <includefile source="campaign/windows_roll_links.xml" />
         <includefile source="campaign/window_pick_link.xml" />
     </base>

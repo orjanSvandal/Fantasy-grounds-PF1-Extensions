@@ -966,6 +966,10 @@ end
 local function applyModernModifiers(previous, source, target, roll, ...)
     if enabled() and PF1AutoDamagePlayer and source and ActorManager.isPC(source) and type(roll)=="table" then
         local kind,id=marker(roll.sDesc)
+        if (roll.sType=="attack" or roll.sType=="grapple") and not isSkillCheck(roll) then
+            local ok,why=pcall(PF1AutoDamageOffense.opening,source,roll)
+            if not ok then tell("Cannot track opening attack: "..tostring(why)) end
+        end
         local ticket=kind=="Q" and tAttempts[id]
         local path
         if roll.sType=="attack" then
@@ -973,7 +977,7 @@ local function applyModernModifiers(previous, source, target, roll, ...)
         elseif roll.sType=="damage" and not kind then
             path=roll.sPF1ADDamageRecord or (not Session.IsHost and roll.sPF1ADLocalDamage)
         end
-        if path then
+        if path or roll.sType=="grapple" then
             local ok,problem=pcall(PF1AutoDamagePlayer.modify,source,target,roll,path,ticket and ticket.step)
             if not ok then tell("Combat settings unavailable: "..tostring(problem)) end
         end
@@ -1447,7 +1451,7 @@ function advance(sequence)
             local action = PF1AutoDamageBuilder.attack(sequence.source,step)
             local native = PF1AutoDamageRecords.attackManager().getRoll(sequence.source,action)
             if not native or native.sType~="attack" or isSkillCheck(native) then error("Unsupported attack") end
-            if step.link=="inherit" then route=PF1AutoDamageRecords.characterRoute(sequence.source,step.weaponPath) end
+            if step.link=="inherit" and not step.damageRows then route=PF1AutoDamageRecords.characterRoute(sequence.source,step.weaponPath) end
             if step.damageRows and #step.damageRows>0 then
                 route={kind="damage",label=tostring(#step.damageRows).." damage actions"}
             end

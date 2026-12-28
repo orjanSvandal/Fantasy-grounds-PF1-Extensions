@@ -53,6 +53,7 @@ dst.list={effect("IMMUNE: precision"),effect("CONC")}
 f=snapshot()
 assert(f.noPrecision and f.conceal>0 and probes>0)
 print("Native semantic markers, no expiry, labelled modifiers and precision guards passed")
+load("PF1AutoDamageOffense","extensions/PF1-Auto-Damage/src/scripts/offense")
 load("PF1AutoDamagePlayer","extensions/PF1-Auto-Damage/src/scripts/player")
 local player=PF1AutoDamagePlayer
 Session={IsHost=true}
@@ -147,3 +148,101 @@ ActionDamageD20.applyModCritical35E(src,dst,crit)
 assert(crit.nMod==36 and #crit.clauses==3 and extra==2)
 assert(crit.clauses[3].dmgtype=="slashing,precision" and #crit.clauses[3].dice==2)
 print("CoreRPG critical expansion triples adjusted weapon damage and leaves precision alone")
+
+load("PF1AutoDamageOffense","extensions/PF1-Auto-Damage/src/scripts/offense")
+local off=PF1AutoDamageOffense
+assert(off.formula(off.defaults.attack,11)==-3 and off.formula(off.defaults.damage,11)==6)
+assert(off.formula("BAB//2+1",11)==6 and not off.formula("1d20",11))
+assert(off.precision("10").count==0 and off.precision("4d6+4").modifier==4)
+assert(not off.precision("2d6+"))
+local rage={id="rage",label="IF: CUSTOM(Rage); ATK: -1; DMG: 2",scale=1}
+local focus={id="focus",label="IF: AD(own) AND AD(twohanded); ATK: {1+BAB//4}",apply="onceperturn"}
+local effects={rage}
+local counters={}
+local onAdd
+GameManager.addEventFunction=function(k,fn) if k=="onEffectAdd" then onAdd=fn end end
+DB.getChildList=function(n,k) if k=="pf1ad_combat.paeffects" then return effects end return counters end
+DB.getName=DB.getPath
+DB.setValue=function(n,k,_,v) n[k]=v end
+local originalFind=DB.findNode
+DB.findNode=function(path) return counters[path] or originalFind(path) end
+local expired=0
+EffectManager.processEffectDecrementDuration=function() expired=expired+1 end
+EffectManager.addEffectByTable=function(actor,e)
+    local v={id=#counters+1,label=e.sName,isactive=1,apply=e.sApply}
+    counters[v.id]=v
+    onAdd(actor,v,e)
+end
+q.setConditionalCheck("CUSTOM",q.onCustomCheck)
+off.onTabletopInit()
+local owned={duration=1,label="POWERATTACK"}
+onAdd(src,owned,{sName=owned.label,bPF1ADKeep=true})
+EffectManager.processEffectDecrementDuration({nodeEffect=owned})
+assert(expired==0)
+PF1CombatRewind={isRestoring=function() return true end}
+EffectManager.processEffectDecrementDuration({nodeEffect=owned})
+assert(expired==1)
+PF1CombatRewind=nil
+src.list={effect("POWERATTACK"),effect("Rage")}
+weapon.pf1ad_offense=nil
+sheet["pf1ad_combat.modern"]=1
+sheet["pf1ad_combat.dice"]="4d6+4"
+local function swing(scale,mode)
+    local r={sType="attack",sRange=mode or "M",nMod=10,sDesc="Test"}
+    ticket.step={settings={offmult=scale}}
+    ticket.openingRoll=r
+    player.modify(src,dst,r,weapon.id,ticket.step)
+    hit()
+    return r,damage()
+end
+local r,d=swing("1.5")
+assert(r.nMod==6 and d[1].modifier==15,r.sDesc.." "..d[1].modifier)
+assert(r.sDesc:find("[PA: -4]",1,true) and d[2].modifier==4 and d[2].mult==1)
+effects={focus}
+dst.active=1
+weapon.properties="two-handed"
+r,d=swing("1")
+assert(r.nMod==10 and r.sDesc:find("[PA: +0]",1,true),r.sDesc)
+assert(counters[1].isactive==2)
+assert(swing("1").nMod==7)
+counters[1].isactive=1
+assert(swing("0").nMod==10 and counters[1].isactive==1)
+weapon.properties=""
+assert(swing("1").nMod==7 and counters[1].isactive==1)
+src.list={effect("DEADLYAIM")}
+dst.list={effect("Flat-Footed")}
+sheet["pf1ad_combat.distance"]="0"
+sheet["pf1ad_combat.dice"]="10"
+sheet["pf1ad_combat.dadamage"]="BAB+1"
+r,d=swing("0.5","R")
+assert(r.sDesc:find("[DA: -3]",1,true) and d[1].modifier==9 and d[2].modifier==10)
+sheet["pf1ad_combat.category"]="melee"
+r,d=swing("1","R")
+assert(#d==1)
+print("Character defaults, formulas, conditional modifiers, native uses and renewal passed")
+-- First swing is spent on dispatch, including a miss with a nonqualifying
+-- weapon. A nested roll, confirmation and direct damage must not reset it.
+src.list={effect("POWERATTACK")}
+sheet.pf1ad_combat={}
+focus.label="IF: AD(first) AND AD(own) AND !AD(aoo) AND AD(twohanded); ATK: {1+BAB//4}"
+local function opening(kind,aoo)
+    local roll={sType=kind or "attack",sRange="M",nMod=10,sDesc="Test",bOpportunity=aoo,clauses={{modifier=0}}}
+    if roll.sType=="attack" then off.opening(src,roll) end
+    if roll.sType~="critconfirm" then player.modify(src,dst,roll,weapon.id) end
+    return roll
+end
+assert(opening().nMod==7)
+weapon.properties="two-handed"
+assert(opening().nMod==7 and #counters==2)
+for _,e in ipairs(counters) do e.isactive=1 end
+assert(opening("damage").nMod==16 and counters[1].isactive==1)
+assert(opening("critconfirm").nMod==10 and counters[2].isactive==1)
+assert(opening().nMod==10)
+assert(opening("attack",true).nMod==7)
+for _,e in ipairs(counters) do e.isactive=1 end
+dst.active=0
+assert(opening("attack",true).nMod==7 and counters[1].isactive==1)
+effects={rage}
+src.list[2]=effect("Rage")
+assert(opening("grapple").nMod==6)
+print("First attack, nested dispatch, direct damage, AoO and CMB checks passed")

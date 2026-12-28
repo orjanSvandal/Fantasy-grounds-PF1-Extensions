@@ -17,8 +17,8 @@ local function number(node,key,default)
     return tonumber(v) or default
 end
 
-local function resolve(sheet,node,kind)
-    local ref=DB.getValue(node,"action","")
+local function resolve(sheet,node,kind,key)
+    local ref=DB.getValue(node,key or "action","")
     assert(ref:match("^[%w_.:%-]+$") and not ref:find("..",1,true),"Choose a valid "..kind.." action")
     local records=PF1AutoDamageRecords
     local route=records.rollResult({path=DB.getPath(sheet)..".routine"},ref)
@@ -28,7 +28,7 @@ end
 
 local function options(node)
     local spec=PF1AutoDamagePlayer.settings(node)
-    for _,k in ordered({"ability","pamult","base"}) do
+    for _,k in ordered({"ability","pamult","offmult","base"}) do
         assert(not spec[k] or PF1AutoDamagePlayer.valid(k,spec[k]),"Invalid "..k)
     end
     return spec
@@ -83,6 +83,12 @@ local function compileSteps(source,record)
         local step={weaponPath=path,componentId=DB.getName(node),settings=options(node),
             modifier=number(node,"modifier",0),offset=number(node,"offset",0),slot=number(node,"slot",1),
             link=DB.getValue(node,"link","inherit"),routineRecord=DB.getPath(record)}
+        if DB.getValue(record,"compact",0)==1 then
+            step.common=number(record,"common",0)
+            step.modifier=step.common
+            step.slot=1
+            step.link="inherit"
+        end
         assert(step.slot<=4 and (step.slot==1 or step.offset==0),"Choose native slot OR iterative offset")
         local a=attack(source,step)
         step.label=a.label
@@ -111,6 +117,15 @@ local function compileSteps(source,record)
                 assert(not PF1AutoDamageRecords.loopAction(route),"Circular On Hit link")
             end
             desc=desc.."\n    "..describe(source,step,route)
+            if step.common and DB.getValue(node,"extra","")~="" then
+                local extra=resolve(sheet,node,"damage","extra")
+                assert(PF1AutoDamageRecords.recordKind(DB.findNode(extra.path))=="weapon" and not PF1AutoDamageRecords.loopAction(extra),"Invalid extra damage")
+                step.damageRows={}
+                if route then step.damageRows[1]={route=route,settings={},critical=true,modifier=0} end
+                local row={route=extra,settings={precision="off"},critical=false,original=true,modifier=0}
+                table.insert(step.damageRows,row)
+                desc=desc.." + "..describe(source,step,extra,row)
+            end
         end
         local haste=DB.getValue(node,"haste","auto")
         if haste=="template" then

@@ -49,6 +49,7 @@ local function control()
     local c={}
     c.setValue=function(s) c.text=s end
     c.setText=c.setValue
+    c.setTooltipText=function(s) c.tooltip=s end
     c.setVisible=function(b) c.visible=b end
     c.getValue=function() return c.text end
     return c
@@ -116,3 +117,72 @@ local steps=assert(PF1AutoDamageBuilder.compile(sheet,routines[1]))
 assert(#routines==2 and #steps==2 and steps.template==1 and steps[2].offset==-5)
 assert(#steps[1].damageRows==2 and steps[2].link=="inherit")
 print("Combat Settings, routine editing, action selection, copy, move, delete and native preview passed")
+PF1AutoDamageUI=script("scripts/combat_ui")
+local ui=PF1AutoDamageUI
+local legacy=routines[1]
+local routine=routines[2]
+routine.compact,routine.common=1,"-2"
+local first=ui.addRow(routine)
+local second=ui.addRow(routine)
+assert(first.haste=="template" and second.haste=="exclude")
+local child=DB.getChild
+DB.getChild=function(n,k)
+    if k=="..." then return nodes[n.path:match("^(.*)%.[^.]+%.[^.]+$")] end
+    if k==".." then return nodes[n.path:match("^(.*)%.[^.]+$")] end
+    return child(n,k)
+end
+local oldList=DB.getChildList
+DB.getChildList=function(n,k)
+    if k then return oldList(n,k) end
+    return oldList(DB.getChild(n,".."),DB.getName(n))
+end
+first.action="attack:weaponlist.id-00001"
+second.action=first.action
+second.offset="-5"
+second.extra="weaponlist.id-00001"
+ui.selectHaste(second)
+assert(first.haste=="exclude" and second.haste=="template")
+local plan=assert(PF1AutoDamageBuilder.compile(sheet,routine))
+assert(plan.template==2 and plan[2].modifier==-2 and plan[2].offset==-5)
+assert(#plan[2].damageRows==2 and not plan[2].damageRows[2].critical)
+ui.selectHaste(second)
+assert(not PF1AutoDamageBuilder.compile(sheet,routine).template)
+ui.move(second,-1)
+assert(second.order==1 and first.order==2)
+ui.move(first,0)
+assert(#PF1AutoDamageBuilder.compile(sheet,routine)==1)
+local calls=0
+Session={IsHost=true}
+PF1AutoDamage.runBuilder=function(a,r) assert(a==sheet and r==routine);calls=calls+1;return true end
+ui.run(routine)
+assert(calls==1)
+b.loadSheet(sheet,legacy)
+go("next")
+assert(field("Routine name").read()=="Cleave test")
+print("Compact routine editing, Haste exclusivity, inherited damage, legacy isolation and one-click dispatch passed")
+local settingsView=view()
+settingsView.self=settingsView
+settingsView.getDatabaseNode=function() return sheet end
+local saved=false
+settingsView.close=function() saved=true end
+for _,key in ipairs({"category","dice","distance","paattack","padamage","daattack","dadamage"}) do
+    settingsView[key]=control()
+    settingsView[key].setValue("")
+end
+PF1AutoDamageOffense=script("scripts/offense")
+DiceManager={evalDiceMathExpression=function() return 3 end}
+local character=script("campaign/character",settingsView)
+character.onInit()
+assert(character.category.text=="Both" and character.distance.text=="30")
+character.categoryNext(true)
+assert(character.category.tooltip:find("Melee"))
+character.dice.setValue("4d6+4")
+character.save()
+assert(saved and sheet["pf1ad_combat.dice"]=="4d6+4" and sheet["pf1ad_combat.modern"]==1)
+local ctl=control()
+ui.multiplier(weapon,"pf1ad_offense.offmult",ctl,false)
+assert(ctl.tooltip:find("1.5",1,true))
+weapon["pf1ad_offense.offmult"]="0"
+ui.multiplier(weapon,"pf1ad_offense.offmult",ctl,true)
+assert(ctl.tooltip:find("0.5",1,true))
+print("Character form defaults, saving precision and live value tooltips passed")

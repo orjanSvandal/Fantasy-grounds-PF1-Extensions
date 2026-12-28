@@ -1,6 +1,6 @@
 -- PC adapters only. Native construction supplies the base ability contribution.
 local ordered = ipairs or function(t) return PF1AutoDamageRecords.ordered(t) end
-local fields = {"role","pa","aim","pamult","sneak","dice","distance","base","ability","precision","manual","included","penalty","firearm"}
+local fields = {"role","pa","aim","pamult","offmult","sneak","dice","distance","base","ability","precision","manual","included","penalty","firearm"}
 
 function pf()
     return DataCommon and DataCommon.isPFRPG and DataCommon.isPFRPG()
@@ -47,30 +47,62 @@ end
 
 local function profile(source,target,path,step,roll,hit)
     local node,sheet=weapon(source,path)
+    if roll.sType=="grapple" then
+        sheet=ActorManager.getCreatureNode(source)
+        node=sheet
+    end
     if not node then return end
     local config=DB.getChild(node,"pf1ad_offense")
-    if not config and not step then return end
+    local modern=DB.getValue(sheet,"pf1ad_combat.modern",0)==1
+    if not modern and not config and not step and (not EffectManager or not EffectManager.hasTextOrTag) then return end
     local spec=overlay(settings(config),step and step.settings)
-    local range=roll.sRange or roll.sPF1ADRange
+    local range=roll.sType=="grapple" and "M" or roll.sRange or roll.sPF1ADRange
     local mode=range=="M" and "melee" or range=="R" and "ranged"
     if not mode then return end
-    local enabled=hit and (spec.sneak or DB.getValue(sheet,"pf1ad_combat.sneak","off"))=="on"
+    local dice=DB.getValue(sheet,"pf1ad_combat.dice","")
+    local limit=tonumber(DB.getValue(sheet,"pf1ad_combat.distance","")) or 30
+    local category=DB.getValue(sheet,"pf1ad_combat.category","both")
+    local enabled=hit and dice~="" and (category=="both" or category==mode)
+    if not modern then
+        enabled=hit and (spec.sneak or DB.getValue(sheet,"pf1ad_combat.sneak","off"))=="on"
+        dice=spec.dice or dice
+        limit=tonumber(spec.distance) or limit
+    end
+    if step and step.settings.sneak then enabled=hit and step.settings.sneak=="on" end
     if spec.manual=="force" then enabled=hit elseif spec.manual=="skip" then enabled=false end
-    local count,sides=tostring(spec.dice or DB.getValue(sheet,"pf1ad_combat.dice","")):match("^(%d+)[dD](%d+)$")
+    if mode=="melee" and step and step.settings.pamult then spec.offmult=step.settings.pamult end
+    local parsed=PF1AutoDamageOffense.precision(dice)
     local facts=PF1AutoDamageMechanics.snapshot(source,target,{mode=mode,tags=roll.tActionTags,precision=enabled,opportunity=roll.bOpportunity}) or {}
-    return {ruleset="PFRPG",source=PF1AutoDamageData.actorId(source),target=PF1AutoDamageData.actorId(target),
+    if not modern and not config and not step and not facts.powerAttack and not facts.deadlyAim then return end
+    local firearm=spec.firearm=="yes"
+    if mode=="ranged" and Session.IsHost and PF1MapGeometry and PF1MapGeometry.rangedWeapon then
+        local info=PF1MapGeometry.rangedWeapon(DB.getValue(node,"name",""),source)
+        firearm=firearm or info and info.firearm
+    end
+    local input={ruleset="PFRPG",source=PF1AutoDamageData.actorId(source),target=PF1AutoDamageData.actorId(target),
         facts=facts,settings=spec,actor={bab=DB.getValue(sheet,"attackbonus.base",0)},
-        attack={mode=mode,firearm=spec.firearm=="yes",touch=(roll.sDesc or ""):find("[TOUCH]",1,true)~=nil},
+        attack={mode=mode,firearm=firearm,touch=(roll.sDesc or ""):find("[TOUCH]",1,true)~=nil},
         geometry=enabled and geometry(source,target,mode,roll) or {},
         sneakAttack={available=true,requested=enabled,manual=spec.manual=="force",
-            dice={count=tonumber(count),sides=tonumber(sides)},
-            maxRange=tonumber(spec.distance or DB.getValue(sheet,"pf1ad_combat.distance","")) or 30}}
+            dice=parsed,maxRange=limit,unlimited=modern and limit==0}}
+    PF1AutoDamageOffense.configure(input,source,target,sheet,node,roll,hit)
+    return input
+end
+
+local function baseIndex(clauses,spec)
+    if tonumber(spec.base) then return tonumber(spec.base) end
+    for i,c in ordered(clauses or {}) do
+        local kind=(c.dmgtype or ""):lower()
+        if not kind:find("precision") and not kind:find("critical") then return i end
+    end
+    return 1
 end
 
 local function evaluate(input,spec,clauses,abilityBonus)
-    local attack=overlay(input.attack,{abilityMultiplier=tonumber(spec.ability),role=spec.role or "mainhand",powerAttackApplicable=spec.pa~="off",
-        deadlyAimApplicable=spec.aim~="off",powerAttackMultiplier=tonumber(spec.pamult) or 1})
-    local damage={clauses=clauses,base=tonumber(spec.base) or 1,precisionApplicable=spec.precision~="off"}
+    local scale=tonumber(spec.offmult) or (input.attack.mode=="melee" and tonumber(spec.pamult)) or 1
+    local attack=overlay(input.attack,{abilityMultiplier=tonumber(spec.ability),role=spec.role or "mainhand",powerAttackApplicable=scale>0 and spec.pa~="off",
+        deadlyAimApplicable=scale>0 and spec.aim~="off",powerAttackMultiplier=scale,deadlyAimMultiplier=scale})
+    local damage={clauses=clauses,base=baseIndex(clauses,spec),precisionApplicable=spec.precision~="off"}
     if abilityBonus then
         local base=clauses[damage.base]
         damage.abilityBonus,damage.nativeMultiplier,damage.cap=abilityBonus,base.statmult,base.statmax
@@ -78,19 +110,48 @@ local function evaluate(input,spec,clauses,abilityBonus)
     return PF1AutoDamageMechanics.evaluate(overlay(input,{attack=attack,damage=damage}))
 end
 
+local function note(label,value)
+    return " ["..label..": "..string.format("%+d",value).."]"
+end
+
+local function report(input,result,amount)
+    local melee=input.attack.mode=="melee"
+    local feat=melee and result.mechanics.powerAttack or result.mechanics.deadlyAim
+    if feat.active then return note(melee and "PA" or "DA",amount) end
+    return ""
+end
+
 -- Apply once, on the per-target copy, before the native modifier stage.
 function modify(source,target,roll,path,step)
+    local routineText=""
+    if step and roll.sType=="attack" then
+        if (step.common or 0)~=0 then routineText=note("Common ATK",step.common) end
+        local delta=(step.offset or 0)+(step.modifier or 0)-(step.common or 0)
+        if delta~=0 then routineText=routineText..note("Attack Adjustment",delta) end
+        roll.sDesc=(roll.sDesc or "")..routineText
+    end
     if not pf() then return end
     local input=profile(source,target,path,step,roll,false)
     if not input then return end
     local result=evaluate(input,input.settings)
     local adjustment=input.settings.penalty=="yes" and result.mechanics.haste.additionalAttackModifier or result.attack.modifier
     if roll.sType=="damage" then
-        local base=roll.clauses and roll.clauses[tonumber(input.settings.base) or 1]
+        local base=roll.clauses and roll.clauses[baseIndex(roll.clauses,input.settings)]
         if not base or roll.bSpell or roll.bOngoing then return end
         adjustment=input.settings.included=="yes" and 0 or result.damage.modifier
         base.modifier=(base.modifier or 0)+adjustment
     end
+    local text=""
+    if roll.sType=="attack" or roll.sType=="grapple" then
+        local haste=result.mechanics.haste.additionalAttackModifier
+        if haste~=0 then text=note("Haste",haste) end
+        local key=input.attack.mode=="melee" and "powerAttack" or "deadlyAim"
+        if result.mechanics[key].active then
+            PF1AutoDamageOffense.commitUses(source,input.actor.bonuses and input.actor.bonuses[key],roll)
+        end
+        text=text..report(input,result,adjustment-haste)
+    else text=report(input,result,adjustment) end
+    roll.sDesc=(roll.sDesc or "")..text
     roll.nMod=(roll.nMod or 0)+adjustment
 end
 
@@ -104,8 +165,9 @@ function adjustDamage(ticket,damage)
     local row=ticket.row or {}
     local input=ticket.offense
     local spec=overlay(input and input.settings or ticket.step and ticket.step.settings or {},row.settings)
+    if input and input.attack.mode=="melee" and row.settings and row.settings.pamult then spec.offmult=row.settings.pamult end
     local clauses=damage.clauses
-    local base=clauses[tonumber(spec.base) or 1]
+    local base=clauses[baseIndex(clauses,spec)]
     if not base then error("Missing base damage clause") end
     local bonus,mult,ability=row.modifier or 0,tonumber(spec.ability)
     if mult and mult~=(base.statmult or 1) then
@@ -124,9 +186,15 @@ function adjustDamage(ticket,damage)
         end
         local result=evaluate(overlay(input,{facts=facts}),spec,clauses,ability)
         bonus=bonus+(spec.included=="yes" and (result.damage.abilityAdjustment or 0) or result.damage.modifier)
+        local text=report(input,result,bonus-(row.modifier or 0)-(result.damage.abilityAdjustment or 0))
         if result.damage.precision and not input.precisionSpent then
             clauses[#clauses+1]=result.damage.precision
             input.precisionSpent=true
+            text=text.." [Sneak Attack: "..input.sneakAttack.dice.text.."]"
+        end
+        if text~="" then
+            damage.tAddText=damage.tAddText or {}
+            table.insert(damage.tAddText,text)
         end
     elseif ability then
         bonus=bonus+PF1AutoDamageMechanics.abilityAdjustment(ability,base.statmult,mult,base.statmax)
@@ -152,7 +220,7 @@ function toggle(source,tag)
     if EffectManager.hasTextOrTag(source,label,{bIgnoreExpire=true}) or EffectManager.hasTextOrTag(source,tag,{bIgnoreExpire=true}) then
         return PF1AutoDamage.tell("Manage the existing "..label.." effect in the tracker.")
     end
-    EffectManager.notifyAddEffect(source,{sName=tag,nDuration=1,nInit=DB.getValue(ct,"initresult",0),sSource=DB.getPath(ct)})
+    EffectManager.notifyAddEffect(source,{sName=tag,bPF1ADKeep=true,nDuration=1,nInit=DB.getValue(ct,"initresult",0),sSource=DB.getPath(ct)})
 end
 
 function open(node)
@@ -171,8 +239,9 @@ function valid(key,v)
     end
     local n=tonumber(v)
     if not n then return false end
-    if key=="ability" or key=="pamult" then return n>=0 and n<=10 and n*2%1==0 end
+    if key=="pamult" then return n>=0 and n<=10 and n*2%1==0 end
+    if key=="ability" or key=="offmult" then return n>=0 and n<=10 and v:match("^%d*%.?%d?%d?$")~=nil end
     if key=="distance" then return n>=0 and n<=10000 end
-    if key=="modifier" or key=="offset" then return n%1==0 and math.abs(n)<=100 end
+    if key=="modifier" or key=="common" or key=="offset" then return n%1==0 and math.abs(n)<=100 end
     return n%1==0 and n>=1 and n<=20
 end

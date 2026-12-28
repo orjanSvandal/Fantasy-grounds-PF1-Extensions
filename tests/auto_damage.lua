@@ -1028,7 +1028,7 @@ do
             assert(#packets==1 and packets[1].roll.bCritical)
             assert(attacks[#attacks].roll.nMod==-9)
             local clauses=packets[1].roll.clauses
-            assert(clauses[1].modifier==7 and clauses[2].mult==1)
+            assert(clauses[1].modifier==(routine.compact and 6 or 7) and clauses[2].mult==1)
             receive()
             local h=st.history(current("state","after"))
             assert(h.context.damageIndex==1 and h.context.critical and not next(packets))
@@ -1055,6 +1055,19 @@ do
         launch()
         commands.autofullattack(nil,"stop")
         assert(not next(api.pending()) and not next(packets) and ad.npcReady())
+        routine.compact,routine.common=1,"-2"
+        one.extra,one.modifier,one.link="weaponlist.bow",nil,nil
+        crossbow.pf1ad_damage_link=""
+        launch()
+        local desc=attacks[#attacks].roll.sDesc
+        assert(desc:find("[Common ATK: -2]",1,true) and desc:find("[Attack Adjustment: -5]",1,true))
+        decline()
+        assert(#packets==1 and attacks[#attacks].roll.nMod==-4)
+        assert(not attacks[#attacks].roll.sDesc:find("Attack Adjustment",1,true))
+        receive()
+        decline()
+        assert(not next(packets) and ad.npcReady())
+        crossbow.pf1ad_damage_link="off"
         EffectManager=oldQ
         Session.RulesetName="3.5E"
         PF1MapGeometry=nil
