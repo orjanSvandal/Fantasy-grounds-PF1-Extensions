@@ -1,0 +1,342 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+    <windowclass name="char_actions_details" merge="join">
+        <sheetdata>
+            <button_text_sm name="pf1rm_open">
+                <anchored to="header_weapon" position="insidetopleft" offset="4,0" width="92" height="20" />
+                <state text="Resources" />
+                <script>function onButtonPress() RMBridge.open(window.getDatabaseNode(), "pf1rm_list") end</script>
+            </button_text_sm>
+        </sheetdata>
+    </windowclass>
+    <windowclass name="char_weapon_editor_main" merge="join">
+        <sheetdata>
+            <button_text_sm name="pf1rm_link" insertbefore="header_damage">
+                <anchored width="112" height="20">
+                    <top parent="columnanchor" anchor="bottom" relation="relative" offset="6" />
+                    <right offset="-8" />
+                </anchored>
+                <state text="Resources" />
+                <script>
+                    function onInit()
+                        super.onInit()
+                        local node=window.getDatabaseNode()
+                        setVisible(node and DB.getPath(node):match("^charsheet%.id%-%d+%.")~=nil or false)
+                    end
+                    function onButtonPress() RMBridge.open(window.getDatabaseNode(), "pf1rm_links") end
+                </script>
+            </button_text_sm>
+        </sheetdata>
+    </windowclass>
+    <windowclass name="power_action_editor_cast" merge="join">
+        <sheetdata>
+            <button_text_sm name="pf1rm_link" insertbefore="header_attack">
+                <anchored width="112" height="20">
+                    <top parent="columnanchor" anchor="bottom" relation="relative" offset="6" />
+                    <right offset="-8" />
+                </anchored>
+                <state text="Resources" />
+                <script>
+                    function onInit()
+                        super.onInit()
+                        local node=window.getDatabaseNode()
+                        setVisible(node and DB.getPath(node):match("^charsheet%.id%-%d+%.")~=nil or false)
+                    end
+                    function onButtonPress() RMBridge.open(window.getDatabaseNode(), "pf1rm_links") end
+                </script>
+            </button_text_sm>
+        </sheetdata>
+    </windowclass>
+    <windowclass name="power_action_editor_damage" merge="join">
+        <sheetdata>
+            <button_text_sm name="pf1rm_link" insertbefore="header_damage">
+                <anchored width="112" height="20">
+                    <top parent="columnanchor" anchor="bottom" relation="relative" offset="6" />
+                    <right offset="-8" />
+                </anchored>
+                <state text="Resources" />
+                <script>
+                    function onInit()
+                        super.onInit()
+                        local node=window.getDatabaseNode()
+                        setVisible(node and DB.getPath(node):match("^charsheet%.id%-%d+%.")~=nil or false)
+                    end
+                    function onButtonPress() RMBridge.open(window.getDatabaseNode(), "pf1rm_links") end
+                </script>
+            </button_text_sm>
+        </sheetdata>
+    </windowclass>
+    <windowclass name="power_action_editor_heal" merge="join">
+        <sheetdata>
+            <button_text_sm name="pf1rm_link" insertbefore="header_heal">
+                <anchored width="112" height="20">
+                    <top parent="columnanchor" anchor="bottom" relation="relative" offset="6" />
+                    <right offset="-8" />
+                </anchored>
+                <state text="Resources" />
+                <script>
+                    function onInit()
+                        super.onInit()
+                        local node=window.getDatabaseNode()
+                        setVisible(node and DB.getPath(node):match("^charsheet%.id%-%d+%.")~=nil or false)
+                    end
+                    function onButtonPress() RMBridge.open(window.getDatabaseNode(), "pf1rm_links") end
+                </script>
+            </button_text_sm>
+        </sheetdata>
+    </windowclass>
+    <windowclass name="power_action_editor_effect" merge="join">
+        <sheetdata>
+            <button_text_sm name="pf1rm_link" insertbefore="header_label">
+                <anchored width="112" height="20">
+                    <top parent="columnanchor" anchor="bottom" relation="relative" offset="6" />
+                    <right offset="-8" />
+                </anchored>
+                <state text="Resources" />
+                <script>
+                    function onInit()
+                        super.onInit()
+                        local node=window.getDatabaseNode()
+                        setVisible(node and DB.getPath(node):match("^charsheet%.id%-%d+%.")~=nil or false)
+                    end
+                    function onButtonPress() RMBridge.open(window.getDatabaseNode(), "pf1rm_links") end
+                </script>
+            </button_text_sm>
+        </sheetdata>
+    </windowclass>
+    <windowclass name="pf1rm_list">
+        <frame>utilitybox</frame>
+        <placement><size width="626" height="360" /><nosave /></placement>
+        <sizelimits><minimum width="626" height="360" /></sizelimits>
+        <script file="campaign/list.lua" />
+        <sheetdata>
+            <stringcontrol name="heading">
+                <bounds>24,22,340,22</bounds><font>sheetlabel</font><readonly />
+            </stringcontrol>
+            <button_text_sm name="add">
+                <bounds>374,22,126,20</bounds><state text="New resource" />
+                <script>function onButtonPress() window.edit() end</script>
+            </button_text_sm>
+            <button_text_sm name="done">
+                <bounds>514,22,78,20</bounds><state text="Close" />
+                <script>function onButtonPress() window.close() end</script>
+            </button_text_sm>
+            <windowlist name="entries">
+                <bounds>24,62,566,245</bounds><class>pf1rm_row</class><skipempty />
+            </windowlist>
+            <scrollbar_list name="entries_scroll"><anchored to="entries" /><target>entries</target></scrollbar_list>
+            <stringcontrol name="hint">
+                <bounds>24,315,570,20</bounds><font>sheetlabel</font><readonly /><static text="Reset uses the initial formula. Recover runs manual recovery rules." />
+            </stringcontrol>
+        </sheetdata>
+    </windowclass>
+    <windowclass name="pf1rm_row">
+        <sizelimits><minimum height="36" /></sizelimits>
+        <script file="campaign/row.lua" />
+        <sheetdata>
+            <simplestringc name="title">
+                <bounds>2,6,166,22</bounds><readonly />
+            </simplestringc>
+            <simplestringc name="amount">
+                <bounds>174,6,110,22</bounds><readonly />
+            </simplestringc>
+            <buttongroup_counter name="ticks">
+                <bounds>174,6,112,20</bounds><maxslotperrow>8</maxslotperrow><spacing>14</spacing>
+                <script>
+                    function onClickRelease(_, x, y)
+                        window.step(self.calcClickValue(x,y) > self.getCurrentValue() and "plus" or "minus")
+                        return true
+                    end
+                    function onWheel() return false end
+                </script>
+            </buttongroup_counter>
+            <button_text_sm name="minus">
+                <bounds>296,6,25,20</bounds><state text="-" />
+                <script>function onButtonPress() window.step("minus") end</script>
+            </button_text_sm>
+            <button_text_sm name="plus">
+                <bounds>330,6,25,20</bounds><state text="+" />
+                <script>function onButtonPress() window.step("plus") end</script>
+            </button_text_sm>
+            <button_text_sm name="reset">
+                <bounds>365,6,51,20</bounds><state text="Reset" />
+                <script>function onButtonPress() window.step("reset") end</script>
+            </button_text_sm>
+            <button_text_sm name="manual">
+                <bounds>426,6,71,20</bounds><state text="Recover" />
+                <script>function onButtonPress() window.step("manual") end</script>
+            </button_text_sm>
+            <button_text_sm name="editrow">
+                <bounds>508,6,48,20</bounds><state text="Edit" />
+                <script>function onButtonPress() window.edit() end</script>
+            </button_text_sm>
+        </sheetdata>
+    </windowclass>
+    <windowclass name="pf1rm_editor">
+        <frame>utilitybox</frame>
+        <placement><size width="552" height="488" /><nosave /></placement>
+        <sizelimits><minimum width="552" height="488" /></sizelimits>
+        <script file="campaign/editor.lua" />
+        <sheetdata>
+            <stringcontrol name="heading">
+                <bounds>24,22,296,24</bounds><font>sheetlabel</font><readonly />
+            </stringcontrol>
+            <button_text_sm name="savebutton">
+                <bounds>359,22,70,20</bounds><state text="Save" />
+                <script>function onButtonPress() window.save() end</script>
+            </button_text_sm>
+            <button_text_sm name="cancel">
+                <bounds>444,22,78,20</bounds><state text="Cancel" />
+                <script>function onButtonPress() window.close() end</script>
+            </button_text_sm>
+            <stringcontrol name="titlelabel">
+                <bounds>24,64,120,20</bounds><font>sheetlabel</font><readonly /><static text="Name" />
+            </stringcontrol>
+            <basicstringc name="title">
+                <bounds>152,64,362,20</bounds>
+            </basicstringc>
+            <stringcontrol name="descriptionlabel">
+                <bounds>24,96,120,20</bounds><font>sheetlabel</font><readonly /><static text="Description" />
+            </stringcontrol>
+            <basicstringc name="description">
+                <bounds>152,96,362,20</bounds>
+            </basicstringc>
+            <stringcontrol name="maximumlabel">
+                <bounds>24,128,120,20</bounds><font>sheetlabel</font><readonly /><static text="Maximum" />
+            </stringcontrol>
+            <basicstringc name="maximum">
+                <bounds>152,128,362,20</bounds>
+            </basicstringc>
+            <stringcontrol name="initiallabel">
+                <bounds>24,160,120,20</bounds><font>sheetlabel</font><readonly /><static text="Initial / reset" />
+            </stringcontrol>
+            <basicstringc name="initial">
+                <bounds>152,160,362,20</bounds>
+            </basicstringc>
+            <stringcontrol name="minimumlabel">
+                <bounds>24,192,120,20</bounds><font>sheetlabel</font><readonly /><static text="Minimum" />
+            </stringcontrol>
+            <basicstringc name="minimum">
+                <bounds>152,192,88,20</bounds>
+            </basicstringc>
+            <buttonc_checkbox name="boxes">
+                <bounds>268,192,20,20</bounds>
+            </buttonc_checkbox>
+            <stringcontrol name="checkboxlabel">
+                <bounds>292,192,228,20</bounds><font>sheetlabel</font><readonly /><static text="Checkboxes (up to 8)" />
+            </stringcontrol>
+            <stringcontrol name="note">
+                <bounds>24,225,494,20</bounds><font>sheetlabel</font><readonly /><static text="Example  3 + intmod     |     Blank initial uses the maximum formula." />
+            </stringcontrol>
+            <stringcontrol name="recovery">
+                <bounds>24,259,366,20</bounds><font>sheetlabel</font><readonly /><static text="Recovery event                 Amount (blank resets)" />
+            </stringcontrol>
+            <button_text_sm name="addrule">
+                <bounds>419,259,99,20</bounds><state text="Add rule" />
+                <script>function onButtonPress() window.addRule() end</script>
+            </button_text_sm>
+            <windowlist name="rules">
+                <bounds>24,287,482,114</bounds><class>pf1rm_rule</class><skipempty />
+            </windowlist>
+            <scrollbar_list name="rules_scroll"><anchored to="rules" /><target>rules</target></scrollbar_list>
+            <button_text_sm name="remove">
+                <bounds>24,428,86,20</bounds><state text="Delete" />
+                <script>function onButtonPress() window.erase() end</script>
+            </button_text_sm>
+            <basicstringc name="current">
+                <bounds>259,428,74,20</bounds>
+            </basicstringc>
+            <button_text_sm name="applyvalue">
+                <bounds>350,428,168,20</bounds><state text="Set current and close" />
+                <script>function onButtonPress() window.assign() end</script>
+            </button_text_sm>
+        </sheetdata>
+    </windowclass>
+    <windowclass name="pf1rm_rule">
+        <sizelimits><minimum height="34" /></sizelimits>
+        <sheetdata>
+            <button_stringcycler name="event">
+                <bounds>8,6,157,20</bounds><sourceless />
+                <parameters><nodefault /><values>manual|short|long|turnstart|turnend|round|combatstart|combatend</values><labels>Manual|Short rest|Long rest|Turn start|Turn end|Round start|Combat start|Combat end</labels></parameters>
+            </button_stringcycler>
+            <basicstringc name="amount">
+                <bounds>184,6,204,20</bounds>
+            </basicstringc>
+            <button_text_sm name="remove">
+                <bounds>402,6,68,20</bounds><state text="Remove" />
+                <script>function onButtonPress() window.close() end</script>
+            </button_text_sm>
+        </sheetdata>
+    </windowclass>
+    <windowclass name="pf1rm_links">
+        <frame>utilitybox</frame>
+        <placement><size width="680" height="418" /><nosave /></placement>
+        <sizelimits><minimum width="680" height="418" /></sizelimits>
+        <script file="campaign/links.lua" />
+        <sheetdata>
+            <stringcontrol name="heading">
+                <bounds>26,22,280,24</bounds><font>sheetlabel</font><readonly />
+            </stringcontrol>
+            <button_text_sm name="add">
+                <bounds>364,22,106,20</bounds><state text="Add operation" />
+                <script>function onButtonPress() window.addLink() end</script>
+            </button_text_sm>
+            <button_text_sm name="savebutton">
+                <bounds>486,22,70,20</bounds><state text="Save" />
+                <script>function onButtonPress() window.save() end</script>
+            </button_text_sm>
+            <button_text_sm name="cancel">
+                <bounds>570,22,78,20</bounds><state text="Cancel" />
+                <script>function onButtonPress() window.close() end</script>
+            </button_text_sm>
+            <stringcontrol name="labels">
+                <bounds>26,62,620,22</bounds><font>sheetlabel</font><readonly /><static text="Resource                            Operation       Test        Amount / formula" />
+            </stringcontrol>
+            <windowlist name="entries">
+                <bounds>24,86,618,245</bounds><class>pf1rm_operation</class><skipempty />
+            </windowlist>
+            <scrollbar_list name="entries_scroll"><anchored to="entries" /><target>entries</target></scrollbar_list>
+            <stringcontrol name="hint">
+                <bounds>26,338,625,20</bounds><font>sheetlabel</font><readonly /><static text="Second line selects timing, scope and weapon action. Click a field to cycle." />
+            </stringcontrol>
+            <stringcontrol name="note">
+                <bounds>26,365,625,20</bounds><font>sheetlabel</font><readonly /><static text="Require always runs before dispatch. Hit and miss use the attack result." />
+            </stringcontrol>
+        </sheetdata>
+    </windowclass>
+    <windowclass name="pf1rm_operation">
+        <sizelimits><minimum height="78" /></sizelimits>
+        <sheetdata>
+            <combobox name="resource">
+                <bounds>8,6,182,20</bounds><sourceless /><listmaxsize>6</listmaxsize>
+            </combobox>
+            <button_stringcycler name="kind">
+                <bounds>211,6,92,20</bounds><sourceless />
+                <parameters><nodefault /><values>consume|require|restore|set|reset</values><labels>Consume|Require|Restore|Set|Reset</labels></parameters>
+            </button_stringcycler>
+            <button_stringcycler name="compare">
+                <bounds>326,6,46,20</bounds><sourceless />
+                <parameters><nodefault /><values>&gt;=|=|&gt;|&lt;|&lt;=</values><labels>&gt;=|=|&gt;|&lt;|&lt;=</labels></parameters>
+            </button_stringcycler>
+            <basicstringc name="amount">
+                <bounds>396,6,210,20</bounds>
+            </basicstringc>
+            <button_stringcycler name="timing">
+                <bounds>8,39,140,20</bounds><sourceless />
+                <parameters><nodefault /><values>before|success|hit|miss|after|complete</values><labels>Before|Dispatched|Hit|Miss|After roll|Completed</labels></parameters>
+            </button_stringcycler>
+            <button_stringcycler name="scope">
+                <bounds>170,39,146,20</bounds><sourceless />
+                <parameters><nodefault /><values>action|full|attack|target|result</values><labels>Once per action|Per full attack|Per attack|Per target|Per result</labels></parameters>
+            </button_stringcycler>
+            <button_stringcycler name="channel">
+                <bounds>338,39,150,20</bounds><sourceless />
+                <parameters><nodefault /><values>attack|single|full|damage</values><labels>All attacks|Single attack|Full attack|Weapon damage</labels></parameters>
+            </button_stringcycler>
+            <button_text_sm name="remove">
+                <bounds>520,39,84,20</bounds><state text="Remove" />
+                <script>function onButtonPress() window.close() end</script>
+            </button_text_sm>
+        </sheetdata>
+    </windowclass>
+</root>

@@ -29,6 +29,11 @@ jobs:
           lua5.1 extensions/PF1-Trigger-Reaction-Manager/tests/state.lua
       - name: Exercise minion combat turns
         run: lua5.1 tests/minion.lua
+      - name: Test resource transactions and native adapters
+        working-directory: extensions/PF1-Resource-Manager
+        run: |
+          lua5.1 tests/run.lua PFRPG
+          lua5.1 tests/run.lua 3.5E
       - name: Build and validate
         run: python3 tools/build.py build all
       - name: Verify packages

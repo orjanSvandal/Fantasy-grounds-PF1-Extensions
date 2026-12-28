@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root version="3.0">
+    <properties>
+        <name>PF1 Resource Manager</name>
+        <version>1.0.0</version>
+        <description>Character resources, native action costs, recovery and shared pools for Pathfinder and 3.5E.</description>
+        <loadorder>1080</loadorder>
+        <ruleset><name>PFRPG</name></ruleset>
+        <ruleset><name>3.5E</name></ruleset>
+    </properties>
+    <base>
+        <script name="PF1RMBuild" file="scripts/announce_version.lua" />
+        <script name="RMFormula" file="scripts/formula.lua" />
+        <script name="RM35" file="scripts/rules.lua" />
+        <script name="RMStore" file="scripts/store.lua" />
+        <script name="PF1ResourceManager" file="scripts/manager.lua" />
+        <script name="RMRecovery" file="scripts/recovery.lua" />
+        <script name="RMExecution" file="scripts/execution.lua" />
+        <script name="RMBridge" file="scripts/bridge.lua" />
+        <script name="RMHooks" file="scripts/hooks.lua" />
+        <includefile source="campaign/windows.xml" />
+    </base>
+</root>
