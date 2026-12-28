@@ -1,6 +1,8 @@
 # Spell Targeting
 
-Current version: 1.31.1
+Current version: 1.31.2
+
+[Native layout and compatibility checks](../../docs/native-layout.md)
 
 Copy the .ext to the Fantasy Grounds data folder under `extensions/`. Replace any earlier copy before enabling it. See [installation](../../README.md#installation).
 

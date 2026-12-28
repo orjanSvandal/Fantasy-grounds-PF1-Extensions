@@ -1299,15 +1299,11 @@ local function beginPreview(context, actionPath, resume, placement)
     window.pf1at_map_start_height.setVisible(current.editStart)
     window.pf1at_map_end_label.setVisible(current.editEnd and not placement)
     window.pf1at_map_end_height.setVisible(current.editEnd and not placement)
-    if current.editEnd then
-        window.pf1at_map_end_label.setAnchor("left", "pf1at_map_capture", "left", "absolute", not placement and current.editStart and 212 or 12)
-    end
     window.pf1at_map_spacing_label.setVisible(settings.shape == "targets")
     window.pf1at_map_spacing.setVisible(settings.shape == "targets")
     if settings.shape == "targets" then
         local label = settings.spacingMode == "primary" and "From first" or "Max gap"
         window.pf1at_map_spacing_label.setValue(label .. " (" .. current.unit .. ")")
-        window.pf1at_map_spacing_label.setAnchor("left", "pf1at_map_capture", "left", "absolute", current.editStart and 200 or 12)
     end
     input.setVisible(true)
     window.pf1at_map_status.setVisible(true)

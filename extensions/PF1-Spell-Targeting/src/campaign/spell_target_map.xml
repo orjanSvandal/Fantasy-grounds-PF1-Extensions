@@ -42,7 +42,7 @@
             <anchored height="80">
                 <left parent="pf1at_map_capture" anchor="left" offset="12" />
                 <right parent="pf1at_map_capture" anchor="right" offset="-12" />
-                <bottom parent="pf1at_map_capture" anchor="bottom" offset="-46" />
+                <bottom parent="pf1at_map_cancel" anchor="top" offset="-8" />
             </anchored>
             <frame name="pf1at_dialog_panel_frame" offset="5,3,5,3" />
             <font>pf1at_dialog_body</font><multilinespacing>17</multilinespacing><readonly /><invisible />
@@ -72,8 +72,8 @@
     <template name="pf1at_map_marked_control">
         <pf1at_dialog_button>
             <anchored width="236" height="29">
-                <left parent="pf1at_map_reset" anchor="right" offset="8" />
-                <bottom parent="pf1at_map_capture" anchor="bottom" offset="-9" />
+                <left parent="pf1at_map_cancel" anchor="right" relation="relative" offset="8" />
+                <bottom parent="pf1at_map_cancel" />
             </anchored>
             <text>Cast on previous marked targets</text><invisible />
             <script>function onButtonPress() PF1SpellTargeting.castMarked(window.pf1at_map_capture) end</script>
@@ -92,8 +92,8 @@
     <template name="pf1at_map_reset_control">
         <pf1at_dialog_button>
             <anchored width="78" height="29">
-                <left parent="pf1at_map_cancel" anchor="right" offset="8" />
-                <bottom parent="pf1at_map_capture" anchor="bottom" offset="-9" />
+                <left parent="pf1at_map_cancel" anchor="right" relation="relative" offset="8" />
+                <bottom parent="pf1at_map_cancel" />
             </anchored>
             <text>Reset</text><invisible />
             <script>function onButtonPress() PF1SpellTargeting.reset(window.pf1at_map_capture) end</script>
@@ -105,12 +105,21 @@
             <readonly /><invisible />
         </stringcontrol>
     </template>
+    <template name="pf1at_map_fields_anchor">
+        <genericcontrol>
+            <anchored to="pf1at_map_status" height="24">
+                <left /><right />
+                <bottom anchor="top" offset="-14" />
+            </anchored>
+            <disabled /><invisible />
+        </genericcontrol>
+    </template>
     <template name="pf1at_map_height_status_control">
         <pf1at_map_height_label>
             <anchored height="25">
                 <left parent="pf1at_map_capture" anchor="left" offset="12" />
                 <right parent="pf1at_map_capture" anchor="right" offset="-12" />
-                <bottom parent="pf1at_map_capture" anchor="bottom" offset="-171" />
+                <bottom parent="pf1at_map_fields" anchor="top" offset="-7" />
             </anchored>
             <font>pf1at_dialog_label</font>
         </pf1at_map_height_label>
@@ -124,16 +133,16 @@
     <template name="pf1at_map_start_label_control">
         <pf1at_map_height_label>
             <anchored width="111" height="24">
-                <left parent="pf1at_map_capture" anchor="left" offset="12" />
-                <bottom parent="pf1at_map_capture" anchor="bottom" offset="-140" />
+                <left parent="pf1at_map_fields" relation="relative" />
+                <top parent="pf1at_map_fields" />
             </anchored>
         </pf1at_map_height_label>
     </template>
     <template name="pf1at_map_start_height_control">
         <pf1at_map_height_entry>
             <anchored width="68" height="24">
-                <left parent="pf1at_map_start_label" anchor="right" offset="6" />
-                <top parent="pf1at_map_start_label" anchor="top" />
+                <left parent="pf1at_map_fields" relation="relative" offset="6" postoffset="12" />
+                <top parent="pf1at_map_fields" />
             </anchored>
             <tooltip text="Offset is measured from the creature's feet. Z is absolute map elevation. Blank uses the default height." />
         </pf1at_map_height_entry>
@@ -141,16 +150,16 @@
     <template name="pf1at_map_end_label_control">
         <pf1at_map_height_label>
             <anchored width="106" height="24">
-                <left parent="pf1at_map_capture" anchor="left" offset="212" />
-                <bottom parent="pf1at_map_capture" anchor="bottom" offset="-140" />
+                <left parent="pf1at_map_fields" relation="relative" />
+                <top parent="pf1at_map_fields" />
             </anchored>
         </pf1at_map_height_label>
     </template>
     <template name="pf1at_map_end_height_control">
         <pf1at_map_height_entry>
             <anchored width="68" height="24">
-                <left parent="pf1at_map_end_label" anchor="right" offset="6" />
-                <top parent="pf1at_map_end_label" anchor="top" />
+                <left parent="pf1at_map_fields" relation="relative" offset="6" postoffset="12" />
+                <top parent="pf1at_map_fields" />
             </anchored>
             <tooltip text="Offset is measured from the creature's feet. Z is absolute map elevation. Blank uses the creature's base or the start height." />
         </pf1at_map_height_entry>
@@ -158,16 +167,16 @@
     <template name="pf1at_map_spacing_label_control">
         <pf1at_map_height_label>
             <anchored width="88" height="24">
-                <left parent="pf1at_map_capture" anchor="left" offset="12" />
-                <bottom parent="pf1at_map_capture" anchor="bottom" offset="-140" />
+                <left parent="pf1at_map_fields" relation="relative" />
+                <top parent="pf1at_map_fields" />
             </anchored>
         </pf1at_map_height_label>
     </template>
     <template name="pf1at_map_spacing_control">
         <pf1at_form_amount>
             <anchored width="62" height="24">
-                <left parent="pf1at_map_spacing_label" anchor="right" offset="6" />
-                <top parent="pf1at_map_spacing_label" anchor="top" />
+                <left parent="pf1at_map_fields" relation="relative" offset="6" />
+                <top parent="pf1at_map_fields" />
             </anchored>
             <invisible />
             <tooltip text="Maximum distance for this cast, measured using the spell's target distance rule. Use 0 for no limit." />
@@ -178,8 +187,9 @@
         <sheetdata>
             <pf1at_map_input_control name="pf1at_map_capture" />
             <pf1at_map_keys_control name="pf1at_map_keys" />
-            <pf1at_map_status_control name="pf1at_map_status" />
             <pf1at_map_cancel_control name="pf1at_map_cancel" />
+            <pf1at_map_status_control name="pf1at_map_status" />
+            <pf1at_map_fields_anchor name="pf1at_map_fields" />
             <pf1at_map_reset_control name="pf1at_map_reset" />
             <pf1at_map_marked_control name="pf1at_map_marked" />
             <pf1at_map_confirm_control name="pf1at_map_confirm" />
@@ -197,8 +207,9 @@
         <sheetdata>
             <pf1at_map_input_control name="pf1at_map_capture" />
             <pf1at_map_keys_control name="pf1at_map_keys" />
-            <pf1at_map_status_control name="pf1at_map_status" />
             <pf1at_map_cancel_control name="pf1at_map_cancel" />
+            <pf1at_map_status_control name="pf1at_map_status" />
+            <pf1at_map_fields_anchor name="pf1at_map_fields" />
             <pf1at_map_reset_control name="pf1at_map_reset" />
             <pf1at_map_marked_control name="pf1at_map_marked" />
             <pf1at_map_confirm_control name="pf1at_map_confirm" />

@@ -1,5 +1,9 @@
 # Skill Checks changelog
 
+## 1.6.2
+
+- Give Attack Check a separate row above the Cast attack section so it leaves the selector and other extensions clear.
+
 ## 1.6.1
 
 - Show linked skill comparisons in native result chat, including Reverse Roll, rolled modifiers, totals and the final verdict. Respect result visibility settings.

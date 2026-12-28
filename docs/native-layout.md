@@ -1,0 +1,54 @@
+# Native window layout review
+
+The ten extensions were checked against the private CoreRPG release 8, 3.5E release 19, PFRPG release 1.1 and 5E release 11 references. PFRPG imports the 3.5E sheet and editor classes. The 5E review covers the shared image surfaces and Cast hit area only. No launcher restrictions, dependencies or load orders changed. No live Fantasy Grounds Unity build was available.
+
+## Findings by window
+
+| Native window | Conflict or constraint | Placement after review |
+|---|---|---|
+| Actions detail, `char_actions_details` | Resources and PA occupied the same left edge. Adding DA or a longer heading also left little space for right-side commands. | Auto Damage and Resource Manager each insert a row before `weaponlist` on the relative bottom of `header_weapon`. Both apply the same current top anchor to the list. PA and DA flow from the left, Full Attack and Settings from the right. Routines advance the weapon list bottom and spell classes consume its current position. |
+| Weapon editor, `char_weapon_editor_main` | The multiplier formerly followed the damage list directly, competing with any other footer. | The multiplier now advances `columnanchor` after the native list. Keep the existing Geo label and field pairs before Attack, and Action Links, Attack Check and Resources rows before Damage. |
+| Cast editor, `power_action_editor_cast` | Two independent offsets on the attack selector row assumed the available width and the other button's size. | Action Links and Attack Check now join Resources, Rewind and Area Targets in the native column before Attack. Rewind's checkbox and setup button follow its label. The selector keeps its native layout. |
+| Damage editor, `power_action_editor_damage` | Action Links claimed a fixed corner that could cover a wider native field. | Action Links and Resources both stack before the damage header. |
+| Heal and Effect editors, `power_action_editor_heal`, `power_action_editor_effect` | Resource links can disappear for non-PC records. | Keep the native relative column before the Heal and Label headers. |
+| Combat tab, `charsheet_combat` | Three attack-frame offsets assumed a fixed base bonus field and extended past the estimated minimum frame width. Reactions assumed a fixed save frame origin. | Reach, Profile and Mount follow the right edge of Base Attack Bonus in sequence. Reach and Mount are each six units narrower. Reactions follows the top of the Fortitude label. |
+| NPC record, `npc` | A right-corner Mount button shared the centered type selector's footer. | Mount consumes its own relative row on the tabbed record's bottom anchor, aligned with the controls area. |
+| Host tracker, `combattracker_host` and `sub_ct_controls_host` | The old fallback used parent coordinates. Next Actor is in the child window. | Rewind uses the child’s left stack between Next Actor and Menu, ahead of the center area. No parent overlay or runtime button-name lookup remains. |
+| Host tracker entry, `ct_entry` | Extra right-side tools reduce name space. | Keep Minion Configure on the existing relative right stack before initiative. |
+| Image toolbar, `imagewindow_toolbar` | Refresh, Area Targets, Draw Wall and Manage Walls share toolbar space with native tools. | Keep CoreRPG's right-stacking action template, including the GM visibility rules. |
+| Map and panel, `imagewindow`, `imagepanelwindow` | Independent footer offsets and scripted label positions assumed which height fields were visible. | Reset and previous targets stack after Cancel. Status, field row and height summary follow vertically. Visible height and spacing controls advance the same horizontal anchor. Wall Draw and Spell Targeting input surfaces continue to match the image edges. |
+| Cast, `power_action_cast` | The manual input layer must match the native click target. | Keep all four edges bound to the Cast button, including in 5E. |
+| `char_weapon`, `manualroll_entry`, `power_action_mini` | Script-only hooks from Geo, Skill Checks and Spell Targeting. | No added controls to position. |
+| Options, `options`, `options_button`, `options_group` and option entries | Auto Damage, Combat Rewind, Geo, Minion and Skill Checks register settings or a launcher. | CoreRPG owns list placement. No extension-specific positioning. |
+
+## Releases
+
+| Extension | Version | Layout changes |
+|---|---|---|
+| Auto Damage | 1.8.2 | Weapons controls, routine flow, multiplier and Cast and Damage links |
+| Resource Manager | 1.0.1 | Weapons resource row and list anchor |
+| Skill Checks | 1.6.2 | Cast editor action row |
+| Combat Rewind | 1.6.1 | Host tracker button |
+| Map & Geometry Manager | 0.10.4 | Attack controls and NPC footer |
+| Trigger & Reaction Manager | 0.1.17 | Reactions button |
+| Spell Targeting | 1.31.2 | Map and panel footer and field visibility layout |
+
+Minion Combat Manager and Wall Draw already use native stacks or image-bound overlays. Power Words has no native window controls. All three remain unchanged. Install only one copy of each extension. Update both Weapons providers together when using both.
+
+## Fixed geometry and limits
+
+- Spell Targeting keeps camera-relative confirmation coordinates to follow a map point, stay in the viewport and avoid the volume preview. The automatic target command follows confirmation. Preview graphics, token markers and range indicators use map or token coordinates because they must line up with world positions.
+- The hidden keyboard input keeps a one-unit footprint at the capture origin for focus. Cancel keeps a small inset from the image bottom left as the footer origin. Fixed button sizes, gaps and local alignment insets preserve hit areas and native row spacing. No independent fixed window slots remain for shared commands.
+- Native horizontal stacks do not guarantee wrapping. The attack and save frames have bounded space. Extra tools can crowd them, tracker names or the toolbar. The full map command row uses 408 logical units before outer margins. Very narrow maps, long translations and multiline status text can still clip. A third party that replaces list anchors, uses absolute overlays or intercepts the same input can bypass these arrangements.
+
+## Evidence and live checklist
+
+Run `python3 tests/native_layout.py /path/to/private/rulesets` with a directory containing the four extracted rulesets. The test checks named anchor targets and insertion points, duplicate controls across per-window provider subsets and orders (433 PFRPG, 432 3.5E, 13 applicable 5E), and selected layout arithmetic. It exercises a synthetic Weapons row, visibility combinations, widths and scaling. These are XML and geometry checks, not an engine merge or rendering test.
+
+The release check passed 48 Lua regression invocations including both Resource Manager rulesets, native-script simulations and map projection at 75–200% scale. XML and Lua validation, builds and archive verification passed for all targets. A source comparison found all 58 standalone window definitions unchanged.
+
+1. Record the FGU build, ruleset revisions, theme, scale and extension versions. In PFRPG and 3.5E test each changed extension alone, then together on GM and owning client. Use the supported providers for optional integrations. Reopen windows at minimum, default and expanded widths and repeat at 75%, 100%, 125%, 150% and 200%.
+2. Test each Weapons provider alone and both together. Toggle PA and DA, switch characters, and add or remove weapons, routines and spells. Verify the heading, list order, scrolling, drag targets and focus. Try an extra relative control before the weapon list and each shared editor header.
+3. Exercise all five editors with PC and NPC records, long labels, changing weapon types and multiple damage clauses. Check hidden rows, scroll reachability and clicks. Check Reach, Profile, both Mount buttons and Reactions, including NPC identification changes.
+4. Check tracker controls, icon fit, active turns, long names, Minion entries on PFRPG and host-only visibility. Confirm the GM can open Rewind without activating adjacent buttons.
+5. On windowed and panel maps, toggle toolbars, zoom and pan. Switch between wall elevation, target spacing and teleport stages, including hidden start or end fields. Check confirmation, automatic targeting, keyboard focus and cancellation. Repeat applicable map and Cast checks on 5E before claiming live compatibility.

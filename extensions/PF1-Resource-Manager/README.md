@@ -1,14 +1,16 @@
 # PF1 Resource Manager
 
-Current version: 1.0.0
+Current version: 1.0.1
+
+[Native layout and compatibility checks](../../docs/native-layout.md)
 
 Standalone Fantasy Grounds Unity extension for PFRPG and 3.5E. The GM and character owner can track pools on a PC, gate native rolls and automate recovery. NPCs have no added resource sheet. Extensions can use the host API for arbitrary pools and delayed action costs.
 
-Copy `PF1-Resource-Manager-v1.0.0.ext` from `dist/` to the Fantasy Grounds data folder under `extensions/`. Enable **PF1 Resource Manager** when loading the campaign. No other extension is required. Back up the campaign before the first tabletop test.
+Copy `PF1-Resource-Manager-v1.0.1.ext` from `dist/` to the Fantasy Grounds data folder under `extensions/`. Enable **PF1 Resource Manager** when loading the campaign. No other extension is required. Back up the campaign before the first tabletop test.
 
 ## Quick start
 
-1. Open a PC's **Actions** tab. Use **Resources** in the Weapons header and choose **New resource**.
+1. Open a PC's **Actions** tab. Use **Resources** below the Weapons heading and choose **New resource**.
 2. Enter Combat Focus, set Maximum to 2, check Checkboxes and save. Click a box to change the count by one. Use **Edit** to change its definition or **Reset** to return to its initial value.
 3. Open a weapon editor and select **Resources**. Add an operation, choose Combat Focus, select Require, choose >= and enter 1. Save. An attack with zero focus now stops before dice dispatch.
 4. Add a separate Cast row on an ability to Consume Swift and Restore 1 Combat Focus. Both operations use Before. Place the PC on the combat tracker and try the ability during its turn.

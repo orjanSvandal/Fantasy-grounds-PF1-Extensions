@@ -3,7 +3,10 @@
     <windowclass name="charsheet_combat" merge="join" ruleset="PFRPG|3.5E">
         <sheetdata>
             <button_text_sm name="mg_mount_panel">
-                <anchored to="attackframe" position="insidetopleft" offset="303,14" width="50" height="18" />
+                <anchored to="baseattackbonus" width="44" height="18">
+                    <left anchor="right" relation="relative" offset="5" />
+                    <top offset="-2" />
+                </anchored>
                 <state text="Mount" />
                 <script>function onButtonPress() MGRide.open(window.getDatabaseNode()) end</script>
             </button_text_sm>
@@ -12,7 +15,10 @@
     <windowclass name="npc" merge="join" ruleset="PFRPG|3.5E">
         <sheetdata>
             <button_text_sm name="mg_mount_panel">
-                <anchored to="area_controls" position="insidebottomright" offset="6,5" width="54" height="20" />
+                <anchored width="54" height="20">
+                    <right parent="area_controls" />
+                    <bottom parent="bottomanchor" relation="relative" postoffset="-5" />
+                </anchored>
                 <state text="Mount" />
                 <script>function onButtonPress() MGRide.open(window.getDatabaseNode()) end</script>
             </button_text_sm>

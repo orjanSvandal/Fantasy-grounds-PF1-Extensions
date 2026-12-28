@@ -2,29 +2,49 @@
 <root>
     <windowclass name="char_actions_details" merge="join">
         <sheetdata>
+            <genericcontrol name="pf1ad_weapon_row" insertbefore="weaponlist">
+                <anchored height="20">
+                    <top parent="header_weapon" anchor="bottom" relation="relative" offset="10" />
+                    <left parent="header_weapon" />
+                    <right parent="header_weapon" />
+                </anchored>
+                <disabled />
+            </genericcontrol>
             <buttoncontrol name="pf1ad_pa">
-                <anchored to="header_weapon" position="insidetopleft" offset="0,0" width="55" height="20" />
+                <anchored to="pf1ad_weapon_row" width="55" height="20">
+                    <top />
+                    <left relation="relative" postoffset="4" />
+                </anchored>
                 <font>sheetlabel</font>
                 <state text="PA" />
                 <tooltip text="PA" />
                 <script>function onButtonPress() PF1AutoDamagePlayer.toggle(ActorManager.resolveActor(window.getDatabaseNode()),"POWERATTACK") end</script>
             </buttoncontrol>
             <buttoncontrol name="pf1ad_da">
-                <anchored to="header_weapon" position="insidetopleft" offset="59,0" width="55" height="20" />
+                <anchored to="pf1ad_weapon_row" width="55" height="20">
+                    <top />
+                    <left relation="relative" postoffset="4" />
+                </anchored>
                 <font>sheetlabel</font>
                 <state text="DA" />
                 <tooltip text="DA" />
                 <script>function onButtonPress() PF1AutoDamagePlayer.toggle(ActorManager.resolveActor(window.getDatabaseNode()),"DEADLYAIM") end</script>
             </buttoncontrol>
             <buttoncontrol name="pf1ad_add">
-                <anchored to="header_weapon" position="insidetopright" offset="0,0" width="90" height="20" />
+                <anchored to="pf1ad_weapon_row" width="90" height="20">
+                    <top />
+                    <right relation="relative" postoffset="-4" />
+                </anchored>
                 <font>sheetlabel</font>
                 <state text="+ Full Attack" />
                 <tooltip text="+ Full Attack" />
                 <script>function onButtonPress() PF1AutoDamageUI.add(window.getDatabaseNode()) end</script>
             </buttoncontrol>
             <buttoncontrol name="pf1ad_settings">
-                <anchored to="header_weapon" position="insidetopright" offset="94,0" width="65" height="20" />
+                <anchored to="pf1ad_weapon_row" width="65" height="20">
+                    <top />
+                    <right relation="relative" postoffset="-4" />
+                </anchored>
                 <font>sheetlabel</font>
                 <state text="Settings" />
                 <tooltip text="Settings" />
@@ -32,7 +52,7 @@
             </buttoncontrol>
             <windowlist name="pf1ad_routines" insertbefore="spellclasslist">
                 <anchored>
-                    <top parent="weaponlist" anchor="bottom" offset="2" />
+                    <top parent="weaponlist" anchor="bottom" relation="relative" offset="2" />
                     <left />
                     <right />
                 </anchored>
@@ -43,13 +63,17 @@
                     <field>order</field>
                 </sortby>
             </windowlist>
-            <list_spellclass name="spellclasslist">
-                <anchored merge="replace">
-                    <top parent="pf1ad_routines" anchor="bottom" offset="5" />
-                    <left />
-                    <right />
+            <list_spellclass name="spellclasslist" merge="join">
+                <anchored merge="join">
+                    <top merge="replace" parent="weaponlist" anchor="bottom" relation="current" offset="5" />
                 </anchored>
             </list_spellclass>
+            <!-- Each provider advances the heading's bottom. Only consume the final cursor here. -->
+            <list_charweapon name="weaponlist" merge="join">
+                <anchored merge="join">
+                    <top merge="replace" parent="header_weapon" anchor="bottom" relation="current" offset="5" />
+                </anchored>
+            </list_charweapon>
         </sheetdata>
     </windowclass>
     <windowclass name="pf1ad_entry">
@@ -104,7 +128,7 @@
         <sheetdata>
             <pf1ad_dialog_button name="pf1ad_mult">
                 <anchored height="24" width="260">
-                    <top parent="list" anchor="bottom" offset="5" />
+                    <top parent="columnanchor" anchor="bottom" relation="relative" offset="5" />
                     <left offset="8" />
                 </anchored>
                 <script>

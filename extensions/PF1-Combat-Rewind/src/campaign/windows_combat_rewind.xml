@@ -1,24 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
 <root>
     <icon name="pf1rw_tool_rewind_round" file="graphics/dialog/rewind_round.png" />
-    <windowclass name="combattracker_host" merge="join">
+    <windowclass name="sub_ct_controls_host" merge="join">
         <sheetdata>
-            <buttoncontrol name="pf1rw_rewind_round">
-                <anchored width="30" height="30">
-                    <left offset="42" />
-                    <bottom offset="-4" />
+            <buttoncontrol name="pf1rw_rewind_round" insertbefore="button_menu">
+                <anchored to="leftanchor" width="25" height="20">
+                    <top />
+                    <left relation="relative" postoffset="5" />
                 </anchored>
                 <icon normal="pf1rw_tool_rewind_round" />
                 <tooltip text="Open Combat Rewind" />
                 <script>
-                    function onInit()
-                        local advance = window.nextActorButton or window.nextactor or window.button_nextactor
-                        if advance then
-                            local anchor = advance.getName()
-                            setAnchor("left", anchor, "right", "relative", 5)
-                            setAnchor("bottom", anchor, "bottom", "absolute", 0)
-                        end
-                    end
                     function onButtonPress() PF1CombatRewind.openFromTracker() end
                 </script>
             </buttoncontrol>

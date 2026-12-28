@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.1
+
+- Stack Resources below the Weapons heading alongside other extension rows, keeping the title and weapon list clear.
+
 ## 1.0.0
 
 - Introduced independent PC resource windows, configurable formulas, manual controls, checkboxes and recovery schedules.

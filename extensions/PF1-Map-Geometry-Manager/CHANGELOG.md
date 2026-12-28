@@ -1,5 +1,9 @@
 # Map & Geometry Manager changelog
 
+## 0.10.4
+
+- Chain Reach, Profile and Mount after the base attack bonus. Give NPC Mount a separate footer row clear of the type selector.
+
 ## 0.10.3
 
 - Default automatic cover, flanking, range penalties and firearm touch attacks to All. Keep saved campaign values.

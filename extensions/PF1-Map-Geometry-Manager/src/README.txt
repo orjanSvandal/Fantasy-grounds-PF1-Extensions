@@ -1,4 +1,4 @@
-PF1 Map & Geometry Manager 0.10.3
+PF1 Map & Geometry Manager 0.10.4
 PFRPG and 3.5E tabletop test build
 
 Optional Trigger & Reaction Manager State v1

@@ -1,5 +1,9 @@
 # Trigger & Reaction Manager changelog
 
+## 0.1.17
+
+- Anchor Reactions above the Fortitude label so it follows the native saving throw layout.
+
 ## 0.1.16
 
 - Allow disabled Cleaving Finish setup without providers. Show the selected target outside the scrolling enemy list and keep CT / map selection visible. Explicit choice ticks the row, preselection preserves the saved preference and Confirm remains required.

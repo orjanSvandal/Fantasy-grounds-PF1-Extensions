@@ -3,7 +3,10 @@
     <windowclass name="charsheet_combat" merge="join">
         <sheetdata>
             <button_text_sm name="pf1tr_manage">
-                <anchored to="saveframe" position="insidetopleft" offset="17,6" width="78" height="18" />
+                <anchored to="fortitude_label" width="78" height="18">
+                    <left />
+                    <bottom anchor="top" relation="relative" offset="-4" />
+                </anchored>
                 <state text="Reactions" />
                 <script>function onButtonPress() if ActorManager.isOwner(window.getDatabaseNode()) then Interface.openWindow("pf1tr_list",window.getDatabaseNode()) end end</script>
             </button_text_sm>

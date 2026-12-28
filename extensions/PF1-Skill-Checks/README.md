@@ -1,6 +1,8 @@
 # Skill Checks
 
-Current version: 1.6.1
+Current version: 1.6.2
+
+[Native layout and compatibility checks](../../docs/native-layout.md)
 
 Host extensions can [execute a check and receive its final result](src/API.md) without opening the editor. Run the API regression from the repository root with `lua5.1 extensions/PF1-Skill-Checks/tests/public_api.lua`.
 

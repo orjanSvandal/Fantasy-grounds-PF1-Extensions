@@ -1,4 +1,4 @@
-# Spell Targeting 1.31.1 integration
+# Spell Targeting 1.31.2 integration
 
 ## Public save eligibility API v1
 

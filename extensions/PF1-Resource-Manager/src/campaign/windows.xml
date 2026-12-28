@@ -2,11 +2,20 @@
 <root>
     <windowclass name="char_actions_details" merge="join">
         <sheetdata>
-            <button_text_sm name="pf1rm_open">
-                <anchored to="header_weapon" position="insidetopleft" offset="4,0" width="92" height="20" />
+            <button_text_sm name="pf1rm_open" insertbefore="weaponlist">
+                <anchored width="92" height="20">
+                    <top parent="header_weapon" anchor="bottom" relation="relative" offset="10" />
+                    <left parent="header_weapon" />
+                </anchored>
                 <state text="Resources" />
                 <script>function onButtonPress() RMBridge.open(window.getDatabaseNode(), "pf1rm_list") end</script>
             </button_text_sm>
+            <!-- Each provider advances the heading's bottom. Only consume the final cursor here. -->
+            <list_charweapon name="weaponlist" merge="join">
+                <anchored merge="join">
+                    <top merge="replace" parent="header_weapon" anchor="bottom" relation="current" offset="5" />
+                </anchored>
+            </list_charweapon>
         </sheetdata>
     </windowclass>
     <windowclass name="char_weapon_editor_main" merge="join">

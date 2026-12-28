@@ -1,5 +1,9 @@
 # Combat Rewind changelog
 
+## 1.6.1
+
+- Place Rewind in the host tracker control row between Next Actor and Menu so neighboring controls move with it.
+
 ## 1.6.0
 
 - Add [host lifecycle v1](API.md#host-lifecycle-v1) for opening, cancellation, commit, completion and failure. Include offer and checkpoint identities. Preserve snapshot contents and existing safety checks.

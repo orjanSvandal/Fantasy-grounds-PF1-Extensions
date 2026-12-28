@@ -1,6 +1,8 @@
 # Combat Rewind
 
-Current version: 1.6.0
+Current version: 1.6.1
+
+[Native layout and compatibility checks](../../docs/native-layout.md)
 
 Copy the .ext to the Fantasy Grounds data folder under `extensions/`. Replace any earlier copy before enabling it. See [installation](../../README.md#installation).
 

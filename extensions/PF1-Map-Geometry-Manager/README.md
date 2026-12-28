@@ -1,12 +1,14 @@
 # Map & Geometry Manager
 
-Current version: 0.10.3
+Current version: 0.10.4
+
+[Native layout and compatibility checks](../../docs/native-layout.md)
 
 A standalone **PFRPG and 3.5E** extension for Fantasy Grounds Unity. Test candidate for square-grid play. It provides a host geometry service, PC reach settings, local map highlights and movement previews. The GM can explicitly execute a previewed route. Host extensions can also supply a route. The controller handles actions, attack rolls and reaction eligibility.
 
 [Public API](API.md) · [Teleportation](TELEPORT.md) · [Design and measurements](DESIGN.md) · [Tabletop test plan](TESTING.md) · [Changes](CHANGELOG.md)
 
-### Testing 0.10.3
+### Testing 0.10.4
 
 This build consolidates how Geo reads PFRPG and 3.5E character and tracker values. Mounted movement traces now report both members when one has a movement exemption. Keep just one version of the extension installed. Verify the Combat tab, NPC Mount button, weapon editor, GM map refresh and native attacks on both peers using the [startup checklist](TESTING.md#startup-isolation). Existing campaign settings need no conversion. CoreRPG and 5E are still excluded from the launcher.
 

@@ -1,5 +1,9 @@
 # Spell Targeting changelog
 
+## 1.31.2
+
+- Stack map status and targeting fields above the action buttons. Flow visible height and spacing fields together on both map surfaces.
+
 ## 1.31.1
 
 - Convert image zoom to local UI units once for mouse picking, area cells, caster corners, target and range rings, and teleport previews. Keep native zoom unchanged when panning.

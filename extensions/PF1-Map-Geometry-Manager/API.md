@@ -612,7 +612,7 @@ Initiative Nanny is optional. Geo recognizes the [CombatManagerTF implementation
 
 ## Spatial State Change v1
 
-Geo 0.10.3 is an optional producer for [Trigger Manager State v1](../PF1-Trigger-Reaction-Manager/STATE.md). Geo registers picker metadata with TRState on each peer. Only the host evaluates positions and publishes. No State service is required for existing Geo APIs. Power Words 2.2 historical conditions are optional.
+Geo 0.10.4 is an optional producer for [Trigger Manager State v1](../PF1-Trigger-Reaction-Manager/STATE.md). Geo registers picker metadata with TRState on each peer. Only the host evaluates positions and publishes. No State service is required for existing Geo APIs. Power Words 2.2 historical conditions are optional.
 
 | Category | Properties | Timing |
 | --- | --- | --- |

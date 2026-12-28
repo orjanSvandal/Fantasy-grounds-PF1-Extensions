@@ -1,5 +1,9 @@
 # Auto Damage changelog
 
+## 1.8.2
+
+- Stack the Weapons controls below the heading and routines between the native lists. Place Action Links and the weapon multiplier in the editor column.
+
 ## 1.8.1
 
 - Use native weapon controls for routine editing, deletion and execution. Support dragging a full routine to a CT entry or map token.
