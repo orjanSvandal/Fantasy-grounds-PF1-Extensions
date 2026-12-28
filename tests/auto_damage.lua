@@ -965,6 +965,70 @@ do
         assert(not ad.runBuilder(a,routine))
         Session.IsHost=true
         DB.isOwner=owner
+        -- One confirmed attack, two independently applied arrows. A separate
+        -- Haste swing inherits only the first damage row.
+        local oldQ=EffectManager
+        Session.RulesetName="PFRPG"
+        local haste=true
+        EffectManager=setmetatable({
+            hasTextOrTag=function(_,tag,opt)
+                assert(opt.bIgnoreExpire)
+                return tag=="Haste" and haste or tag=="DEADLYAIM"
+            end,
+            hasCondition=function(_,key) return key=="Flat-Footed" end,
+            getBonusData=function() return {} end,getCompsDataByTag=function() return {} end,
+            getMaxMod=function() return 0 end
+        },{__index=oldQ})
+        PF1MapGeometry={version=1,attackEligibility=function() return {map="map",effective={flanking=false}} end,
+            measure=function() return 30 end}
+        pc["attackbonus.base"]=8
+        pc["pf1ad_combat.dice"]="2d6"
+        one.action,one.count,one.link,one.sneak="attack:weaponlist.bow","1","replace","on"
+        one.haste,one.offset="template","-5"
+        two.action="attack:weaponlist.sword"
+        local firstRow={id="arrow1",action="weaponlist.bow",modifier="1"}
+        local secondRow={id="arrow2",action="weaponlist.bow",critical="off",precision="off",original="on"}
+        nodes.arrow1,nodes.arrow2=firstRow,secondRow
+        one.rows={firstRow,secondRow}
+        local function launch()
+            reset()
+            b.threat=true
+            assert(ad.runBuilder(a,routine))
+            b.threat=nil
+            assert(#packets==1 and packets[1].roll.bCritical)
+            assert(attacks[#attacks].roll.nMod==-9)
+            local clauses=packets[1].roll.clauses
+            assert(clauses[1].modifier==7 and clauses[2].mult==1)
+            receive()
+            local h=st.history(current("state","after"))
+            assert(h.context.damageIndex==1 and h.context.critical and not next(packets))
+            decline()
+            assert(#packets==1 and not packets[1].roll.bCritical)
+            assert(#packets[1].roll.clauses==1 and packets[1].roll.clauses[1].modifier==6)
+            receive()
+            local h2=st.history(current("state","after"))
+            assert(h2.context.damageIndex==2 and h2.context.attackRoll==h.context.attackRoll)
+            assert(h2.context.damageRoll~=h.context.damageRoll and h2.key~=h.key and not next(packets))
+        end
+        launch()
+        decline()
+        assert(#packets==1 and attacks[#attacks].roll.nMod==-4)
+        receive()
+        assert(st.history(current("state","after")).context.grant=="haste")
+        decline()
+        assert(not next(packets) and ad.npcReady())
+        launch()
+        haste=false
+        decline()
+        assert(not next(packets) and ad.npcReady())
+        haste=true
+        launch()
+        commands.autofullattack(nil,"stop")
+        assert(not next(api.pending()) and not next(packets) and ad.npcReady())
+        EffectManager=oldQ
+        Session.RulesetName="3.5E"
+        PF1MapGeometry=nil
+        print("Manyshot-like ordered children, verified hit, precision, Haste template, removal and cancellation passed")
         b.effect=oldEffect
         DB.getChildList,DB.getName=oldList,oldName
         print("PC routine order, repeated offsets, invalid slots, ownership and missing records passed")

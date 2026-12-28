@@ -493,7 +493,33 @@ local function playLinkedAction(ticket)
     end
 end
 
+local function nextDamage(parent,index)
+    if parent.completed or rSequence~=parent.sequence then return end
+    local row=parent.step.damageRows[index]
+    if not row or not enabled() then return complete(parent,"applied") end
+    if not DB.findNode(parent.targetKey) then return complete(parent,"gone") end
+    local child=newAttempt(parent.source,parent.target,row.route,row.route.label,nil,parent.context)
+    child.chain,child.bSecret,child.bTower=parent.chain,parent.bSecret,parent.bTower
+    child.critical=parent.critical and row.critical
+    child.row,child.offense=row,parent.offense
+    if parent.cause then
+        child.cause=PF1AutoDamageRecords.copy(parent.cause)
+        child.cause.damageIndex=index
+    end
+    local ok,why=pcall(Data.dispatch,child.context,playLinkedAction,child)
+    if not ok then child.problem=tostring(why); complete(child,"failed") end
+    Data.afterChildren(parent.lease,function()
+        if child.problem or child.outcome=="failed" then
+            parent.problem=child.problem
+            complete(parent,"failed")
+        else
+            nextDamage(parent,index+1)
+        end
+    end)
+end
+
 local function playLink(ticket)
+    if ticket.step and ticket.step.damageRows then return nextDamage(ticket,1) end
     return Data.dispatch(ticket.context, playLinkedAction, ticket)
 end
 
@@ -673,6 +699,10 @@ local function finishAttack(ticket)
                 weaponPath = weapon and path or nil, properties = weapon and DB.getValue(weapon, "properties", "") or nil,
                 spellPath = phase == "cast" and path or nil,
                 sequence = ticket.sequence and ticket.sequence.id, swing = ticket.swing,
+                componentId = ticket.step and ticket.step.componentId,
+                routineRecord = ticket.step and ticket.step.routineRecord,
+                repetition = ticket.step and ticket.step.repetition,
+                grant = ticket.step and ticket.step.grant,
             }
         end
     end
@@ -1370,6 +1400,10 @@ function advance(sequence)
     if rSequence ~= sequence or sequence.current or sequence.decision then return end
     local step = sequence.steps[sequence.index]
     if not step then rSequence = nil; return end
+    if step.grant and not PF1AutoDamageBuilder.hasted(sequence.source) then
+        sequence.index=sequence.index+1
+        return PF1AutoDamage.advance(sequence)
+    end
     if not DB.findNode(sequence.sourceKey) then
         rSequence = nil
         tell("The attacker has left the Combat Tracker. Full Attack stopped.")
@@ -1399,6 +1433,9 @@ function advance(sequence)
             local native = PF1AutoDamageRecords.attackManager().getRoll(sequence.source,action)
             if not native or native.sType~="attack" or isSkillCheck(native) then error("Unsupported attack") end
             if step.link=="inherit" then route=PF1AutoDamageRecords.characterRoute(sequence.source,step.weaponPath) end
+            if step.damageRows and #step.damageRows>0 then
+                route={kind="damage",label=tostring(#step.damageRows).." damage actions"}
+            end
             if #sequence.steps>1 then addFullTag(native) end
             return native
         end)
@@ -1463,6 +1500,7 @@ function runBuilder(source,record)
     if not target then return nil,"Select exactly one tracker target." end
     local steps,why=PF1AutoDamageBuilder.compile(source,record)
     if not steps then return nil,why end
+    PF1AutoDamageBuilder.grant(source,steps)
     startSequence(source,steps,nil,target)
     return true,"Started routine"
 end

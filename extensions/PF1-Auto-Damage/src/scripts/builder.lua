@@ -46,6 +46,7 @@ local function compileSteps(source,record)
     local root=DB.getPath(sheet)
     assert(ActorManager.isPC(source) and DB.getPath(record):match("^(.-)%.pf1ad_routines%.[^.]+$")==root,"Invalid routine owner")
     local list,preview={},{}
+    local suggested,chosen
     for i,node in ordered(rows(record,"components")) do
         local path=resolve(sheet,node,"attack").path
         local step={weaponPath=path,componentId=DB.getName(node),settings=options(node),
@@ -73,6 +74,14 @@ local function compileSteps(source,record)
             local route=step.link=="inherit" and PF1AutoDamageRecords.characterRoute(source,path)
             desc=desc.." / "..(route and route.label or "no link")
         end
+        local haste=DB.getValue(node,"haste","auto")
+        if haste=="template" then
+            assert(not chosen,"Choose only one Haste template")
+            chosen=#list+1
+        elseif haste=="auto" and not suggested then
+            local role=step.settings.role or DB.getValue(DB.findNode(path),"pf1ad_offense.role","mainhand")
+            if role=="mainhand" and step.slot==1 and step.offset==0 then suggested=#list+1 end
+        end
         local times=number(node,"count",1)
         preview[i]=desc.." ("..times.." attacks)"
         assert(#list+times<=60,"Too many attacks")
@@ -84,6 +93,11 @@ local function compileSteps(source,record)
         end
     end
     assert(#list>0,"Add an attack first")
+    if DB.getValue(record,"full","yes")=="yes" then
+        list.template=chosen or suggested
+    else
+        assert(#list==1,"Single attack requires exactly one attack")
+    end
     return list,preview
 end
 
@@ -124,4 +138,27 @@ function onTabletopInit()
 end
 function onClose()
     if Session.IsHost then DB.removeHandler("charsheet.*.pf1ad_request","onUpdate",receive) end
+end
+
+function hasted(source)
+    if not PF1AutoDamagePlayer.pf() then return false end
+    local api=PF1AutoDamageMechanics
+    local facts=api.snapshot(source,nil,{mode="melee"})
+    local result=api.evaluateRoutine({ruleset="PFRPG",facts=facts,routine={full=true}})
+    return #result.grants>0
+end
+
+function grant(source,steps)
+    if not steps.template or not hasted(source) then return end
+    local template=steps[steps.template]
+    local extra={}
+    for key,v in pairs(template) do extra[key]=v end
+    extra.grant,extra.slot,extra.offset="haste",1,0
+    if template.damageRows then
+        extra.damageRows={}
+        for _,row in ordered(template.damageRows) do
+            if not row.original then table.insert(extra.damageRows,row) end
+        end
+    end
+    table.insert(steps,steps.template+1,extra)
 end

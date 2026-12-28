@@ -101,6 +101,24 @@ function retain(id)
     if context then return hold(context, "extension") end
 end
 
+-- A replace list owns the swing lease throughout. Drain all other work,
+-- including a reaction's nested links and the native application receipt.
+local function checkChildren(context)
+    if context.count~=1 or not context.childrenDone or not context.leases[context.parentLease] then return end
+    local done=context.childrenDone
+    context.childrenDone,context.parentLease=nil,nil
+    PF1AutoDamage.defer(function()
+        if tContexts[context.id]==context then done() end
+    end)
+end
+
+function afterChildren(lease,done)
+    local context=tContexts[lease.id]
+    if not context or not context.leases[lease] then return end
+    context.childrenDone,context.parentLease=done,lease
+    checkChildren(context)
+end
+
 function release(lease)
     local context = type(lease) == "table" and tContexts[lease.id]
     local reason = context and context.leases[lease]
@@ -108,7 +126,8 @@ function release(lease)
     context.leases[lease] = nil
     context.count = context.count - 1
     log("release", context.id, reason, context.count)
-    if context.count == 0 then
+    if context.count == 1 then checkChildren(context)
+    elseif context.count == 0 then
         tContexts[context.id] = nil
         log("cleanup", context.id)
         if context.complete then

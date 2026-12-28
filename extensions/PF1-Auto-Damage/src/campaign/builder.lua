@@ -46,6 +46,7 @@ local function display()
     if not current then status.setValue("Use Add to create a "..titles[level]:lower().."."); return end
     if level==1 then
         field("name","Routine name",nil,"Full Attack")
+        field("full","Full Attack (eligible for Haste)",{"yes","no"})
         status.setValue("Use Attacks to edit this routine. Previous and Next switch saved routines. Navigation saves the current page.")
         return
     end
@@ -73,6 +74,7 @@ local function display()
         field("aim","Deadly Aim applicable",switches)
         field("precision","Precision allowed",switches)
         if level==2 then
+            field("haste","Haste template",{"auto","template","exclude"})
             field("sneak","Automatic Sneak",switches)
             field("manual","Sneak opening override",{"inherit","force","skip"})
         end
