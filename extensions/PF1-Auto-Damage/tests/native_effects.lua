@@ -137,3 +137,13 @@ DB.getChildList=function() return {marker} end
 player.toggle(src,"POWERATTACK")
 assert(removed==marker)
 print("Native effect recheck, scoped opt-out, sheet adjustments and one-round marker controls passed")
+load("ActionDamageD20",root.."/CoreRPG/scripts/manager_action_damage_d20")
+local extra=0
+DiceRollManager={addDamageDice=function(_,dice) extra=extra+#dice end}
+local crit={bCritical=true,clauses=clauses,nMod=clauses[1].modifier,aDice={}}
+crit.clauses[1].dice={"d8"}
+crit.clauses[1].mult=3
+ActionDamageD20.applyModCritical35E(src,dst,crit)
+assert(crit.nMod==36 and #crit.clauses==3 and extra==2)
+assert(crit.clauses[3].dmgtype=="slashing,precision" and #crit.clauses[3].dice==2)
+print("CoreRPG critical expansion triples adjusted weapon damage and leaves precision alone")

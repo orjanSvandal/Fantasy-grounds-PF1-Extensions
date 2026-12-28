@@ -1,4 +1,4 @@
-local sheet,weapon,actor
+local sheet,weapon,actor,effectsPath
 local rows={}
 local switches={"inherit","on","off"}
 
@@ -9,12 +9,24 @@ local function field(parent,key,label,list)
 end
 
 local function refresh()
+    if not actor then return end
     local f=PF1AutoDamageMechanics.snapshot(actor,nil,{mode="melee"}) or {}
+    local ranged=PF1AutoDamageMechanics.snapshot(actor,nil,{mode="ranged"}) or {}
     pa.setText(f.powerAttack and "Power Attack: On" or "Power Attack: Off")
-    aim.setText(f.deadlyAim and "Deadly Aim: On" or "Deadly Aim: Off")
+    aim.setText(ranged.deadlyAim and "Deadly Aim: On" or "Deadly Aim: Off")
+end
+
+function onClose()
+    if effectsPath then
+        DB.removeHandler(effectsPath,"onChildUpdate",refresh)
+        DB.removeHandler(effectsPath,"onChildDeleted",refresh)
+        effectsPath=nil
+    end
+    actor=nil
 end
 
 function loadWeapon(owner,node)
+    onClose()
     sheet,weapon,actor=owner,node,ActorManager.resolveActor(owner)
     title.setValue("Combat Settings  /  "..DB.getValue(node,"name",""))
     fields.closeAll()
@@ -37,6 +49,12 @@ function loadWeapon(owner,node)
         field(node,"pf1ad_offense.dice","Weapon • Sneak dice override")
         field(node,"pf1ad_offense.distance","Weapon • ranged limit override")
         field(node,"pf1ad_offense.base","Base damage clause (default 1)")
+        local ct=ActorManager.getCTNode(actor)
+        if ct then
+            effectsPath=DB.getPath(ct)..".effects"
+            DB.addHandler(effectsPath,"onChildUpdate",refresh)
+            DB.addHandler(effectsPath,"onChildDeleted",refresh)
+        end
         refresh()
     end
     status.setValue(pf and "Save to opt this weapon into combat mechanics. Leave overrides blank to inherit. Set the Power Attack multiplier explicitly for secondary or two-handed use. Buttons toggle one-round tracker effects." or "Pathfinder offensive mechanics are unavailable in this ruleset.")
