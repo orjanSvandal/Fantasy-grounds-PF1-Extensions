@@ -1,4 +1,4 @@
-# Host integration contracts for 0.5.3
+# Host integration contracts for 0.5.4
 
 Minion Combat Manager loads at 1250. No provider changes or client requests are required.
 
@@ -41,13 +41,13 @@ These signatures describe proposed additions to other providers. Minion does not
 * `PF1AutoDamage.executeCMB(source,target,action,callback)` returning the final adjusted defense, margin, verdict and complete context receipt would remove dependence on the native result description and the roll's nDefenseVal. When a provider supplies only total and verdict, duration and reverse Trip use the available CMD. Missing or ambiguous verdicts stop execution. Concealed CMB targets are excluded because the public result cannot always correlate miss chance.
 * `turnResources(actor)` returning spent actions, remaining distance, grapple owner, maintenance status and reaction pools would reconcile manual actions and other extensions. Only Minion's own commitments and visible effects and counters are tracked. The current host has no universal turn ledger. Plan from a fresh NPC turn.
 
-## Ranged opportunities in 0.5.3
+## Ranged opportunities in 0.5.4
 
 Geo squares and threats with the mover context supply geometric reach at each firing footprint. The threat map is planar. Threat estimates can include unregistered guards. At execution Minion rechecks the live position and publishes the optional TRM v1 mcm_provoke / ranged phase before each threatened shot with eligible responders. Source is the shooter and target is the intended victim. Register session entries for the ranged phase with an enemy source filter, native AoO cost and destination source. The engine filters candidate IDs to one eligible registration per threatening owner, waits for the continuation and revalidates before dispatch. A matching native attack / before AoO already found by query takes precedence for that owner. Never register both routes for a rule that needs roll metadata unavailable until native dispatch.
 
 TRM 0.1.16 offers separate Movement, Ranged Attack and Stand Up from Prone presets. Configure each needed preset explicitly. No movement preset grants an attack on another event. Without a matching registration no new attack is launched. Native attack / before pauses at resolution, after the roll. Independent CMB hooks cannot reliably distinguish automatic opportunities from unrelated reactions. A future TRM API could accept an action-scoped provocation tag and a suppression flag specific to that tag, preserving other attack and CMB hooks. Minion never disables global reach or native event handlers.
 
-## 0.5.3 host selection and native boundaries
+## 0.5.4 host selection and native boundaries
 
 No changes to provider APIs. Internal Lua seam `MCMSelector.choose(ranked, cfg, draw)` takes a dense ranked array of eligible group representatives, settings {enabled, count, below, prefer, maneuver} and an optional integer draw(n) returning 1 through n. Returns the original action or nil, reason, ordinary pool and preferred pool. No actor writes. Objects belong to one plan only. Reset replaces that plan. Host only, no network endpoints.
 
@@ -66,3 +66,9 @@ Geo safe search excludes registered threats. A registration may serve another ev
 Geo's conditionalExposure belongs to search. Passing the predicate into execution previously hid departures from TRM when no check could be made. MCMRun validates the original snapshot, clears that predicate and validates the same path again. Only successful Acrobatics leases apply. The movement hook consumes height-qualified movementExposure per member. A legal step retains type step and its exemption. Moving five feet normally can provoke. General Leave and State events remain enabled. No change to Geo is needed for this reproduction.
 
 TRM's opportunity("stand",id,ownerPath,link) uses the existing mcm_provoke/stand phase registered in MCMTurn.onTabletopInit. MCMRun.execute declares the stand while Prone still applies and waits for the reaction continuation. After validation MCMResolve.stand removes Prone through EffectManager.removeCondition and execution charges the move action. Do not infer another stand from the effect change.
+
+## Acrobatics integration limits
+
+Skill Checks manager_pf1_attack_checks.lua runPublicCheck initializes targetmod to zero and adds defenseModifier once. getDefense adds this to the native getCMD result. The Minion integration fixture checks DC 15 and 25 through that adapter. Live defense effects can change native CMD. Use /mcm acro on to compare the planned DC, request and final verdict. The earlier whole-route speed flag could charge +10 to every guard when only some departures exceeded the budget. No additional +10 was reproduced on a fully slowed route.
+
+Geo 0.10.2 grid.lua MGGrid.placement returns "occupied footprint" for hostile overlap. A future host contract would need an opt-in traversal predicate in tacticalSearch, validatePath and executeMovement, plus a failed entry stop at the prior legal anchor and a reaction gate. Minion cannot authorize overlap. Its DC arithmetic includes the occupied-space +5 for validation only. Only departures in the selected route are known. Checks made manually earlier in the round have no shared ledger.

@@ -38,10 +38,16 @@ function policy(plan)
     end
 end
 
+-- Crossing a hostile footprint also requires Geo authorization and a
+-- failed-entry stop. Current Geo rejects these routes before execution.
+function dcOffset(prior,fast,occupied)
+    return 2*prior+(fast and 10 or 0)+(occupied and 5 or 0)
+end
+
 -- A verified departure is charged once even if multiple reactors cover it.
 function requirements(plan,row,v)
     if not plan.slow or not v or v.terrainStatus=="unavailable" then return end
-    local checks,byID,extra={},{},0
+    local checks,byID,costs={},{},{}
     for _,tr in ipairs(v.transitions) do
         if tr.terrain~=1 then return reject(plan,"terrain") end
         local occupants=PF1MapGeometry.occupants(plan.npc.map,tr.to)
@@ -54,34 +60,54 @@ function requirements(plan,row,v)
             if risk.key then
                 local check=byID[risk.id]
                 if not check then
-                    check={id=risk.id,name=risk.target.name,adjust=2*#checks,registrations={}}
+                    check={id=risk.id,name=risk.target.name,prior=#checks,departures={},registrations={}}
                     checks[#checks+1]=check
                     byID[risk.id]=check
                 end
                 local indices=check.registrations[risk.key] or {}
                 indices[#indices+1]=tr.index
                 check.registrations[risk.key]=indices
+                check.departures[tr.index]=true
                 any=true
             end
         end
-        if any then extra=extra+tr.cost end
+        if any then costs[tr.index]=tr.cost end
     end
     if #checks==0 then return end
-    local fast=row.cost+extra>row.options.budget
+    -- Buy half speed for complete opponent exposures in encounter order.
+    -- A shared departure costs extra only once. Classify checks only after
+    -- the final speed of every departure is known.
+    local slow,spent,fast={},row.cost,false
+    for _,c in ipairs(checks) do
+        local extra=0
+        for index in pairs(c.departures) do
+            if not slow[index] then extra=extra+costs[index] end
+        end
+        if spent+extra<=row.options.budget then
+            spent=spent+extra
+            for index in pairs(c.departures) do slow[index]=true end
+        end
+    end
     for _,c in ipairs(checks) do
         local t=plan.byID[c.id]
-        c.adjust=c.adjust+(fast and 10 or 0)
+        c.fast=false
+        for index in pairs(c.departures) do
+            if not slow[index] then c.fast,fast=true,true end
+        end
+        c.adjust=dcOffset(c.prior,c.fast,false)
+        c.dc=t.cmd and t.cmd+c.adjust
         c.chance=probability(plan.npc,t,c.adjust)
         if MCMTurn.traceAcro() then
             MCMTurn.acro(plan.owner,"Leave AoO",string.format("%s CMD=%s DC=%s chance=%.0f%%",c.id,tostring(t.cmd),
                 tostring(t.cmd and t.cmd+c.adjust),c.chance*100))
         end
     end
-    return checks,fast,fast and row.cost or row.cost+extra
+    return checks,fast,spent
 end
 
 function dispatch(n,check,callback)
     assert(available() and not n.restricted and MCMActor.opponent(check.id,n.map),"Acrobatics unavailable")
+    assert(check.adjust==dcOffset(check.prior,check.fast,false),"Acrobatics speed changed")
     return PF1SkillChecks.execute({source=n.native,target=ActorManager.resolveActor(check.id),
         skill="Acrobatics",defense="CMD",modifier=0,defenseModifier=check.adjust,opposed=false},callback)
 end

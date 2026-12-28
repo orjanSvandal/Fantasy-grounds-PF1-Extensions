@@ -771,7 +771,19 @@ do
     listener("completed",point)
     assert(hidden and advances==initial)
     put("x",8,5)
+    assert(MCMTurn.canRefresh("a") and not MCMTurn.canRefresh("x"))
+    MCMTurn.refreshTurn("x")
+    assert(hidden)
+    local pending=PF1TR.api.pending
+    PF1TR.api.pending=function() return {test={}} end
+    MCMTurn.refreshTurn("a")
+    assert(hidden and MCMTurn.canRefresh("a"))
+    PF1TR.api.pending=pending
+    MCMTurn.refreshTurn("a")
+    local refreshed=selected
+    assert(not MCMTurn.canRefresh("a"))
     command("mcm","fresh")
+    assert(selected==refreshed)
     assert(not hidden and selected.id~=prior.id and selected.plan~=prior.plan and selected.plan.byID.x.distance==15)
     MCMRun.choose(prior.id,#prior.plan.actions)
     assert(advances==initial)

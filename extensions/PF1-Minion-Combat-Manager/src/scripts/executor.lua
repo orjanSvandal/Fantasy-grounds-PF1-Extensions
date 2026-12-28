@@ -496,14 +496,14 @@ local function checks(e,index)
         if done or live~=e then return end
         done,e.cancelCheck=true,nil
         deferred(e,function()
-            MCMTurn.acro(e,"Result "..check.id,tostring(result.status).." success="..tostring(result.success).." "..tostring(result.message or ""))
+            MCMTurn.acro(e,"Result "..check.id,tostring(result.status).." dc="..tostring(result.dc).." success="..tostring(result.success).." "..tostring(result.message or ""))
             assert(result.status~="cancelled","Acrobatics cancelled")
             assert(result.status=="resolved" and type(result.success)=="boolean",result.message or "Acrobatics error")
             check.success=result.success
             boundary(e,function() checks(e,index+1) end)
         end)
     end
-    MCMTurn.acro(e,"Skill Checks request",check.id.." Acrobatics vs CMD modifier=0 defenseModifier="..check.adjust.." opposed=false")
+    MCMTurn.acro(e,"Skill Checks request",check.id..(check.fast and " full" or " half").." planned DC="..tostring(check.dc).." Acrobatics vs CMD modifier=0 defenseModifier="..check.adjust.." opposed=false")
     local stop,why=MCMAcrobatics.dispatch(n,check,resolved)
     if not done then
         assert(type(stop)=="function",why or "Skill provider unavailable")

@@ -1,5 +1,10 @@
 # Minion Combat Manager changelog
 
+## 0.5.4
+
+- Charge half-speed departures once and determine full-speed DC per opponent. Show planned speed and DC and log the actual Skill Checks result.
+- Add a host Re-evaluate Turn button to the active NPC control for restored unspent turns. Share the /mcm fresh safeguards.
+
 ## 0.5.3
 
 - Rank provoking actions in both modes. Keep legal stand, step and standard attack combinations available, including against reach weapons.

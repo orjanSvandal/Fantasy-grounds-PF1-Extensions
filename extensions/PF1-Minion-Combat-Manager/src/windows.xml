@@ -89,6 +89,12 @@
                 <state text="Reset" />
                 <script>function onButtonPress() MCMUI.save("") end</script>
             </pf1mcm_dialog_button>
+            <pf1mcm_dialog_primary name="fresh">
+                <bounds>22,232,290,24</bounds>
+                <state text="Re-evaluate Turn (unspent only)" />
+                <tooltip text="Confirm that this restored turn is entirely unspent. Uses the current saved mode." />
+                <script>function onButtonPress() MCMUI.freshTurn() end</script>
+            </pf1mcm_dialog_primary>
             <pf1mcm_dialog_button name="dismiss">
                 <bounds>426,232,96,24</bounds>
                 <state text="Close" />

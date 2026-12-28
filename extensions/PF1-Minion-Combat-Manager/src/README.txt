@@ -1,4 +1,4 @@
-PF1 Minion Combat Manager 0.5.3
+PF1 Minion Combat Manager 0.5.4
 Host test build for PFRPG. Enable Map & Geometry Manager 0.10.2, Auto Damage
 1.6.4 and Trigger & Reaction Manager 0.1.16. Add Skill Checks 1.6.1 for
 Acrobatics and Feint. Use Auto Damage Always for unattended turns. Open a square-grid
@@ -44,3 +44,5 @@ a verified unspent turn after all actions settle. Otherwise play manually.
 Configure separate TRM opportunities for movement, ranged attacks and
 standing up. A safe route excludes eligible registered movement AoOs.
 General Leave notifications can still fire during a legal five-foot step.
+After restoration the active NPC's M control offers Re-evaluate Turn
+for a confirmed unspent turn. The picker shows Acrobatics speed per guard.

@@ -51,6 +51,7 @@ function configure(node,warn,initial,template)
     closeConfig()
     local w=open("config")
     config={window=w,id=DB.getPath(node),warn=warn,initial=initial}
+    if w.fresh then w.fresh.setVisible(MCMTurn.canRefresh(config.id) or false) end
     config.npc={id=config.id,intelligence=MCMActor.intelligence(node)}
     config.template=template
     config.initialTemplate=MCMTemplates.resolve(config.npc)
@@ -60,6 +61,10 @@ function configure(node,warn,initial,template)
     w.remember.setValue(DB.getValue(node,"mcm.mode","")~="" and 1 or 0)
     w.warning.setValue(warn and "This NPC has spellcasting abilities. Automatic spellcasting is not currently supported."
         or (initial and "Choose control for this turn." or "Changes take effect next turn. Current automation will stop."))
+end
+
+function freshTurn()
+    if config then MCMTurn.refreshTurn(config.id) end
 end
 
 function pickTemplate(value)
@@ -158,8 +163,9 @@ function detail(a)
     if a.path then
         parts[#parts+1]=a.distance.." ft / cost "..a.cost
         if a.checks then
-            parts[#parts+1]=a.fast and "Conditional full speed" or "Conditional slowed departures"
-            for _,c in ipairs(a.checks) do parts[#parts+1]=c.name.." "..percent(c.chance) end
+            for _,c in ipairs(a.checks) do
+                parts[#parts+1]=c.name..(c.fast and " full" or " half").." DC "..tostring(c.dc or "?").." "..percent(c.chance)
+            end
         elseif a.movement=="step" then parts[#parts+1]="Step - no movement AoO"
         else parts[#parts+1]=a.safe and "No eligible registered movement AoO" or "Exposed movement" end
     end

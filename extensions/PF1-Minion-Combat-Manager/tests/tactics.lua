@@ -226,6 +226,25 @@ approx(a.checks[1].chance,.9)
 approx(a.checks[2].chance,.8)
 local fast=templates.get("Rogue")
 assert(a.cost==20 and not a.fast)
+do
+    local ac=MCMAcrobatics
+    assert(ac.dcOffset(0,false,true)==5 and ac.dcOffset(0,true,true)==15)
+    local plan={owner={id=0},slow=true,npc=actor,byID=semi.byID}
+    local function transition(i,id)
+        return {terrain=1,to={x=5+i,y=5,size=1},index=i,cost=5,
+            mcmThreats={{id=id,key="pf1tr."..id,target=plan.byID[id]}}}
+    end
+    local path={transitions={transition(1,"guard1"),transition(2,"guard2")}}
+    local row={cost=10,options={budget=15}}
+    local checks,fast,cost=ac.requirements(plan,row,path)
+    assert(cost==15 and fast and not checks[1].fast and checks[1].dc==15 and checks[2].dc==27)
+    row.options.budget=20
+    checks,fast,cost=ac.requirements(plan,row,path)
+    assert(cost==20 and not fast and checks[2].dc==17)
+    path.transitions[2].to={x=4,y=5,size=1}
+    assert(not ac.requirements(plan,row,path))
+    assert(not g.placement("m",path.transitions[2].to).traverse)
+end
 put("victim",12,5)
 local sprint=MCMPlan.generate(actor,{id=103,auto=true},fast).actions[1]
 assert(sprint.fast and sprint.checks[1].adjust==10 and sprint.checks[2].adjust==12)

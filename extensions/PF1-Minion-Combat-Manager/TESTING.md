@@ -127,3 +127,8 @@ Run tests/redesign.lua in this package from the repository root and the Combat R
 2. Repeat on ordinary terrain with a legal step. Expect no movement AoO and retain the general Leave notification. Compare an ordinary five-foot move. A shot at the destination has independent exposure.
 3. Try Defensive with steps disabled. A live movement AoO lowers the score without hiding the route. Disable only the AoO registration and verify the general Leave trigger still fires along the accepted route. Repeat after pausing and changing the guard's resources.
 4. Enable Stand Up from Prone. Declare a stand and inspect the prompt while Prone is present. Resolve once and verify one removal and one move cost. Move the actor during the prompt and verify interruption.
+
+## Movement and restoration
+
+- With two distinct threatened departures costing 5 ft each, a 15 ft allowance and CMD 15 guards, verify DC 15 then 27. At 20 ft allowance expect 15 then 17. Confirm skill chat and /mcm acro on agree. A failed check must retain the route and leave only the relevant opportunities active.
+- Restore an unused turn, open M and use Re-evaluate Turn once. Confirm a fresh selection with the current map. Check that a repeated command, other actor, changed round and outstanding reaction cannot restart the turn.

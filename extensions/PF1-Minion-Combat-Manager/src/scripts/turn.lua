@@ -146,7 +146,7 @@ local function lifecycle(stage,info)
             seen=node
             if MCMActor.hostile(node) and mode(node)~="manual" then
                 destination=info
-                tell("Rewind restored "..DB.getValue(node,"name","NPC")..". After reactions, use /mcm fresh only if the entire turn is unspent. Otherwise continue manually.")
+                tell("Rewind restored "..DB.getValue(node,"name","NPC")..". After reactions, use Minion Control > Re-evaluate Turn or /mcm fresh only if the entire turn is unspent. Otherwise continue manually.")
             end
         end
     end
@@ -154,16 +154,28 @@ end
 
 -- Rewind does not snapshot the action ledger. Only an explicit host command
 -- certifies an unspent turn. Never roll inside a lifecycle notification.
+function canRefresh(id)
+    return Session.IsHost and not blocked() and destination~=nil and destination.active==id
+        and MCMActor.hostile(matches(destination)) and MCMRun.rewindStatus()
+end
+
 local function freshTurn()
     if blocked() or not destination then return end
     local node=matches(destination)
     if not MCMActor.hostile(node) then destination=nil; return end
+    if not canRefresh(DB.getPath(node)) then return end
     if PF1TR and PF1TR.api and next(PF1TR.api.pending()) or
         PF1AutoDamage and PF1AutoDamage.awaitingChoice and PF1AutoDamage.awaitingChoice() then
         return tell("Finish pending reactions and damage before /mcm fresh.")
     end
     destination,seen=nil,nil
     started(node,false)
+end
+
+function refreshTurn(id)
+    protect(function()
+        if canRefresh(id) then freshTurn() end
+    end)
 end
 
 function onTabletopInit()
