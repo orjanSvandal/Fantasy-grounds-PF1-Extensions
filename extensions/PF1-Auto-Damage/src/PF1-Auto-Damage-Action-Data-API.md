@@ -103,7 +103,7 @@ After tabletop initialization, use these on the host. Keep returned tables local
 
 ## State Change in 1.6.0
 
-Use Auto Damage 1.6.4 and Trigger & Reaction Manager (TRM) 0.1.13 together on the host. Power Words 2.2.1 is optional. TRM 0.1.7 has State v1 but lacks the observer handoff, deferred final notification and discarded-roll callback. Upgrade both packages for the blocking After path. TRM now includes a State picker and saves conditions on the actor.
+Use Auto Damage 1.7.0 and Trigger & Reaction Manager (TRM) 0.1.16 together on the host. Power Words 2.3.0 is optional. TRM 0.1.7 has State v1 but lacks the observer handoff, deferred final notification and discarded-roll callback. Upgrade both packages for the blocking After path. TRM now includes a State picker and saves conditions on the actor.
 
 ### Producer timing and lifetime
 
@@ -173,7 +173,7 @@ On the host, read `local h = PF1TR.api.state.history(e.id, r.id)` for the author
 * `h.action` identifies the action, `h.key` the health application. In `x = h.context`, `x.autoDamage` identifies the live context and `x.damageRoll` the originating roll. These IDs are strings. Multiple targets can share a roll and have distinct applications.
 * `x.attackType` and `h.attack` are strings (`melee` or `ranged`). `x.MELEE` and `x.RANGED` are booleans. Power Words 2.2.1 reads ACTION.VALUE only in After events, with true as 1 and false as 0. Before consumers can inspect the State context directly. Use `[ACTION.VALUE:MELEE] = 1`. Missing means unknown. The native damage mode takes precedence over a sheet default.
 * A direct PC roll carries the full weapon record in `x.weaponPath` and `x.damagePath` (path strings), plus `x.properties` (string). `x.attackLabel` is display text. A direct NPC roll uses the exact same-index attack and damage pair from the parsed line. The host retains that component privately. Never select by label, LAST or Stored Roll.
-* For direct damage, `x.weaponKey` is an optional opaque string tied to the damage roll. It grants no hit evidence. Direct damage omits `attackRoll`, `attackTotal`, `attackDice`, `attackResult`, `critical` and `repeatable`. Keep verified-only actions gated on the linked attack fields. TRM 0.1.13 needs a separate choice or explicit opt-in to use the direct branch.
+* For direct damage, `x.weaponKey` is an optional opaque string tied to the damage roll. It grants no hit evidence. Direct damage omits `attackRoll`, `attackTotal`, `attackDice`, `attackResult`, `critical` and `repeatable`. Keep verified-only actions gated on the linked attack fields. TRM 0.1.16 accepts this key on its originating-attack route.
 
 ```lua
 local x = h.context
@@ -201,3 +201,53 @@ Effective HP is maximum minus nonnegative wounds plus nonnegative temporary HP. 
 When `PF1AutoDamageAfter.stateRoutes` is true, TRM scans executable legacy links once per owner at load. At application entry Auto Damage also calls `PF1TR.api.afterDamageRule(fullPath, normalizedPercent)` on the host for an eligible route. Nil retains legacy processing. A returned saved reaction ID binds this application to that rule. The original node keeps its rollback value and a `pf1ad_after_rule` child-name marker written after validation. The marker prevents a second conversion. The rule's `afterrecord` stores the source-relative path. Only an exact matching committed health event with `context.afterRule` and `context.afterPath` can offer it. No property filter is used, so temporary and nonlethal changes count.
 
 The third argument of the State continuation carries the approved ID or nil. Only a matching ID on the original observation permits queueFollowUp after all blocking work. This also works for nested observations drained by an outer setter. A decline, deleted row, unavailable comparison or failed dispatch cannot trigger a second fallback. Auto Damage retains the original link or Roll & Link, visibility, target, guard and chain lease. Standalone, older and private unobservable routes retain the old calculation. The old editor no longer writes a default percentage over a saved one. Keep both original and converted data when backing up. Edits to expressions have no equivalent reverse translation.
+
+## Shared combat mechanics v1
+
+Auto Damage 1.7.0 exports `PF1AutoDamageMechanics.version == 1`. Test for the package and version before use. There is no dependency on Minion. The PC adapter and external callers use the same functions. The provider does not read NPC attack lines, select hands, construct NPC routines or predict tactical outcomes.
+
+| Call | Result |
+| --- | --- |
+| `snapshot(source, target, opt)` | Detached effect facts for native actor tables. Target may be nil for self effects. Returns nil and `missing_effect_queries` without a source or the native query adapter. |
+| `evaluate(input)` | One attack, one target and optionally one prospective damage row. Returns a result or nil and `unsupported_ruleset` / `missing_attack_mode`. |
+| `evaluateRoutine(input)` | Active Haste information and a list of routine grants. Requires `ruleset="PFRPG"`. |
+| `abilityAdjustment(bonus, original, mult, cap)` | Numeric difference from a native clause’s current ability contribution. A positive cap is applied before multiplication. Nonpositive ability bonuses remain unchanged. |
+
+The snapshot is the only live query. Use the host for authoritative facts. Clients see only their local state. Pass `opt.mode` as `"melee"` or `"ranged"`, optional native `tags`, `opportunity` (boolean) and `precision=true` for target checks. Native queries use `bIgnoreExpire=true`. Reuse a returned table for the same source, target, filters and unchanged effects. Refresh it when those facts change. Auto Damage does not retain caller snapshots or validate their freshness. Keep private actor information on the host.
+
+```lua
+local api = PF1AutoDamageMechanics
+local facts, why = api.snapshot(source, target, {
+    mode="melee", precision=true, tags=tags
+})
+if not facts then return nil, why end
+local input = {
+    ruleset="PFRPG", facts=facts,
+    actor={bab=11, available={powerAttack=true}, requested={powerAttack=true}},
+    attack={mode="melee", role="mainhand", abilityMultiplier=1.5,
+        powerAttackApplicable=true, powerAttackMultiplier=1.5},
+    damage={base=1, clauses={{dice={"d6","d6"}, dmgtype="slashing", mult=2}},
+        abilityBonus=6, nativeMultiplier=1, cap=0, precisionApplicable=true},
+    sneakAttack={available=true, requested=true, dice={count=2,sides=6}, maxRange=30},
+    geometry={flanking=true, freshness="valid"},
+    routine={full=true}
+}
+local attack = api.evaluate(input)
+local routine = api.evaluateRoutine(input)
+```
+
+For a detached prediction replace `facts` with a plain table. For example, with `{powerAttack=false, haste=false, noFlank=false, noPrecision=false, conceal=0, denied=false, represented={}}` the example gives `attack.attack.modifier=-3`, `attack.damage.modifier=12` (+9 Power Attack and +3 ability correction), and `attack.damage.precision={dice={"d6","d6"},modifier=0,mult=1,dmgtype="slashing,precision"}`. Set `actor.requested.powerAttack=false` to evaluate the alternative. With no active modifiers the attack delta becomes zero and the ability correction remains +3. The caller supplies actual or hypothetical geometry in the same units. Evaluation neither rolls nor activates the requested effects.
+
+### Inputs, results and scope
+
+- `actor.bab` is a positive integer. `actor.available` and `actor.requested` use boolean keys `powerAttack` and `deadlyAim`. Explicit false availability blocks a feat. Omitted requests follow snapshot flags. Availability defaults to caller authorization, as in the sheet controls. The caller must verify feat ownership.
+- `attack.mode` is mandatory. `role` is caller metadata (`mainhand`, `offhand`, `primary`, `secondary`). Supply multipliers explicitly. The provider derives none from names or roles. `touch`, `firearm`, `powerAttackApplicable` and `deadlyAimApplicable` are booleans. The ranged firearm exception applies to Deadly Aim. With p = 1 + floor(BAB / 4), each applicable active feat gives −p to attack. Power Attack adds 2p times its multiplier, Deadly Aim adds 2p. The API accepts a Power Attack multiplier in [0,10] giving integral damage. The sheet uses half steps. Ability multipliers use half steps independently. Supply `damage.abilityBonus` before native scaling for an ability delta.
+- `facts` contains activation flags, optional `represented={powerAttack={attack=-3,damage=3},haste={attack=1}}` and analogous `deadlyAim`. Use only verified amounts already included in the caller’s base. `ambiguous=true` on a represented entry prevents speculative correction. Snapshot recognition is limited to simple named numeric effects. Untagged numbers cannot be safely attributed. Native effects still run during execution.
+- `attack.modifier` and `damage.modifier` on the result are **incremental** signed numbers. Apply each once to its corresponding native roll, including the latter in the selected weapon clause. The latter includes `damage.abilityAdjustment` when provided. Never add the nominal mechanic values again. A disabled hypothetical alternative can subtract identified native contributions. `mechanics.powerAttack` and `mechanics.deadlyAim` expose scope, requested, active, eligible, status, optional reason, nominal attack/damage and representedAttack/representedDamage when known.
+- Precision needs `sneakAttack.available`, `requested`, and dice. Optional `manual=true` supplies an opening only. Defense facts include `noPrecision`, `conceal` (fraction), `denied`, `noFlank` and `precision` (already present). Geometry fields include `flanking` (effective), `denied`, `noFlank`, `distance` in feet and optional `freshness`. Ranged needs a valid distance at most `maxRange` (default 30) and an opening other than flanking. Supply `damage.clauses` and a 1-based `base`. Mark known statblock duplication via `damage.existingPrecision` or `ambiguousPrecision`. Set `precisionApplicable=false` to exclude a row. The returned `damage.precision` is an optional fresh native clause. Callers own the once-per-hit allocation across rows. The PC path freezes eligibility facts before publishing the conclusive hit and checks for intervening precision sources before constructing damage.
+- `mechanics.sneakAttack` has hit scope. Inspect `eligible`, `status` and `reason` on each feat. Statuses include eligible, ineligible, unknown and ambiguous. Examples include `no_opening`, `missing_geometry`, `unknown_distance`, `missing_defenses`, `out_of_range`, `missing_bab`, `ambiguous_precision` and `conflicting_effect`. See `missing` and `warnings` for diagnostic arrays. Omitted optional data is not proof of eligibility.
+- `mechanics.haste` and the routine result’s `haste` expose active, status, attack, representedAttack, additionalAttackModifier and scope. The attack delta already contains the incremental +1 when appropriate. With active Haste and `routine.full=true`, `grants` contains one `{key="haste",group="haste-equivalent",count=1,scope="routine",fullAttackOnly=true,highestAttackBonus=true,duplicateFirstOnlyRows=false}`. Deduplicate by group within one routine. Do not issue one grant per weapon. Revalidate before dispatch. The provider never inserts or executes an NPC attack.
+
+### Builder and existing action contexts
+
+The builder is a PC UI and host execution adapter. Its database and queue are private. See [Combat Settings](Combat-Settings.md) for the workflow. Existing public link, repeat, stored-roll and completion signatures are unchanged. A verified State event may additionally contain string `routineRecord` (sheet path), `componentId` (node name), numeric `repetition`, optional `grant="haste"` and numeric `damageIndex` (expanded replacement row in dispatch order). Existing `sequence`, `swing`, `attackRoll`, `damageRoll` and `autoDamage` identify the execution. Use the historical context, not a later actor LAST. The attack verdict can be critical even when an individual row suppresses multiplication. Sibling damage actions retain the verified attack key and have distinct damage keys. A repeat is a fresh native weapon attack, not a replay of the routine. Only participating leases and receipts delay the queue. No new persistent roll store or reaction lifecycle is required.

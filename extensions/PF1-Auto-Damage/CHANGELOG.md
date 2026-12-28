@@ -1,5 +1,14 @@
 # Auto Damage changelog
 
+## 1.7.0
+
+- Expose read-only PFRPG combat mechanics v1 for actual and hypothetical attacks, scoped effect contributions, precision eligibility and one Haste grant per Full Attack.
+- Add PC Combat Settings with one-round Power Attack and Deadly Aim markers, character Sneak Attack defaults and independent weapon and routine overrides.
+- Add named PC routines, ordered components, native slots, adjustments, repetitions, base previews and validated owner requests in PFRPG and 3.5E.
+- Support Inherit, Replace and Disabled hit links. Resolve each replacement damage roll immediately and wait for linked work and reactions. Keep one verified attack and distinct damage keys.
+- Recheck Haste before the bonus swing, remove iterative offsets and omit original-only rows. Keep existing NPC paths and unconfigured weapons unchanged.
+- Add Lua tests for shared calculations, native effect queries, critical expansion, UI controllers, owner dispatch, ordered damage, cancellation and Haste removal.
+
 ## 1.6.4
 
 - Carry host-built PC weapon and parsed NPC component identity into direct damage State events. Expose melee and ranged values without claiming a hit.

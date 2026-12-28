@@ -1,13 +1,25 @@
-PF1 and 3.5E Auto Damage 1.6.4
+PF1 and 3.5E Auto Damage 1.7.0
 ===============================
 
 Replace the earlier Auto Damage .ext in the Fantasy Grounds Unity
 extensions folder. Enable
 "Feature: PF1 and 3.5E Auto Damage" when loading a PFRPG or 3.5E campaign.
 
+Open Combat Settings in the PC weapon editor. Save to opt that weapon
+into Pathfinder automation. The Power Attack and Deadly Aim buttons use
+one-round tracker effects. Open Full Attack Builder to add a routine,
+then Attacks to add components. Choose Replace to specify ordered damage
+rows. Save / Preview checks references. Select one tracker target and
+run the routine. The host handles rolls and prompts for saved routines.
+
+See Combat-Settings.md for examples, supported overrides and a live test
+checklist. PF1-Auto-Damage-Action-Data-API.md includes mechanics v1.
+No Minion or Geometry installation is required. Without current geometry
+Auto Damage cannot infer flanking or ranged Sneak Attack distance.
+
 Direct damage from a host-built PC weapon or parsed NPC component can
 supply melee or ranged State metadata without a hit. Trigger Manager
-0.1.13 still requires a linked hit for Repeat verified attack.
+0.1.16 accepts that weapon reference for a fresh attack.
 See the packaged Action Data API for the new weaponKey field.
 
 In Options, set Auto Damage on Hit to Ask, Always, or Off. Ask is the
@@ -43,7 +55,7 @@ level. Each stage uses the combatant and target from the initiating roll.
 * Weapon or spell Damage, After Damage. Choose a weapon attack or damage,
   a spell Cast or Damage action, or None. Use Power Words State in Reactions
   for thresholds. Saved numeric minimums migrate with Trigger Manager
-  0.1.13 and Power Words 2.2.1. The old value stays as a fallback. When
+  0.1.16 and Power Words 2.3.0. The old value stays as a fallback. When
   On Hit or On Spell Hit points to a different damage action, configure
   After Damage on the damage action that actually rolls.
 
@@ -156,13 +168,13 @@ multiplayer visibility, and the /pf1adcontextdebug command.
 1.4.1: Empty native Cast announcements no longer overwrite the latest
 resolved roll in the temporary action data register.
 
-With Trigger & Reaction Manager 0.1.13, health proposals and committed
+With Trigger & Reaction Manager 0.1.16, health proposals and committed
 health, effect and condition events can pause linked actions and Full
-Attack. Power Words 2.2.1 can evaluate the captured values on the host.
+Attack. Power Words 2.3.0 can evaluate the captured values on the host.
 Existing After Damage percentages still work. See the packaged action
 data API for timing, configuration and saved trigger migration.
 
-Repeat verified attack uses a fresh first attack with the same weapon or
-NPC component. The host must retain the hit and its damage application.
-For Cleaving Finish use Trigger & Reaction Manager 0.1.13 and choose
+A repeated weapon attack uses a fresh first attack with the same weapon
+or NPC component. It needs a live verified key or direct weapon key.
+For Cleaving Finish use Trigger & Reaction Manager 0.1.16 and choose
 the other enemy inside the reaction window. Normal CT targeting stays intact.

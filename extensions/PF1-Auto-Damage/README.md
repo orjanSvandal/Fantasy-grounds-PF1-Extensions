@@ -1,6 +1,6 @@
 # Auto Damage
 
-Current version: 1.6.4
+Current version: 1.7.0
 
 Copy the .ext to the Fantasy Grounds data folder under `extensions/`. Replace any earlier copy before enabling it. See [installation](../../README.md#installation).
 
@@ -16,9 +16,17 @@ Native adapters include `ActionAttack` and health/damage callbacks, weapon and s
 
 Version 1.5.0 exposes optional [external link execution](src/PF1-Auto-Damage-Action-Data-API.md#external-links-in-150), private stored-roll seeds and a completion callback for participating work. Auto Damage has no dependency on a reaction manager.
 
+## Combat Settings and Full Attack Builder in 1.7.0
+
+Open a PC weapon editor and select **Combat Settings**. Save the weapon to enable PFRPG automation on normal rolls. **Full Attack Builder** opens saved character routines in either ruleset. No conversion is required. Existing weapons, NPC execution and Action Links keep their defaults.
+
+* [Player setup and examples](src/Combat-Settings.md) covers mixed natural attacks, independent off-hand multipliers, multiple arrows, Haste and the host queue.
+* [Shared combat mechanics v1](src/PF1-Auto-Damage-Action-Data-API.md#shared-combat-mechanics-v1) covers read-only evaluation, snapshots, modifiers and grants.
+* [Live test checklist](src/Combat-Settings.md#live-test-checklist) covers two clients, defenses, interruption, retargeting and compatibility.
+
 ## Direct weapon damage in 1.6.4
 
-Host-built PC weapon rolls and paired NPC damage entries can supply `[ACTION.VALUE:MELEE] = 1` without a preceding attack. Ranged damage supplies zero. An unknown mode stays missing. The [weapon reference](src/PF1-Auto-Damage-Action-Data-API.md#direct-weapon-damage-in-164) lets a reaction request a fresh attack. Trigger Manager 0.1.13 still requires a verified hit for its existing repeat option.
+Host-built PC weapon rolls and paired NPC damage entries can supply `[ACTION.VALUE:MELEE] = 1` without a preceding attack. Ranged damage supplies zero. An unknown mode stays missing. The [weapon reference](src/PF1-Auto-Damage-Action-Data-API.md#direct-weapon-damage-in-164) lets a reaction request a fresh attack. Trigger Manager 0.1.16 can repeat the originating weapon from either a verified attack or a direct damage reference.
 
 ## State and attack replay in 1.6.3
 
@@ -28,10 +36,12 @@ Use Trigger & Reaction Manager 0.1.13 for blocking health and related effect eve
 
 ### Verification
 
+Run `lua5.1 extensions/PF1-Auto-Damage/tests/mechanics.lua` and `lua5.1 extensions/PF1-Auto-Damage/tests/builder_ui.lua`. With private native references, also run `FG_NATIVE=/path/to/rulesets lua5.1 extensions/PF1-Auto-Damage/tests/native_effects.lua` for non-consuming effect queries, the PC adapter and native critical expansion.
+
 Run `lua5.1 tests/auto_damage.lua` from the repository root. The optional `FG_NATIVE` directory enables CoreRPG's type decoder, damage decoder and health setter, plus a comparison with the 3.5E weapon control and attack builder. The integration fixture exercises real extension scripts with simulated actors, mitigation, dice, prompts and delivery. The inspected CoreRPG, PFRPG and 3.5E references announce 2026-10-06. No live Unity build has been verified for this release.
 
 Repeat in disposable PFRPG and 3.5E campaigns and record the Unity build and installed ruleset revisions.
 
-1. Compare standalone attacks, healing and Full Attack against a run with TRM 0.1.13, Power Words 2.2.1 and Combat Rewind 1.4.2. Include a linked PC sheet and an NPC, temporary HP, mixed damage, resistance, fortification, a critical confirmation, Cast, manual application and conversion healing. Check for one observed event per actual setter.
+1. Compare standalone attacks, healing and Full Attack against a run with TRM 0.1.16, Power Words 2.3.0 and Combat Rewind 1.6.0. Include a linked PC sheet and an NPC, temporary HP, mixed damage, resistance, fortification, a critical confirmation, Cast, manual application and conversion healing. Check for one observed event per actual setter.
 2. Change mitigation or heal during Before. Verify the same dice are committed once. Heal during After and compare live HP with the frozen crossing. Exercise the generic melee example, a nested AoO, a second target, target deletion, Continue, retarget and cancel.
 3. Connect an owning player. Check tower privacy, Ask, automatic decline, GM Decline All, disconnect, delayed receipts and cancellation. Verify CT and PC sheet cross-link timing and that no prompts appear during restoration. Repeat a Combat Minion turn and check that it advances once.

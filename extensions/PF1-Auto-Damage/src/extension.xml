@@ -2,8 +2,8 @@
 <root version="3.0">
     <properties>
         <name>Feature: PF1 and 3.5E Auto Damage</name>
-        <version>1.6.4</version>
-        <description>Link native actions to hits, casts, applied damage, and configurable dice results.</description>
+        <version>1.7.0</version>
+        <description>Build player attack routines and link native actions to hits, casts, applied damage and dice results.</description>
         <loadorder>1150</loadorder>
         <ruleset><name>PFRPG</name></ruleset>
         <ruleset><name>3.5E</name></ruleset>
