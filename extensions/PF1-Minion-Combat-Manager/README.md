@@ -1,6 +1,6 @@
 # PF1 Minion Combat Manager
 
-Current version: 0.5.4
+Current version: 0.5.5
 
 Host automation for hostile PFRPG NPCs. This is a test build. Back up the campaign and run the [live checks](TESTING.md) before using it in play.
 
@@ -82,7 +82,7 @@ Power Attack and Deadly Aim require a recognized feat and positive BAB. The opti
 * Grapples are tracked for pairs initiated here. Damage uses a recognized light, dagger, natural or unarmed attack. Check hand availability, size categories sharing a footprint, additional legs, airborne or unusual bodies, spell levels, special senses and printed maneuver-specific bonuses. Remove a Dirty Trick condition manually if the target spends an action removing it. The planner estimates this choice. Ordinary external inputs cannot establish all these facts.
 * Configure the matching TRM opportunity presets for movement, ranged attacks and standing up. Provoking maneuvers and Greater Trip still need explicit registrations. Review [missing contracts](DEPENDENCIES.md#missing-public-contracts) before using these mechanics. Verify any interrupted native action before continuing manually.
 
-## Maneuvers and opportunity attacks in 0.5.4
+## Maneuvers and opportunity attacks in 0.5.5
 
 In Semi-automatic use **Maneuvers** to inspect eligible sequences from all returned positions, including groups below the recommendation limit. Expand groups to see individual replacements. **Recommendations** returns to the normal ranking. **More choices** can search further. Strict movement restrictions, risk ceilings and the selected template still apply. Utility profiles include Moderate, High and Rogue. The raw and nearest profiles retain their strict policies. Sneak Attack affects the potential payoff. Same-turn Feint plus attack requires a legal cost such as Improved Feint or Two-Weapon Feint.
 
@@ -90,7 +90,7 @@ In Semi-automatic use **Maneuvers** to inspect eligible sequences from all retur
 
 For ranged weapons the planner checks Geo reach at the projected firing position for each component, independently of movement. It respects exhausted CT resources, reaction restrictions and Point-Blank Master with a matching weapon in parentheses. Other unstructured exceptions need GM review. See DEPENDENCIES.md for reaction registration.
 
-## Host controls in 0.5.4
+## Host controls in 0.5.5
 
 INT 1–2 defaults to Animal. Absent INT defaults to Mindless. Individual and type settings take precedence. Use the Tactics reset controls to remove a saved assignment. Semi-automatic and Automatic advance past incapacitated actors before planning, even without a token. An entire cycle of skipped actors stops on the first repeated actor to avoid a runaway round loop. Manual mode stays manual. A staggered or disabled actor retains a limited turn. Diehard and ordinary Ferocity permit limited actions below zero unless dead or explicitly incapacitated. Limited-use Orc Ferocity needs an explicit active Ferocity condition. Manage self-damage and limited uses manually.
 
@@ -117,3 +117,5 @@ For scores 100, 95, 88 and 83, the default enabled pool contains the first three
 Combat Rewind 1.6.0 is optional. Opening a host offer requests a pause. Finish pending native work first. A suspended Geo movement still blocks restoration. Declining the last offer reopens a retained decision or leaves the action paused for explicit Resume. Closing the control window still aborts. Apply or failure discards the old plan and engagement history. A failed restore always needs review.
 
 After successful restoration, check the restored active NPC, initiative and its actual unused actions. **Only for a completely unspent turn**, after all dice and prompts have settled, open the active NPC’s **M** control and press **Re-evaluate Turn (unspent only)** or type `/mcm fresh` to start the saved mode with a new evaluation. Otherwise continue manually. Restoring does not prove a full action budget. The command is single-use for that checkpoint and actor, and expires on a turn change.
+
+Minion checks active maneuver conditions relative to the attacker and waits for native delayed effect batches. An unconfirmed immediate effect write still interrupts the action. Verify the tracker before manually continuing.

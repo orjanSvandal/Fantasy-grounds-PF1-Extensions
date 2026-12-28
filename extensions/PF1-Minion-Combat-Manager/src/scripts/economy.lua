@@ -1,10 +1,23 @@
 -- Conditions are intersected with a monotonically consumed turn ledger.
 -- No action restrictions are inferred from the selected intelligence profile.
-function condition(a,name)
+function condition(a,name,opponent)
     if a.native and EffectManager and EffectManager.hasCondition then
-        return EffectManager.hasCondition(a.native,name,{bIgnoreExpire=true})
+        local data={bIgnoreExpire=true,rTarget=opponent and opponent.native}
+        if EffectManager.hasCondition(a.native,name,data) then return true end
+        -- Named condition components may also be qualified tags.
+        return opponent and EffectManager.hasTag and EffectManager.hasTag(a.native,name:upper(),data) or false
     end
     return (";"..(a.effects or "")..";"):find(";%s*"..name:lower().."%s*;")~=nil
+end
+
+-- Targeted and IFT conditions are relative to the acting opponent. Keep
+-- this separate from an actor's unconditional movement restrictions.
+function maneuverConditions(target,source)
+    local values={}
+    for _,name in ipairs({"Prone","Blinded","Pinned","Grappled","Flat-Footed","Flatfooted","@CA"}) do
+        values[name]=condition(target,name,source)
+    end
+    return values
 end
 
 function state(a,spent)

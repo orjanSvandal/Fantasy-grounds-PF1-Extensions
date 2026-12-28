@@ -95,8 +95,6 @@ function dispatch(e,n,t,m,callback)
     assert(available() and t.cmd and n.cmb==e.npc.cmb,"Maneuver data changed")
     if m.maintain then assert(held(n,t),"Grapple ended") end
     if m.kind=="Grapple" then assert(t.caster and not t.state.bound and not n.state.bound,"Invalid grapple") end
-    if m.kind=="Trip" then assert(not t.state.prone,"Already prone") end
-    if m.kind=="Blind" then assert(not t.state.conditions.Blinded,"Already blinded") end
     local ref,_,s=MCMPlan.recheck(n,e.action)
     local base,stat=MCMCMB.base(n,ref,m,MCMEconomy.options())
     assert(base==m.bonus and stat==m.stat,"Maneuver modifiers changed")
@@ -113,6 +111,10 @@ end
 function apply(e,n,t,m,result,callback)
     local a=e.action
     local margin=result.margin or result.total and result.total-(result.dc or t.nativeCMD or t.cmd or m.dc)
+    if result.success and MCMSpecial.redundant(m,t) then
+        MCMTurn.log(e,"Condition already resolved",m.kind)
+        return callback(result)
+    end
     if not result.success then
         if m.backfire and margin and margin<=-10 and not n.state.prone then add(n,"Prone",n) end
         if m.maintain then release(n) end

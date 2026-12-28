@@ -1,5 +1,10 @@
 # Minion Combat Manager changelog
 
+## 0.5.5
+
+- Check targeted and conditional effects with the acting opponent before proposing and committing maneuvers. Avoid duplicate conditions after reactions.
+- Wait for CoreRPG delayed effect updates before continuing. Preserve immediate write failure detection and discard stale callbacks.
+
 ## 0.5.4
 
 - Charge half-speed departures once and determine full-speed DC per opponent. Show planned speed and DC and log the actual Skill Checks result.

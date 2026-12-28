@@ -161,6 +161,34 @@ local function choose(kind,slot,full)
     assert(wait or advances==old+1)
     return a
 end
+do
+    local pending,ready=true,nil
+    EffectManager.isDelayedUpdate=function() return pending end
+    GameManager={addEventFunction=function(key,fn) assert(key=="onEffectDelayedUpdateComplete"); ready=fn end,
+        removeEventFunction=function(_,fn) assert(ready==fn); ready=nil end}
+    local before=advances
+    selected=nil
+    MCMRun.start("a",false,settings)
+    assert(ready and not selected)
+    local stale=ready
+    MCMRun.cancel("test")
+    assert(not ready)
+    MCMRun.start("a",false,settings)
+    pending=false
+    stale()
+    assert(not selected)
+    local run=ready
+    run(); run()
+    assert(not ready and selected and advances==before)
+    MCMRun.cancel("test")
+    EffectManager.isDelayedUpdate=nil
+    GameManager=nil
+    t.effects={{label="Combo; Prone; Blinded"}}
+    start()
+    assert(not find("Trip") and not find("Blind") and not find("Feint"))
+    MCMRun.cancel("test")
+    t.effects={}
+end
 n["mcm.tactics"]="Saved|damage=1|effective=3|kill=15|single=0|nearest=0|exposed=0"
 local legacy=f.resolve(n)
 assert(legacy.eff==75 and legacy.single==0 and legacy.policy==0 and not n["mcm.tactics"]:find("schema"))

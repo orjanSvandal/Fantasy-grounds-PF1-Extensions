@@ -8,7 +8,7 @@ function rewindStatus()
     if not Session.IsHost then return false,"host only" end
     local e=live
     if not e then return true end
-    if e.movement or e.cancelCheck or e.leases then return false,e.stage end
+    if e.movement or e.cancelCheck or e.leases or e.effectReady then return false,e.stage end
     if holding and (e.stage=="GM selection" or e.stage=="Paused" and e.resume) then return true end
     return false,e.stage
 end
@@ -29,6 +29,10 @@ end
 
 local function release(e,why)
     live=nil
+    if e.effectReady then
+        GameManager.removeEventFunction("onEffectDelayedUpdateComplete",e.effectReady)
+        e.effectReady=nil
+    end
     if e.cancelCheck then pcall(e.cancelCheck) end
     if e.movement then pcall(PF1MapGeometry.cancelMovement,e.movement,why or "Stopped") end
     MCMAcrobatics.release(e)
@@ -36,6 +40,7 @@ local function release(e,why)
 end
 
 local interruptions={
+    ["Condition already active"]="the target already has this condition",
     ["Knocked prone"]="the minion was knocked prone",
     ["Prone is still active"]="the minion is still prone",
     ["Moved during stand declaration"]="the minion changed position",
@@ -151,6 +156,19 @@ local function boundary(e,fn)
     if e.pause then
         e.resume=fn
         stage(e,"Paused")
+    elseif EffectManager and EffectManager.isDelayedUpdate and EffectManager.isDelayedUpdate() then
+        -- Native addEffectByTable queues and returns nil inside a modifier
+        -- batch. Wait before dispatch, never retry an ambiguous write.
+        assert(GameManager and GameManager.addEventFunction and GameManager.removeEventFunction,"Missing effect completion event")
+        stage(e,"Waiting for effects")
+        local function ready()
+            if live~=e or e.effectReady~=ready or EffectManager.isDelayedUpdate() then return end
+            GameManager.removeEventFunction("onEffectDelayedUpdateComplete",ready)
+            e.effectReady=nil
+            deferred(e,function() boundary(e,fn) end)
+        end
+        e.effectReady=ready
+        GameManager.addEventFunction("onEffectDelayedUpdateComplete",ready)
     elseif next(PF1TR.api.pending()) then
         e.afterReactions=fn
         stage(e,"Waiting for reactions")
@@ -269,11 +287,12 @@ end
 local attack
 local function maneuver(e,n,index,m)
     local a=e.action
+    local _,t=MCMPlan.recheck(n,a)
+    assert(not MCMSpecial.redundant(m,t),"Condition already active")
     if m.provokes and not e.provoked then
         e.provoked=true
         return provoke(e,"maneuver",n.id,a.target,function() attack(e,index) end)
     end
-    local _,t=MCMPlan.recheck(n,a)
     assert(MCMEconomy.cost(MCMEconomy.state(n,e.spent),m.cost) or
         m.cost=="replace" and e.spent.full,"Maneuver no longer available")
     if m.cost=="replace" then MCMEconomy.spend(e.spent,a.attack.full and "full" or "standard")

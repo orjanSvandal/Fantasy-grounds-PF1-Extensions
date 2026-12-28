@@ -132,3 +132,7 @@ Run tests/redesign.lua in this package from the repository root and the Combat R
 
 - With two distinct threatened departures costing 5 ft each, a 15 ft allowance and CMD 15 guards, verify DC 15 then 27. At 20 ft allowance expect 15 then 17. Confirm skill chat and /mcm acro on agree. A failed check must retain the route and leave only the relevant opportunities active.
 - Restore an unused turn, open M and use Re-evaluate Turn once. Confirm a fresh selection with the current map. Check that a repeated command, other actor, changed round and outstanding reaction cannot restart the turn.
+
+### Conditions and effect timing
+
+Use a composite effect with Prone and Blinded, then an inactive copy and a condition targeted to only one attacker. Compare both attackers' menus, also changing conditions during a maneuver reaction. Check one application at most. Run the same Power Attack with native effects alone and with Remove Effects enabled. Record the addon version, full console message, delayed-update state, effect count and native roll modifier. Verify no duplicate Power Attack or lost linked damage.

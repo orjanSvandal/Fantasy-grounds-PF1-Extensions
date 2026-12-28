@@ -119,7 +119,7 @@ function target(id,actor)
     local t={id=id,name=DB.getValue(n,"name",id),native=native,ac=value("ac.totals.general","ac_final"),
         touch=value("ac.totals.touch","ac_touch"),flat=value("ac.totals.flatfooted","ac_flatfooted"),
         cmd=value("ac.totals.cmd","cmd"),hp=hp and math.max(0,hp-wounds+temp),temporary=temp,
-        denied=fx:find("flat%-?footed")~=nil,conceal=0,resist={},effectKey=signature,effects=fx}
+        denied=not nativeQueries and fx:find("flat%-?footed")~=nil,conceal=0,resist={},effectKey=signature,effects=fx}
     t.nativeCMD=t.cmd or 10
     t.maneuverText=field(n,"babgrp"):lower()
     if not t.cmd or t.cmd<=0 then
@@ -193,6 +193,11 @@ function target(id,actor)
     local reason,limited=incapacitated(n)
     t.disabled,t.incapacitated=limited,reason
     t.state=MCMEconomy.state(t)
+    if actor then
+        local c=MCMEconomy.maneuverConditions(t,actor)
+        t.applied=c
+        t.denied=t.denied or c["Flat-Footed"] or c.Flatfooted or c["@CA"] or false
+    end
     if t.body then t.x,t.y,t.map=t.body.x,t.body.y,t.body.map end
     if actor then t.distance=assert(PF1MapGeometry.measure(actor.map,actor.id,id,"distance")) end
     return t

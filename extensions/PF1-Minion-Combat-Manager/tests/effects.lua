@@ -96,3 +96,43 @@ dst.list={effect("@CMB: 2; CMD: 4; AC: 3 armor; AC: 1 dodge")}
 local mods=MCMCMB.modifiers({npc=n,cache={}},t,"strength")
 assert(mods.attack==6 and mods.defense==5,mods.attack.."/"..mods.defense)
 print("Native ATK, CMB, @CMB, CMD and typed defense stacking passed")
+
+load("MCMEconomy",dir.."economy")
+EffectManager.isEffectTarget=function(node,r) return r and node.target==r.id or false end
+src.flag="ready"
+dst.list={effect("Combo; IF: TEST(marked); IFT: TEST(ready); Prone; Blinded","s")}
+assert(not MCMEconomy.condition(t,"Prone"))
+local relative=MCMEconomy.maneuverConditions(t,n)
+assert(relative.Prone and relative.Blinded and not relative.Grappled)
+src.flag="other"
+assert(not MCMEconomy.maneuverConditions(t,n).Prone)
+src.flag="ready"
+dst.list[1].node.target="other"
+assert(not MCMEconomy.maneuverConditions(t,n).Blinded)
+dst.list={effect("IFT: Prone; ATK: 2"),effect("Prone")}
+dst.list[2].nActive=0
+assert(not MCMEconomy.maneuverConditions(t,n).Prone)
+print("Native conditional, targeted, composite and disabled maneuver conditions passed")
+
+-- CoreRPG itself returns nil for delayed writes even when they will succeed.
+load("EffectManager",root.."/CoreRPG/scripts/manager_effect")
+local count=0
+local node={id="added"}
+Session={IsHost=true}
+EffectVarManager={onEffectAddSetup=function() end}
+GameManager.getFunction=function() end
+GameManager.callEventFunctions=function() end
+EffectManager.onEffectEval=function() end
+EffectManager.onEffectAddMain=function()
+    count=count+1
+    return node
+end
+local power={sName="Power Attack; ATK: -2 melee; DMG: 4 melee"}
+assert(EffectManager.addEffectByTable(src,power)==node and count==1)
+EffectManager.startDelayedUpdates()
+assert(EffectManager.addEffectByTable(src,power)==nil and count==1)
+EffectManager.endDelayedUpdates()
+assert(count==2)
+GameManager.getFunction=function() return function() return false end end
+assert(EffectManager.addEffectByTable(src,power)==nil and count==2)
+print("Native host effect return, deferred write, flush and rejected write passed")

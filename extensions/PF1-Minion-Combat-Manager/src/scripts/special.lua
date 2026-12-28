@@ -138,6 +138,16 @@ function position(plan,a,t)
     end
 end
 
+function redundant(m,t)
+    local c=t.applied or t.state.conditions
+    if m.kind=="Trip" then return c.Prone end
+    if m.kind=="Blind" then return c.Blinded end
+    if m.kind=="Pin" then return c.Pinned end
+    if m.kind=="Feint" then return t.denied or c.Blinded end
+    if m.kind=="Grapple" then return c.Pinned or c.Grappled end
+    return false
+end
+
 function feintDC(t)
     local base=t.bab and t.wis and (t.bab+t.wis)
     if not base and not t.sense then return end
@@ -147,7 +157,7 @@ end
 local function proposals(plan,a,t)
     local n,r=plan.npc,a.attack
     local list={}
-    local c=t.state.conditions
+    local c=t.applied or t.state.conditions
     local traits=t.traits or ""
     local function offer(kind,cost,slot)
         if not MCMEconomy.cost(n.state,cost) then return end
@@ -217,7 +227,7 @@ local function proposals(plan,a,t)
         and not traits:find("legless") and not traits:find("ooze") and sizeOK
     local blind=not snapshot.immune.blinded and not snapshot.immune.blind and not c.Blinded and not traits:find("blindsight") and not traits:find("sightless")
         and not traits:find("immune to blind")
-    local grab=not snapshot.immune.grapple and not snapshot.immune.grappled and t.caster and not t.state.bound and not n.state.bound and not traits:find("freedom of movement")
+    local grab=not snapshot.immune.grapple and not snapshot.immune.grappled and t.caster and not c.Pinned and not c.Grappled and not t.state.bound and not n.state.bound and not traits:find("freedom of movement")
         and a.scenarios[1].distance<=(n.baseReach or n.reach or 0)
     if r.melee then
         if blind then offer("Blind","standard") end
