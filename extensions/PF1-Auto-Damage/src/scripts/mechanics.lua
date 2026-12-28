@@ -67,7 +67,7 @@ function snapshot(source, target, opt)
             if kind:lower()=="precision" or kind:lower()=="all" then f.noPrecision=true end
         end
     end
-    for _,data in ordered({q.getBonusData(source,"DMG",a), q.getBonusData(target,"@DMG",b)}) do
+    for _,data in ordered({q.getBonusData(source,"DMG",a), (q.getBonusData(target,"@DMG",b))}) do
         for kind in pairs(data) do if kind:find("precision") then f.precision=true end end
     end
     if EffectQueryManager and EffectQueryManager.getEffectsDataByTag then

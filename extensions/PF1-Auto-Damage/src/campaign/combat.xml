@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+    <windowclass name="char_weapon_editor_main" merge="join">
+        <sheetdata>
+            <buttoncontrol name="pf1ad_combat_open" insertbefore="header_damage">
+                <anchored height="22" width="144">
+                    <top parent="columnanchor" anchor="bottom" relation="relative" offset="4" />
+                    <right offset="-8" />
+                </anchored>
+                <font>sheetlabel</font><state text="Combat Settings" />
+                <script>function onButtonPress() PF1AutoDamagePlayer.open(window.getDatabaseNode()) end</script>
+            </buttoncontrol>
+        </sheetdata>
+    </windowclass>
+    <windowclass name="pf1ad_combat">
+        <frame>pf1ad_dialog_panel_frame</frame>
+        <placement><size width="660" height="570" /><nosave /></placement>
+        <script file="campaign/combat.lua" />
+        <sheetdata>
+            <pf1ad_dialog_close name="exit" />
+            <stringcontrol name="title">
+                <bounds>18,12,590,26</bounds><font>pf1ad_dialog_title</font><readonly />
+            </stringcontrol>
+            <windowlist name="fields">
+                <bounds>20,50,602,363</bounds><class>pf1ad_setting</class><skipempty />
+            </windowlist>
+            <scrollbar_list name="scroll"><anchored to="fields" /><target>fields</target></scrollbar_list>
+            <stringcontrol name="status">
+                <bounds>20,420,614,67</bounds><font>pf1ad_dialog_hint</font><multilinespacing>16</multilinespacing><readonly />
+            </stringcontrol>
+            <pf1ad_dialog_button name="pa">
+                <bounds>20,510,152,30</bounds><text>Power Attack</text>
+                <script>function onButtonPress() window.toggle("POWERATTACK") end</script>
+            </pf1ad_dialog_button>
+            <pf1ad_dialog_button name="aim">
+                <bounds>180,510,140,30</bounds><text>Deadly Aim</text>
+                <script>function onButtonPress() window.toggle("DEADLYAIM") end</script>
+            </pf1ad_dialog_button>
+            <pf1ad_dialog_primary name="save">
+                <bounds>518,510,112,30</bounds><text>Save</text>
+                <script>function onButtonPress() window.persist() end</script>
+            </pf1ad_dialog_primary>
+        </sheetdata>
+    </windowclass>
+    <windowclass name="pf1ad_setting">
+        <sizelimits><minimum height="33" /></sizelimits>
+        <script file="campaign/setting.lua" />
+        <sheetdata>
+            <stringcontrol name="caption"><bounds>0,3,295,26</bounds><font>pf1ad_dialog_label</font><readonly /></stringcontrol>
+            <stringcontrol name="entry">
+                <bounds>305,3,285,26</bounds><font>pf1ad_dialog_input_text</font>
+                <frame name="pf1ad_dialog_input_frame" offset="3,1,3,1" />
+            </stringcontrol>
+            <pf1ad_dialog_button name="option">
+                <bounds>302,2,291,28</bounds><text>Choose</text>
+                <script>function onButtonPress() window.change() end</script>
+            </pf1ad_dialog_button>
+        </sheetdata>
+    </windowclass>
+</root>

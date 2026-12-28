@@ -451,7 +451,7 @@ local function playLinkedAction(ticket)
         complete(ticket)
         return
     end
-    local ok, roll = pcall(PF1AutoDamageRecords.damageRoll, ticket.source, ticket.route)
+    local ok, roll = pcall(PF1AutoDamageRecords.damageRoll, ticket.source, ticket.route, ticket)
     if not ok or not roll then
         ticket.problem = "Damage unavailable"
         tell("The linked damage could not be built. Roll it from the sheet.")
@@ -696,6 +696,10 @@ local function finishAttack(ticket)
         return
     end
     ticket.critical = bCritical
+    if PF1AutoDamagePlayer and ticket.producer and ActorManager.isPC(ticket.source) then
+        local ok, input = pcall(PF1AutoDamagePlayer.entitlement, ticket)
+        if ok then ticket.offense = input else tell("Combat settings unavailable: "..tostring(input)) end
+    end
     sLastAttack = mode() == "ask" and "Hit confirmed. Waiting for the confirmation window." or "Hit confirmed. Running the action link."
     offerLink(ticket)
 end
@@ -925,6 +929,20 @@ local function readCritical(previous, ...)
 end
 
 local function applyModernModifiers(previous, source, target, roll, ...)
+    if enabled() and PF1AutoDamagePlayer and source and ActorManager.isPC(source) and type(roll)=="table" then
+        local kind,id=marker(roll.sDesc)
+        local ticket=kind=="Q" and tAttempts[id]
+        local path
+        if roll.sType=="attack" then
+            path=ticket and ticket.producer or kind=="W" and id
+        elseif roll.sType=="damage" and not kind then
+            path=roll.sPF1ADDamageRecord
+        end
+        if path then
+            local ok,problem=pcall(PF1AutoDamagePlayer.modify,source,target,roll,path,ticket and ticket.step)
+            if not ok then tell("Combat settings unavailable: "..tostring(problem)) end
+        end
+    end
     if type(roll) == "table" and roll.sType == "damage" then
         -- The shared d20 builder uses ActionsManager for modifiers and
         -- ActionAttackCore for the native per-target critical token.

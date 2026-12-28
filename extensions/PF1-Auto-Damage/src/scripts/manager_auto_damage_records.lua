@@ -409,7 +409,7 @@ function attackManager()
     if ActionAttackD20 and type(ActionAttackD20.getRoll) == "function" then return ActionAttackD20 end
 end
 
-function damageRoll(actor, route)
+function damageRoll(actor, route, ticket)
     local manager = damageManager()
     if not manager then return end
     if route.damage then return manager.getRoll(actor, copy(route.damage)) end
@@ -418,6 +418,10 @@ function damageRoll(actor, route)
     if isWeapon(route.path) then
         local _, damage = CharManager.getWeaponDamageRollStructures(node)
         if not damage or not damage.clauses or #damage.clauses == 0 then return end
+        if ticket and (ticket.offense or ticket.row or ticket.step) then
+            damage=copy(damage)
+            PF1AutoDamagePlayer.adjustDamage(ticket,damage)
+        end
         return manager.getRoll(actor, damage)
     end
     if not SpellManager then return end
@@ -433,6 +437,11 @@ function damageRoll(actor, route)
                 break
             end
         end
+    end
+    if ticket and ticket.row then
+        damage=copy(damage)
+        local base=damage.clauses[tonumber(ticket.row.settings.base) or 1]
+        base.modifier=(base.modifier or 0)+ticket.row.modifier
     end
     local roll = manager.getRoll(actor, damage)
     if roll and damage.bSpellDamage and manager == ActionDamage then roll.sType = "spdamage" end
