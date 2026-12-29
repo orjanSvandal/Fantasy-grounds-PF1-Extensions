@@ -487,6 +487,19 @@ local function playLinkedAction(ticket)
     if ticket.critical and criticalManager and criticalManager.clearCritState and bTracksDamage then
         criticalManager.clearCritState(ticket.source, target)
     end
+    -- Only the opening roll knows Geo's decision for this target. Geo owns
+    -- the modifier and applies it before native critical expansion.
+    local opening = ticket.openingRoll
+    if MGAttack and MGAttack.linkDamage and opening and opening.sType == "attack"
+            and opening.sRange ~= "M" and not opening.bSpell then
+        local primary = ticket.row and ticket.row.primary
+            or (route.path and route.path == ticket.producer and PF1AutoDamageRecords.attackPhase(route.path) == "attack")
+            or (route.damage and ticket.component and route.damage == ticket.component.damage)
+        if primary then
+            local ok, err = pcall(MGAttack.linkDamage, ticket.source, target, opening, roll)
+            if not ok and Debug and Debug.console then Debug.console("Auto Damage: Geo damage link", err) end
+        end
+    end
     local launched, err = pcall(ActionsManager.actionDirect, ticket.source, roll.sType, { roll }, { { target } })
     if not launched or err == false then
         ticket.problem = "The native damage action failed. Check chat before rerolling."
@@ -508,6 +521,7 @@ local function nextDamage(parent,index)
     child.chain,child.bSecret,child.bTower=parent.chain,parent.bSecret,parent.bTower
     child.critical=parent.critical and row.critical
     child.row,child.offense=row,parent.offense
+    if index==1 and row.primary then child.openingRoll=parent.openingRoll end
     if parent.cause then
         child.cause=PF1AutoDamageRecords.copy(parent.cause)
         child.cause.damageIndex=index

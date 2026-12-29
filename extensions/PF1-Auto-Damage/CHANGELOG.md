@@ -1,5 +1,9 @@
 # Auto Damage changelog
 
+## 1.8.10
+
+- Pass each target's opening attack to optional Map & Geometry Manager 0.11.0 for Point-Blank Shot on primary weapon damage, including delayed hits, critical hits and Full Attacks. Exclude additional damage rows and riders.
+
 ## 1.8.9
 
 - Build maneuver components from the current weapon action with the native grapple builder. Use the native result for explicit On Hit links and resume the existing queue after resolution.

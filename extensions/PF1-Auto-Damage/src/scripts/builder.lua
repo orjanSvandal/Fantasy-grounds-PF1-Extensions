@@ -142,7 +142,9 @@ local function compileSteps(source,record,selection)
             for _,child in ordered(rows(node,"damageactions")) do
                 local route=resolve(sheet,child,"damage")
                 assert(not PF1AutoDamageRecords.loopAction(route),"Circular damage link")
-                local row={route=route,settings=options(child),modifier=number(child,"modifier",0),
+                -- Keep the base role stable if Haste later omits original-only rows.
+                local row={route=route,primary=#step.damageRows==0 and route.path==path,
+                    settings=options(child),modifier=number(child,"modifier",0),
                     critical=DB.getValue(child,"critical","on")~="off",original=DB.getValue(child,"original","off")=="on"}
                 local times=number(child,"count",1)
                 assert(#step.damageRows+times<=40,"Too many damage rolls")
@@ -163,7 +165,7 @@ local function compileSteps(source,record,selection)
                 local extra=resolve(sheet,node,"damage","extra")
                 assert(PF1AutoDamageRecords.recordKind(DB.findNode(extra.path))=="weapon" and not PF1AutoDamageRecords.loopAction(extra),"Invalid extra damage")
                 step.damageRows={}
-                if route then step.damageRows[1]={route=route,settings={},critical=true,modifier=0} end
+                if route then step.damageRows[1]={route=route,primary=route.path==path,settings={},critical=true,modifier=0} end
                 local row={route=extra,settings={precision="off"},critical=false,original=true,modifier=0}
                 table.insert(step.damageRows,row)
                 desc=desc.." + "..describe(source,step,extra,row)

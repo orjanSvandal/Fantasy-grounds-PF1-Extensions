@@ -105,7 +105,7 @@ After tabletop initialization, use these on the host. Keep returned tables local
 
 ## State Change in 1.6.0
 
-Use Auto Damage 1.8.9 and Trigger & Reaction Manager (TRM) 0.1.16 together on the host. Power Words 2.3.0 is optional. TRM 0.1.7 has State v1 but lacks the observer handoff, deferred final notification and discarded-roll callback. Upgrade both packages for the blocking After path. TRM now includes a State picker and saves conditions on the actor.
+Use Auto Damage 1.8.10 and Trigger & Reaction Manager (TRM) 0.1.16 together on the host. Power Words 2.3.0 is optional. TRM 0.1.7 has State v1 but lacks the observer handoff, deferred final notification and discarded-roll callback. Upgrade both packages for the blocking After path. TRM now includes a State picker and saves conditions on the actor.
 
 ### Producer timing and lifetime
 
@@ -206,7 +206,7 @@ The third argument of the State continuation carries the approved ID or nil. Onl
 
 ## Shared combat mechanics v1
 
-Auto Damage 1.8.9 exports `PF1AutoDamageMechanics.version == 1`. Test for the package and version before use. There is no dependency on Minion. The PC adapter and external callers use the same functions. The provider does not read NPC attack lines, select hands, construct NPC routines or predict tactical outcomes.
+Auto Damage 1.8.10 exports `PF1AutoDamageMechanics.version == 1`. Test for the package and version before use. There is no dependency on Minion. The PC adapter and external callers use the same functions. The provider does not read NPC attack lines, select hands, construct NPC routines or predict tactical outcomes.
 
 | Call | Result |
 | --- | --- |
@@ -268,3 +268,10 @@ The public mechanics and action data signatures are unchanged. The private sheet
 
 - `PF1AutoDamageData.getRollContext(roll)` returns the opaque local ID on a bound roll during native modifier processing after targeting, or nil when unavailable. Read-only, either peer. Do not infer ownership from an actor name or use a client ID as authorization.
 - `PF1AutoDamageData.onContextClosed(id, fn)` returns an idempotent unsubscribe function or nil for an unknown context or invalid callback. Register while live, e.g. inside onResolved. On this peer fn(id, problem) fires once after last release or explicit cancellation. Capture data before closure. It holds no lease and cannot extend lifetime. A nil problem is not proof of a hit. Do not wait through shutdown. Use executeNPCStep completion for its dispatch errors.
+
+
+### Optional Point-Blank Shot handoff (1.8.10)
+
+On the rolling peer (host or client), after building the primary weapon damage roll and before native dispatch, Auto Damage calls `MGAttack.linkDamage(source, target, opening, roll)` when available. The first two arguments are actors. The third is the original attack roll for that target, retained by the ticket through confirmation and delayed acceptance. The last is the outgoing damage roll. Geo 0.11.0 stamps this roll and handles the bonus before critical multiplication. A false result never cancels damage or triggers a fallback search.
+
+Only the corresponding weapon or paired NPC damage qualifies. For ordered damage, put the attacking weapon's base damage first. Extra Damage, repeated rows, replacement weapons and subsequent links receive no handoff. No Geo installation or new saved settings are required.

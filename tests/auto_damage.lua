@@ -303,6 +303,80 @@ do
     checkNote(roll,"PA","+19")
     print("NPC PA, DA, CMB, iterative, Haste, critical and represented modifier annotations passed")
 end
+do
+    -- Simulate the per-target attack stamps, then run Geo's real handoff and
+    -- damage modifier on the rolling peer, including a repeated modifier pass.
+    local prior,rules,modify,opt,open=attacks,Session.RulesetName,ActionsManager.applyModifiers,OptionsManager.getOption,Interface.openWindow
+    attacks,Session.RulesetName={},"PFRPG"
+    local root="extensions/PF1-Map-Geometry-Manager/src/scripts/"
+    local geo=script("MGAttack",root.."attack.lua")
+    geo.MGWeapons=script("GeoWeapons",root.."weapons.lua")
+    geo.MGStartup={usesD20Bindings=function() return true end}
+    geo.OptionsManager={registerOptionData=noop}
+    geo.MGAttackClient={install=noop}
+    local hooks={attack=noop,damage=function() end}
+    geo.ActionsManager={getModHandler=function(k) return hooks[k] end,registerModHandler=function(k,v) hooks[k]=v end}
+    geo.onTabletopInit()
+    local crit,links,link=nil,{},geo.linkDamage
+    if native then
+        crit=setmetatable({UtilityManager={copyDeep=PF1AutoDamageRecords.copy},DiceRollManager={addDamageDice=noop}},{__index=_G})
+        setfenv(assert(loadfile(native.."/CoreRPG/scripts/manager_action_damage_d20.lua")),crit)()
+    end
+    geo.linkDamage=function(s,t,r,dmg)
+        links[#links+1]={s,t,r,dmg}
+        return link(s,t,r,dmg)
+    end
+    ActionsManager.applyModifiers=function(s,t,r,...)
+        if r.sType=="attack" then
+            r.sMGPBSSource,r.sMGPBSTarget=s.id,t.id
+            r.sMGPBSLink=t==b and r.nMod>=0 and "yes" or "no"
+        elseif r.sType=="damage" then
+            hooks.damage(s,t,r)
+            hooks.damage(s,t,r)
+            if crit then crit.applyModCritical35E(s,t,r) end
+        end
+        return modify(s,t,r,...)
+    end
+    local function arrow(mod)
+        local part=step("Bow","R")
+        part.attack.modifier=mod
+        part.damage.range="R"
+        part.damage.clauses={{modifier=4,dmgtype="piercing",mult=3,dice={}}}
+        return part
+    end
+    local function checkArrow(i,t,bonus)
+        assert(#links==i)
+        local p=receive()
+        local r,l=p.roll,links[i]
+        assert(l[1]==a and l[2]==t and l[3]==attacks[i].roll and l[4].sMGPBSLink==r.sMGPBSLink)
+        assert(p.target==t and r.clauses[1].modifier==4+bonus)
+        assert(r.nMod==(4+bonus)*(crit and r.bCritical and 3 or 1))
+        local _,count=r.sDesc:gsub("%[Point%-Blank Shot %+1%]","")
+        assert(count==bonus)
+        return r
+    end
+    local id
+    OptionsManager.getOption=function() return "ask" end
+    Interface.openWindow=function() return {loadHit=function(key) id=key end,close=noop} end
+    b.threat=true
+    assert(ad.executeNPCStep(a,b,arrow(0),false,noop))
+    b.threat=nil
+    assert(ad.executeNPCStep(a,c,arrow(0),false,noop))
+    assert(id and not next(packets) and #attacks==2)
+    ad.answer(id,true)
+    assert(checkArrow(1,b,1).bCritical)
+    ad.answer(id,true)
+    checkArrow(2,c,0)
+    OptionsManager.getOption,Interface.openWindow=opt,open
+    reset()
+    ad.runRoutine(a,{steps={arrow(0),arrow(-5)}})
+    checkArrow(3,b,1)
+    checkArrow(4,b,0)
+    assert(ad.npcReady() and not next(packets))
+    attacks,Session.RulesetName,ActionsManager.applyModifiers=prior,rules,modify
+    MGAttack,GeoWeapons,c.wounds,c.hptemp,c.nonlethal=nil,nil,nil,nil,nil
+    print("Geo delayed target-specific Point-Blank Shot, confirmed critical and iterative attacks passed")
+end
 add("attack","before","attack")
 add("before","before")
 add("after","after")
@@ -958,6 +1032,20 @@ do
         end
         return event,x
     end
+    do
+        local calls,opening=0,ActionAttack.getRoll(a,PF1AutoDamageRecords.weaponAttack(crossbow,1))
+        MGAttack={linkDamage=function(s,t,r,dmg)
+            if s==a and t==b and r==opening and dmg.sType=="damage" then calls=calls+1 end
+        end}
+        crossbow.pf1ad_damage_link=""
+        ActionsManager.actionDirect(a,"attack",{opening},{{b}})
+        assert(calls==1 and #packets==1)
+        receive()
+        decline()
+        crossbow.pf1ad_damage_link="off"
+        MGAttack=nil
+        reset()
+    end
     -- A real unrelated attack resolves first, without a damage link.
     ActionsManager.actionDirect(a,"attack",{ActionAttack.getRoll(a,PF1AutoDamageRecords.weaponAttack(crossbow,1))},{{b}})
     local count=#attacks
@@ -1256,12 +1344,17 @@ do
         builder.grant(a,plan)
         haste=true
         assert(#plan==2)
+        local links={}
+        MGAttack={linkDamage=function(s,t,r,dmg) links[#links+1]={s,t,r,dmg} end}
         local function launch()
+            local before=#links
             reset()
             b.threat=true
             assert(ad.runBuilder(a,routine))
             b.threat=nil
             assert(#packets==1 and packets[1].roll.bCritical)
+            local l=links[#links]
+            assert(#links==before+1 and l[1]==a and l[2]==b and l[3]==attacks[#attacks].roll and l[4].bCritical)
             assert(attacks[#attacks].roll.nMod==-9)
             local clauses=packets[1].roll.clauses
             assert(clauses[1].modifier==(routine.compact and 6 or 7) and clauses[2].mult==1)
@@ -1273,6 +1366,7 @@ do
             assert(#packets[1].roll.clauses==1 and packets[1].roll.clauses[1].modifier==6)
             receive()
             local h2=st.history(current("state","after"))
+            assert(#links==before+1) -- same weapon, second arrow
             assert(h2.context.damageIndex==2 and h2.context.attackRoll==h.context.attackRoll)
             assert(h2.context.damageRoll~=h.context.damageRoll and h2.key~=h.key and not next(packets))
         end
@@ -1280,6 +1374,7 @@ do
         decline()
         assert(#packets==1 and attacks[#attacks].roll.nMod==-4)
         receive()
+        assert(links[#links][3]==attacks[#attacks].roll)
         assert(st.history(current("state","after")).context.grant=="haste")
         decline()
         assert(not next(packets) and ad.npcReady())
@@ -1333,6 +1428,13 @@ do
             print("Single iterative with live weapon, ability, DA, Haste modifier and two ordered damage rolls passed")
         end
         crossbow.pf1ad_damage_link="off"
+        reset()
+        local before=#links
+        assert(ad.runBuilder(a,routine,nil,builder.bonuses(a,routine)[1].selection))
+        assert(#links==before and #packets==1) -- extra alone never becomes base
+        receive()
+        decline()
+        MGAttack=nil
         EffectManager=oldQ
         Session.RulesetName="3.5E"
         PF1MapGeometry=nil
