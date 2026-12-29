@@ -1,7 +1,7 @@
 -- Only native non-expiring queries. The live attack and defense handlers
 -- also consume effects, so they must never run as a planning probe.
-local function context(other,range)
-    local filter=ActionCore and ActionCore.buildEffectFilter and ActionCore.buildEffectFilter({sRange=range})
+local function context(other,range,opportunity)
+    local filter=ActionCore and ActionCore.buildEffectFilter and ActionCore.buildEffectFilter({sRange=range,bOpportunity=opportunity})
         or {range=="R" and "ranged" or "melee","weapon"}
     return {rTarget=other,tFilter=filter,bIgnoreExpire=true}
 end
@@ -46,7 +46,7 @@ local function read(cache,n,t,range)
     end
     local src,dst=n.native,t.native
     if not hasEffects(cache,src) and not hasEffects(cache,dst) then return v end
-    local a,b=context(dst,range),context(src,range)
+    local a,b=context(dst,range,cache.opportunity),context(src,range,cache.opportunity)
     local function condition(actor,name,opt)
         return q.hasCondition(actor,name,opt)
     end
@@ -81,7 +81,7 @@ local function read(cache,n,t,range)
     v.denied=stunned or blind or condition(dst,"Pinned",b) or condition(dst,"Running",b)
         or condition(dst,"Climbing",b) or has("@CA") or q.hasTextOrTag(src,"CA",a)
         or (not uncanny and (unseen or condition(dst,"Flat-Footed",b) or condition(dst,"Flatfooted",b)))
-    local adjustment=(stunned and -2 or 0)+(blind and -2 or 0)
+    local adjustment=(stunned and -2 or 0)+(blind and -2 or 0)+(condition(dst,"Pinned",b) and -4 or 0)
     if condition(dst,"Prone",b) then adjustment=adjustment+(range=="M" and -4 or 4) end
     local ac=q.getBonusData(dst,"AC",b)
     local existing=t.armor or {}
@@ -93,7 +93,7 @@ local function read(cache,n,t,range)
     v.flatAC=armor(ac,existing,false,true)+adjustment
     v.touchAC=armor(ac,existing,true,v.denied)+adjustment
     v.cover=has("SCOVER") and 8 or has("COVER") and 4 or has("PCOVER") and 2 or 0
-    v.conceal=math.min(1,math.max(t.manualConceal or 0,(q.getMaxMod(dst,"VCONC",b) or 0)/100,
+    v.conceal=math.min(1,math.max(t.conceal or 0,(q.getMaxMod(dst,"VCONC",b) or 0)/100,
         (q.getMaxMod(src,"@VCONC",a) or 0)/100,
         (has("TCONC") or condition(dst,"Invisible",b) or condition(src,"Blinded",a) or has("Displacement")) and .5
         or (has("CONC") or has("Blur")) and .2 or 0))
@@ -151,7 +151,10 @@ end
 function snapshot(cache,n,t,profile)
     cache.effects=cache.effects or {}
     local range=profile.type=="ranged" and "R" or "M"
-    local key=t.id.."/"..range
-    if not cache.effects[key] then cache.effects[key]=read(cache,n,t,range) end
+    local key=(n.id or "").."/"..t.id.."/"..range..(cache.opportunity and "/aoo" or "")
+    if not cache.effects[key] then
+        cache.effects[key]=read(cache,n,t,range)
+        cache.effects[key].opportunity=cache.opportunity
+    end
     return cache.effects[key]
 end

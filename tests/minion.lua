@@ -10,6 +10,7 @@ for _,package in ipairs({"Map-Geometry-Manager","Minion-Combat-Manager"}) do
     local xml=assert(io.open(dir.."extension.xml")):read("*a")
     for name,path in xml:gmatch('<script name="(.-)" file="(.-)"') do load(name,dir..path) end
 end
+load("PF1AutoDamageMechanics","extensions/PF1-Auto-Damage/src/scripts/mechanics.lua")
 load("PF1AutoDamageRecords","extensions/PF1-Auto-Damage/src/scripts/manager_auto_damage_records.lua")
 Session={IsHost=true}
 DataCommon={isPFRPG=function() return true end}
@@ -58,6 +59,8 @@ MCMUI.select=function(e) selected=e end
 MCMUI.closeExecution=function() state=nil; selected=nil end
 MCMUI.status=function(e) state=e.stage end
 PF1TR={version=1,api={pending=function() return pending end,subscribe=function(_,fn) listener=fn end}}
+MCMModifiers.ready=function() return true end -- this harness replaces the native actions layer
+PF1AutoDamageData={isActive=function() return false end,getRollContext=function() end,onContextClosed=function() end,actorId=function(a) return a.id end}
 PF1AutoDamage={npcReady=function() return true end,awaitingChoice=function() return manual end,
     executeNPCStep=function(source,target,step,full,callback)
         attacks[#attacks+1]={source=source,target=target,step=step,full=full,done=callback}
@@ -364,7 +367,14 @@ ActorManager.getCreatureNode=ActorManager.resolveActor
 ActorManager.getCTNodeName=DB.getPath
 ActorManager.getDisplayName=DB.getPath
 CombatManager.isCTHidden=function() return false end
+local postTargeting,isolated=nil,0
+GameManager={addEventFunction=function(name,fn) if name=="onActionPostTargeting" then postTargeting=fn end end}
+ModifierManager={getRawKey=function() return true end,getKey=function() error("manual key consumed") end}
 ActionsManager={
+    applyModifiers=function(_,_,r,skip)
+        assert(skip and not ModifierManager.getKey("DEF_CONC"),"Manual modifier leaked into "..r.sType)
+        isolated=isolated+1
+    end,
     getResultHandler=function(k) return handlers[k] end,
     registerResultHandler=function(k,f) handlers[k]=f end,
     resolveAction=function(s,t,r) handlers[r.sType](s,t,r) end,
@@ -373,6 +383,8 @@ ActionsManager={
     end,
     actionDirect=function(s,kind,r,t)
         assert(#r==1 and #t==1 and #t[1]==1 and t[1][1].friendfoe=="friend")
+        postTargeting(s,t,r)
+        ActionsManager.applyModifiers(s,t[1][1],r[1])
         ActionsManager.roll(s,t[1],r[1])
     end
 }
@@ -380,6 +392,7 @@ ActionAttack={getRoll=function(_,a) return {sType="attack",sDesc=a.label,nTotal=
 ActionDamageD20={getRoll=function() return {sType="damage",sDesc="Axe",nTotal=5,aDice={{type="d8",result=5}}} end}
 ActionHealthD20={apply=function() hp=hp+1 end}
 PF1AutoDamage.onTabletopInit()
+MCMModifiers.onTabletopInit()
 assert(PF1AutoDamage.npcReady())
 for _,mode in ipairs({"auto","semi"}) do
     turn("pc")
@@ -409,3 +422,6 @@ for _,mode in ipairs({"auto","semi"}) do
     assert(#rolls==0 and #errors==0,errors[1])
     print("Five "..mode.." turns waited for five Auto Damage applications")
 end
+
+assert(isolated==22 and not MCMModifiers.busy() and ModifierManager.getRawKey("DEF_CONC"))
+print("Auto Damage provider bound all 22 isolated rolls through final closure")

@@ -31,6 +31,8 @@ ActionsManager={outputResult=noop,createActionMessage=function() return {} end,
     registerResultHandler=function(k,fn) handlers[k]=fn end,getResultHandler=function(k) return handlers[k] end,
     actionDirect=function(n,k,batch,dest)
         local roll=batch[1]
+        assert(roll.sPF1SkillScope)
+        ActionsManager.applyModifiers(n,target,roll)
         assert(roll.nMod==12 and dest[1][1]==target)
         roll.nTotal=roll.nMod+5
         handlers[k](n,target,roll)
@@ -46,14 +48,37 @@ MCMTurn={traceAcro=function() return false end}
 MCMActor={opponent=function() return true end}
 MCMEffects=load("extensions/PF1-Minion-Combat-Manager/src/scripts/effects.lua")
 MCMStats=load("extensions/PF1-Minion-Combat-Manager/src/scripts/stats.lua")
+MCMModifiers=load("extensions/PF1-Minion-Combat-Manager/src/scripts/modifiers.lua")
+local closeSkill
+PF1AutoDamageData={actorId=path,getRollContext=function() return "skill" end,
+    onContextClosed=function(_,cb) closeSkill=cb end}
+ModifierManager={getKey=function() return true end,getRawKey=function() return true end}
+ActionsManager.applyModifiers=function(_,_,r,skip)
+    if r.sPF1SkillScope then
+        assert(skip and not ModifierManager.getKey("DEF_CONC"))
+    else
+        assert(not skip and ModifierManager.getKey("DEF_CONC"))
+    end
+end
+MCMModifiers.onTabletopInit()
 local acro=load("extensions/PF1-Minion-Combat-Manager/src/scripts/acrobatics.lua")
 local plan={slow=true,npc={native=source,acrobatics=12},byID={[target]={cmd=15}}}
 local route={transitions={{index=1,terrain=1,cost=5,mcmThreats={{key="guard",id=target,target=target}}}}}
 for _,budget in ipairs({10,5}) do
     local checks,fast,cost=acro.requirements(plan,{cost=5,options={budget=budget}},route)
     assert(cost==budget and fast==(budget==5))
-    local verdict
+    local verdict,fire
+    if fast then Timer={start=function(_,fn) fire=fn; return true end} end
     acro.dispatch(plan.npc,checks[1],function(r) assert(not verdict); verdict=r end)
+    if fast then
+        assert(fire and not verdict)
+        ActionsManager.applyModifiers(source,target,{sType="skill"})
+        fire()
+        Timer=nil
+    end
+    assert(not verdict)
+    closeSkill(); closeSkill()
+    assert(ModifierManager.getKey("DEF_CONC"))
     assert(verdict.status=="resolved",verdict.message)
     assert(verdict.total==17 and verdict.dc==checks[1].dc and verdict.dc==(fast and 25 or 15))
     assert(verdict.success==not fast)

@@ -2,7 +2,7 @@
 -- (or the damage application receipt) arrives. No inference from elapsed time.
 function available()
     local d=PF1AutoDamageData
-    return d and d.actorId and d.getValue and d.onResolved and d.offResolved and
+    return d and d.actorId and d.getValue and d.onResolved and d.offResolved and d.onContextClosed and
         ActionsManager and ActionsManager.actionDirect and ActionAttack and ActionAttack.getGrappleRoll
         and EffectManager and EffectManager.addEffectByTable
 end
@@ -25,19 +25,23 @@ function held(n,t)
         DB.findNode(field(n.id,"grip")) and DB.findNode(field(n.id,"held"))
 end
 
-local function remove(actor,path)
+local function remove(actor,path,source,label)
     local node=path~="" and DB.findNode(path)
-    if node then EffectManager.removeEffectByNode(actor.native,node) end
+    if not node or DB.getValue(node,"label","")~=label then return end
+    if DB.getValue(node,"source_name",source)~=source then return end
+    for _,record in ipairs(DB.getChildList(DB.findNode(actor.id),"effects")) do
+        if DB.getPath(record)==path then return EffectManager.removeEffectByNode(actor.native,node) end
+    end
 end
 
 function release(n)
     local target=field(n.id,"holding")
     if target=="" then return end
-    remove(n,field(n.id,"grip"))
+    remove(n,field(n.id,"grip"),n.id,"Grappled")
     if DB.findNode(target) then
-        local t={native=ActorManager.resolveActor(target)}
-        remove(t,field(n.id,"held"))
-        remove(t,field(n.id,"pin"))
+        local t={id=target,native=ActorManager.resolveActor(target)}
+        remove(t,field(n.id,"held"),n.id,"Grappled")
+        remove(t,field(n.id,"pin"),n.id,"Pinned")
     end
     for _,k in ipairs({"grip","held","pin","holding"}) do set(n.id,k) end
 end
@@ -87,18 +91,30 @@ local function native(e,n,t,roll,callback)
         if not won and result~="miss" and result~="failure" and result~="fumble" then
             return callback({status="error",message="Uncertain native result "..result})
         end
-        callback({status="resolved",success=won,total=read("TOTAL"),dc=roll.nDefenseVal})
+        -- Capture the target verdict before data expiry. A child or reaction
+        -- may still own the context after onResolved.
+        local receipt={status="resolved",success=won,total=read("TOTAL"),dc=roll.nDefenseVal}
+        local waiting=true
+        local unsubscribe=d.onContextClosed(id,function(closed,problem)
+            if not waiting or closed~=id then return end
+            waiting=false
+            callback(problem and {status="error",message=problem} or receipt)
+        end)
+        if waiting then
+            if not unsubscribe then return callback({status="error",message="Native context unavailable"}) end
+            e.cancelCheck=function() waiting=false; unsubscribe() end
+        end
     end
     assert(d.onResolved(receive),"Action data unavailable")
     e.cancelCheck=stop
-    ActionsManager.actionDirect(n.native,roll.sType,{roll},{{t.native}})
+    MCMModifiers.call(n.native,roll.sType,ActionsManager.actionDirect,n.native,roll.sType,{roll},{{t.native}})
 end
 
 function dispatch(e,n,t,m,callback)
     if m.kind=="Feint" then
         assert(MCMSpecial.feintDC(t)==m.dc and MCMSpecial.feintModifier(t)==m.modifier and n.bluff,"Feint data changed")
         local done=false
-        local stop=PF1SkillChecks.execute({source=n.native,target=t.native,skill="Bluff",dc=m.dc,
+        local stop=MCMModifiers.skill({source=n.native,target=t.native,skill="Bluff",dc=m.dc,
             modifier=m.modifier,opposed=false},function(result)
             if not done then done=true; callback(result) end
         end)
@@ -114,7 +130,9 @@ function dispatch(e,n,t,m,callback)
     local fx=MCMEffects.snapshot({},n,t,{type="melee"})
     -- Geo 0.10.3's automatic modifier hook explicitly handles sType
     -- "attack" only. Native CMB uses "grapple".
-    local mod=base+(s[m.slot].flank and not fx.noFlank and 2 or 0)-math.max(0,s[m.slot].cover-fx.cover)
+    MCMFeats.activate(n,e.action)
+    local delta=MCMFeats.maneuver(n,t,fx,e.action.feat,e.action.activated)
+    local mod=base+delta+(s[m.slot].flank and not fx.noFlank and 2 or 0)-math.max(0,s[m.slot].cover-fx.cover)
     -- The ruleset reads the generic CT/sheet CMD, not printed exceptions.
     mod=mod+(t.nativeCMD or t.cmd)-m.baseDC
     local roll=ActionAttack.getGrappleRoll(n.native,{modifier=mod,stat=stat,range="M",label=m.kind})
@@ -153,6 +171,9 @@ function apply(e,n,t,m,result,callback)
     elseif m.kind=="Damage" then
         local ref=MCMPlan.recheck(n,a)
         local dmg=ref.steps[1].damage
+        local fx=MCMEffects.snapshot({},n,t,ref.profiles[1])
+        local adjustment=MCMFeats.evaluate(n,ref,1,t,{},fx,a.feat,true,a.activated).damage.modifier
+        dmg.clauses[1].modifier=(dmg.clauses[1].modifier or 0)+adjustment
         dmg.label=dmg.label or ref.label
         return native(e,n,t,ActionDamageD20.getRoll(n.native,dmg),callback)
     end

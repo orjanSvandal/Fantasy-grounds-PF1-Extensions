@@ -60,7 +60,7 @@ local function ranged(npc,attack,line)
         npc.weapons[key]=w
     end
     -- An explicit increment with no documented maximum proves only one band.
-    return {name=w.name,category=w.kind,type="ranged",increment=w.increment,
+    return {name=w.name,category=w.kind,firearm=w.firearm,type="ranged",increment=w.increment,
         increments=w.increments or 1,maxRange=w.maxRange or w.increment,provokes=true,
         weapon=input,weaponKey=key}
 end
@@ -102,16 +102,60 @@ function classify(npc,attack,line)
         type="melee",min=lo,max=hi,provokes=w.provokes or false}
 end
 
+-- Parser alternatives can share the same native damage table.
+-- Each slot owns a detached copy including all nested clauses and dice.
+local function copy(v)
+    if type(v)~="table" then return v end
+    local result={}
+    for k,x in pairs(v) do result[k]=copy(x) end
+    return result
+end
+
+function sequence(n,ref)
+    ref.originalCount=#ref.steps
+    if not ref.full then return end
+    if not n.grants then
+        local api=PF1AutoDamageMechanics
+        local facts=api.snapshot(n.native,nil,{mode="melee"})
+        n.grants=assert(api.evaluateRoutine({ruleset="PFRPG",facts=facts,routine={full=true}})).grants
+    end
+    if not n.grants[1] then return end
+    -- Keep annotations on mutually exclusive alternatives separate.
+    local line=ref.line:lower()
+    local label=line:find("%sor%s") and (ref.label or ""):lower() or line
+    if label:find("%f[%a]haste%f[%A]") then ref.printedHaste=true; return end
+    local first=ref.steps[1].attack
+    for index,step in ipairs(ref.steps) do
+        if step.attack.haste or step.grant=="haste" then ref.printedHaste=true; return end
+        if index>1 and first.label==step.attack.label and first.modifier==step.attack.modifier then
+            ref.uncertainHaste=true
+        end
+    end
+    for _,grant in ipairs(n.grants) do
+        if grant.key=="haste" and grant.count==1 then
+            local i=ref.originalCount+1
+            ref.steps[i]=copy(ref.steps[1])
+            ref.steps[i].grant="haste"
+            ref.profiles[i]=copy(ref.profiles[1])
+            ref.profiles[i].id=ref.key.."."..i
+            ref.haste=i
+            return
+        end
+    end
+end
+
 -- Geometry accepts one search profile per objective. Intersect the bands
 -- here, then check every distinct native component at the returned footprint.
 function routine(npc,choice,line,key)
-    local ref={key=key,line=line,label=choice.label,steps=choice.steps,profiles={},melee=true}
+    local ref={key=key,line=line,label=choice.label,steps={},profiles={},melee=true}
     local lo,hi=0,math.huge
     local anchor
     for i,step in ipairs(choice.steps) do
         local p,why=classify(npc,step.attack,line)
         if not p then return nil,why end
         p.id=key.."."..i
+        ref.steps[i]=copy(step)
+        ref.steps[i].original=i
         ref.profiles[i]=p
         if p.type=="ranged" then
             ref.melee=false
@@ -123,9 +167,39 @@ function routine(npc,choice,line,key)
         end
         if not anchor or p.type=="melee" then anchor=p end
     end
-    if not anchor or hi<lo then return nil,"incompatible component reach" end
+    if not anchor then return nil,"missing attack" end
+    if hi<lo then ref.incompatible=true end
     ref.profile={id=key,type=anchor.type,min=lo,max=hi,increment=anchor.increment,increments=anchor.increments,
         maxRange=hi,provokes=not ref.melee or anchor.provokes}
     ref.max=hi
     return ref
+end
+
+-- A reach weapon can have a dead zone where a body-reach maneuver is
+-- legal. Request a second Geo profile only if substituting changes legality.
+function substitutions(n,ref,out)
+    local reach=n.baseReach
+    if not reach or reach<=0 then return end
+    for slot,p in ipairs(ref.profiles) do
+        if p.type=="melee" and not ref.steps[slot].grant and
+            (p.min>0 or p.max<reach or n.state and n.state.bound and
+                (ref.steps[slot].attack.twohanded or MCMFeats.multiplier(ref,slot)==3)) then
+            local lo,hi=0,reach
+            for i,v in ipairs(ref.profiles) do
+                if i~=slot then
+                    lo=math.max(lo,v.min or 0)
+                    hi=math.min(hi,v.max or v.maxRange)
+                end
+            end
+            if lo<=hi then
+                local r=copy(ref)
+                r.key=ref.key.."/body/"..slot
+                r.onlySlot=slot
+                r.profiles[slot]={type="melee",name="unarmed strike",min=0,max=reach,id=r.key}
+                r.profile={type="melee",min=lo,max=hi,id=r.key}
+                r.max=hi
+                out[#out+1]=r
+            end
+        end
+    end
 end

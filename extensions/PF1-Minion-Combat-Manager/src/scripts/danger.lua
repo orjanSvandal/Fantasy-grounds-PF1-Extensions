@@ -80,6 +80,7 @@ function profile(plan,t,link,defender)
     local key=t.id.."/"..defender.id.."/"..(link or "")
     plan.threats=plan.threats or {}
     if plan.threats[key] then return plan.threats[key] end
+    local ctx={opportunity=true}
     local best,match
     local path=link and link:match("^attack:(.+)")
     for _,ref in ipairs(routines(t)) do
@@ -88,7 +89,7 @@ function profile(plan,t,link,defender)
             for i,p in ipairs(ref.profiles) do
                 if p.type=="melee" then
                     local one={key=ref.key.."/"..i,line=ref.line,steps={ref.steps[i]},profiles={p}}
-                    local ok,out=pcall(MCMStats.evaluate,{},t,one,defender,{},false)
+                    local ok,out=pcall(MCMStats.evaluate,ctx,t,one,defender,{},false)
                     if ok and not out.unknown then
                         if not best or out.expected>best.expected then best=out end
                         if exact then match=out; break end

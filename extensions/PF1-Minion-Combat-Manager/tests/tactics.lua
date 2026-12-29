@@ -14,6 +14,7 @@ for _,package in ipairs({"Map-Geometry-Manager","Minion-Combat-Manager"}) do
     for name,path in f:read("*a"):gmatch('<script name="(.-)" file="(.-)"') do loadScript(name,dir..path) end
     f:close()
 end
+loadScript("PF1AutoDamageMechanics","extensions/PF1-Auto-Damage/src/scripts/mechanics.lua")
 loadScript("PF1AutoDamageRecords","extensions/PF1-Auto-Damage/src/scripts/manager_auto_damage_records.lua")
 local function approx(a,b) assert(math.abs(a-b)<1e-8,tostring(a).." vs "..tostring(b)) end
 Session={IsHost=true}
@@ -176,7 +177,7 @@ local function begin()
     before=nil
 end
 local verdict,wait
-PF1SkillChecks={apiVersion=1,execute=function(req,callback)
+PF1SkillChecks={apiVersion=1,rollScopeVersion=1,execute=function(req,callback)
     assert(req.source==mover and req.skill=="Acrobatics" and req.defense=="CMD" and req.opposed==false)
     assert(req.defenseModifier==#calls*2 and req.modifier==0)
     calls[#calls+1]={request=req,callback=callback}
@@ -191,6 +192,8 @@ PF1TR={version=1,api={pending=function() return pending end,subscribe=function(_
         local id=next(event.candidates)
         return {{id=id,owner=id,costs={aoo=1}}}
     end}}
+MCMModifiers.ready=function() return true end -- this harness replaces the native actions layer
+PF1AutoDamageData={isActive=function() return false end,getRollContext=function() end,onContextClosed=function() end,actorId=function(a) return a.id end}
 PF1AutoDamage={npcReady=function() return true end,awaitingChoice=function() return false end,
     executeNPCStep=function(source,victim,step,full,done)
         assert(source==mover and victim==target and not full)
@@ -535,7 +538,7 @@ mover.feats,mover.babgrp="Power Attack, Deadly Aim","+8/+12"
 mover.attacks={{id="a",value="greataxe or longbow"},{id="b",value="claws"}}
 mover.specialattacks=""
 local attacker=MCMActor.read("m")
-assert(attacker.power==3)
+assert(attacker.bab==8)
 local axe,bow,claws=unpack(attacker.attacks)
 local function best(r,ac,template)
     local settings=templates.get(template or "Standard Melee")
@@ -553,7 +556,7 @@ claws.steps[2].attack.secondary=true
 assert(MCMFeats.multiplier(claws,2)==1)
 claws.steps[1].damage.statmult=1.5
 assert(MCMFeats.multiplier(claws,1)==3)
-local mixed={feat=MCMFeats.alternatives(attacker,claws)[2],power=3}
+local mixed={feat=MCMFeats.alternatives(attacker,claws)[2],bab=8}
 assert(#writes==0)
 MCMFeats.apply(attacker,mixed,claws,1)
 assert(writes[1].sName=="Power Attack; ATK: -3 melee; DMG: 3 melee")
@@ -741,7 +744,10 @@ if root then
     local parsed=MCMActor.read("m")
     assert(#parsed.attacks==4 and parsed.attacks[1].profile.max==10 and parsed.attacks[2].profile.increment==110)
     assert(parsed.attacks[4].full and #parsed.attacks[4].steps==2 and not parsed.attacks[4].melee)
+    local debug=MCMTurn.debugEnabled
+    MCMTurn.debugEnabled=function() return true end
     local estimates=MCMPlan.generate(parsed,{id=22,auto=false},templates.get("Ranged")).estimates
+    MCMTurn.debugEnabled=debug
     for _,r in ipairs(parsed.attacks) do
         local stats=estimates["victim/"..r.key]
         assert(not stats.normal.unknown and stats.normal.expected>0 and stats.denied.sneak)

@@ -89,7 +89,8 @@ local function effects(node)
             local ids={}
             for _,target in ipairs(DB.getChildList(v,"targets")) do ids[#ids+1]=DB.getValue(target,"noderef","") end
             table.sort(ids)
-            signature[#signature+1]=list[#list].."@"..table.concat(ids,",")
+            signature[#signature+1]=table.concat({list[#list],table.concat(ids,","),DB.getValue(v,"duration",0),
+                DB.getValue(v,"source_name",""),DB.getValue(v,"apply","")},"@")
         end
     end
     table.sort(list)
@@ -161,17 +162,16 @@ function target(id,actor)
     t.noFlank=ability("Improved Uncanny Dodge") or props:find("cannot be flanked")
     t.noPrecision=props:find("immune:%s*precision") or props:find("immune to precision") or props:find("ooze") or props:find("swarm")
     t.noCrit=props:find("immune:%s*critical") or props:find("immune to critical") or props:find("ooze") or props:find("swarm")
-    local key=ModifierManager and ModifierManager.getKey
-    t.manualConceal=key and (key("DEF_TCONC") and .5 or key("DEF_CONC") and .2) or 0
     if nativeQueries then
         t.armor=ActorManager35E and ActorManager35E.getArmorComps and ActorManager35E.getArmorComps(native)
         t.denied=false
     elseif fx:find("tconc") or fx:find("invisible") or fx:find("displacement") or
-        (actor and actor.effects:find("blinded")) or (key and key("DEF_TCONC")) then t.conceal=.5
-    elseif fx:find("conceal") or fx:find("%f[%a]conc%f[%A]") or fx:find("blur") or
-        (key and key("DEF_CONC")) then t.conceal=.2 end
-    for chance in (fx.." "..(actor and actor.effects or "")):gmatch("vconc:%s*(%d+)") do
-        t.conceal=math.min(1,math.max(t.conceal,tonumber(chance)/100))
+        (actor and actor.effects:find("blinded")) then t.conceal=.5
+    elseif fx:find("conceal") or fx:find("%f[%a]conc%f[%A]") or fx:find("blur") then t.conceal=.2 end
+    if not nativeQueries then
+        for chance in (fx.." "..(actor and actor.effects or "")):gmatch("vconc:%s*(%d+)") do
+            t.conceal=math.min(1,math.max(t.conceal,tonumber(chance)/100))
+        end
     end
     if props:find("elemental") or props:find("incorporeal") then
         t.noPrecision,t.noCrit,t.partial=true,true,true
@@ -240,6 +240,7 @@ function target(id,actor)
 end
 
 local function entries(npc,node)
+    npc.substitutions={}
     local rows=DB.getChildList(node,"attacks")
     table.sort(rows,function(a,b) return DB.getPath(a)<DB.getPath(b) end)
     for i,row in ipairs(rows) do
@@ -252,9 +253,11 @@ local function entries(npc,node)
                 npc.entries[#npc.entries+1]={line=line,key=key,problem=why}
                 if ref and (full or #choice.steps==1) then
                     ref.full=full
+                    MCMWeapons.sequence(npc,ref)
                     if ref.hasMelee then npc.melee=true end
                     if not ref.melee then npc.ranged=true end
-                    npc.attacks[#npc.attacks+1]=ref
+                    if npc.state then MCMWeapons.substitutions(npc,ref,npc.substitutions) end
+                    if not ref.incompatible then npc.attacks[#npc.attacks+1]=ref end
                 end
             end
         end
@@ -359,7 +362,7 @@ function read(id)
     if count and tonumber(count)>0 and tonumber(count)<=50 and tonumber(sides)<=100 and tonumber(sides)>1 then
         npc.sneak={count=tonumber(count),sides=tonumber(sides)}
     end
-    MCMFeats.inspect(npc,field(node,"babgrp"),field(node,"feats"))
+    MCMFeats.inspect(npc,field(node,"feats"))
     MCMCMB.inspect(npc,printed)
     local _,limited=incapacitated(node)
     npc.disabled=limited
@@ -395,8 +398,9 @@ function routines(t)
                     steps[j]={attack=a,damage=dmg}
                 end
                 local ref=MCMWeapons.routine(src,{steps=steps,label=atk.label},atk.label,DB.getPath(w))
-                if ref then
+                if ref and not ref.incompatible then
                     ref.full=count>1
+                    MCMWeapons.sequence(src,ref)
                     ref.weaponPath=DB.getPath(w)
                     local _,link=DB.getValue(w,"shortcut","","")
                     local item=link and link~="" and DB.findNode(link)

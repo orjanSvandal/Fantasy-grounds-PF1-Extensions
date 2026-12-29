@@ -12,6 +12,8 @@ for name,path in pairs({StringManager="string",SetManager="set",UtilityManager="
     load(name,root.."/CoreRPG/scripts/manager_"..path)
 end
 local dir="extensions/PF1-Minion-Combat-Manager/src/scripts/"
+load("MCMFeats",dir.."feats")
+load("PF1AutoDamageMechanics","extensions/PF1-Auto-Damage/src/scripts/mechanics")
 load("MCMStats",dir.."stats")
 load("MCMEffects",dir.."effects")
 local function forbidden() error("unsafe operation during prediction") end
@@ -48,6 +50,46 @@ local ref={key="dagger",line="dagger",profiles={{type="melee"}},steps={{
     attack={modifier=4},damage={clauses={{dice={"d6"},modifier=2,mult=2}}}}}}
 local function estimate(s,ctx) return MCMStats.compare(ctx or {},n,ref,t,s or {}) end
 local base=estimate()
+do
+    local ctx={}
+    local function target(id,hp,dr)
+        return MCMStats.compare(ctx,n,ref,{id=id,native=dst,ac=t.ac,hp=hp,dr=dr},{})
+    end
+    local first,second=target("one",1),target("two",100)
+    assert(first.components[1]==second.components[1] and first.kill>second.kill)
+    assert(first.expected==second.expected and first.effective<second.effective)
+    assert(target("mitigated",100,50).expected==0 and first.expected>0)
+end
+do
+    local saved=ModifierManager
+    ModifierManager={getKey=forbidden,getRawKey=function(k) return k=="DEF_CONC" or k=="DEF_TCONC" end}
+    assert(PF1AutoDamageMechanics.snapshot(src,dst,{mode="melee",precision=true}).conceal==.5)
+    assert(estimate({flank=true}).sneak and estimate().expected==base.expected)
+    ModifierManager=saved
+    n.bab=8
+    for _,v in ipairs({{"melee","Power Attack",1,3},{"ranged","Deadly Aim",2,6}}) do
+        local mode,name,scale,damage=unpack(v)
+        ref.profiles[1].type=mode
+        ref.steps[1].attack.offhand=scale==1
+        local choice={[mode]=scale,key=name}
+        local expected=MCMStats.compare({},n,ref,t,{distance=20},choice)
+        src.list={effect(name.."; ATK: -3 "..mode.."; DMG: "..damage.." "..mode)}
+        local active=MCMStats.compare({},n,ref,t,{distance=20})
+        assert(math.abs(expected.expected-active.expected)<.0001,name.." duplicated or missing")
+        local fx=MCMEffects.snapshot({},n,t,ref.profiles[1])
+        local result=MCMFeats.evaluate(n,ref,1,t,{},fx,choice)
+        assert(result.attack.modifier==0 and result.damage.modifier==0,name.." incremental adjustment")
+        src.list={}
+    end
+    ref.profiles[1].type="melee"
+    ref.steps[1].attack.offhand=nil
+    src.list={effect("Haste; ATK: 1")}
+    local h=estimate()
+    src.list={effect("Haste")}
+    assert(h.components[1].hit==estimate().components[1].hit and h.components[1].hit>base.components[1].hit)
+    src.list={}
+    print("Manual keys ignored, active PA, DA and Haste incremental parity passed")
+end
 assert(estimate({cover=4}).components[1].hit<base.components[1].hit)
 assert(estimate({flank=true}).sneak and not base.sneak)
 src.list={effect("DMG: 100")}
@@ -163,6 +205,10 @@ do
     test(1,2,"weapon finesse, improved dirty trick","DEX: 4; ATK: 3; CMB: -2",13,"dexterity")
     test(0,-1,"","STR: 4; ATK: -3; CMB: 2",4,"strength")
     test(-2,-2,"weapon finesse","DEX: -2; ATK: -1; CMB: -1",1,"dexterity")
+    test(0,0,"","ATK: -1",3,"strength")
+    test(0,0,"","CMB: -1",3,"strength")
+    test(0,0,"","ATK: -1; CMB: -1",2,"strength")
+    test(0,0,"","Power Attack; ATK: -2 melee; DMG: 4 melee; CMB: -1",1,"strength")
     test(0,0,"weapon finesse","STR: 6; ATK: 2; CMB: 2",11,"strength")
     src.list={effect("ATK: 100; CMB: 100; SKILL: 3 bluff")}
     local mod=MCMEffects.skill(n,"bluff","charisma")

@@ -96,7 +96,7 @@ function base(n,r,m,rules)
         local penalty=tonumber(slot.iterativePenalty) or math.min(0,
             slot.modifier-r.steps[1].attack.modifier-(w+d-first-fd))
         value=value+penalty
-        if name=="trip" and not rules.replace then
+        if name=="trip" and not rules.replace and not r.onlySlot then
             value=value+w
             if stat=="strength" and d>0 then value=value+d; stat="dexterity" end
         end

@@ -1,4 +1,4 @@
-local function partners(n)
+function partners(n)
     local ids={}
     for id,a in pairs(assert(PF1MapGeometry.getMap(n.map)).actors) do
         if id~=n.id and a.faction==n.faction and MCMActor.canAct(DB.findNode(id)) then ids[#ids+1]=id end
@@ -6,6 +6,21 @@ local function partners(n)
     table.sort(ids)
     return ids
 end
+
+-- Invalidate Geo continuations on sheet, effect and equipment edits even
+-- when the token geometry has not changed. Retain explicit CT signatures
+-- for providers that synthesize their facts outside database callbacks.
+local revision=0
+local function changed() revision=revision+1 end
+local watched={"charsheet.*.weaponlist","charsheet.*.abilities","charsheet.*.attackbonus",
+    "charsheet.*.featlist","charsheet.*.inventorylist","combattracker.list.*.attacks",
+    "combattracker.list.*.effects","combattracker.effects"}
+local function watch(handler)
+    if not Session.IsHost or not handler then return end
+    for _,path in ipairs(watched) do handler(path,"onChildUpdate",changed) end
+end
+function onTabletopInit() watch(DB.addHandler) end
+function onTabletopClose() watch(DB.removeHandler) end
 
 local function collect(n,template,e)
     local plan={npc=n,template=template,owner=e,partners=partners(n),targets={},byID={},ids={},cache={},
@@ -15,12 +30,13 @@ local function collect(n,template,e)
     plan.pool,plan.inReach,plan.canHit,plan.families,plan.meleeCosts,plan.costs={},{},{},{},{},{}
     plan.self=MCMActor.target(n.id)
     plan.self.attacks=n.attacks
-    local parts={tostring(plan.rules.noProvoke),tostring(plan.rules.replace),tostring(plan.rules.noBackfire),tostring(n.cmb),tostring(n.recordedCMB),tostring(n.bab),tostring(n.baseSize),tostring(n.str),tostring(n.dex),tostring(n.bluff),
-        n.feintTarget or "",n.id,n.effectKey,n.rangedAbilities or "",n.maneuverText or "",tostring(n.disabled),tostring(n.hp),n.feats,tostring(n.power),tostring(n.speed),
+    local parts={revision,tostring(n.charisma),tostring(n.strength),tostring(n.dexterity),tostring(plan.rules.noProvoke),tostring(plan.rules.replace),tostring(plan.rules.noBackfire),tostring(n.cmb),tostring(n.recordedCMB),tostring(n.bab),tostring(n.baseSize),tostring(n.str),tostring(n.dex),tostring(n.bluff),
+        n.feintTarget or "",n.id,n.effectKey,n.rangedAbilities or "",n.maneuverText or "",tostring(n.disabled),tostring(n.hp),n.feats,tostring(n.speed),
         tostring(n.acrobatics),tostring(n.restricted),tostring(n.temporary),tostring(n.init),tostring(plan.self.ac),tostring(plan.self.sizeCategory),
         tostring(n.intelligence),n.sneak and n.sneak.count.."d"..n.sneak.sides or "",table.concat(plan.partners,",")}
     for _,r in ipairs(n.entries) do parts[#parts+1]=r.key..r.line end
     for _,ref in ipairs(n.attacks) do
+        parts[#parts+1]=tostring(ref.haste)
         for _,p in ipairs(ref.profiles) do
             if p.weapon then parts[#parts+1]=table.concat({p.category,p.increment,p.maxRange},"/") end
         end
@@ -38,13 +54,13 @@ local function collect(n,template,e)
         plan.ids[i]=t.id
         local node=DB.findNode(t.id)
         parts[#parts+1]=tostring(DB.getValue(node,"aoo",0)).."/"..tostring(DB.getValue(node,"aoomax",1))
-        for _,k in ipairs({"id","distance","sizeCategory","caster","maneuverText","creatureType","mindless","intelligence","strength","dexterity","speed","feats","traits","bab","sense","wis","init","hp","ac","flat","touch","cmd","effectKey","uncanny","blindFight","conceal","noFlank","noPrecision","noCrit","dr","denied"}) do
+        for _,k in ipairs({"id","distance","temporary","cmb","concentration","disabled","sizeCategory","caster","maneuverText","creatureType","mindless","intelligence","strength","dexterity","speed","feats","traits","bab","sense","wis","init","hp","ac","flat","touch","cmd","effectKey","uncanny","blindFight","conceal","noFlank","noPrecision","noCrit","dr","denied"}) do
             parts[#parts+1]=tostring(t[k])
         end
     end
     for _,id in ipairs(plan.partners) do
         local ally=MCMActor.target(id)
-        parts[#parts+1]=ally.effectKey..tostring(ally.hp)..tostring(ally.init)
+        parts[#parts+1]=table.concat({ally.effectKey,tostring(ally.hp),tostring(ally.init),tostring(ally.feats),tostring(ally.bab)},"/")
     end
     plan.signature=table.concat(parts,"|")
     return plan
@@ -55,7 +71,7 @@ function current(plan,n)
         and collect(n,plan.template,plan.owner).signature==plan.signature
 end
 
-local function details(n,ref,t,destination,allies,cache,candidate)
+function details(n,ref,t,destination,allies,cache,candidate)
     cache=cache or {}
     -- The tactical row already certifies a single component. Mixed routines
     -- and execution rechecks still require fresh per-component legality.
@@ -86,6 +102,7 @@ local function details(n,ref,t,destination,allies,cache,candidate)
                     full=ref.full,touch=touch,weapon=shot and p.weapon.name or nil}}
             if destination.x~=n.x or destination.y~=n.y then opt.position=destination end
             local result=assert(PF1MapGeometry.attackEligibility(n.id,t.id,opt))
+            assert(not result.errors or not next(result.errors),"Geo attack eligibility handler failed")
             effective=result.effective
             cache[key]=effective
         end
@@ -98,7 +115,7 @@ local function details(n,ref,t,destination,allies,cache,candidate)
         flank=flank or f
         penalty=math.min(penalty,scenarios[i].penalty)
         local exposure=r.attackExposure or {}
-        if p.type=="ranged" then exposure=MCMDanger.ranged(cache,n,p,destination) end
+        if p.type=="ranged" and not cache.forecast then exposure=MCMDanger.ranged(cache,n,p,destination) end
         scenarios[i].exposure=exposure
         for key,data in pairs(exposure) do risks[key]=data end
     end
@@ -110,15 +127,27 @@ local function details(n,ref,t,destination,allies,cache,candidate)
     return scenarios,worst,flank,penalty,risks
 end
 
-function recheck(n,a)
-    for _,ref in ipairs(n.attacks) do
-        if ref.key==a.attack.key and ref.line==a.attack.line and ref.full==a.attack.full and #ref.steps==#a.attack.steps then
-            local t=MCMActor.target(a.target,n)
-            local scenarios=assert(details(n,ref,t,a.destination,partners(n)),"Attack position no longer legal")
-            return ref,t,scenarios
+function routine(n,a)
+    for _,ref in ipairs(a.attack.onlySlot and n.substitutions or n.attacks) do
+        if ref.key==a.attack.key and ref.line==a.attack.line and ref.full==a.attack.full and
+            (ref.originalCount or #ref.steps)==(a.attack.originalCount or #a.attack.steps) then
+            return ref
         end
     end
     error("Native CT attack changed")
+end
+
+function recheck(n,a,index)
+    local ref=routine(n,a)
+    local t=MCMActor.target(a.target,n)
+    local view=ref
+    if index then
+        -- Earlier slots, including the paid maneuver, are already history.
+        view={key=ref.key,full=ref.full,steps={assert(ref.steps[index])},profiles={assert(ref.profiles[index])}}
+    end
+    local scenarios=assert(details(n,view,t,a.destination,partners(n)),"Attack position no longer legal")
+    if index then scenarios={[index]=scenarios[1]} end
+    return ref,t,scenarios
 end
 
 -- Only mutate the freshly parsed, single-use step passed to Auto Damage.
@@ -128,33 +157,25 @@ local function automatic(option,n)
 end
 
 function dispatchStep(n,a,index)
-    local ref,t,scenarios=recheck(n,a)
+    local ref,t,scenarios=recheck(n,a,index)
     local step=assert(ref.steps[index],"Attack component missing")
     local s=scenarios[index]
     local fx=MCMEffects.snapshot({},n,t,ref.profiles[index])
     -- Native cover keys subtract from attack. Defense adds only cover in
     -- excess of the roll tag. A numeric fallback has no such tag.
     local cover=math.max(0,s.cover-fx.cover)
-    if automatic("PF1MG_COVER",n) or ModifierManager and ModifierManager.getKey and
-        (ModifierManager.getKey("DEF_COVER") or ModifierManager.getKey("DEF_PCOVER") or ModifierManager.getKey("DEF_SCOVER")) then
+    if automatic("PF1MG_COVER",n) then
         cover=0
     end
     local flank=s.flank and not fx.noFlank and not automatic("PF1MG_FLANK",n)
     local penalty=automatic("PF1MG_RANGE",n) and 0 or s.penalty
     step.attack.modifier=step.attack.modifier+penalty-cover+(flank and 2 or 0)
-    MCMFeats.apply(n,a,ref,index)
     if a.feinted and ref.profiles[index].type=="melee" then
         s.denied=true
         step.attack.label=(step.attack.label or "").." [CA]"
         if not a.extended then a.feinted=nil end
     end
-    if MCMStats.precision(n,ref,index,t,s,fx) then
-        local clauses=step.damage.clauses
-        local dice={}
-        for i=1,n.sneak.count do dice[i]="d"..n.sneak.sides end
-        local base=clauses[1].dmgtype or ""
-        clauses[#clauses+1]={dice=dice,modifier=0,mult=1,dmgtype=(base~="" and base.."," or "").."precision"}
-    end
+    MCMFeats.apply(n,a,ref,index,t,s,fx)
     -- A firearm targeting touch AC remains a weapon for Deadly Aim.
     if s.shot and s.shot.touch and not automatic("PF1MG_FIREARM",n) then step.attack.touch=true end
     return ref,step
@@ -233,15 +254,18 @@ local function price(plan,a)
     end
     if not MCMEconomy.legal(n.state,a) then return end
     local t=plan.byID[a.target]
-    local variants=MCMObjectives.variants(plan,t,ref,a.scenarios)
+    local variants=ref.onlySlot and {} or MCMObjectives.variants(plan,t,ref,a.scenarios)
+    if ref.onlySlot then for i,v in ipairs(plan.choices[ref.key]) do variants[i]={feat=v} end end
     MCMSpecial.position(plan,a,t)
     for i,v in ipairs(variants) do
-        local item=clone(a)
-        item.order,item.feat,item.outcome,item.power=i,v.feat,v.outcome,n.power
-        if v.outcome.unknown and a.movement=="step" then item.rank=6 end
-        admit(plan,item)
+        if not ref.onlySlot then
+            local item=clone(a)
+            item.order,item.feat,item.outcome,item.bab=i,v.feat,v.outcome,n.bab
+            if v.outcome.unknown and a.movement=="step" then item.rank=6 end
+            admit(plan,item)
+        end
+        for _,special in ipairs(MCMSpecial.generate(plan,a,t,v.feat)) do admit(plan,special) end
     end
-    for _,item in ipairs(MCMSpecial.generate(plan,a,t)) do admit(plan,item) end
 end
 
 local function expand(plan,a)
@@ -258,7 +282,7 @@ local function expand(plan,a)
     end
 end
 
-local function rank(plan,total)
+local function rank(plan)
     local groups,index={},{}
     for _,item in ipairs(plan.pool) do
         item.score=MCMUtility.score(plan,item)
@@ -291,6 +315,13 @@ local function rank(plan,total)
             if a.target~=best.target or a.rank~=best.rank or a.order~=best.order then table.remove(candidates,i) end
         end
     end
+    return groups,candidates
+end
+
+-- Ranking is deterministic. Only this final presentation/selection phase
+-- may request a random recommendation.
+local function selectGroups(plan,total)
+    local groups,candidates=rank(plan)
     plan.recommendation=nil
     local selected=MCMSelector.recommend(plan,candidates)
     plan.actions,plan.groups,plan.specialGroups={},{},{}
@@ -340,7 +371,7 @@ local function fill(plan,total)
         end
     end
     plan.reason=report and report.reason
-    plan.more=rank(plan,total) or report and not report.complete and not report.reason
+    plan.more=selectGroups(plan,total) or report and not report.complete and not report.reason
     if plan.slow then MCMTurn.acro(plan.owner,"Search","rows="..plan.cursor.." alternatives="..#plan.pool) end
     if plan.reason then MCMTurn.log(plan.owner,"Search inconclusive",plan.reason) end
     if not plan.owner.auto or #plan.actions==0 and (report and report.freshness=="valid" or

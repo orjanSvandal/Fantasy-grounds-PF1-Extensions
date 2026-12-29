@@ -1,5 +1,12 @@
 # Minion Combat Manager changelog
 
+## 0.6.0
+
+- Require Auto Damage 1.8.4 for automation. Use its detached mechanics for offensive feats, precision and Haste, with one ordered copy of each native alternative. Use Skill Checks 1.6.3 for optional Acrobatics and Feint.
+- Price maneuvers together with round choices and remaining attacks. Support body reach when the replaced weapon cannot reach. Keep a Haste copy of the original first attack and discard a lost grant.
+- Isolate manual modifier keys and stack for owned rolls, including delayed skill rolls and linked damage. Keep manual reactions independent. Wait for matching native verdicts and final context closure before continuing.
+- Share effective geometry with ally estimates. Refresh cached plans on relevant edits, skip diagnostic-only forecasts in normal play and check the remaining live slot at dispatch. Preserve the existing templates, settings, picker, reaction and rewind workflows.
+
 ## 0.5.7
 
 - Use registered standing attack links in risk estimates. Protect newly applied Prone records during standing reactions.

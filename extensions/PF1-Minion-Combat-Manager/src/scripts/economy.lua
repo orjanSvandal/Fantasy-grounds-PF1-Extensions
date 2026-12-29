@@ -47,12 +47,20 @@ function state(a,spent)
             (not c["Flat-footed"] or (a.feats or ""):find("combat reflexes",1,true)~=nil)}
 end
 
-function weapon(st,ref,stand)
+function usableBound(ref,i)
+    local p=ref.profiles[i]
+    return not (ref.steps[i].attack.twohanded or MCMFeats.multiplier(ref,i)==3 and p.category~="natural"
+        or p.type=="ranged" and p.category=="projectile")
+end
+
+function weapon(st,ref,stand,first,paid)
     if st.blocked or not st.standard then return false end
-    for i,p in ipairs(ref.profiles) do
-        if st.prone and not stand and p.type=="ranged" and not p.name:find("crossbow") then return false end
-        if st.bound and (ref.steps[i].attack.twohanded or MCMFeats.multiplier(ref,i)==3 and p.category~="natural"
-            or p.type=="ranged" and p.category=="projectile") then return false end
+    for i=first or 1,#ref.profiles do
+        local p=ref.profiles[i]
+        if i~=paid then
+            if st.prone and not stand and p.type=="ranged" and not p.name:find("crossbow") then return false end
+            if i~=ref.onlySlot and st.bound and not usableBound(ref,i) then return false end
+        end
     end
     return not ref.full or st.full and not stand
 end
@@ -103,11 +111,11 @@ end
 
 -- A full attack is a single commitment. Losing full-round availability
 -- interrupts its remaining slots, never grants a new standard action.
-function remaining(n,ledger,ref)
+function remaining(n,ledger,ref,first,paid)
     local st=state(n,ledger)
     if ledger.full then
         st=state(n)
         if not st.full then return false end
     end
-    return weapon(st,ref,false)
+    return weapon(st,ref,false,first,paid)
 end

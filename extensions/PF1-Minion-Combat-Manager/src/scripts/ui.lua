@@ -109,6 +109,9 @@ function describe(a)
         if m.follow then text=text.." | Rapid Grappler (swift)" end
         if m.provokes then text=text.." | Provokes" end
     end
+    if a.attack and a.attack.haste then
+        text=text..(a.attack.uncertainHaste and " | Haste (check printed repeats)" or " | Haste")
+    end
     if a.feat and a.feat.key~="" then text=text.." | "..a.feat.key end
     if a.unknownRisk then text=text.." | Incomplete threats" end
     if not a.checks and a.movementRisk and next(a.movementRisk) then text=text.." | Unsafe - movement AoO" end

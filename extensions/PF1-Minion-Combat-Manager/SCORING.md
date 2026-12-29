@@ -1,4 +1,4 @@
-# Tactical scoring in 0.5.7
+# Tactical scoring in 0.6.0
 
 ## Decision order
 
@@ -8,7 +8,7 @@ The host collects the active NPC and opponents, applies conditions, classifies n
 
 One reference turn B is the largest expected ordinary native routine against synthetic AC equal to its highest bonus plus nine. Thus the best swing hits on 9+ (60%). Iterative offsets, base damage and critical profiles remain. Optional feats, precision and combat effects stay out of B. With no usable positive routine B defaults to one to keep incomplete alternatives sortable. Actual targets always use their own defenses.
 
-For each component with adjusted attack bonus b, AC c and minimum threat face r, use h = clamp((21+b−c)/20, .05, .95). Confirmed critical probability is min(h,(21−r)/20) times the confirmation hit probability. Multiply both hit and critical mass by visibility. Mix misses, normal damage and critical damage, integrating supported modifier dice. Convolve all components. Extra precision dice enter qualifying hits once. Feat variants use the complete routine. Primary, secondary, off-hand and two-handed differences remain in the existing feat adapter.
+For each component with adjusted attack bonus b, AC c and minimum threat face r, use h = clamp((21+b−c)/20, .05, .95). Confirmed critical probability is min(h,(21−r)/20) times the confirmation hit probability. Multiply both hit and critical mass by visibility. Mix misses, normal damage and critical damage, integrating supported modifier dice. Convolve all components. Extra precision dice enter qualifying hits once. Feat variants use the complete routine. The NPC adapter supplies role evidence and strength multiplier metadata. Auto Damage evaluates the resulting feat increments.
 
 Let H be remaining HP including temporary HP. X is the uncapped mean after mitigation. Y = E[min(damage,H)]. The absorbing bin is H+1, so p = Pr(damage ≥ H+1). Exactly zero HP contributes no defeat probability. Missing HP has no defeat award. For a maneuver, mix the success and failure distributions before computing the defeat response.
 
@@ -73,7 +73,7 @@ One planning context owns member, effect, shot, distribution, reaction and respo
 
 Forecasts compare known ordinary routines, currently available reactions, footprint bands, movement and a bounded charge check. Enemy repositioning after hypothetical moves, exact cover along future responses, unknown initiative ties, opposing resource choices, player actions already spent outside Minion and shared opportunities are estimates. Ally differences are aggregated against remaining HP instead of simulating every ally's rolls. A projected approach discounts the next attack by relative movement speeds. Grapple uses concentration against 10 + grappler CMB + available spell level, with zero for an unknown level, and a one-reference-turn spell proxy when weapon output is lower. Unknown concentration and escape probabilities use 50%. These heuristics change the ranking only.
 
-## Sequence pricing in 0.5.7
+## Sequence pricing in 0.6.0
 
 Perform the maneuver first, charging the selected slot's iterative modifier. Skip exactly that slot in both branches. A standard-only action skips all weapon slots. The successful branch reprices every remaining eligible swing. Feint normally affects only the first melee attack. Extended feats affect further qualifying attacks. Blinded uses the native estimate of −2 AC and denied Dexterity, plus the unseen attacker bonus of 2 except against melee Blind-Fight. Prone changes melee accuracy by +4 and ranged accuracy by −4 without granting precision by itself. Mix entire distributions with weights p and 1−p for success and failure before applying utility. For example, a 70% Feint with branch means 12 and 5 gives 9.9 expected damage. Reverse Trip can further split the failure branch. The live verdict controls actual follow-ups.
 
@@ -90,3 +90,11 @@ Use native CMD, including a readable specific total or +2 per additional leg ver
 ## Post-ranking selection
 
 Consider the best eligible member of each group. Preserve the nearest template's target and priority tier. Provoking shots are eligible in both modes. For best B and percentage P accept scores S with B − S ≤ |B| × P / 100. At zero only ties qualify. At −100 and 15% the floor is −115. Sample uniformly from the first X qualifying groups. Preferred maneuvers are tested against B using Z before applying X, independently of Y. No selection changes the score, dice or tactical search.
+
+## Native sequences and round choices
+
+For each legal sequence evaluate the same PA/DA choice in both branches. Skip the paid slot on success and failure. Price the Haste copy as a separate final swing using the original first attack, including that swing’s damage and current opening. Auto Damage owns the grant and the additional attack modifier. The neutral reference B excludes the grant. When Grapple succeeds the actor becomes bound, so remaining ordinary attacks take the native −2 and routines requiring two hands stop. Pin can grant denial and the PFRPG −4 AC adjustment.
+
+A BAB 8 NPC activating Power Attack pays −3. A primary attack at multiplier 1 gains +6 damage and an off-hand attack at .5 gains +3. A common effect supplying −3/+3 leaves 0/+3 and 0/0 incremental adjustments respectively. The same melee ATK effect already enters native CMB. An additional CMB −1 yields −4, including the −3 once. Feint uses Bluff. Its ordinary success opens only the next eligible melee attack.
+
+Within a plan, attack geometry and movement searches are shared across offensive choices. The diagnostic normal, touch, denied and flanking comparisons are requested only in debug mode. Actual choices always use their own effective positions. A new evaluation discards its predecessor’s caches. More continues only on compatible state. Reset is appropriate after externally controlled changes that have no observable revision, such as custom trigger eligibility.

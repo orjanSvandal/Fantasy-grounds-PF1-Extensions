@@ -1,6 +1,6 @@
-PF1 Minion Combat Manager 0.5.7
-Host test build for PFRPG. Enable Map & Geometry Manager 0.10.3, Auto Damage
-1.6.4 and Trigger & Reaction Manager 0.1.16. Add Skill Checks 1.6.1 for
+PF1 Minion Combat Manager 0.6.0
+Host test build for PFRPG. Enable Map & Geometry Manager 0.10.4, Auto Damage
+1.8.4 and Trigger & Reaction Manager 0.1.17. Add Skill Checks 1.6.3 for
 Acrobatics and Feint. Use Auto Damage Always for unattended turns. Open a square-grid
 map and refresh Geometry manually after door or toggleable wall changes.
 Power Words 2.3.0 is optional. Select a template directly in Minion Control.
@@ -38,7 +38,7 @@ among up to 3 groups within 15% of best. Optional maneuver preference uses
 25% independently and excludes Feint. Semi-automatic waits for your click.
 See README.md, SCORING.md and DEPENDENCIES.md in the source repository.
 
-Optional Combat Rewind 1.6.0 pauses on host offers. Decline to retain
+Optional Combat Rewind 1.6.1 pauses on host offers. Decline to retain
 the choice or Resume. After a successful rewind only use /mcm fresh for
 a verified unspent turn after all actions settle. Otherwise play manually.
 
@@ -47,3 +47,9 @@ standing up. A safe route excludes eligible registered movement AoOs.
 General Leave notifications can still fire during a legal five-foot step.
 After restoration the active NPC's M control offers Re-evaluate Turn
 for a confirmed unspent turn. The picker shows Acrobatics speed per guard.
+
+Automated rolls ignore prepared GM keys and the manual modifier stack.
+Use Manual mode for hand-adjusted turns. Feint and Acrobatics need the
+optional Skill Checks 1.6.3 roll scope. The Haste marker indicates one
+additional copy of the first printed attack on eligible full routines.
+Check unlabeled pre-buffed stat blocks before automating them.

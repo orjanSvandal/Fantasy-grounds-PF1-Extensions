@@ -138,22 +138,24 @@ function build(plan)
     plan.slow=MCMAcrobatics.policy(plan)
     plan.review=MCMDanger.reviewPolicy(plan)
     local movement=modes(plan)
-    for _,ref in ipairs(n.attacks) do
+    local routines={}
+    for _,r in ipairs(n.attacks) do routines[#routines+1]=r end
+    if f.rule==0 and (n.cmb or n.bluff) then
+        for _,r in ipairs(n.substitutions or {}) do routines[#routines+1]=r end
+    end
+    for _,ref in ipairs(routines) do
         plan.choices[ref.key]=MCMFeats.alternatives(n,ref)
         if allowed(f,ref) then plan.profiles[#plan.profiles+1]=ref.profile end
     end
     for i,t in ipairs(plan.targets) do
         local approaches={}
-        for _,ref in ipairs(n.attacks) do
+        for _,ref in ipairs(routines) do
             if allowed(f,ref) then
                 local live=baseline(plan,t,ref)
-                local hypothetical={}
-                plan.estimates[t.id.."/"..ref.key]=hypothetical
-                if live.valid and live.distance<=ref.max+2*n.state.speed+5 then
-                    local cases={"normal","denied"}
-                    if MCMTurn.debugEnabled() or not ref.melee then cases[#cases+1]="touch" end
-                    if MCMTurn.debugEnabled() or ref.hasMelee and #plan.partners>0 then cases[#cases+1]="flank" end
-                    for _,kind in ipairs(cases) do
+                if MCMTurn.debugEnabled() and live.valid and live.distance<=ref.max+2*n.state.speed+5 then
+                    local hypothetical={}
+                    plan.estimates[t.id.."/"..ref.key]=hypothetical
+                    for _,kind in ipairs({"normal","denied","touch","flank"}) do
                         local scenario=assumptions(live,ref,t,0,false)
                         for _,component in ipairs(scenario) do component[kind]=true end
                         hypothetical[kind]=MCMStats.compare(plan.cache,n,ref,t,scenario)
@@ -162,7 +164,7 @@ function build(plan)
                 local k=table.concat({ref.profile.type,ref.profile.min or 0,ref.max},"/")
                 for _,m in ipairs(movement) do
                     attacks(plan,t,ref,m,live)
-                    if not approaches[k] and f.approach==1 and (m.kind=="double" or m.kind=="normal") then
+                    if not ref.onlySlot and not approaches[k] and f.approach==1 and (m.kind=="double" or m.kind=="normal") then
                         record(plan,t,ref,m,"approach",0,m.kind=="double" and 7 or 8)
                     end
                 end

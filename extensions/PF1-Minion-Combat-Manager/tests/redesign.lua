@@ -12,6 +12,7 @@ for _,dir in ipairs({"extensions/PF1-Map-Geometry-Manager/",root}) do
     for name,path in fp:read("*a"):gmatch('<script name="(.-)" file="(.-)"') do load(name,dir.."src/"..path) end
     fp:close()
 end
+load("PF1AutoDamageMechanics","extensions/PF1-Auto-Damage/src/scripts/mechanics.lua")
 load("PF1AutoDamageRecords","extensions/PF1-Auto-Damage/src/scripts/manager_auto_damage_records.lua")
 local function eq(a,b) assert(math.abs(a-b)<1e-7,tostring(a).." ~= "..tostring(b)) end
 Session={IsHost=true}
@@ -102,12 +103,14 @@ MCMUI.select=function(e) selected=e end
 MCMUI.status=function() end
 MCMUI.closeExecution=function() end
 PF1TR={version=1,api={pending=function() return {} end,subscribe=function() end,query=function() return {} end}}
-PF1SkillChecks={apiVersion=1,execute=function(req,cb)
+PF1SkillChecks={apiVersion=1,rollScopeVersion=1,execute=function(req,cb)
     assert(req.dc==16 and req.skill=="Bluff" and req.modifier==0 and not req.opposed)
     callback=cb
     if not wait then cb({status="resolved",success=true}) end
     return function() cb({status="cancelled"}) end
 end}
+MCMModifiers.ready=function() return true end -- this harness replaces the native actions layer
+PF1AutoDamageData={isActive=function() return false end,getRollContext=function() end,onContextClosed=function() end,actorId=function(a) return a.id end}
 PF1AutoDamage={npcReady=function() return true end,awaitingChoice=function() return false end,
     executeNPCStep=function(src,dst,step,full,cb)
         assert(src==n and dst==t)
@@ -116,8 +119,10 @@ PF1AutoDamage={npcReady=function() return true end,awaitingChoice=function() ret
         if not wait then cb("hit"); cb("duplicate") end
         return "hit"
     end}
-PF1AutoDamageData={actorId=function(actor) return actor.id end,getValue=function(_,_,key) return record[key] end,
-    onResolved=function(fn) listener=fn; return true end,offResolved=function(fn) if listener==fn then listener=nil end end}
+PF1AutoDamageData.getValue=function(_,_,key) return record[key] end
+PF1AutoDamageData.onResolved=function(fn) listener=fn; return true end
+PF1AutoDamageData.offResolved=function(fn) if listener==fn then listener=nil end end
+PF1AutoDamageData.onContextClosed=function(id,fn) fn(id) end
 ActionAttack={getGrappleRoll=function(_,a) return {sType="grapple",sDesc=a.label,nMod=a.modifier} end}
 ActionDamageD20={getRoll=function() return {sType="damage",sDesc="Grapple"} end}
 local previousRoll={}
@@ -160,6 +165,117 @@ local function choose(kind,slot,full)
     assert(#errors==0,table.concat(errors," / "))
     assert(wait or advances==old+1)
     return a
+end
+do
+    local old,oldFX,oldMod,oldRng=DB.setValue,EffectManager.addEffectByTable,ModifierManager,math.random
+    local function unsafe() error("Planning attempted a live operation") end
+    local oldCheck,oldAttack,oldMove=PF1SkillChecks.execute,PF1AutoDamage.executeNPCStep,PF1MapGeometry.executeMovement
+    DB.setValue,EffectManager.addEffectByTable,math.random=unsafe,unsafe,unsafe
+    PF1TR.api.publish,PF1SkillChecks.execute,PF1AutoDamage.executeNPCStep,PF1MapGeometry.executeMovement=unsafe,unsafe,unsafe,unsafe
+    ModifierManager={getKey=unsafe,getRawKey=function() return true end}
+    start()
+    local e=selected
+    local plan=e.plan
+    local score=plan.actions[1].score
+    assert(next(plan.estimates)==nil)
+    MCMRun.navigate(e.id,"reset")
+    assert(e.plan~=plan and e.plan.actions[1].score==score)
+    MCMRun.update(e.id,nil,true)
+    assert(#errors==0 and #hits==0 and not next(t.effects))
+    MCMRun.cancel("test")
+    DB.setValue,EffectManager.addEffectByTable,ModifierManager,math.random=old,oldFX,oldMod,oldRng
+    PF1TR.api.publish,PF1SkillChecks.execute,PF1AutoDamage.executeNPCStep,PF1MapGeometry.executeMovement=nil,oldCheck,oldAttack,oldMove
+    local oldData=PF1AutoDamageData
+    PF1AutoDamageData=nil
+    MCMRun.start("a",false,settings)
+    PF1AutoDamageData=oldData
+    assert(#errors==1 and errors[1]:find("1.8.4",1,true))
+    errors={}
+    print("Read-only planning, Reset, More and incompatible provider preflight passed")
+end
+do
+    local d=PF1AutoDamageData
+    local inline,deliver,removed=d.onContextClosed
+    d.onContextClosed=function(id,fn) deliver=fn; return function() removed=true end end
+    local old=advances
+    start()
+    MCMRun.choose(selected.id,find("Trip",1,true))
+    assert(#hits==0 and advances==old and not next(t.effects))
+    MCMRun.control("abort")
+    deliver(1)
+    assert(removed and #hits==0 and advances==old)
+    start()
+    MCMRun.choose(selected.id,find("Trip",1,true))
+    deliver(2)
+    assert(#hits==0 and advances==old)
+    deliver(1); deliver(1)
+    assert(#hits==1 and advances==old+1 and #errors==0)
+    t.effects={}
+    d.onContextClosed=inline
+    print("Native verdict waits for closure, abort and duplicate notification passed")
+end
+do
+    local hasted=true
+    EffectManager.hasTextOrTag=function(actor,key) return hasted and actor==n and key=="Haste" end
+    start()
+    local i,a=find("Trip",1,true)
+    assert(i and a.attack.haste==3 and not find("Trip",3,true))
+    assert(a.attack.steps[3].original==1 and a.attack.steps[3].damage~=a.attack.steps[1].damage)
+    assert(a.attack.steps[2].damage.clauses~=a.attack.steps[1].damage.clauses)
+    assert(not selected.npc.attacks[1].haste)
+    local printed={full=true,line="two swords (haste)",steps={a.attack.steps[1],a.attack.steps[2]}}
+    MCMWeapons.sequence(selected.npc,printed)
+    assert(printed.printedHaste and not printed.haste and #printed.steps==2)
+    local repeatAttack={full=true,key="same",line="swords or bite (haste)",label="swords",
+        steps={a.attack.steps[1],a.attack.steps[1]},profiles={a.attack.profiles[1],a.attack.profiles[1]}}
+    MCMWeapons.sequence(selected.npc,repeatAttack)
+    assert(repeatAttack.uncertainHaste and repeatAttack.haste==3 and #repeatAttack.steps==3)
+    MCMRun.choose(selected.id,i)
+    assert(#hits==2 and hits[2].grant=="haste" and hits[2].attack.modifier==9,table.concat(errors," / "))
+    t.effects={}
+    wait=true
+    start()
+    choose("Trip",1,true)
+    assert(#hits==1)
+    hasted=false
+    local done=callback
+    done("hit"); done("duplicate")
+    assert(#hits==1 and #errors==0,table.concat(errors," / "))
+    wait=false
+    t.effects={}
+    EffectManager.hasTextOrTag=nil
+    print("Haste first original, paired damage, replacement and mid-routine loss passed")
+end
+do
+    local old=n.feats
+    n.feats=old..", Power Attack"
+    start()
+    local on,off,chosen
+    for i,a in ipairs(selected.plan.actions) do
+        if a.special and a.special.kind=="Trip" and a.attack.full and a.special.slot==1 then
+            if a.feat.melee then on,chosen=a,i else off=a end
+        end
+    end
+    assert(on and off and on.special.modifier==off.special.modifier-2)
+    eq(on.outcome.expected,on.special.chance*on.special.onSuccess+(1-on.special.chance)*on.special.onFailure)
+    assert(on.special.onSuccess~=off.special.onSuccess)
+    MCMRun.choose(selected.id,chosen)
+    assert(#hits==1 and hits[1].original==2 and #n.effects==1 and n.effects[1].label:find("Power Attack"))
+    n.feats,n.effects,t.effects=old,{},{}
+    local parse=CombatManager2.parseAttackLine
+    CombatManager2.parseAttackLine=function(...)
+        local attacks,dmg,indices=parse(...)
+        attacks[1].label="longspear"
+        return attacks,dmg,indices
+    end
+    start()
+    local i,a=find("Trip",1,true)
+    assert(i and a.attack.onlySlot==1)
+    MCMRun.choose(selected.id,i)
+    assert(#hits==1 and hits[1].original==2)
+    t.effects={}
+    CombatManager2.parseAttackLine=parse
+    print("Round choice plus Trip, body reach substitution and paid slot passed")
 end
 do
     local pending,ready=true,nil
@@ -306,6 +422,13 @@ n.feats="Two-Weapon Feint, Improved Two-Weapon Feint"
 start(); choose("Feint",1,true)
 assert(#hits==1 and #hits[1].damage.clauses==2)
 t.specialattacks="Spells prepared"
+do
+    rules.MCM_REPLACE="on"
+    start()
+    local _,grip=find("Grapple",1,true)
+    assert(grip.special.onSuccess<grip.special.onFailure)
+    MCMRun.cancel("grapple forecast")
+end
 rules.MCM_REPLACE="off"
 start(); choose("Grapple")
 assert(n["mcm.holding"]=="x" and #hits==0)

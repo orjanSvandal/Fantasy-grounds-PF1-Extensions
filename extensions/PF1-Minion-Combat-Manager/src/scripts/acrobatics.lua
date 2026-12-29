@@ -2,8 +2,8 @@
 -- Only the locked execution may roll checks or acquire leases.
 function available()
     local g,tr=PF1MapGeometry,PF1TR
-    if not PF1SkillChecks or PF1SkillChecks.apiVersion~=1 or type(PF1SkillChecks.execute)~="function" then
-        return false,"Skill Checks v1 execute unavailable"
+    if not MCMModifiers.skillReady() then
+        return false,"Skill Checks 1.6.3 roll scope unavailable"
     end
     if not g or g.version~=1 or not g.validatePath or not g.occupants or not g.suppressThreat or not g.releaseSuppression then
         return false,"Geo v1 path/occupancy/suppression API unavailable"
@@ -113,7 +113,7 @@ end
 function dispatch(n,check,callback)
     assert(available() and not n.restricted and MCMActor.opponent(check.id,n.map),"Acrobatics unavailable")
     assert(check.adjust==dcOffset(check.prior,check.fast,false),"Acrobatics speed changed")
-    return PF1SkillChecks.execute({source=n.native,target=ActorManager.resolveActor(check.id),
+    return MCMModifiers.skill({source=n.native,target=ActorManager.resolveActor(check.id),
         skill="Acrobatics",defense="CMD",modifier=0,defenseModifier=check.adjust,opposed=false},callback)
 end
 

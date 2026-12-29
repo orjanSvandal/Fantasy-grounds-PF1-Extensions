@@ -12,6 +12,7 @@ lua5.1 tests/minion.lua
 lua5.1 extensions/PF1-Minion-Combat-Manager/tests/acrobatics.lua
 lua5.1 extensions/PF1-Minion-Combat-Manager/tests/tactics.lua
 lua5.1 extensions/PF1-Minion-Combat-Manager/tests/effects.lua
+lua5.1 extensions/PF1-Minion-Combat-Manager/tests/modifiers.lua
 lua5.1 extensions/PF1-Minion-Combat-Manager/tests/redesign.lua
 python3 tools/build.py validate PF1-Minion-Combat-Manager
 python3 tools/build.py build PF1-Minion-Combat-Manager
@@ -147,3 +148,15 @@ Use a composite effect with Prone and Blinded, then an inactive copy and a condi
 ### Standing against reach
 
 Put a prone speed 30 melee NPC 10 ft from a guard with 10 ft reach. Enable TRM Stand Up from Prone. Verify the stand, step and standard attack row at full HP and one HP, with a single visible group. Compare the risk tooltip. Decline the opportunity and verify exactly one move action, a step without a departure AoO and a single attack. Repeat with a new Prone record, stagger or incapacitation during the prompt. Verify no stale step or attack, no initiative advance and readable chat. Inspect the original and new Prone entries before resuming manually.
+
+## 0.6.0 release checks
+
+Use `FG_NATIVE` pointing to the authorized private ruleset root for the modifier, effect, parser and provider tests. Also run the Auto Damage context and mechanics fixtures and Skill Checks public API fixture. These fixtures simulate engine calls.
+
+In a disposable live PFRPG campaign, in priority order, verify the following.
+
+1. Install the versions in DEPENDENCIES. Arm +7, cover, concealment, advantage and critical damage. Open Semi, hover, Reset and More. Confirm identical deterministic scores and unchanged tokens, effects and keys. Execute an attack through confirmation and delayed linked damage. Only actual Geo cover and CT modifiers should apply. Interleave a manual GM reaction and verify the prepared entries work there. Repeat with Shift, Abort and an interrupted path.
+2. With timers active, interleave a manual skill check and a scheduled Feint or Acrobatics check. Check only the manual roll uses the stack. Exercise failure, success, cancelled reaction and a delayed final verdict. Confirm the same route and only successful departure leases.
+3. Use a BAB 8 NPC with primary, off-hand and ranged alternatives. Compare active numerical PA/DA with new activations. Test ATK −1 and CMB −1 separately and together. Trip in slot one with Haste, remove Haste before the grant and repeat with a labeled extra attack. Check one native roll and paired damage per remaining slot. Verify failure never applies the opening and target defeat ends the routine.
+4. Delay a child reaction to a maneuver or grapple damage. Check initiative, Pause, Abort and rewind readiness before and after closure. Decline a rewind, commit another, then re-evaluate only a confirmed unspent turn. Run five identical NPCs in both modes with a connected client. Check grouped rows, hover, template values, scale and themes.
+5. Disable Skill Checks, then use an older Auto Damage separately. Check skill choices disappear, incompatible automation reports its dependency and Manual still works.

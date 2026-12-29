@@ -7,6 +7,7 @@ local holding=false
 function rewindStatus()
     if not Session.IsHost then return false,"host only" end
     local e=live
+    if MCMModifiers.busy() then return false,"native roll pending" end
     if not e then return true end
     if e.movement or e.cancelCheck or e.leases or e.effectReady then return false,e.stage end
     if holding and (e.stage=="GM selection" or e.stage=="Paused" and e.resume) then return true end
@@ -295,7 +296,8 @@ local function maneuver(e,n,index,m)
     local a=e.action
     local _,t=MCMPlan.recheck(n,a)
     assert(not MCMSpecial.redundant(m,t),"Condition already active")
-    if m.provokes and not e.provoked then
+    if m.provokes and not e.provoked and t.state.react and MCMDanger.available(t.id)
+        and MCMDanger.threats({},n,n)[t.id] then
         e.provoked=true
         return provoke(e,"maneuver",n.id,a.target,function() attack(e,index) end)
     end
@@ -358,14 +360,19 @@ attack=function(e,index)
         return finish(e)
     end
     assert(MCMActor.opponent(a.target,npc.map),"Target removed or ineligible")
-    if not MCMEconomy.remaining(npc,e.spent,a.attack) then
+    if a.attack.haste and not e.spent.haste then
+        if MCMPlan.routine(npc,a).haste~=a.attack.haste then e.spent.haste=true end
+    end
+    if index==a.attack.haste and e.spent.haste then return finish(e) end
+    local paid=a.special and a.special.cost=="replace" and a.special.slot
+    if not MCMEconomy.remaining(npc,e.spent,a.attack,index,paid) then
         MCMTurn.log(e,"Remaining action restricted",index)
-        if not e.spent.standard and not e.replanned and npc.state.standard then
+        if not e.spent.standard and not e.replanned and not e.specialDone and not a.path and not e.provoked and not e.rangedIndex and npc.state.standard then
             e.replanned=true
             npc.state=MCMEconomy.state(npc,e.spent)
             local plan=MCMPlan.generate(npc,e,e.plan.template)
             local nextAction=MCMUtility.select(plan)
-            if nextAction and nextAction.attack and not nextAction.path and not nextAction.stand then
+            if nextAction and nextAction.target==a.target and nextAction.attack and not nextAction.path and not nextAction.stand then
                 e.plan,e.action,e.specialDone=plan,nextAction,false
                 return attack(e,1)
             end
@@ -377,14 +384,16 @@ attack=function(e,index)
     local p=a.attack.profiles[index]
     if p.type=="ranged" and e.rangedIndex~=index then
         e.rangedIndex=index
-        MCMPlan.recheck(npc,a)
+        MCMPlan.recheck(npc,a,index)
         local risks=MCMDanger.ranged({},npc,p,npc)
         if next(risks) then
             return provoke(e,"ranged",npc.id,a.target,function() attack(e,index) end,risks)
         end
     end
     MCMEconomy.spend(e.spent,a.attack.full and "full" or "standard")
+    assert(not e.spent.slot or index>e.spent.slot,"Attack slot already committed")
     e.spent.slot=index
+    if a.attack.haste==index then e.spent.haste=true end
     local ref,step=MCMPlan.dispatchStep(npc,a,index)
     stage(e,"Attack "..index.."/"..#ref.steps)
     MCMTurn.log(e,"Native dispatch",step.label)
@@ -400,7 +409,7 @@ attack=function(e,index)
             boundary(e,function() attack(e,index+1) end)
         end)
     end
-    local id,why=PF1AutoDamage.executeNPCStep(npc.native,ActorManager.resolveActor(a.target),
+    local id,why=MCMModifiers.call(npc.native,"attack",PF1AutoDamage.executeNPCStep,npc.native,ActorManager.resolveActor(a.target),
         step,ref.full,completed)
     assert(id,why)
     if not done and live==e then stage(e,"Waiting for attack and damage") end
@@ -417,7 +426,7 @@ end
 local function move(e,npc)
     local a=e.action
     stage(e,"Movement validation")
-    if a.attack then MCMPlan.recheck(npc,a,true) end
+    if a.attack then MCMPlan.recheck(npc,a) end
     local st=MCMEconomy.state(npc,e.spent)
     assert(MCMEconomy.legal(st,a),"Movement restricted")
     local budget=st.remaining
@@ -465,7 +474,7 @@ local function move(e,npc)
             boundary(e,function()
                 local current=fresh(e)
                 assert(current.speed==npc.speed,"Speed changed")
-                if a.attack then MCMPlan.recheck(current,a,true) end
+                if a.attack then MCMPlan.recheck(current,a) end
                 local status=assert(PF1MapGeometry.getMovementStatus(event.movementID))
                 local remaining={}
                 for key,value in pairs(opt) do remaining[key]=value end
@@ -546,7 +555,7 @@ local function execute(e,a)
     e.spent={}
     stage(e,"Action selected")
     if a.checks then MCMTurn.acro(e,"Locked route",a.options.execution.." cost="..a.cost.." checks="..#a.checks) end
-    MCMTurn.log(e,"Selected",MCMUI.describe(a).." / "..MCMUI.detail(a))
+    if MCMTurn.debugEnabled() then MCMTurn.log(e,"Selected",MCMUI.describe(a).." / "..MCMUI.detail(a)) end
     boundary(e,function()
         local npc=fresh(e)
         if a.kind=="end" then return finish(e) end
@@ -656,6 +665,7 @@ function start(actor,auto,template)
         end
         assert(PF1TR and PF1TR.version==1 and PF1TR.api and PF1TR.api.pending and PF1TR.api.subscribe,
             "Check Trigger & Reaction API")
+        assert(not MCMModifiers.busy(),"Previous native action still pending")
         PF1TR.api.subscribe("mcm",function(...) if live==e then reaction(...) end end)
         if auto then MCMUI.status(e) end
         watchdog(e)
@@ -677,6 +687,13 @@ function start(actor,auto,template)
                     and PF1AutoDamageRecords and PF1AutoDamageRecords.npcChoices
                     and PF1AutoDamage and PF1AutoDamage.executeNPCStep and PF1AutoDamage.awaitingChoice and PF1AutoDamage.npcReady and PF1AutoDamage.npcReady(),
                     "Check Geometry, Trigger & Reaction and Auto Damage versions and settings")
+                assert(MCMModifiers.ready(),"Native modifier isolation unavailable")
+                local d=PF1AutoDamageData
+                assert(d and d.getRollContext and d.onContextClosed and d.actorId and d.isActive,
+                    "Enable Auto Damage 1.8.4 or newer for isolated NPC rolls")
+                local api=PF1AutoDamageMechanics
+                assert(api and api.version==1 and api.snapshot and api.evaluate and api.evaluateRoutine,
+                    "Auto Damage mechanics v1 required. Enable Auto Damage 1.8.4 or newer.")
                 stage(e,"Planning")
                 e.npc=MCMActor.read(actor)
                 local n=e.npc
@@ -685,7 +702,9 @@ function start(actor,auto,template)
                 local startTime=os.clock()
                 e.plan=MCMPlan.generate(n,e,template)
                 MCMTurn.log(e,"Planning ms",math.floor((os.clock()-startTime)*1000))
-                for _,a in ipairs(e.plan.actions) do MCMTurn.log(e,"Available",MCMUI.describe(a).." / "..MCMUI.detail(a)) end
+                if MCMTurn.debugEnabled() then
+                    for _,a in ipairs(e.plan.actions) do MCMTurn.log(e,"Available",MCMUI.describe(a).." / "..MCMUI.detail(a)) end
+                end
                 if auto then execute(e,assert(MCMUtility.select(e.plan),e.plan.reason or "No supported action"))
                 else
                     stage(e,"GM selection")
