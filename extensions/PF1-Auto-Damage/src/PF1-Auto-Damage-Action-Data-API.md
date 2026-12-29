@@ -103,7 +103,7 @@ After tabletop initialization, use these on the host. Keep returned tables local
 
 ## State Change in 1.6.0
 
-Use Auto Damage 1.8.2 and Trigger & Reaction Manager (TRM) 0.1.16 together on the host. Power Words 2.3.0 is optional. TRM 0.1.7 has State v1 but lacks the observer handoff, deferred final notification and discarded-roll callback. Upgrade both packages for the blocking After path. TRM now includes a State picker and saves conditions on the actor.
+Use Auto Damage 1.8.3 and Trigger & Reaction Manager (TRM) 0.1.16 together on the host. Power Words 2.3.0 is optional. TRM 0.1.7 has State v1 but lacks the observer handoff, deferred final notification and discarded-roll callback. Upgrade both packages for the blocking After path. TRM now includes a State picker and saves conditions on the actor.
 
 ### Producer timing and lifetime
 
@@ -204,7 +204,7 @@ The third argument of the State continuation carries the approved ID or nil. Onl
 
 ## Shared combat mechanics v1
 
-Auto Damage 1.8.2 exports `PF1AutoDamageMechanics.version == 1`. Test for the package and version before use. There is no dependency on Minion. The PC adapter and external callers use the same functions. The provider does not read NPC attack lines, select hands, construct NPC routines or predict tactical outcomes.
+Auto Damage 1.8.3 exports `PF1AutoDamageMechanics.version == 1`. Test for the package and version before use. There is no dependency on Minion. The PC adapter and external callers use the same functions. The provider does not read NPC attack lines, select hands, construct NPC routines or predict tactical outcomes.
 
 | Call | Result |
 | --- | --- |
@@ -213,7 +213,7 @@ Auto Damage 1.8.2 exports `PF1AutoDamageMechanics.version == 1`. Test for the pa
 | `evaluateRoutine(input)` | Active Haste information and a list of routine grants. Requires `ruleset="PFRPG"`. |
 | `abilityAdjustment(bonus, original, mult, cap)` | Numeric difference from a native clause’s current ability contribution. A positive cap is applied before multiplication. Nonpositive ability bonuses remain unchanged. |
 
-The snapshot is the only live query. Use the host for authoritative facts. Clients see only their local state. Pass `opt.mode` as `"melee"` or `"ranged"`, optional native `tags`, `opportunity` (boolean) and `precision=true` for target checks. Native queries use `bIgnoreExpire=true`. Reuse a returned table for the same source, target, filters and unchanged effects. Refresh it when those facts change. Auto Damage does not retain caller snapshots or validate their freshness. Keep private actor information on the host.
+The snapshot is the only live query. Use the host for authoritative facts. Clients see only their local state. Pass `opt.mode` as `"melee"` or `"ranged"`, optional native `tags`, `opportunity` (boolean) and `precision=true` for target checks. Native effect queries use `bIgnoreExpire=true`. Precision snapshots read `DEF_CONC` and `DEF_TCONC` through `ModifierManager.getRawKey`, leaving one-shot keys available for the actual attack. Without that getter, only effect and condition evidence contributes to concealment. Refresh precision snapshots when modifier keys change. Reuse a returned table for the same source, target, filters and unchanged effects. Refresh it when those facts change. Auto Damage does not retain caller snapshots or validate their freshness. Keep private actor information on the host.
 
 ```lua
 local api = PF1AutoDamageMechanics

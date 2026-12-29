@@ -46,6 +46,41 @@ dst.list={effect("Flat-Footed")}
 local function snapshot() return api.snapshot(src,dst,{mode="melee",precision=true}) end
 local f=snapshot()
 assert(f.powerAttack and f.haste and f.denied and f.represented.haste.attack==1)
+-- Exercise both immediate consumption and deferred consumption on unlock.
+load("ModifierManager",root.."/CoreRPG/scripts/manager_modifier")
+ModifierStack={reset=function() end}
+local mm=ModifierManager
+local rollDie=DiceManager.evalDieRandom
+DiceManager.evalDieRandom=forbidden
+for key,chance in pairs({DEF_CONC=.2,DEF_TCONC=.5}) do
+    for _,locked in ipairs({false,true}) do
+        mm.setKey(key,true)
+        if locked then mm.lock() end
+        for i=1,3 do
+            local facts=snapshot()
+            local input={ruleset="PFRPG",facts=facts,attack={mode="melee",powerAttackMultiplier=1},
+                actor={bab=11},routine={full=true},sneakAttack={available=true,requested=true,dice={count=2,sides=6}},
+                damage={clauses={{dmgtype="slashing"}},abilityBonus=4}}
+            assert(facts.conceal==chance)
+            assert(api.evaluate(input).mechanics.sneakAttack.reason=="concealment")
+            assert(#api.evaluateRoutine(input).grants==1)
+            assert(api.abilityAdjustment(4,1,1.5)==2)
+            assert(mm.getRawKey(key),key.." consumed during prediction")
+        end
+        if locked then mm.unlock(true) end
+        assert(mm.getRawKey(key),key.." marked used during prediction")
+        -- The native attack can still consume the original one-shot key.
+        assert(mm.getKey(key) and not mm.getRawKey(key))
+    end
+end
+ModifierManager={getKey=forbidden}
+assert(snapshot().conceal==0)
+dst.list={effect("Blur")}
+assert(snapshot().conceal==.2)
+ModifierManager=nil
+ModifierStack=nil
+DiceManager.evalDieRandom=rollDie
+print("Repeated predictions preserve native one-shot keys before and after unlock")
 src.list={effect("Power Attack; ATK: -3 melee; DMG: 3 melee"),effect("DMG: 2d6 precision")}
 f=snapshot()
 assert(f.precision and f.represented.powerAttack.damage==3)

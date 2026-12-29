@@ -62,3 +62,28 @@ assert(api.evaluate(detached).damage.modifier==4)
 detached.attack.deadlyAimMultiplier=0
 local none=api.evaluate(detached)
 assert(none.attack.modifier==0 and none.damage.modifier==0)
+
+-- Exercise the public prediction surface without a private ruleset checkout.
+local function forbidden() error("side effect during mechanics evaluation") end
+local function query(_,_,opt) assert(opt.bIgnoreExpire); return {} end
+EffectManager.hasCondition=function(_,_,opt) assert(opt.bIgnoreExpire); return false end
+EffectManager.getCompsDataByTag=query
+EffectManager.getBonusData=query
+EffectManager.getMaxMod=function(_,_,opt) assert(opt.bIgnoreExpire); return 0 end
+ModifierManager={getKey=forbidden}
+local function predict(expected)
+    for i=1,3 do
+        input.facts=api.snapshot({}, {}, {mode="melee",precision=true})
+        assert(input.facts.conceal==expected)
+        assert(api.evaluate(input) and api.evaluateRoutine(input))
+        assert(input.facts.conceal==expected)
+    end
+end
+predict(0)
+local keys={DEF_CONC=true,DEF_TCONC=true}
+ModifierManager.getRawKey=function(key) return keys[key] end
+predict(.5)
+keys.DEF_TCONC=nil
+predict(.2)
+ModifierManager=nil
+predict(0)

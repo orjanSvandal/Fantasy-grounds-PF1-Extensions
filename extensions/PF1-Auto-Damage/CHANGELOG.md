@@ -1,5 +1,9 @@
 # Auto Damage changelog
 
+## 1.8.3
+
+- Preserve one-shot concealment and total concealment modifiers during repeated mechanics predictions, including while the native modifier stack is locked. Skip key reads when the non-consuming getter is unavailable.
+
 ## 1.8.2
 
 - Stack the Weapons controls below the heading and routines between the native lists. Place Action Links and the weapon multiplier in the editor column.

@@ -60,7 +60,9 @@ function snapshot(source, target, opt)
     f.denied = condition("Stunned") or condition("Cowering") or blind or condition("Pinned")
         or condition("Running") or condition("Climbing") or dst("@CA") or has("CA")
         or (not uncanny and (unseen or condition("Flat-Footed") or condition("Flatfooted"))) or false
-    local key = ModifierManager and ModifierManager.getKey
+    -- getKey consumes one-shot keys, even under a lock (on unlock). Older
+    -- rulesets without a raw getter can only report effect-based concealment.
+    local key = ModifierManager and ModifierManager.getRawKey
     f.conceal = math.max((q.getMaxMod(target,"VCONC",b) or 0)/100,(q.getMaxMod(source,"@VCONC",a) or 0)/100,
         (dst("TCONC") or condition("Invisible") or src("Blinded") or dst("Displacement") or key and key("DEF_TCONC")) and .5
         or (dst("CONC") or dst("Blur") or key and key("DEF_CONC")) and .2 or 0)
