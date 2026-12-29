@@ -42,6 +42,10 @@ for i=0,3 do
     assert(ct[r.id].space==10 and ct[r.id].reach==5 and r.px==h.px and r.py==h.py)
     assert(A.mountedStatus(r).native.size==2 and A.mountedStatus(r).effective.size==2)
     assert(#A.squares(m.id,r)==4 and #A.reach(r,"raw").cells<#A.reach(h,"raw").cells)
+    local projected=assert(A.hypothetical(r,{x=6,y=y,elevation=15},{}))
+    local body=projected.occupied[MGGrid.key(6,y)][h.id]
+    assert(body.x==6 and MGGrid.bottom(m,body)==15+MGGrid.bottom(m,h)-MGGrid.bottom(m,r) and h.x==2,
+        "projected mount must follow the rider without moving the live body")
     local p=point(2,y+1)
     assert(A.occupants(m.id,p)[r.id] and A.occupants(m.id,p)[h.id])
     assert(m.occupied[G.key(2,y)][h.id] and not m.occupied[G.key(2,y)][r.id])

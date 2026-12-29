@@ -1,11 +1,13 @@
 -- Run with Lua 5.1 from the repository root.
 local src="extensions/PF1-Map-Geometry-Manager/src/"
+local function replay(system)
 for name,file in assert(io.open(src.."extension.xml")):read("*a"):gmatch('<script name="(.-)" file="(.-)"') do
     local env=setmetatable({},{__index=_G})
     _G[name]=env
     setfenv(assert(loadfile(src..file)),env)()
 end
-Session={IsHost=true,RulesetName="PFRPG"}
+-- 0.11.0 migration baseline supplement. Keep the original 251b42f replay separate.
+Session={IsHost=true,RulesetName=system}
 local G,R,A=MGGrid,MGRegistry,PF1MapGeometry
 local m
 local function map(id)
@@ -25,6 +27,7 @@ local function melee(a,b,opt)
     opt.type="melee"
     return assert(A.attackEligibility(a.id,b.id,opt)).geometry
 end
+MGGrid.reset()
 map("bodies")
 for _,n in ipairs({1,2,3,4,6}) do
     local a=put("a",3,3,10,n)
@@ -118,3 +121,9 @@ assert(shot().kind=="total" and not A.measure(m.id,a,b,"effect") and not A.measu
 raised(a,40)
 assert(shot().kind=="total" and not A.measure(m.id,a,b,"effect"))
 print("Body dimensions, melee bands, projected flanks, threats, height changes, screens and infinite walls passed")
+
+local counts=G.measurements()
+assert(counts.coverEvaluations==70 and counts.areaSamples==82 and counts.flankChecks==29 and counts.reachBuilds==13)
+print(system,counts.coverEvaluations,counts.areaSamples,counts.flankChecks,counts.reachBuilds)
+end
+for _,system in ipairs({"PFRPG","3.5E"}) do replay(system) end

@@ -20,10 +20,17 @@ local function view(m,a,q)
         occupied[k]=copy(m.occupied[k] or {})
         occupied[k][a.mountID or a.id]=nil
     end
+    local physical=q
+    if a.mountID then
+        local mount=m.actors[a.mountID]
+        physical=actorAt(mount,{x=q.x,y=q.y,
+            elevation=MGGrid.bottom(m,mount)+MGGrid.bottom(m,q)-MGGrid.bottom(m,a)})
+        physical.noHeight=mount.noHeight
+    end
     for _,p in ipairs(MGGrid.cells(q)) do
         local k=key(p)
         occupied[k]=copy(occupied[k] or {})
-        occupied[k][a.mountID or a.id]=a.mountID and m.actors[a.mountID] or q
+        occupied[k][physical.id]=physical
     end
     local localMap=copy(m)
     localMap.occupied=occupied
