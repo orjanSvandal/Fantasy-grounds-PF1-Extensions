@@ -79,6 +79,16 @@ local function current(a,p)
     return p==a or (p.x==a.x and p.y==a.y and p.elevation==nil and p.z==nil)
 end
 
+-- Three-axis steps count as a single diagonal. The second-longest
+-- axis gives the diagonal count, including three-axis advances.
+local function spatial(m,dx,dy,dz)
+    local longest=math.max(dx,dy,dz)
+    if m.diagonal=="*" then return math.sqrt(dx*dx+dy*dy+dz*dz)*m.units,longest end
+    if dx<dy then dx,dy=dy,dx end
+    local extra=m.diagonal==1 and 0 or math.floor(math.max(dy,math.min(dx,dz))/2)
+    return (longest+extra)*m.units,longest
+end
+
 -- Keep the movement metric planar. Positions are top-left anchors, with
 -- optional elevation in map units or raw token z in image units.
 function rangedDistance(m,a,b,from,to)
@@ -89,14 +99,7 @@ function rangedDistance(m,a,b,from,to)
     end
     local dz=math.abs(height(m,a,from)-height(m,b,to))/m.units
     local dx,dy=separation(from,to)
-    if m.diagonal=="*" then return math.sqrt(dx*dx+dy*dy+dz*dz)*m.units,"estimated" end
-    -- A step can advance along all three axes. The second-longest axis
-    -- gives the number of diagonal steps (including three-axis steps).
-    if dx<dy then dx,dy=dy,dx end
-    local longest=math.max(dx,dz)
-    local diagonal=math.max(dy,math.min(dx,dz))
-    local extra=m.diagonal==1 and 0 or math.floor(diagonal/2)
-    return (longest+extra)*m.units,"estimated"
+    return spatial(m,dx,dy,dz),"estimated"
 end
 
 -- A 10-foot reach includes the second diagonal on a standard d20 grid.
@@ -109,6 +112,35 @@ function inRange(m,a,b,lo,hi)
     if d <= hi then return true end
     return melee(m,d,hi) and math.max(a.x-b.x-b.size+1,b.x-a.x-a.size+1,
         a.y-b.y-b.size+1,b.y-a.y-a.size+1) == 2
+end
+
+-- CT elevations are bottoms. Measure between the nearest occupied layers,
+-- counting the first touching layer like an adjacent horizontal square.
+function bottom(m,a)
+    return a.elevation or (a.z or 0)*m.units/(m.grid or m.units)
+end
+function body(m,a)
+    if a.bodyHeight then return a.bodyHeight end
+    if a.space and a.space>0 then return a.space end
+    return (a.size or 1)*m.units
+end
+function meleeDistance(m,a,b,from,to)
+    from,to=from or a,to or b
+    local dx,dy=separation(from,to)
+    local dz=0
+    if a.z~=b.z or a.elevation~=b.elevation then
+        local delta=bottom(m,b)-bottom(m,a)
+        dz=math.max(0,math.abs(delta)-math.max(0,body(m,delta>0 and a or b)-m.units))/m.units
+    end
+    return spatial(m,dx,dy,dz)
+end
+function meleeBand(m,d,longest,lo,hi)
+    return d>=lo and (d<=hi or (longest==2 and melee(m,d,hi)))
+end
+function meleeRange(m,a,b,lo,hi,from,to)
+    if a.z==b.z and a.elevation==b.elevation then return inRange(m,from or a,to or b,lo,hi) end
+    local d,longest=meleeDistance(m,a,b,from,to)
+    return meleeBand(m,d,longest,lo,hi)
 end
 
 function new(info)

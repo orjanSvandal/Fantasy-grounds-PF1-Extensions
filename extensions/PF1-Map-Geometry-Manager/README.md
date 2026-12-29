@@ -1,6 +1,6 @@
 # Map & Geometry Manager
 
-Current version: 0.10.5
+Current version: 0.11.0
 
 [Native layout and compatibility checks](../../docs/native-layout.md)
 
@@ -8,9 +8,11 @@ A standalone **PFRPG and 3.5E** extension for Fantasy Grounds Unity. Test candid
 
 [Public API](API.md) · [Teleportation](TELEPORT.md) · [Design and measurements](DESIGN.md) · [Tabletop test plan](TESTING.md) · [Changes](CHANGELOG.md)
 
-### Testing 0.10.5
+### Testing 0.11.0
 
-This build consolidates how Geo reads PFRPG and 3.5E character and tracker values. Mounted movement traces now report both members when one has a movement exemption. Keep just one version of the extension installed. Verify the Combat tab, NPC Mount button, weapon editor, GM map refresh and native attacks on both peers using the [startup checklist](TESTING.md#startup-isolation). Existing campaign settings need no conversion. CoreRPG and 5E are still excluded from the launcher.
+A Medium creature at 10 feet occupies 10–15 feet. A Huge creature at the same elevation occupies 10–25 feet. Melee, flanking and movement reactions now use the nearest occupied layers. Shots can clear intervening creatures above or below the line. Walls retain their full height. See the [combat geometry contract](API.md#combat-elevation-and-point-blank-shot) and [test plan](TESTING.md).
+
+In PFRPG, **Automatic Range Penalties** also enables **Point-Blank Shot**. A qualifying ranged weapon roll within 30 feet shows **[Point-Blank Shot +1]**. Direct targeted damage uses the current distance. Automatic delayed damage requires the originating roll. The Auto Damage handoff is pending, so check that bonus manually when using its linked damage. Existing campaign options and the Clear shot editor are unchanged.
 
 ## Spatial State reactions
 
@@ -83,7 +85,7 @@ Select the attacker, target one CT token and run `/mgcover`. Only uncovered squa
 
 ### Movement and elevation
 
-For an ordinary movement AoO, first check whether the departing square is threatened on the map. Then compare the two token elevations. A guard with 10 feet of effective reach can threaten that same square up to 10 feet above or below itself. At 15 feet of separation the guard drops out of the movement AoO list. Minimum reach still applies horizontally. There is no diagonal height cost. A height change alone invalidates old routes without generating a departure. Routes assume level movement.
+Test the departed cell against the vertical and horizontal reach band together. A Huge guard at 10 feet with 5-foot reach can reach an adjacent target at 25 feet. A Medium guard at 10 feet cannot. A height change alone invalidates old routes without generating a departure. Routes assume level movement.
 
 Use `/mgmovementdebug on` to compare general departure reactions and the separate **Movement AoO** candidates. A 5-foot step or teleport has no ordinary movement AoO. The map highlights, sight, cover and attack exposure stay planar. Eligibility belongs to the reaction consumer.
 

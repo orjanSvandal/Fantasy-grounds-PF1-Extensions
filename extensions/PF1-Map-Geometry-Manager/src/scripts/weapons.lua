@@ -140,6 +140,31 @@ local function hasFarShot(a)
     end
     return far(DB.getValue(a.record,"feats",""))
 end
+function pointBlankName(text)
+    return type(text)=="string" and text:lower():find("%f[%a]point[%s%-]+blank%s+shot%f[%A]")~=nil
+end
+
+-- Inspect feat names only. Read once per planning request, never per node.
+function hasPointBlank(a)
+    if not (Session and Session.RulesetName=="PFRPG" and a.record and DB and DB.getValue) then return false end
+    if a.pc or (DB.getPath and (DB.getPath(a.record) or ""):match("^charsheet%.")) then
+        if DB.getChildList or DB.getChildren then
+            for _,feat in pairs(children(a.record,"featlist")) do
+                if pointBlankName(DB.getValue(feat,"name","")) then return true end
+            end
+        end
+        return false
+    end
+    return pointBlankName(DB.getValue(a.record,"feats",""))
+end
+
+function bonuses(r,feat,d)
+    r.pointBlankShot=feat==true and d<=30
+    r.attackBonus=r.pointBlankShot and 1 or 0
+    r.damageBonus=r.attackBonus
+    return r
+end
+
 local function endpoint(m,a,p)
     if not p then return a end
     local pos=MGEligibility.position(a,p,m)
@@ -147,7 +172,7 @@ local function endpoint(m,a,p)
     pos.elevation,pos.z=p.elevation,p.z
     return pos
 end
-function evaluate(a,t,weapon,opt)
+function evaluate(a,t,weapon,opt,eligibility)
     if not a or not t or a==t or a.map~=t.map then return nil,"invalid actors" end
     local m=MGRegistry.maps[a.map]
     if not m or type(opt)~="table" then return nil,"invalid request" end
@@ -155,12 +180,16 @@ function evaluate(a,t,weapon,opt)
     if not from or not to then return nil,"invalid position" end
     local w,err=identify(a,weapon)
     if not w then return nil,err end
-    local distance,method=MGGrid.rangedDistance(m,a,t,from,to)
+    local distance,method
+    if eligibility then distance,method=eligibility.geometry.distance,eligibility.geometry.distanceSource
+    else distance,method=MGGrid.rangedDistance(m,a,t,from,to) end
     local band=math.max(1,math.ceil(distance/w.increment))
     local feat=hasFarShot(a)
     if feat and not DataCommon.isPFRPG() then return nil,"unsupported Far Shot rules" end
     local r={weapon=w,distance=distance,distanceSource=method,increment=w.increment,band=band,farShot=feat,
         penalty=-(band-1)*(feat and 1 or 2),maxRange=w.maxRange,touch=band<=w.touchIncrements}
+    if eligibility then bonuses(r,eligibility.effective.pointBlankShot,distance)
+    else bonuses(r,hasPointBlank(a),distance) end
     if w.maxRange then r.inRange=distance<=w.maxRange end
     return r
 end

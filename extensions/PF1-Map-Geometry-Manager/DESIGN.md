@@ -1,6 +1,6 @@
 # Implementation and verification report
 
-PF1 Map & Geometry Manager 0.10.5 is a standalone host service with an owner-editable PC configuration. It leaves native callback chains, movement approval, targeting and CT action resolution intact. No native source or reference archives ship with the extension. The single-color widget texture was generated for this package. Dialog frames, controls and Open Sans fonts are local copies from Spell Targeting with the included font license.
+PF1 Map & Geometry Manager 0.11.0 is a standalone host service with an owner-editable PC configuration. It leaves native callback chains, movement approval, targeting and CT action resolution intact. No native source or reference archives ship with the extension. The single-color widget texture was generated for this package. Dialog frames, controls and Open Sans fonts are local copies from Spell Targeting with the included font license.
 
 ## Integration evidence
 
@@ -192,3 +192,35 @@ Only the mount is indexed for physical obstruction. Actor queries expand its rid
 The native adapter translates the follower under a two-ID callback guard, checks the observed positions and attempts rollback before publishing a single event. Both actor records are updated before rebuilding reach, refreshing nearby soft screens and invalidating previews. Map epoch changes expire paths and tactical results without rebuilding static walls. A failed native write can still require GM intervention if the engine refuses rollback. Native distance, targeting arrows and radius tools remain under engine control. No measurement function is intercepted.
 
 Initiative Nanny is optional. The tested source revision is 89148b5. Its combat manager sorts SHARETURN entries relative to the source, starts a skipped mount through the native callback and forwards turn-end processing. Geo only creates the link and mirrors the CT initiative field. The ruleset controls effect duration processing.
+
+## 0.11.0 elevation and measurement checks
+
+The [API](API.md#combat-elevation-and-point-blank-shot) defines the model. Actor reads resolve exact physical height once. The planar template remains the raw projection. Additional reverse-index entries cover the body column and inner minimum-range hole. A layer-only change touches the map epoch and filters the affected lanes again without re-exporting the image. During mixed-height path expansion each reactor retains at most one recent mover layer, bounded by its candidate cells. It keys on epoch, identity, elevation and dimensions. Registration predicates, execution leases and per-step exceptions run outside that memo. Speculative occupancy views cannot fill it.
+
+The existing crossed-cell walk supplies the horizontal entry and exit times for each actual screen. This adds no samples. Wall intersection caches still depend on XY and the wall revision. Combined area results depend on occupancy and epoch, with explicit height and dimensions for projections. Live range processing can reuse the eligibility query's distance and feat decision. Planning resolves Point-Blank Shot once per request. No feature requires a new path search.
+
+### Lua 5.1 benchmark
+
+Compare the unmodified 82cf5ef checkout and this package from separate repository roots using the same copy of `tests/volume_perf.lua` from the Geo package. The host is simulated. Each process discards one warm-up per scene and records five runs using os.clock in milliseconds. Four rounds of baseline, candidate, candidate, baseline give 40 measured samples per build and scene. Direct batches repeat 200 melee and 200 ranged eligibility queries, 200 longbow evaluations, 200 active threat checks and 200 two-step validations. Tactical batches repeat ten searches for two targets, two profiles and normal/safe alternatives at speed 20. Five actors on a 24 × 24 map are at either zero or 0, 5, 15, 20 and 0 feet.
+
+| Median CPU ms per batch | 82cf5ef | 0.11.0 |
+| --- | ---: | ---: |
+| Level direct | 43.95 | 37.73 |
+| Level tactical | 54.27 | 54.23 |
+| Mixed direct | 38.12 | 43.78 |
+| Mixed tactical | 56.01 | 54.42 |
+
+All four scenes produced 20 searches, 1,040 states, 870 cover calls and 210 flank checks per measured run. Warm area results produced zero new samples. Mixed direct cost rose about 15% (approximately 28 microseconds per five-query group). Before adding the mover-layer memo, a separate paired run measured 50.00 vs 69.17 ms for mixed tactical batches. No comparable slowdown remained in the last paired run. Times varied substantially on the shared host. Do not infer a general speedup.
+
+Additional isolation measurements during development, using three processes per build and each fixture's original workload, in CPU ms. These preceded the final layer memo and live roll reuse.
+
+| Fixture | Baseline repetitions | Candidate repetitions |
+| --- | --- | --- |
+| area.lua bench, 1,000 repeated calls at one position | 3.01 / 3.03 / 4.37 | 3.41 / 5.66 / 3.86 |
+| Same, 100 distinct positions | 20.70 / 18.41 / 19.51 | 18.89 / 20.81 / 19.38 |
+| Same, 1,000 distinct positions | 104.58 / 109.28 / 108.02 | 109.40 / 121.82 / 122.45 |
+| map_geometry_perf.lua, 200 committed transitions | 54.43 / 39.60 / 49.34 | 34.61 / 53.73 / 50.34 |
+| Five targets × four profiles, unlimited | 77.30 / 113.84 / 89.20 | 97.47 / 86.42 / 82.89 |
+| 105 actors and 100 barriers, combat median | 135.21 / 121.09 / 141.06 | 153.22 / 124.82 / 116.05 |
+
+The distinct-position area fixture includes two screens and a partial wall. Cache hits were 999, 900 and 0 respectively, with 15, 2,404 and 7,616 wall checks. The cold run's median rose about 13%. The unlimited search still returned 26 actions across 80 objectives with two trees, 410 states, 1,044 cover checks and eight flank checks. Use the frozen baseline and counters as deterministic guards. Repeat timings on the intended FGU host before drawing frame-rate conclusions.

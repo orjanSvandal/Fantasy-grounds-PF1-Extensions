@@ -76,6 +76,7 @@ function take(source,target,r,kind)
     for _,p in ipairs(q.targets) do
         if p.id==target and matches(p,true) then
             return {key=(d.key=="DEF_COVER" or d.key=="DEF_PCOVER") and d.key or nil,
+                pbs=kind=="ranged" and d.pbs==true,pbsDamage=kind=="ranged" and d.pbsDamage==true or nil,
                 flank=kind=="melee" and d.flank==true,
                 touch=kind=="ranged" and d.touch==true,
                 outside=kind=="ranged" and d.outside==true,
@@ -85,7 +86,7 @@ function take(source,target,r,kind)
     end
 end
 local function prepare(s,targets,rolls)
-    if not s or not rolls or rolls.sDragType~="attack" or not MGAttack.active() then return end
+    if not s or not rolls or (rolls.sDragType~="attack" and rolls.sDragType~="damage") or not MGAttack.active() then return end
     local char=ActorManager.getCreatureNode(s)
     if not char or not DB.isOwner(char) then return end
     local sheet=DB.getPath(char)
@@ -95,15 +96,17 @@ local function prepare(s,targets,rolls)
     local groups=targets
     if not groups then
         if not ModifierStack.getTargeting() then return end
-        groups=ActionsManager.getTargeting(s,nil,"attack",rolls)
+        groups=ActionsManager.getTargeting(s,nil,rolls.sDragType,rolls)
     elseif #groups==0 then groups={{targets}} end
     local q={source=source,sheet=sheet,targets={},attacks={}}
     local seen={}
     for _,group in ipairs(groups) do
-        if #group==1 then
-            local id=ActorManager.getCTNodeName(group[1])
-            local p=tokenInfo(id,true)
-            if p and not seen[id] then q.targets[#q.targets+1]=p; seen[id]=true end
+        if #group==1 or rolls.sDragType=="damage" then
+            for _,target in ipairs(group) do
+                local id=ActorManager.getCTNodeName(target)
+                local p=tokenInfo(id,true)
+                if p and not seen[id] then q.targets[#q.targets+1]=p; seen[id]=true end
+            end
         end
     end
     if #q.targets==0 then return end

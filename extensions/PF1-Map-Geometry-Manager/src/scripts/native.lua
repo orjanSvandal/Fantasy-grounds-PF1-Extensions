@@ -1,6 +1,6 @@
 -- Only the host populates spatial state. The sheet uses native ownership
 -- and ordinary character fields instead of an OOB write channel.
-fields={"mg_ignore_allies","mg_disabled","mg_profile","mg_mode1","mg_mode2","mg_value1","mg_value2","mg_min1","mg_min2"}
+fields={"size","type","mg_ignore_allies","mg_disabled","mg_profile","mg_mode1","mg_mode2","mg_value1","mg_value2","mg_min1","mg_min2"}
 local images,byToken,dirty,errors = {},{},{},{}
 local relocating={} -- Only CT actors currently being written by the teleport batch.
 function relocatingActor(id) return relocating[id] end
@@ -62,7 +62,7 @@ end
 local function commit(a)
     local prior=MGRegistry.actors[a.id]
     local moved=prior and (prior.x~=a.x or prior.y~=a.y or prior.size~=a.size)
-    local heightChanged=prior and prior.z~=a.z
+    local heightChanged=prior and (prior.z~=a.z or prior.bodyHeight~=a.bodyHeight)
     local immediate=not hasTimer() or MGTravel.committing(a.id) or
         (a.size==1 and MGRegistry.profile(a.config,a.base)<=MGRegistry.maps[a.map].units)
     local current,event=MGRegistry.put(a,os.time(),nil,immediate)
@@ -101,12 +101,14 @@ local function sync(ct)
     local a=MGActorData.read(m,ct)
     if not a then forget(id); return end
     a.id,a.token,a.instance,a.map=id,token,t,map
+    a.noHeight=not t.getHeight
     a.x,a.y,a.z,a.px,a.py=locate(m,t,a.size)
     if old and (old.mountID or old.riderID) then
         if old.map~=map or old.token~=token then
             MGTravel.detach(old.id)
             MGMounted.detach(old)
             a.space,a.size=MGActorData.tokenSize(m,ct)
+            a.bodyHeight=MGActorData.creatureHeight(ct,a.space,a.record)
             a.x,a.y=locate(m,t,a.size)
         else
             a.mountID,a.riderID=old.mountID,old.riderID
@@ -158,7 +160,10 @@ function align(r,h,apply,linked,destination)
         for _,a in ipairs({r,h}) do
             local ct=DB.findNode(a.id)
             local size=a.size
-            if ct then a.space,size=MGActorData.tokenSize(m,ct) end
+            if ct then
+                a.space,size=MGActorData.tokenSize(m,ct)
+                a.bodyHeight=MGActorData.creatureHeight(ct,a.space,a.record)
+            end
             local valid,p=pcall(sample,m,a,size)
             if valid and p then
                 p.force=true
@@ -234,12 +239,11 @@ local function moved(t)
     elseif x==a.x and y==a.y then
         a.px,a.py=px,py
         if z~=a.z then
-            a.z=z
-            MGRegistry.touch(MGRegistry.maps[map])
+            MGRegistry.raise(MGRegistry.maps[map],a,z)
             invalidate(map)
         end
     else
-        event=commit({id=a.id,token=token,instance=t,map=map,x=x,y=y,z=z,px=px,py=py,space=a.space,size=a.size,
+        event=commit({id=a.id,token=token,instance=t,noHeight=a.noHeight,map=map,x=x,y=y,z=z,px=px,py=py,space=a.space,size=a.size,bodyHeight=a.bodyHeight,
             pc=a.pc,record=a.record,name=a.name,owner=a.owner,faction=a.faction,base=a.base,config=a.config})
     end
     if observation then MGState.deliver(observation,event) end

@@ -154,6 +154,7 @@ local function materialize(c,item,o)
             partners=r.flanking and r.flanking.partners or {},targetDistance=item.d}
         row.targetDistance=c.distance(n,c.m.actors[o.target],c.ids[o.profile])
     elseif r then
+        row.pointBlankShot,row.attackBonus,row.damageBonus=r.pointBlankShot,r.attackBonus,r.damageBonus
         row.cover,row.attackExposure,row.penalty,row.increment=r.cover,r.attackExposure,r.penalty or 0,r.increment
         row.partners=r.flanking and r.flanking.partners or {}
         row.flanking=next(row.partners)~=nil

@@ -20,8 +20,8 @@ function position(a,p,m)
     if type(p)~="table" or (p.map and p.map~=m.id) or (p.size and p.size~=a.size)
         or (p.epoch and (p.epoch~=m.epoch or p.mapRef~=m)) or (p.id and p.id~=a.id)
         or type(p.x)~="number" or type(p.y)~="number" or p.x%1~=0 or p.y%1~=0
-        or not MGGrid.inside(m,p.x,p.y,a.size) then return end
-    return MGGrid.point(p.x,p.y,a.size)
+        or not MGGrid.validHeight(p) or not MGGrid.inside(m,p.x,p.y,a.size) then return end
+    return {x=p.x,y=p.y,size=a.size,elevation=p.elevation,z=p.z}
 end
 local function actor(ref)
     local id=type(ref)=="string" and ref or MGNative.resolve(ref)
@@ -48,13 +48,16 @@ function evaluate(source,target,opt)
             properties[k]=v
         end
     end
-    local raw,why=MGPlans.attackGeometry(a,b,opt)
+    local raw,why=MGPlans.attackGeometry(a,b,opt,from,to)
     if not raw then return nil,why end
     local cover=raw.cover.kind
     if cover=="cover" and raw.cover.hard~="cover" then cover="soft" end
     local ctx={attacker=a.id,target=b.id,map=m.id,position=from,targetPosition=to,type=opt.type,
         hypothetical=not not (opt.position or opt.targetPosition),properties=properties,
         geometry=raw,effective={cover=cover,flanking=raw.flanking.flanking},errors={}}
+    if opt.type=="ranged" and MGWeapons then
+        MGWeapons.bonuses(ctx.effective,not properties.spell and MGWeapons.hasPointBlank(a),raw.distance)
+    end
     local list={}
     for _,h in pairs(handlers) do list[#list+1]=h end
     table.sort(list,function(x,y)

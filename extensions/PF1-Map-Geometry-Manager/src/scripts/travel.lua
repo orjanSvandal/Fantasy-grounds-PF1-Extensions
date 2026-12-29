@@ -74,6 +74,7 @@ local function transition(m,a,p,q,opt,parity,index,last)
         terrain=cost,terrainStatus=knowledge,exposure=exposure,freshness=MGRegistry.freshness(m)}
     event.movementExposure,event.conditionalExposure,event.execution=risk,conditional,opt.execution
     event.fromHeight,event.toHeight=height,height
+    event.from.elevation,event.to.elevation=height,height
     if opt.allowed then
         local ok,allow,why=pcall(opt.allowed,a,event)
         if not ok or not allow then return nil,why or "movement restricted" end

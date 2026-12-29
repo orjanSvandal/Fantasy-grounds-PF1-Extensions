@@ -38,33 +38,84 @@ local function template(m,a)
 end
 
 local function invalidate(m,a)
+    a.layer=nil
     if a.candidates then MGGrid.index(m.reverse,a.candidates,a.id,nil) end
     a.geometric,a.candidates,a.lanes,a.uncovered,a.covered,a.wallCover = nil,nil,nil,nil,nil,nil
 end
 
 local function origins(m,a)
     local candidates,lanes,wallCover={},{},{}
-    for _,p in ipairs(a.raw) do
+    -- Keep the raw planar template intact. An elevated target can clear
+    -- a minimum-reach hole, including directly above the attacker.
+    local points=a.raw
+    a.verticalOnly={}
+    if a.minimum>m.units then
+        points={}
+        for _,off in ipairs(template(m,{size=a.size,minimum=0,effective=a.effective})) do
+            local p=MGGrid.point(a.x+off.x,a.y+off.y)
+            if MGGrid.inside(m,p.x,p.y,1) then
+                points[#points+1]=p
+                if MGGrid.distance(m,a,p)<a.minimum then a.verticalOnly[MGGrid.key(p.x,p.y)]=true end
+            end
+        end
+    end
+    if a.effective>0 then
+        for _,p in ipairs(a.cells or MGGrid.cells(a)) do
+            local k=MGGrid.key(p.x,p.y)
+            a.verticalOnly[k],lanes[k]=true,true
+            candidates[#candidates+1]=p
+        end
+    end
+    for _,p in ipairs(points) do
         local rays=MGCover.lanesFor(m,a,p)
         if rays then
             candidates[#candidates+1]=p
             lanes[MGGrid.key(p.x,p.y)]=rays
-        elseif MGCover.test(m,a,p,{any=true,limit=a.effective}) then
+        elseif (not a.verticalOnly[MGGrid.key(p.x,p.y)] or m.raised) and MGCover.test(m,a,p,{any=true,limit=a.effective}) then
             wallCover[#wallCover+1]=p
         end
     end
     return candidates,lanes,wallCover
 end
 
+local function visible(m,a,p,key,lanes)
+    local row=(m.raised or a.elevation or (a.z or 0)~=0) and m.occupied[key]
+    if row then
+        local occupied,covered=false,false
+        for _,b in pairs(row) do
+            if b.id~=a.id and b.id~=a.mountID and b.id~=a.riderID then
+                occupied=true
+                if MGGrid.meleeRange(m,a,b,a.minimum,a.effective,a,p) and
+                    (not a.verticalOnly[key] or MGGrid.meleeDistance(m,a,b,a,p)>0) then
+                    if lanes and MGCover.uncovered(m,a,p,lanes,b) then return true end
+                    covered=true
+                end
+            end
+        end
+        if occupied then return false,covered end
+    end
+    if a.verticalOnly[key] then return false,false end
+    if m.raised and lanes and lanes~=true then
+        return MGCover.uncovered(m,a,p,lanes,{elevation=MGGrid.bottom(m,a),size=1}),true
+    end
+    return lanes and MGCover.uncovered(m,a,p,lanes),true
+end
 local function filter(m,a,candidates,lanes,wallCover)
     local cells,uncovered,covered={},{},{}
-    for i,p in ipairs(wallCover) do covered[i]=p end
+    for _,p in ipairs(wallCover) do
+        if not m.raised and not a.elevation then covered[#covered+1]=p
+        else
+            local _,shade=visible(m,a,p,MGGrid.key(p.x,p.y))
+            if shade then covered[#covered+1]=p end
+        end
+    end
     for _,p in ipairs(candidates) do
         local key=MGGrid.key(p.x,p.y)
-        if MGCover.uncovered(m,a,p,lanes[key]) then
+        local clear,shade=visible(m,a,p,key,lanes[key])
+        if clear then
             cells[#cells+1]=p
             uncovered[key]=true
-        else covered[#covered+1]=p end
+        elseif shade then covered[#covered+1]=p end
     end
     return cells,uncovered,covered
 end
@@ -77,7 +128,7 @@ end
 -- wall-only origins intact, including lanes temporarily screened by a token.
 local function screens(m,before,after,batch)
     for id,a in pairs(m.allies or {}) do
-        if a.candidates and a~=after and a.effective>m.units and not (batch and batch[id]) then
+        if a.candidates and a~=after and (m.raised or a.effective>m.units) and not (batch and batch[id]) then
             local function near(p)
                 return p and MGGrid.distance(m,a,p)<=a.effective+m.units
             end
@@ -93,6 +144,14 @@ local function screens(m,before,after,batch)
             end
         end
     end
+end
+
+function raise(m,a,z)
+    a.z=z
+    if (z or 0)~=0 then m.raised=true end
+    touch(m)
+    if a.candidates then a.geometric,a.uncovered,a.covered=filter(m,a,a.candidates,a.lanes,a.wallCover) end
+    screens(m,nil,a)
 end
 
 local function finish(m,a)
@@ -135,7 +194,7 @@ end
 
 -- For inspection and hypothetical attacks only. No registration or index writes.
 function reachAt(m,a,limit,minimum)
-    local q={id=a.id,x=a.x,y=a.y,size=a.size,faction=a.faction,config=a.config,
+    local q={z=a.z,elevation=a.elevation,bodyHeight=MGGrid.body(m,a),mountID=a.mountID,riderID=a.riderID,id=a.id,x=a.x,y=a.y,size=a.size,faction=a.faction,config=a.config,
         effective=limit or a.effective,minimum=minimum or a.minimum}
     if q.effective>64*m.units then return nil,"unsupported reach" end
     q.raw=rawCells(m,q)
@@ -165,8 +224,10 @@ function relocate(m,updates)
     local changed={}
     for id,p in pairs(updates) do
         local a=m.actors[id]
+        local raised=(p.z or 0)~=(a.z or 0)
+        if raised then m.raised=true end
         a.px,a.py,a.z=p.px,p.py,p.z
-        if p.force or a.x~=p.x or a.y~=p.y then
+        if raised or p.force or a.x~=p.x or a.y~=p.y then
             changed[id]=a
             invalidate(m,a)
             MGGrid.index(m.occupied,a.cells,id,nil)
@@ -299,22 +360,72 @@ function active(m,a)
     return false
 end
 
-function lookup(m,points,active,mover,predicate,execution,index)
-    local out = {}
+-- The reverse index is planar. Resolve the particular departure layer
+-- here, before applying registration policies. Bare XY queries stay planar.
+local function threatens(m,a,p,key,mover,body)
+    if body and (m.raised or body.elevation or (body.z or 0)~=0) then
+        -- The shaded cell already tested this exact single occupant.
+        local row=m.occupied[key]
+        if row and body.id and row[body.id]==body and not body.riderID
+            and next(row)==body.id and not next(row,body.id) then return a.uncovered[key] end
+        -- A path can leave the same square along eight edges and in
+        -- several searches. Cache just one mover layer per reactor,
+        -- bounded by its indexed cells. Never memoize reaction policy.
+        local layer
+        if body.id and m==maps[m.id] then
+            layer=a.layer
+            if layer and layer.epoch==m.epoch and layer.id==body.id and layer.z==body.z
+                and layer.elevation==body.elevation and layer.height==body.bodyHeight
+                and layer.size==body.size and layer.noHeight==body.noHeight then
+                if layer[key]~=nil then return layer[key] end
+            else
+                layer={epoch=m.epoch,id=body.id,z=body.z,elevation=body.elevation,
+                    height=body.bodyHeight,size=body.size,noHeight=body.noHeight}
+                a.layer=layer
+            end
+        end
+        local inBand=not a.verticalOnly[key]
+        if body.z~=a.z or body.elevation~=a.elevation then
+            local d,longest=MGGrid.meleeDistance(m,a,body,a,p)
+            inBand=d>0 and MGGrid.meleeBand(m,d,longest,a.minimum,a.effective)
+        end
+        local clear=inBand and MGCover.uncovered(m,a,p,a.lanes[key],body)
+        if layer then layer[key]=clear end
+        return clear
+    end
+    if a.verticalOnly[key] then return false end
+    if not mover and m.raised then return MGCover.uncovered(m,a,p,a.lanes[key]) end
+    return a.uncovered[key] or (mover and MGCover.uncovered(m,a,p,a.lanes[key],mover))
+end
+
+function lookup(m,points,active,mover,predicate,execution,index,departureHeight)
+    local out,risk = {},nil
+    local body=mover
+    if departureHeight and m.raised and departureHeight~=MGGrid.bottom(m,mover) then
+        body={id=mover.id,elevation=departureHeight,bodyHeight=MGGrid.body(m,mover)}
+    end
     for _,p in ipairs(points) do
         local key=MGGrid.key(p.x,p.y)
         local row = m.reverse[key]
         if row then
             for id,other in pairs(row) do
                 local relevant=not mover or (id~=mover.id and id~=mover.mountID and id~=mover.riderID and (predicate or other.faction~=mover.faction))
-                if relevant and not (active and other.spatialOnly) and (other.uncovered[key] or
-                    (mover and MGCover.uncovered(m,other,p,other.lanes[key],mover))) then
+                local target=(not departureHeight and (p.elevation or p.z) and p) or body
+                local exact=relevant and not (active and other.spatialOnly) and threatens(m,other,p,key,mover,target)
+                local planar=not exact and m.raised and departureHeight and relevant and not other.spatialOnly
+                    and not other.verticalOnly[key] and (other.uncovered[key] or MGCover.uncovered(m,other,p,other.lanes[key]))
+                if exact or planar then
+                    if departureHeight and not exact and not risk and not out[id] then
+                        risk={}
+                        for k,v in pairs(out) do risk[k]=v end
+                    end
                     if not active then out[id] = true
                     else
                         for name,data in pairs(other.registrations) do
                             if eligible(m,id,name,mover,execution,index) and (not predicate or predicate(mover,other,name,data)) then
                                 out[id] = out[id] or {}
                                 out[id][name] = data
+                                if exact and risk then risk[id]=out[id] end
                             end
                         end
                     end
@@ -322,27 +433,15 @@ function lookup(m,points,active,mover,predicate,execution,index)
             end
         end
     end
-    return out
+    return out,risk or out
 end
 -- getHeight returns image units, while CT reach uses map distance.
--- Keep the spatial index planar. Only movement AoOs use this vertical band.
 function elevation(m,a)
-    return (a.z or 0)*m.units/(m.grid or m.units)
+    return MGGrid.bottom(m,a)
 end
 
 local function individual(m,left,a,predicate,height,opt,index)
-    local exposure=lookup(m,left,true,a,predicate,opt and opt.execution,index)
-    local risk=exposure
-    for id in pairs(exposure) do
-        local guard=m.actors[id]
-        if math.abs(height-elevation(m,guard))>guard.effective+1e-7 then
-            if risk==exposure then
-                risk={}
-                for key,regs in pairs(exposure) do risk[key]=regs end
-            end
-            risk[id]=nil
-        end
-    end
+    local exposure,risk=lookup(m,left,true,a,predicate,opt and opt.execution,index,height)
     if opt and (opt.type=="step" or opt.type=="teleport") then return exposure,{},{} end
     if opt and opt.conditional and next(risk) then
         local pending,remaining={},{}
@@ -401,6 +500,7 @@ function movement(m,a,old,steps,opt)
         merge(event.movementExposure,risk)
         for _,v in ipairs(left) do event.departed[#event.departed+1] = v end
         for _,v in ipairs(joined) do event.entered[#event.entered+1] = v end
+        prev.elevation,q.elevation=event.fromHeight,event.toHeight
         event.transitions[#event.transitions+1] = {from=prev,to=q,members=members,departed=left,entered=joined,
             exposure=exposure,movementExposure=risk,conditionalExposure=conditional,fromHeight=event.fromHeight,toHeight=event.toHeight}
         event.path[#event.path+1],prev = q,q
@@ -428,11 +528,12 @@ function put(a,now,steps,immediate)
     a.config = a.config or {enabled=true,active=1,{},{}}
     a.effective,a.minimum = profile(a.config,a.base or m.units)
     a.previous = moved and MGGrid.point(old.x,old.y,old.size) or (same and old.previous or nil)
-    local unchanged = same and not moved and old.size==a.size and old.faction==a.faction
+    if (a.z or 0)~=0 or a.elevation then m.raised=true end
+    local unchanged = same and old.bodyHeight==a.bodyHeight and old.space==a.space and old.elevation==a.elevation and not moved and old.size==a.size and old.faction==a.faction
         and old.effective==a.effective and old.minimum==a.minimum and old.config.enabled==a.config.enabled
         and old.config.active==a.config.active and old.config.ignoreAllies==a.config.ignoreAllies
     if unchanged then
-        if (old.z or 0)~=(a.z or 0) then touch(m) end
+        if (old.z or 0)~=(a.z or 0) then raise(m,old,a.z) end
         for k,v in pairs(a) do old[k] = v end
         return old
     end
@@ -492,8 +593,7 @@ function relations(m,ids)
     end
     for id,a in pairs(targets) do
         for key in pairs(lookup(m,a.cells,false,a,true)) do
-            local owner=m.actors[key]
-            if (changed[id] or changed[key]) and math.abs(elevation(m,a)-elevation(m,owner))<=owner.effective+1e-7 then
+            if changed[id] or changed[key] then
                 out[key.."/"..id]={owner=key,target=id}
             end
         end

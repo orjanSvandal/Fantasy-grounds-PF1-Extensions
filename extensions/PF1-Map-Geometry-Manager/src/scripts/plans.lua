@@ -5,13 +5,15 @@ local function pt(p) return MGGrid.point(p.x,p.y,p.size) end
 local function key(p) return MGGrid.key(p.x,p.y) end
 local function same(p,q) return p.x==q.x and p.y==q.y end
 local function actorAt(a,p)
-    return {id=a.id,mountID=a.mountID,riderID=a.riderID,token=a.token,map=a.map,size=a.size,faction=a.faction,name=a.name,
+    local z,h=p.z,p.elevation
+    if z==nil and h==nil then z,h=a.z,a.elevation end
+    return {z=z,elevation=h,noHeight=a.noHeight and not (p.z or p.elevation),bodyHeight=a.bodyHeight,space=a.space,id=a.id,mountID=a.mountID,riderID=a.riderID,token=a.token,map=a.map,size=a.size,faction=a.faction,name=a.name,
         x=p.x,y=p.y,base=a.base,effective=a.effective,minimum=a.minimum,config=a.config,
         hypothetical=true,mapRef=MGRegistry.maps[a.map],epoch=MGRegistry.maps[a.map].epoch}
 end
 -- Sparse occupancy overlay for another creature's rays, never a DB write.
 local function view(m,a,q)
-    if same(a,q) then return m end
+    if same(a,q) and a.z==q.z and a.elevation==q.elevation then return m end
     local occupied=setmetatable and setmetatable({},{__index=m.occupied}) or copy(m.occupied)
     for _,p in ipairs(a.cells) do
         local k=key(p)
@@ -45,9 +47,9 @@ local function profile(p)
     if f.min>f.max then return nil end
     return f
 end
-local function inRange(m,q,t,f,d)
+local function inRange(m,q,t,f,d,actor)
     if d<f.min then return false end
-    if f.type=="melee" then return MGGrid.inRange(m,q,t,f.min,f.max) end
+    if f.type=="melee" then return d<=f.max or (MGGrid.melee(m,d,f.max) and MGGrid.meleeRange(m,actor or q,t,f.min,f.max,q)) end
     return d<=f.max
 end
 local function resolve(m,ref)
@@ -77,7 +79,8 @@ local function request(a,opt)
     for _,raw in ipairs(opt.profiles or {}) do
         local f=profile(raw)
         if not f or c.ids[f.id] then return nil,"invalid or duplicate profile" end
-        if f.type=="melee" then c.hasMelee=true end
+        if f.type=="melee" then c.hasMelee=true
+        elseif c.pointBlank==nil and MGWeapons then c.pointBlank=MGWeapons.hasPointBlank(a) end
         c.profiles[#c.profiles+1]=f
         c.ids[f.id]=f
     end
@@ -136,14 +139,14 @@ local function opposite(x,y,u,v,t)
 end
 local function flank(c,q,t,lo,hi)
     local out={flanking=false,partners={}}
-    if not MGGrid.inRange(c.m,q,t,lo,hi) then return out end
+    if not MGGrid.meleeRange(c.m,q,t,lo,hi) then return out end
     local stamp=MGGrid.clock()
     MGGrid.count("flankChecks")
     local list=c.flanks[t.id]
     if not list then
         list={}
         for id,b in pairs(c.partners) do
-            if id~=t.id and id~=t.mountID and id~=t.riderID and MGGrid.inRange(c.m,b.actor,t,b.min,b.max) then list[id]=b end
+            if id~=t.id and id~=t.mountID and id~=t.riderID and MGGrid.meleeRange(c.m,b.actor,t,b.min,b.max) then list[id]=b end
         end
         c.flanks[t.id]=list
     end
@@ -151,9 +154,9 @@ local function flank(c,q,t,lo,hi)
     for id,b in pairs(list) do
         local found
         for _,s in ipairs(MGGrid.cells(q)) do
-            if MGGrid.inRange(c.m,s,t,lo,hi) then
+            if MGGrid.meleeRange(c.m,q,t,lo,hi,s) then
                 for _,p in ipairs(b.actor.cells) do
-                    if opposite(s.x+.5,s.y+.5,p.x+.5,p.y+.5,t) and MGGrid.inRange(c.m,p,t,b.min,b.max) then
+                    if opposite(s.x+.5,s.y+.5,p.x+.5,p.y+.5,t) and MGGrid.meleeRange(c.m,b.actor,t,b.min,b.max,p) then
                         map=map or view(c.m,c.a,q)
                         if MGCover.test(map,q,t,{limit=hi,any=true,sourceCell=s})
                             and MGCover.test(map,b.actor,t,{limit=b.max,sourceCell=p}).kind=="none" then
@@ -185,9 +188,18 @@ local function location(c,p)
     return loc
 end
 local function profileDistance(c,p,t,row,f)
-    if not f or f.type~="ranged" then return row.distance end
+    if not f then return row.distance end
+    if f.type=="melee" then
+        if not row.meleeDistance then
+            local actor=p.hypothetical and p or c.a
+            row.meleeDistance=actor.z==t.z and actor.elevation==t.elevation and row.distance or MGGrid.meleeDistance(c.m,actor,t,p)
+        end
+        return row.meleeDistance
+    end
     if not row.rangedDistance then
-        row.rangedDistance,row.distanceSource=MGGrid.rangedDistance(c.m,c.a,t,p)
+        local origin=p
+        if p.hypothetical and same(p,c.a) and p.z==c.a.z and p.elevation==c.a.elevation then origin=c.a end
+        row.rangedDistance,row.distanceSource=MGGrid.rangedDistance(c.m,c.a,t,origin)
     end
     return row.rangedDistance
 end
@@ -202,7 +214,10 @@ local function attacks(c,loc,t,row,profiles)
     for _,f in ipairs(profiles) do
         local d=profileDistance(c,q,t,row,f)
         local r={id=f.id,type=f.type,valid=false,distance=d,provokes=f.provokes or false}
-        if f.type=="ranged" then r.distanceSource=row.distanceSource end
+        if f.type=="ranged" then
+            r.distanceSource=row.distanceSource
+            if MGWeapons then MGWeapons.bonuses(r,c.pointBlank and not f.spell,d) end
+        end
         row.profiles[f.id]=r
         if not inRange(m,q,t,f,d) then r.reason="range"
         elseif f.requireSight and not row.sight then r.reason="sight"
@@ -258,7 +273,7 @@ function tacticalContext(a,opt)
     end
     c.attack=function(p,t,f)
         local d,row=c.distance(p,t,f)
-        if not inRange(c.m,p,t,f,d) then return end
+        if not inRange(c.m,p,t,f,d,c.a) then return end
         if not row.profiles[f.id] then attacks(c,location(c,p),t,row,{f}) end
         return row.profiles[f.id]
     end
@@ -349,7 +364,7 @@ local function stopFor(m,a,start,t,f)
     if n==0 then return end
     for i=0,math.ceil(n) do
         at.x,at.y=start.x+math.floor(i*dx/n+.5),start.y+math.floor(i*dy/n+.5)
-        local d=MGGrid.distance(m,at,t)
+        local d=MGGrid.meleeDistance(m,at,t)
         if d==0 then return end
         if inRange(m,at,t,f,d) and (not f.requireSight or MGGrid.clear(m,at,t,"sight"))
             and (f.requireEffect==false or MGCover.test(m,at,t,{any=true,limit=f.max})) then
@@ -469,7 +484,6 @@ function hypothetical(a,p,opt)
     if not c then return nil,err end
     if not MGGrid.validHeight(p) then return nil,"invalid elevation" end
     local loc=location(c,p)
-    loc.actor.elevation,loc.actor.z=p.elevation,p.z
     if not loc.occupiable then return nil,"invalid destination" end
     if opt.requireTerrain and loc.terrainStatus~="known" then return nil,"terrain unknown" end
     local r=candidate(c,p,"hypothetical",0,0,0,true)
@@ -485,6 +499,12 @@ function flanking(a,t,opt)
     local p=opt.position or a
     local q=actorAt(a,p)
     if not select(2,MGGrid.placement(c.m,q,q.x,q.y)) then return nil,"invalid destination" end
+    if not MGGrid.validHeight(p) or (opt.targetPosition and not MGEligibility.position(t,opt.targetPosition,c.m)) then return nil,"invalid position" end
+    if opt.targetPosition then
+        local before=t
+        t=actorAt(t,opt.targetPosition)
+        c.m=view(c.m,before,t)
+    end
     local result=flank(c,q,t,opt.min or a.minimum,opt.max or a.effective)
     result.freshness=c.freshness
     return result
@@ -494,15 +514,25 @@ function chargeStop(c,t,f) return stopFor(c.m,c.a,c.a,t,f) end
 
 -- Evaluate one attack without candidate generation. Both hypothetical bodies
 -- share the same sparse occupancy overlay, including partner sight lines.
-function attackGeometry(a,b,opt)
+function attackGeometry(a,b,opt,from,to)
     local m=MGRegistry.maps[a.map]
-    local q,t=actorAt(a,opt.position or a),actorAt(b,opt.targetPosition or b)
+    local q=opt.position and actorAt(a,opt.position) or a
+    local t=opt.targetPosition and actorAt(b,opt.targetPosition) or b
     local ranged=opt.type=="ranged"
     -- Ranged rays exclude both endpoint IDs. Reuse the base occupancy
     -- cache even for hypothetical positions. Partner rays still need a view.
     local map=ranged and m or view(view(m,a,q),b,t)
-    if MGGrid.distance(map,q,t)==0 then return nil,"overlapping actors" end
     local raw={flanking={flanking=false,partners={}}}
+    if ranged then
+        if MGGrid.distance(map,q,t)==0 and MGGrid.meleeDistance(map,q,t)==0 then return nil,"overlapping actors" end
+        raw.distance,raw.distanceSource=MGGrid.rangedDistance(map,a,b,from or q,to or t)
+    else
+        local d,axis=MGGrid.meleeDistance(map,q,t)
+        if d==0 then return nil,"overlapping actors" end
+        local hi=opt.max or a.effective
+        raw.distance=d
+        raw.inReach=MGGrid.meleeBand(map,d,axis,opt.min or a.minimum,hi)
+    end
     raw.cover=MGCover.test(map,q,t,{ranged=ranged,ignoreAllies=opt.ignoreAllies,ignoreSoft=opt.ignoreSoft==true})
     if not raw.cover then return nil,"cover unavailable" end
     if not ranged then
@@ -511,7 +541,7 @@ function attackGeometry(a,b,opt)
         -- Check actual partner availability only for plausible geometrical partners.
         local checkHealth=MGActorData.partnerHealthAvailable()
         for id,v in pairs(c.partners) do
-            if not v.actor.config.enabled or (checkHealth and MGGrid.inRange(map,v.actor,t,v.min,v.max)
+            if not v.actor.config.enabled or (checkHealth and MGGrid.meleeRange(map,v.actor,t,v.min,v.max)
                 and MGActorData.incapacitated(id)) then c.partners[id]=nil end
         end
         c.m,c.a=map,q

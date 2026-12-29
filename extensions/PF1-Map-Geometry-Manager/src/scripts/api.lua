@@ -52,7 +52,8 @@ local function position(m,ref)
     if type(ref)=="table" and ref.id then ref=ref.id end
     if valid(ref) then
         if ref.map and ref.map~=m.id then return nil,"different map" end
-        return MGGrid.point(ref.x,ref.y,ref.size)
+        if not MGGrid.validHeight(ref) then return nil,"invalid elevation" end
+        return {x=ref.x,y=ref.y,size=ref.size or 1,z=ref.z,elevation=ref.elevation}
     end
     local a,err = getActor(ref)
     if not a then return nil,err end
@@ -64,7 +65,11 @@ function squares(map,ref)
     if not m then return nil,err end
     local p,why=position(m,ref)
     if not p then return nil,why end
-    return MGGrid.cells(p)
+    local cells=MGGrid.cells(p)
+    if p.id or p.elevation or p.z then
+        for _,v in ipairs(cells) do v.elevation,v.bodyHeight=MGGrid.bottom(m,p),MGGrid.body(m,p) end
+    end
+    return cells
 end
 
 function cover(map,from,to,opt)
@@ -193,7 +198,7 @@ function threats(map,points,active,opt)
     if not m then return nil,err end
     if m.problem then return nil,m.problem end
     if type(points)~="table" then return nil,"expected cell list" end
-    for _,p in ipairs(points) do if not valid(p) then return nil,"invalid cell" end end
+    for _,p in ipairs(points) do if not valid(p) or not MGGrid.validHeight(p) or (p.bodyHeight~=nil and (type(p.bodyHeight)~="number" or not (p.bodyHeight>0 and p.bodyHeight<math.huge))) then return nil,"invalid cell" end end
     opt=opt or {}
     if type(opt)~="table" or (opt.mover and not m.actors[opt.mover]) or
         (opt.relevant and type(opt.relevant)~="function") then return nil,"invalid threat context" end
@@ -330,6 +335,7 @@ function traceMovement(actor,anchors,opt)
     last.map,last.id,last.token,last.faction=a.map,a.id,a.token,a.faction
     last.mountID,last.riderID=a.mountID,a.riderID
     first.z,last.z=a.z,a.z
+    last.bodyHeight=a.bodyHeight
     last.previous,last.cells=first,MGGrid.cells(last)
     first.cells=MGGrid.cells(first)
     return MGRegistry.movement(MGRegistry.maps[a.map],last,first,anchors,opt)

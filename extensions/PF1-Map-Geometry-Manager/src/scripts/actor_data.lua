@@ -33,6 +33,36 @@ function tokenSize(m,ct)
     return space,size
 end
 
+-- Same dimension convention as Spell Targeting. Resolve once during CT sync.
+local tSizeHeight = { fine = 0.5, diminutive = 1, tiny = 2.5, small = 5, medium = 5,
+    large = 10, huge = 15, gargantuan = 20, colossal = 30 }
+local tSizeShort = { f = "fine", d = "diminutive", t = "tiny", s = "small", m = "medium", l = "large",
+    h = "huge", g = "gargantuan", c = "colossal" }
+
+function creatureHeight(ct, space, creature, actor)
+    -- The tracker usually records the creature's exact space. Read the size
+    -- when that value is missing or 5 ft, which can be a single-cell default
+    -- for creatures smaller than Small. This never changes their XY footprint.
+    if space > 0 and space ~= 5 then return space end
+    actor = actor or ActorManager.resolveActor(ct)
+    creature = creature or ct
+    local size = tostring(DB.getValue(creature, "size", "")):lower():match("^%s*(%a+)%s*$")
+    local height = tSizeHeight[tSizeShort[size] or size]
+    if height then return height end
+    local creatureType = DB.getValue(creature, "type", ""):lower():gsub("%b()", " ")
+    for word in creatureType:gmatch("%a+") do
+        if tSizeHeight[word] then return tSizeHeight[word] end
+    end
+    local legacy = ActorManager35E or ActorManager2
+    local isSize = (ActorCommonManager and ActorCommonManager.isCreatureSizeDnD3) or (legacy and legacy.isSize)
+    if actor and isSize then
+        for category, feet in pairs(tSizeHeight) do
+            if isSize(actor, category) then return feet end
+        end
+    end
+    return 5
+end
+
 -- Build the same single registry record for a CT update. CT space and reach
 -- already reflect native size effects. Read only the profile from the PC sheet.
 function read(m,ct)
@@ -41,7 +71,7 @@ function read(m,ct)
     local record=pc and ActorManager.getCreatureNode(actor) or ct
     local space,size=tokenSize(m,ct)
     if size>32 then return end
-    return {space=space,size=size,record=record,pc=pc,name=DB.getValue(ct,"name",""),
+    return {bodyHeight=creatureHeight(ct,space,record,actor),space=space,size=size,record=record,pc=pc,name=DB.getValue(ct,"name",""),
         owner=ActorManager.getOwner(actor) or "",faction=DB.getValue(ct,"friendfoe","neutral"),
         base=DB.getValue(ct,"reach",m.units),config=config(record)}
 end

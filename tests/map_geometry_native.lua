@@ -197,7 +197,12 @@ local route={{x=7,y=3},{x=8,y=3}}
 local check=api.validatePath(other,route,{safe=true})
 assert(check.valid and check.exposure[unit.path] and not next(check.movementExposure))
 assert(check.transitions[1].fromHeight==21.2)
+-- Three horizontal layers and two vertical layers cost 20 feet.
 other.getHeight=function() return 162 end
+events.onMove(other)
+assert(api.validatePath(other,route,{safe=true}).valid)
+-- The Large guard occupies two layers. At +10 only one layer remains.
+other.getHeight=function() return 112 end
 events.onMove(other)
 assert(not api.validatePath(other,route,{safe=true}).valid)
 other.getHeight=oldGetter

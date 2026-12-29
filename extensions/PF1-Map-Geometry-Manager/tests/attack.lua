@@ -494,3 +494,118 @@ for rule,expected in pairs({["*"]=65,[1]=60,[1.5]=70}) do
 end
 assert(a.x==sky.x and a.y==sky.y and a.instance.getHeight()==-50 and sky.instance.getHeight()==150)
 print("Native distance delegation, height-only changes, stacked tokens, firearm bands and projected Large footprints passed")
+
+-- Simulate the future caller at the Auto Damage builder boundary.
+MGAttack=loadScript(src.."scripts/attack.lua")
+PF1AutoDamageRecords=loadScript("extensions/PF1-Auto-Damage/src/scripts/manager_auto_damage_records.lua")
+local originalBuilder=PF1AutoDamageRecords.damageRoll
+ActionDamageD20=native("CoreRPG","action_damage_d20")
+ActionCore=native("CoreRPG","action_core")
+ActionCore.isActionText=no
+ActionCore.buildEffectFilter=noop
+StringManager.capitalizeAll=function(v) return v end
+ActionDamageCore={encodeActionText=function(v) return "[DAMAGE] "..v.label end}
+GameManager={hasOption=no,callMultiKeyFunctionPostLayered=noop}
+UtilityManager.encodeTableToString=Utility.encodeJSON
+UtilityManager.decodeStringToTable=Utility.decodeJSON
+DiceRollManager.addDamageDice=noop
+local function nativeDamage(s,t,r)
+    ActionCore.decodeRollClauses(r)
+    ActionDamageD20.applyModCritical35E(s,t,r)
+end
+local hooks,group={attack=ActionAttack.modAttack,damage=nativeDamage}
+ActionsManager={getModHandler=function(k) return hooks[k] end,registerModHandler=function(k,f) hooks[k]=f end,
+    getTargetingHandler=function() return group end,registerTargetingHandler=function(_,f) group=f end,
+    unregisterTargetingHandler=function() group=nil end}
+MGAttack.onTabletopInit()
+mod=hooks.attack
+config("none","none")
+opts.PF1MG_FIREARM="none"
+Token=nil
+R.remove("sky")
+a.instance=nil
+a.record=sheet
+sheet.featlist[1]={name="Feat 11 Point-Blank Shot Gratis"}
+npc.record.feats="Dodge, POINT BLANK SHOT"
+local function target(id,d)
+    return put(id,a.x+d,a.y,"foe")
+end
+local one,two,three=target("inside",5),target("edge",6),target("outside",7)
+assert(A.rangedAttack(a,one,"Longbow").pointBlankShot)
+assert(A.rangedAttack(a,two,"Longbow").damageBonus==1 and not A.rangedAttack(a,three,"Longbow").pointBlankShot)
+assert(A.rangedAttack(npc,t,"Longbow").attackBonus==1)
+assert(not A.rangedAttack(a,two,"Longbow",{targetPosition={x=two.x,y=two.y,elevation=15}}).pointBlankShot)
+local predicted=A.attackEligibility(a,two,{type="ranged"})
+assert(predicted.effective.damageBonus==1 and predicted.geometry.distance==30)
+local tactics=A.tacticalSearch(a,{profiles={{type="ranged",id="bow",increment=100,increments=10}},
+    objectives={{id="fire",movement="stationary",target=two.id,profile="bow"}}})
+assert(tactics.results[1].attackBonus==1 and tactics.results[1].damageBonus==1)
+local function fire(b,extra) return shot(a,b,"Longbow",extra) end
+local first,second,third=fire(two),fire(three),fire(two)
+assert(first.nMod==11 and second.nMod==10 and third.nMod==11 and first.sDesc:find("Point%-Blank Shot"))
+assert(shot(npc,t,"Longbow").nMod==11 and run(a,one,"M").nMod==10)
+assert(fire(two,{bSpell=true}).nMod==10 and fire(two,{sMGPBSApplied="1"}).nMod==10)
+mod(a,two,first)
+assert(first.nMod==11)
+local dmg={range="R",label="Longbow",clauses={{modifier=3,dice={},mult=3,dmgtype="piercing"}}}
+local function damage(b,opening,crit)
+    local r=PF1AutoDamageRecords.damageRoll(a,{damage=dmg},opening and {target=b,openingRoll=opening})
+    if opening then
+        r.sPF1ADTicketId="test"
+        MGAttack.linkDamage(a,b,opening,r)
+    end
+    r.bCritical=crit
+    hooks.damage(a,b,r)
+    return r
+end
+local unlinked=ActionDamageD20.getRoll(a,deep(dmg))
+unlinked.sPF1ADTicketId="no opening roll"
+hooks.damage(a,two,unlinked)
+assert(unlinked.nMod==3 and PF1AutoDamageRecords.damageRoll==originalBuilder)
+local roll=damage(two)
+assert(roll.nMod==4 and roll.sDesc:find("Point%-Blank Shot") and damage(three).nMod==3)
+assert(#group(a,{{two,three}},{ActionDamageD20.getRoll(a,deep(dmg))})==2)
+R.raise(m,two,500)
+assert(damage(two).nMod==3 and damage(two,third).nMod==4 and damage(three,first).nMod==3)
+assert(damage(three,second).nMod==3)
+local crit=damage(two,first,true)
+assert(crit.nMod==12 and crit.clauses[1].modifier==4 and crit.clauses[2].modifier==8)
+R.raise(m,two,0)
+a.effects={{label="Point-Blank Shot; ATK: 1 ranged; DMG: 1 ranged",isactive=1}}
+assert(fire(two).nMod==10 and damage(two).nMod==3)
+a.effects[1].isactive=0
+assert(fire(two).nMod==11 and damage(two).nMod==4)
+-- Run both native hooks through the simulated owner/host request transport.
+attach(a); attach(two); attach(three)
+local delivered={}
+ActionsManager.actionRoll=function(s,groups,rolls)
+    if rolls.sDragType=="damage" then groups=group(s,groups,rolls) end
+    for _,targets in ipairs(groups) do
+        assert(#targets==1)
+        for _,r in ipairs(deep(rolls)) do
+            ModifierManager.lock()
+            hooks[r.sType](s,targets[1],r)
+            ModifierManager.unlock(true)
+            delivered[#delivered+1]=r.nMod
+        end
+    end
+end
+MGAttackClient=loadScript(src.."scripts/attack_client.lua")
+MGAttackClient.install()
+Session.IsHost=false
+MGAttackClient=loadScript(src.."scripts/attack_client.lua")
+MGAttackClient.install()
+local pcShot={sType="attack",sRange="R",sLabel="Longbow",nMod=10,sDesc="[ATTACK (R)] Longbow [FULL]",aDice={}}
+ActionsManager.actionRoll(a,{{two},{three}},{sDragType="attack",pcShot,deep(pcShot)})
+deliver()
+ActionsManager.actionRoll(a,{{two,three}},{sDragType="damage",ActionDamageD20.getRoll(a,deep(dmg))})
+deliver()
+assert(table.concat(delivered,",")=="11,11,10,10,4,3")
+Session.IsHost=true
+sheet.featlist[1]={name="Dodge",description="Point Blank Shot"}
+assert(fire(one).nMod==10 and damage(one).nMod==3)
+Session.RulesetName="3.5E"
+assert(not MGWeapons.hasPointBlank(npc))
+MGAttack.onClose()
+assert(PF1AutoDamageRecords.damageRoll==originalBuilder and not group and hooks.damage==nativeDamage)
+print("Point-Blank Shot, PC/NPC feats, range, tactical results, split targets, simulated delayed handoff and native x3 critical passed")

@@ -114,9 +114,9 @@ do
     local report=evaluate()
     o.profiles[3].increments=4
     local row=assert(at(report.positions,3,4,"safe"))
-    assert(row.exposure.high and not next(row.movementExposure) and row.attackExposure.high)
+    assert(row.exposure.high and not next(row.movementExposure) and not row.attackExposure.high)
     assert(A.threats(id,{p(2,4)},true).low)
-    assert(report.charges[1].exposure.low and not next(report.charges[1].movementExposure))
+    assert(not report.charges[1].available and report.charges[1].reason=="no direct attack position")
     local seen
     A.subscribe("height",function(e) seen=e end)
     place("npc",3,4,"foe",0)

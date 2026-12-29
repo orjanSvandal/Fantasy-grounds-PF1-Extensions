@@ -1,5 +1,12 @@
 # Map & Geometry Manager changelog
 
+## 0.11.0
+
+- Measure melee range and both sides of a flank between occupied layers. Use the same reach bands in projections, overlays, State reach and movement exposure.
+- Check soft screens along the existing planar samples against their actual height. Keep map barriers infinitely tall.
+- Recognize PF1 Point-Blank Shot through Automatic Range Penalties. Include attack and damage predictions, per-target native weapon rolls and a delayed damage handoff. Auto Damage still needs the caller documented in API.md.
+- Keep all 62 facade signatures, existing saved options, Clear shot controls, path costs and original square-grid baseline.
+
 ## 0.10.5
 
 - Combine Clear shot and Max. (ft) on one line. Default new settings to off and 30 feet. Hide Increments and retain saved preview overrides.

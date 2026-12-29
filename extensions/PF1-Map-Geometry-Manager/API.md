@@ -210,13 +210,59 @@ Speed is required. Attack numbers default to zero. A zero maximum, increment or 
 
 Each entry includes available, target and freshness. Available entries add path, destination, cost, distance, remaining, targetDistance, exposure (departure registrations), geometric and active (unfiltered unions on the destination). Melee and ranged results include `cover` for the attack from the chosen stop. The input option `ignoreAllies` overrides the attacker setting for this attack. Ranged entries also include increment, penalty and attackExposure for firing at the destination. An unavailable entry has reason disabled, needs more movement (a valid attack beyond speed was found), unreachable (exhausted search) or search limit (unknown beyond the bounded horizon). A missing image or untrusted export fails the entire call with nil and a reason. This service makes no attack rolls or tactical decisions.
 
-## Movement elevation in 0.2.1
+## Combat elevation and Point-Blank Shot
+
+### Occupied space
+
+In 0.11.0 a registered actor's `z` is its native bottom in image units. Multiply by map units per cell divided by grid pixels to obtain feet. `getActor(ref).bodyHeight` is in feet. The top is bottom plus height. Geo follows Spell Targeting's dimension convention without loading it. A positive custom space other than 5 is authoritative. At a default or missing 5-foot space, read size name or abbreviation, type words outside parentheses, then the native size predicate where available. Fine through Colossal heights are 0.5, 1, 2.5, 5, 5, 10, 15, 20 and 30 feet. Unknown size defaults to 5. The rider uses synchronized CT space and its own bottom. Horizontal cells, token scale and path costs do not change.
+
+Melee uses nearest occupied grid layers. From the absolute difference of bottoms subtract the lower body's height beyond its first grid layer, clamping both the subtraction and the result at zero. Thus a Huge body at 10–25 and a Medium at 25 are one layer apart on a five-foot grid. Combine this separation with the nearest X and Y cells. Alternating diagonals add half the second-longest axis rounded down to the longest. Equal-cost diagonals take the maximum and direct mode uses Euclidean distance. Both profile limits use the result, retaining the 10-foot second-diagonal exception. Both flanking partners must qualify. The opposed-face and corner tests remain planar.
+
+`attackEligibility(a,b,{type="melee",min=0,max=10})` returns `geometry.distance` and `geometry.inReach`. This flag checks the band only. Inspect cover and line of effect separately. For either attack type and for `flanking`, `position` and `targetPosition` accept top-left cells with optional signed `elevation` in feet or `z` in image units. Omitting both inherits the actor's registered height. `hypothetical` uses the same convention for the moving actor. Use each profile's `distance` or a tactical attack's `targetDistance`. The generic `measure(...,"distance")` and movement-only objectives remain planar.
+
+`reach(ref,"raw")` is the original planar template. Geometric shading tests occupants at their own height. Empty cells represent the attacker's plane. A single displayed square cannot distinguish stacked targets. Query the particular actor via `threats(map,squares(map,ref),active)` or supply `{mover=ctID}` for mover-specific rules. Each square from an actor carries elevation and bodyHeight. A bare XY list without a mover keeps planar semantics. The reverse index also checks vertically separated occupants inside a reach weapon's planar minimum and directly above or below. State reach and attack exposure use qualified cells.
+
+### Soft screens
+
+The existing corner or area sample first traverses the planar occupancy index. For a crossed cell use the interval between entering and leaving its horizontal slab. Linearly interpolate between attacker and target mid-heights at both ends. A nonzero overlap with the screen's vertical interior obstructs the ray. Tangency alone does not. When all three bases coincide, keep the established floor-level screening rule regardless of size. Missing height data keeps planar screening. Stacked attackers can shoot through their top or bottom face. Hard intersections, gap tests, adjacent melee, ally filters and hard-only Reflex bonuses keep their existing roles. Native barriers extend indefinitely above and below the map. No height fields or additional wall queries are required.
+
+### Ranged bonuses
+
+PFRPG weapon attacks qualify at a native or estimated distance of **30 feet or less** with a case-insensitive Point-Blank Shot or Point Blank Shot in PC feat names or NPC feats. The GM's Automatic Range Penalties option controls live application by attacker faction. It has no effect on eligibility queries. Melee, marked spells, ongoing damage and 3.5E receive no automatic bonus.
+
+`rangedAttack`, ranged profile results, immediate tactical ranged actions and legacy ranged objectives expose `pointBlankShot` (boolean), `attackBonus` and `damageBonus` (0 or 1). `attackEligibility` exposes those fields in `effective`, with `geometry.distance` and `geometry.distanceSource`. Set `properties.spell=true` or profile `spell=true` for nonweapon spells. The values express entitlement before duplicate checks. Existing signed range penalties remain separate.
+
+```lua
+local g = PF1MapGeometry
+local q = assert(g.rangedAttack(archerID, targetID, "Longbow",
+    {position={x=4,y=7,elevation=10},targetPosition={x=9,y=7,elevation=10}}))
+local predictedAttack = baseAttack + q.penalty + q.attackBonus
+local predictedDamage = baseDamage + q.damageBonus
+```
+
+Combat Minion should add these values once in predictions and submit unadjusted rolls for automation. Count the damage bonus in the critical base. Requery after feat edits. Geo checks explicit `sMGPBSApplied`, named roll annotations and active CT effects named Point-Blank Shot with ATK or DMG independently. It cannot attribute an anonymous numeric adjustment or evaluate every conditional effect. Do not pre-apply the same bonus. The native damage modifier receives the bonus in the first damage clause and total before native critical multiplication. A manual ranged weapon damage roll uses the targets' current distances. A shared native damage group needing a bonus is split into individual native rolls, so dice can differ per target.
+
+### Optional delayed damage handoff
+
+Geo never matches delayed damage by name or last attack. In Auto Damage 1.8.9 the **future** caller belongs in `manager_auto_damage.lua`, `playLinkedAction`, after a successful damage build and before `ActionsManager.actionDirect`. Only for the corresponding weapon's base damage, call on the rolling peer with the actual actor objects and that specific per-target attack roll.
+
+```lua
+if MGAttack and MGAttack.linkDamage then
+    MGAttack.linkDamage(ticket.source, target, ticket.openingRoll, roll)
+end
+```
+
+`MGAttack.linkDamage(source,target,opening,roll)` stamps the damage roll. True means a matching eligible opening. False means no transfer. The modifier verifies both CT IDs again. Apply this handoff once to the primary weapon damage, never to riders. In `nextDamage`, propagate the parent's opening roll only to the corresponding base row. Geo never reads pending tickets or installs an Auto Damage hook. Recognizable unlinked tickets receive no bonus. Without any link marker a direct damage roll is a fresh query. This release tests the proposed call in a fixture only. Auto Damage remains unchanged.
+
+Trigger Manager can use height-bearing `squares` and `movementExposure` directly. Its separate `space.lua` helper `attackable` still checks absolute base altitude and raw cells. For large creatures and vertical minimum-reach holes it should use `attackEligibility(...).geometry.inReach` instead, retaining its cover and effect checks. A generic reach condition should never fall back to planar exposure to override a qualified miss.
+
+## Movement elevation
 
 The v1 API keeps `exposure` as the general departure registrations. Use **`movementExposure`** for ordinary movement AoO candidates. The latter is now available on route and reconstructed path results, original combat objectives, manual movement events, trace results and their transitions as well as the planner and executor. It is empty for step and teleport. Withdraw and forced movement policies remain with the consumer. Check freshness and exactness before resolving a reaction.
 
-A reactor must already threaten the departed square. Its effective maximum reach must also cover the absolute elevation difference at departure, including equality. Both positive and negative heights work. Token `z` is in image units. Event and transition `fromHeight` and `toHeight` are in map distance units. Zero is assumed when native elevation is absent. Traced and planned paths use the mover's current elevation for every anchor. Manual moves use the previous elevation for departure. Pure elevation changes invalidate snapshots and do not emit horizontal steps.
+Apply the melee layer test to each departed cell using departure elevation. Token `z` is in image units. Event and transition `fromHeight` and `toHeight` are in map distance units. Zero is assumed for missing native elevation in distance calculations. Planned paths assume level travel. Manual moves use the previous elevation for departure. Pure elevation changes invalidate snapshots without emitting horizontal steps.
 
-Safe searches and safe validation reject height-qualified movement threats. `threats`, attack exposure, general registration data and visual overlays stay planar. Do not merge unfiltered threat results back into movement AoO candidates. A consumer declining an AoO should call `resume(true)`. Use `resume(false,reason)` only when the movement itself must stop. Trigger & Reaction Manager 0.1.1 still observes committed movement and needs a separate update to support this contract.
+Safe searches and validation reject height-qualified movement threats. Never merge general exposure into movement AoO candidates. A consumer declining an AoO should call `resume(true)`. Use `resume(false,reason)` only when the movement itself must stop.
 
 ## Combat automation additions in 0.2.0
 
@@ -495,7 +541,7 @@ if candidate.inRange then
 end
 ```
 
-Ranged profiles from `evaluateProfiles` and `hypothetical` expose their own `distance` and `distanceSource`. Read the individual profile for mixed melee/ranged plans, where the shared target row retains planar `distance` alongside `rangedDistance`. Tactical ranged objectives use the shot distance for range checks and target distance. Movement costs, reach and cover remain planar.
+Ranged profiles from `evaluateProfiles` and `hypothetical` expose their own `distance` and `distanceSource`. Read the individual profile for mixed melee/ranged plans, where the shared target row retains planar `distance` alongside `rangedDistance`. Tactical ranged objectives use the shot distance for range checks and target distance. Movement costs remain planar. Melee and soft screens use occupied heights.
 
 The ordinary cost is −2 per extra band. PF1 uses −1 for a case-insensitive literal “far shot” substring in PC `featlist.*.name` or NPC CT `feats`. Descriptions and effects are ignored. Two bounded caches store normalized weapon matches and feat-name matches by input string. Current sheet values are read on each request so edits take effect immediately. In 3.5E only explicit increments are used. A Far Shot record or explicitly classified firearm returns an unsupported-rules error rather than applying PF1 rules.
 
@@ -554,7 +600,7 @@ assert(geo.unregisterAttackEligibility(key))
 ### Resolution and stacking
 
 1. The GM controls `PF1MG_COVER`, `PF1MG_FLANK`, `PF1MG_RANGE` and `PF1MG_FIREARM` under Map & Geometry Manager. Values none, all, foe and friend refer to the attacker. Only all includes neutral. All four default to all unless the campaign stores a value.
-2. CoreRPG normally targets attacks individually. For an owned PC the client requests host decisions for visible CT pairs before the original actionRoll locks modifiers. The host checks current source record, ownership for reply routing, visibility and supplied token positions. A private reply carries only the cover key, flank flag, range penalty, out-of-range flag and touch decision per pair. No maps, partners, blocker identities or raw evaluations are returned. A bonus or penalty can itself imply that a circumstance exists. OOB lacks an authenticated sender parameter. Replies go only to the sheet owner. The rolling client rechecks token positions. Manual controls are read at native dispatch time, so leave them unchanged while waiting.
+2. CoreRPG normally targets attacks individually. For an owned PC the client requests host decisions for visible CT pairs before the original actionRoll locks modifiers. The host checks current source record, ownership for reply routing, visibility and supplied token positions. A private reply carries only the cover key, flank flag, range penalty, out-of-range flag, Point-Blank Shot flags and touch decision per pair. No maps, partners, blocker identities or raw evaluations are returned. A bonus or penalty can itself imply that a circumstance exists. OOB lacks an authenticated sender parameter. Replies go only to the sheet owner. The rolling client rechecks token positions. Manual controls are read at native dispatch time, so leave them unchanged while waiting.
 3. Geo wraps the registered attack **modifier** callback. It calls the previous handler once with the appropriate native boolean key, releasing only a key Geo added. Identical manual selections use that same boolean. A different manual cover selection wins to preserve mutual exclusion. The native 3.5E handler inherited by PFRPG uses DEF_PCOVER for partial and DEF_COVER for ordinary cover, including the respective soft grades. DEF_SCOVER means superior cover. No soft-only button exists. The ruleset emits its own cover tag and adjusts the roll by −2 or −4. Native defender cover effects account for that tag. Geo adds [Auto Cover] for its own selection. Total cover only warns in GM chat.
 4. Neither reference has a flanking key. ATT_CA is combat advantage and changes defence. Geo uses CoreRPG's roll modifier helper for the approved [Flanke +2] melee bonus. It never edits the actor's base bonus or writes temporary effects. Arbitrary numeric modifiers and ATK effects cannot be identified as flanking and can stack.
 5. Dice, preliminary comparison, reaction pauses and outcome changes follow the original chain. Trigger & Reaction Manager can call native onAttack for its preliminary comparison and replay delivery. Auto Damage observes results. Geo never replaces either result path. Confirmation copies the modified native roll and bypasses this attack hook. Geo does not transfer client-side results to host-only reaction hooks or add new reaction phases.
@@ -612,7 +658,7 @@ Initiative Nanny is optional. Geo recognizes the [CombatManagerTF implementation
 
 ## Spatial State Change v1
 
-Geo 0.10.5 is an optional producer for [Trigger Manager State v1](../PF1-Trigger-Reaction-Manager/STATE.md). Geo registers picker metadata with TRState on each peer. Only the host evaluates positions and publishes. No State service is required for existing Geo APIs. Power Words 2.2 historical conditions are optional.
+Geo 0.11.0 is an optional producer for [Trigger Manager State v1](../PF1-Trigger-Reaction-Manager/STATE.md). Geo registers picker metadata with TRState on each peer. Only the host evaluates positions and publishes. No State service is required for existing Geo APIs. Power Words 2.2 historical conditions are optional.
 
 | Category | Properties | Timing |
 | --- | --- | --- |
@@ -638,7 +684,7 @@ end
 
 Position maps use the same top-left grid cells as movement. Before supplies proposed x/y and unchanged elevation. After reads committed values. Context includes actor and token keys, map, operation, type, exactness, current native and effective footprint, elevation, available previous footprint, previousPartner and partner. Guided steps add movementID, transitionID, index and exposure sets keyed by CT path then registration name. Registration payloads, live tokens, actor objects and arbitrary caller context are excluded. One diagonal step changes two fields in one envelope. Members share an operation, with separate histories. Manual jumps attest endpoints only. A change of native space can change the top-left anchor without a drag.
 
-**Reach roles.** TARGET is the creature inside or outside the other actor’s reach. `context.reachOwner` identifies whose reach was evaluated. `context.reachTarget` equals TARGET. Each direction is independent. The reach owner gets a historical `reachOwner=true` projection on both endpoints, usable through SELF if that actor owns the reaction. Other actors have no such projection. Owner and target can each be stationary. A whole footprint is inside if at least one cell qualifies in the geometric index and the elevation difference is within the owner’s reach. No event for another step remaining inside. Cover, reach presets, footprint changes, partner exclusion and the existing vertical band apply. Missing, estimated or unsupported geometry cannot establish a crossing. Detection covers relations involving changed members, not unrelated stationary pairs when only a third-party screen or wall changes. Manual jumps do not imply traversed cells.
+**Reach roles.** TARGET is the creature inside or outside the other actor’s reach. `context.reachOwner` identifies whose reach was evaluated. `context.reachTarget` equals TARGET. Each direction is independent. The reach owner gets a historical `reachOwner=true` projection on both endpoints, usable through SELF if that actor owns the reaction. Other actors have no such projection. Owner and target can each be stationary. A whole footprint is inside if at least one cell qualifies in the geometric index using the occupied-layer reach band. No event for another step remaining inside. Cover, reach presets, footprint changes, partner exclusion and the occupied-layer band apply. Missing, estimated or unsupported geometry cannot establish a crossing. Detection covers relations involving changed members, not unrelated stationary pairs when only a third-party screen or wall changes. Manual jumps do not imply traversed cells.
 
 **Mount roles.** Every changed member is a TARGET. Presence booleans distinguish absence from unknown history. An absent mount or rider ID is omitted, with an unknown entry for the changed identity. A direct replacement can change identity without toggling presence. Selection, overlap, hydration, restoration and removal cleanup do not constitute mounting. Pair movement stays atomic. Dismounting during a State pause invalidates subsequent steps.
 

@@ -46,7 +46,25 @@ end
 
 -- Walk from a grid corner to a corner or fractional sample. Ties advance both
 -- axes. A grid-edge ray never enters a creature on either side.
-local function creatures(m,a,target,x,y,u,v,exclude,cells)
+-- Only after the XY walk hits an occupied cell. Clip the centre-height
+-- segment to its entry/exit times there. Bare cells have no known volume.
+local function crosses(m,a,b,who,i,j,dx,dy)
+    if a.noHeight or b.noHeight or who.noHeight or not (a.elevation or a.z) or not (b.elevation or b.z)
+        or not (who.elevation or who.z) then return true end
+    -- Preserve planar screening when all three stand on the same floor.
+    if a.z==b.z and a.z==who.z and a.elevation==b.elevation and a.elevation==who.elevation then return true end
+    local start,finish=MGGrid.bottom(m,a),MGGrid.bottom(m,b)
+    local base=MGGrid.bottom(m,who)
+    if start==finish and start==base then return true end
+    local h=start+MGGrid.body(m,a)*.5
+    local slope=finish+MGGrid.body(m,b)*.5-h
+    local lo=h+slope*math.max((i-1)/dx,(j-1)/dy)
+    local hi=h+slope*math.min(i/dx,j/dy,1)
+    if lo>hi then lo,hi=hi,lo end
+    return hi>base and lo<base+MGGrid.body(m,who)
+end
+local function creatures(m,a,b,x,y,u,v,exclude,cells)
+    local target=b.id
     local dx,dy=math.abs(u-x),math.abs(v-y)
     if dx==0 or dy==0 then return false,false end
     local sx,sy=u>x and 1 or -1,v>y and 1 or -1
@@ -71,7 +89,8 @@ local function creatures(m,a,target,x,y,u,v,exclude,cells)
         else row=m.occupied[MGGrid.key(x,y)] end
         if row then
             for id,who in pairs(row) do
-                if id~=a.id and id~=target and (not who.riderID or (who.riderID~=a.id and who.riderID~=target)) and not (exclude and exclude[id]) then
+                if id~=a.id and id~=target and (not who.riderID or (who.riderID~=a.id and who.riderID~=target)) and not (exclude and exclude[id])
+                    and crosses(m,a,b,who,i,j,dx,dy) then
                     if (a.faction=="friend" or a.faction=="foe") and who.faction==a.faction then
                         ally=true
                     else other=true end
@@ -85,12 +104,12 @@ local function creatures(m,a,target,x,y,u,v,exclude,cells)
     return ally,other
 end
 
-local function soft(m,a,t,x,y,exclude)
+local function soft(m,a,t,x,y,exclude,target)
     local ally,other=false,false
     for _,c in ipairs(corners) do
         local u,v=t.x+c[1],t.y+c[2]
         if outward(a,x,y,u,v) then
-            local f,o=creatures(m,a,t.id,x,y,u,v,exclude)
+            local f,o=creatures(m,a,target,x,y,u,v,exclude)
             ally,other=ally or f,other or o
         end
     end
@@ -102,9 +121,8 @@ end
 function uncovered(m,a,t,lanes,mover)
     if lanes==true then return true end
     local occupants=m.occupied[MGGrid.key(t.x,t.y)]
-    local target=mover and {x=t.x,y=t.y,id=mover.id} or t
     for _,origin in ipairs(lanes) do
-        local ally,other=soft(m,a,target,origin[1],origin[2],occupants)
+        local ally,other=soft(m,a,t,origin[1],origin[2],occupants,mover or t)
         if not other and (not ally or a.config.ignoreAllies) then return true end
     end
     return false
@@ -156,6 +174,9 @@ end
 -- different origins for a reach or ranged attack. Adjacent melee instead
 -- checks every eligible line and uses wall cover alone.
 local function pair(m,a,b,s,t,opt,ignore,lanes)
+    -- An attack straight up can leave through the top face. Preserve all
+    -- wall tests and the original planar sight/effect probes.
+    local stacked=not opt.any and s.x==t.x and s.y==t.y and MGGrid.bottom(m,a)~=MGGrid.bottom(m,b)
     local adjacent=not opt.ranged and math.max(math.abs(t.x-s.x),math.abs(t.y-s.y))==1
     local best,seen,total=nil,0,0
     local denied=origins(m,s)
@@ -173,7 +194,7 @@ local function pair(m,a,b,s,t,opt,ignore,lanes)
         if not lanes or adjacent or outward(a,x,y,t.x+.5,t.y+.5) then
             for j,d in ipairs(corners) do
                 local u,v=t.x+d[1],t.y+d[2]
-                local allowed=outward(a,x,y,u,v)
+                local allowed=stacked or outward(a,x,y,u,v)
                 local rejected=denied and denied[i]
                 local ray
                 if trace then
@@ -198,7 +219,7 @@ local function pair(m,a,b,s,t,opt,ignore,lanes)
                         break
                     end
                     if screens then
-                        local softAllyBlocked,softOtherBlocked=creatures(m,a,b.id,x,y,u,v,occupants)
+                        local softAllyBlocked,softOtherBlocked=creatures(m,a,b,x,y,u,v,occupants)
                         ally,other=ally or softAllyBlocked,other or softOtherBlocked
                         local screened=softOtherBlocked or (softAllyBlocked and not ignore)
                         if not screened then softClear=softClear+1 end
@@ -273,6 +294,8 @@ local function evaluate(m,a,b,opt)
     local ignore=opt.ignoreAllies
     if ignore==nil then ignore=a.config and a.config.ignoreAllies or false end
     local best,eligible
+    local volume=opt.limit and not opt.ranged and (a.id or a.z or a.elevation)
+        and (b.id or b.z or b.elevation) and (a.z~=b.z or a.elevation~=b.elevation)
     local source=opt.sourceCell or a
     for y=source.y,source.y+source.size-1 do
         for x=source.x,source.x+source.size-1 do
@@ -280,8 +303,9 @@ local function evaluate(m,a,b,opt)
             for v=b.y,b.y+b.size-1 do
                 for u=b.x,b.x+b.size-1 do
                     local t=MGGrid.point(u,v)
-                    if not opt.limit or MGGrid.distance(m,s,t)<=opt.limit
-                        or (not opt.ranged and MGGrid.inRange(m,s,t,0,opt.limit)) then
+                    if not opt.limit or (opt.ranged and MGGrid.distance(m,s,t)<=opt.limit)
+                        or (volume and MGGrid.meleeRange(m,a,b,0,opt.limit,s,t))
+                        or (not opt.ranged and not volume and MGGrid.inRange(m,s,t,0,opt.limit)) then
                         eligible=true
                         local r=pair(m,a,b,s,t,opt,ignore)
                         if r==true then return true end
@@ -336,7 +360,7 @@ local function sample(m,a,b,r,opt,cache,level)
                 if level==0 then u,v=tx+corners[j][1],ty+corners[j][2]
                 else u,v=tx+((j-1)%level+.5)/level,ty+(math.floor((j-1)/level)+.5)/level end
                 n=n+1
-                local allowed=outward(a,x,y,u,v)
+                local allowed=r.stacked or outward(a,x,y,u,v)
                 local ray
                 if trace then
                     ray={source=r.corner,target=j,sourceCell=s,targetCell=t,x=x,y=y,u=u,v=v,eligible=allowed}
@@ -357,7 +381,7 @@ local function sample(m,a,b,r,opt,cache,level)
                     end
                 end
                 local f,o=false,false
-                if allowed then f,o=creatures(m,a,b.id,x,y,u,v,nil,cache.cells) end
+                if allowed then f,o=creatures(m,a,b,x,y,u,v,nil,cache.cells) end
                 r.softAlly,r.softOther=r.softAlly or f,r.softOther or o
                 local screened=o or (f and not r.ignoreAllies)
                 local covered=blocked or (screened and not opt.ignoreSoft)
@@ -421,10 +445,11 @@ local function ranged(m,a,b,opt,ignore,cache,key)
             local s=MGGrid.point(sx,sy)
             if not opt.limit or MGGrid.distance(m,s,b)<=opt.limit then
                 local denied=origins(m,s)
+                local stacked=MGGrid.covers(b,sx,sy) and MGGrid.bottom(m,a)~=MGGrid.bottom(m,b)
                 for i,c in ipairs(corners) do
                     local x,y=sx+c[1],sy+c[2]
-                    if not (denied and denied[i]) and outward(a,x,y,b.x+b.size*.5,b.y+b.size*.5) then
-                        local r={source=s,target=MGGrid.point(b.x,b.y,b.size),origin={x=x,y=y},corner=i,
+                    if not (denied and denied[i]) and (stacked or outward(a,x,y,b.x+b.size*.5,b.y+b.size*.5)) then
+                        local r={stacked=stacked,source=s,target=MGGrid.point(b.x,b.y,b.size),origin={x=x,y=y},corner=i,
                             order=#candidates+1,softAlly=false,softOther=false,ignoreAllies=ignore,adjacent=false}
                         if hasWalls then
                             local k=key.."/"..sx.."/"..sy.."/"..i
@@ -486,12 +511,18 @@ local function area(m,a,b,opt)
     if ignore==nil then ignore=a.config and a.config.ignoreAllies or false end
     local cache=areaCache(m)
     local key=table.concat({a.x,a.y,a.size,b.x,b.y,b.size},"/")
+    -- Registered bodies already invalidate this epoch. Projected bodies
+    -- can share XY with a live actor and still use another height.
     local k=table.concat({key,a.id or "",b.id or "",a.faction or "",ignore and 1 or 0,
         opt.ignoreSoft and 1 or 0,opt.limit or "*"},"/")
     local reusable=not opt.trace and not opt.sourceCell
+    if reusable and (m.raised or a.elevation or b.elevation or (a.z or 0)~=0 or (b.z or 0)~=0)
+        and (not a.id or not b.id or a~=m.actors[a.id] or b~=m.actors[b.id]) then
+        k=table.concat({k,MGGrid.bottom(m,a),MGGrid.body(m,a),MGGrid.bottom(m,b),MGGrid.body(m,b)},"/")
+    end
     if reusable and cache.results[k] then MGGrid.count("areaHits"); return cache.results[k] end
     local r=ranged(m,a,b,opt,ignore,cache,key)
-    r.walls,r.order,r.corner=nil,nil,nil
+    r.walls,r.order,r.corner,r.stacked=nil,nil,nil,nil
     r.hardSeen,r.softSeen,r.coverSeen=nil,nil,nil
     if reusable then cache.results[k]=r; cache.count=cache.count+1 end
     return r
@@ -502,7 +533,7 @@ function test(m,a,b,opt)
     MGGrid.count("coverEvaluations")
     if m.problem then return nil,m.problem end
     if opt and opt.ranged and not opt.any then return area(m,a,b,opt) end
-    if not opt or not opt.any or opt.sourceCell then return evaluate(m,a,b,opt) end
+    if not opt or not opt.any or opt.sourceCell or (opt.limit and not opt.ranged and (a.z~=b.z or a.elevation~=b.elevation)) then return evaluate(m,a,b,opt) end
     local k=table.concat({"effect/",a.x,a.y,a.size,b.x,b.y,b.size,opt.limit or "*",
         opt.ranged and "r" or "m"},"/")
     local result=m.lines[k]

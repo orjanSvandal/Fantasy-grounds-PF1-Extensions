@@ -1,4 +1,4 @@
-PF1 Map & Geometry Manager 0.10.5
+PF1 Map & Geometry Manager 0.11.0
 PFRPG and 3.5E tabletop test build
 
 Optional Trigger & Reaction Manager State v1
@@ -20,6 +20,10 @@ Firearm Touch Attacks default to All. Filter by attacker faction.
 PF1 range costs 2 per extra increment or 1 with Far Shot. Early firearms use
 Touch AC for one increment and advanced firearms for five. Check range warnings.
 Leave range penalties off for controllers that already include them.
+In PFRPG the same option enables Point-Blank Shot within 30 feet for ranged
+weapon attacks and direct targeted damage. Check linked Auto Damage manually
+until it passes the opening roll. Melee, flanks and AoOs use occupied layers.
+Shots can clear other creatures vertically. Walls remain infinitely tall.
 Ranged attacks estimate exposed area across the whole target. Reach uses corner rays.
 Both use native partial and regular cover. Total cover warns the GM.
 Flanke +2 applies to eligible melee rolls. Avoid duplicate numeric bonuses from other controllers.
