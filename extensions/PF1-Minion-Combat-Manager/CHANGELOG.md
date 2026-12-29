@@ -1,5 +1,9 @@
 # Minion Combat Manager changelog
 
+## 0.6.2
+
+- Determine NPC Power Attack multipliers from individual native components, known damage bonuses and weapon roles. Correct paired weapons including Double Slice, preserve iterative and Haste roles, and flag ambiguous evidence in debug output. Auto Damage continues to calculate and annotate the modifiers.
+
 ## 0.6.1
 
 - Pass each executed component’s active feat totals to Auto Damage 1.8.7 for PA and DA chat annotations. Include Power Attack on native CMB rolls. Older providers retain their existing output.

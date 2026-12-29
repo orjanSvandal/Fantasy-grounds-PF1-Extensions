@@ -171,6 +171,7 @@ function routine(npc,choice,line,key)
     if hi<lo then ref.incompatible=true end
     ref.profile={id=key,type=anchor.type,min=lo,max=hi,increment=anchor.increment,increments=anchor.increments,
         maxRange=hi,provokes=not ref.melee or anchor.provokes}
+    MCMFeats.classify(npc,ref)
     ref.max=hi
     return ref
 end

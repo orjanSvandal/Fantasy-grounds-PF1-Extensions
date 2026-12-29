@@ -37,6 +37,7 @@ local function collect(n,template,e)
     for _,r in ipairs(n.entries) do parts[#parts+1]=r.key..r.line end
     for _,ref in ipairs(n.attacks) do
         parts[#parts+1]=tostring(ref.haste)
+        for _,step in ipairs(ref.steps) do parts[#parts+1]=tostring(step.scale) end
         for _,p in ipairs(ref.profiles) do
             if p.weapon then parts[#parts+1]=table.concat({p.category,p.increment,p.maxRange},"/") end
         end
@@ -131,6 +132,9 @@ function routine(n,a)
     for _,ref in ipairs(a.attack.onlySlot and n.substitutions or n.attacks) do
         if ref.key==a.attack.key and ref.line==a.attack.line and ref.full==a.attack.full and
             (ref.originalCount or #ref.steps)==(a.attack.originalCount or #a.attack.steps) then
+            for i=1,ref.originalCount or #ref.steps do
+                assert(ref.steps[i].scale==a.attack.steps[i].scale,"Native CT weapon role changed")
+            end
             return ref
         end
     end
@@ -401,7 +405,13 @@ function generate(n,e,template)
         if entry.problem then MCMTurn.log(e,"Unsupported "..entry.key,entry.problem) end
     end
     for _,ref in ipairs(n.attacks) do
-        for _,p in ipairs(ref.profiles) do MCMTurn.log(e,ref.label,p.name.." / "..p.category) end
+        if MCMTurn.debugEnabled() then
+            for i,p in ipairs(ref.profiles) do
+                local step=ref.steps[i]
+                MCMTurn.log(e,ref.label,p.name.." / "..p.category.." "..(step.role or "")..
+                    " scale="..MCMFeats.multiplier(ref,i)/2 .." "..step.evidence..(step.uncertain and " (uncertain)" or ""))
+            end
+        end
     end
     for _,t in ipairs(plan.targets) do
         MCMTurn.log(e,t.id,"AC "..tostring(t.ac).." HP "..tostring(t.hp).." CMD "..tostring(t.cmd))

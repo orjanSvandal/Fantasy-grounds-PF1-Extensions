@@ -362,6 +362,7 @@ function read(id)
     if count and tonumber(count)>0 and tonumber(count)<=50 and tonumber(sides)<=100 and tonumber(sides)>1 then
         npc.sneak={count=tonumber(count),sides=tonumber(sides)}
     end
+    npc.training=traits.." "..field(node,"specialabilities"):lower()
     MCMFeats.inspect(npc,field(node,"feats"))
     MCMCMB.inspect(npc,printed)
     local _,limited=incapacitated(node)
@@ -376,7 +377,7 @@ end
 function routines(t)
     if t.attacks then return t.attacks end
     local body=t.body or {}
-    local src={id=t.id,native=t.native,entries={},attacks={},baseReach=body.base or 5,reach=body.effective or 5}
+    local src={id=t.id,native=t.native,strength=t.strength,dexterity=t.dexterity,feats=t.feats,training=t.traits,entries={},attacks={},baseReach=body.base or 5,reach=body.effective or 5}
     local node=DB.findNode(t.id)
     if node and not ActorManager.isPC(t.native) then entries(src,node) end
     local sheet=ActorManager.getCreatureNode and ActorManager.getCreatureNode(t.native)

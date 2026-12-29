@@ -554,7 +554,7 @@ bow.steps[1].attack.touch=nil
 assert(MCMFeats.multiplier(axe,1)==3 and MCMFeats.multiplier(claws,1)==2)
 claws.steps[2].attack.secondary=true
 assert(MCMFeats.multiplier(claws,2)==1)
-claws.steps[1].damage.statmult=1.5
+MCMFeats.classify({str=3},claws)
 assert(MCMFeats.multiplier(claws,1)==3)
 local mixed={feat=MCMFeats.alternatives(attacker,claws)[2],bab=8}
 assert(#writes==0)
@@ -756,4 +756,60 @@ if root then
         assert(not stats.normal.unknown and stats.normal.expected>0 and stats.denied.sneak)
     end
     print("Native parser fixture passed mixed alternatives, ranged iteratives and damage predictions")
+    do
+        ActionCore.buildEffectFilter=nil
+        mover.babgrp,mover.specialattacks="+8/+12",""
+        mover.attacks[1].value="rapier +12 melee (1d6+4)"
+        local function check(line,scales,feats,str,training,haste)
+            mover.strength=10+2*(str or 4)
+            ActorManager35E.getAbilityBonus=function() return str or 4 end
+            mover.feats="Power Attack, "..(feats or "")
+            mover.specialqualities=training or ""
+            mover.attacks[2].value=line
+            EffectManager={addEffectByTable=function() return true end,
+                hasTextOrTag=function(_,key) return haste and key=="Haste" end}
+            local n=MCMActor.read("m")
+            local r=assert(n.attacks[2],line)
+            assert(#r.steps==#scales,line.." got "..#r.steps)
+            local choice=assert(MCMFeats.alternatives(n,r)[2])
+            local action={feat=choice,bab=8}
+            local target={id="target",ac=18,hp=100}
+            for i,scale in ipairs(scales) do
+                local step=r.steps[i]
+                assert(step.scale==scale,line.." slot "..i.." "..r.profiles[i].name.." "..step.scale.." "..step.evidence)
+                local prediction=MCMFeats.evaluate(n,r,i,target,{},{},choice)
+                assert(prediction.damage.modifier==scale*3 and prediction.attack.modifier==(haste and -2 or -3))
+                local base=step.damage.clauses[1].modifier
+                MCMFeats.apply(n,action,r,i,target,{},{})
+                n.effects="power attack"
+                assert(step.offense.powerAttack.damage==3*scale)
+                assert(step.damage.clauses[1].modifier==base+scale*3-action.activated.powerAttack.damage)
+            end
+            return r
+        end
+        local ranger=check("+2 rapier +12/+7 melee (1d6+6) and +2 dagger +12/+7 melee (1d4+4)",
+            {2,2,1,1,2},"Two-Weapon Fighting",4,nil,true)
+        assert(ranger.haste==5 and ranger.steps[1].role=="mainhand" and ranger.steps[3].role=="offhand")
+        assert(ranger.steps[1].damage.statmult==1.5 and ranger.steps[3].damage.statmult==1)
+        check("dagger +12 melee (1d4+4) and dagger +12 melee (1d4+2)",{2,1},"Two-Weapon Fighting")
+        check("rapier +12 melee (1d6+4)",{2})
+        check("rapier +12 melee (1d6+4) and dagger +12 melee (1d4+4)",{2,1},"Double Slice, Two-Weapon Fighting")
+        check("longsword +12 melee (1d8+4)",{2})
+        check("longsword +12 melee (1d8+6)",{3})
+        check("longsword +12 melee (1d8+4)",{3},"",3)
+        check("+2 longsword +12 melee (1d8+6)",{2})
+        check("+1 longsword +12 melee (1d8+11)",{2},"Weapon Specialization (longsword), Greater Weapon Specialization (longsword)",4,"Weapon Training (heavy blades +2)")
+        check("longsword +12 melee (1d8+6)",{2},"Weapon Specialization (longsword)")
+        check("longsword +12 melee (1d8+6)",{2},"",4,"Weapon Training (heavy blades +2)")
+        check("longsword +12 melee (1d8+6)",{3},"",4,"Weapon Training (light blades +2)")
+        mover.dexterity=22
+        check("agile longsword +12 melee (1d8+6)",{2},"Weapon Finesse")
+        check("greatsword +12 melee (2d6)",{3},"",0)
+        check("bite +12 melee (1d8+6) and 2 claws +10 melee (1d6+4) and 2 wings +9 melee (1d4+2) and tail slap +8 melee (1d8+2)",{3,2,2,1,1,1})
+        check("longsword +10 melee (1d8+4) and bite +5 melee (1d6+4)",{2,1})
+        for _,str in ipairs({1,0,-1}) do
+            assert(check("longsword +12 melee (1d8+1)",{2},"",str).steps[1].uncertain)
+        end
+        print("Native NPC component roles and Auto Damage prediction/dispatch parity passed")
+    end
 end

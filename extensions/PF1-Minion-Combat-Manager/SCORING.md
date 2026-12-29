@@ -1,4 +1,4 @@
-# Tactical scoring in 0.6.0
+# Tactical scoring in 0.6.2
 
 ## Decision order
 
@@ -98,3 +98,11 @@ For each legal sequence evaluate the same PA/DA choice in both branches. Skip th
 A BAB 8 NPC activating Power Attack pays −3. A primary attack at multiplier 1 gains +6 damage and an off-hand attack at .5 gains +3. A common effect supplying −3/+3 leaves 0/+3 and 0/0 incremental adjustments respectively. The same melee ATK effect already enters native CMB. An additional CMB −1 yields −4, including the −3 once. Feint uses Bluff. Its ordinary success opens only the next eligible melee attack.
 
 Within a plan, attack geometry and movement searches are shared across offensive choices. The diagnostic normal, touch, denied and flanking comparisons are requested only in debug mode. Actual choices always use their own effective positions. A new evaluation discards its predecessor’s caches. More continues only on compatible state. Reset is appropriate after externally controlled changes that have no observable revision, such as custom trigger eligibility.
+
+## NPC Power Attack evidence
+
+Minion classifies each printed component within its own native alternative before copying Haste or substituting a maneuver. Native damage and its statmult remain intact. The parser estimates statmult using total static damage, so an enhanced weapon can look two-handed. With STR 18, a +2 rapier printing +6 and a +2 dagger printing +4 leave +4 and +2 respectively. Minion supplies ×1 and ×0.5 through powerAttackMultiplier. Auto Damage computes the attack and damage adjustments. The existing step.offense annotation carries the aggregate even when a named effect supplies part of it.
+
+Explicit role information takes priority. For positive Strength bonuses compare the first printed damage clause less identifiable enhancement, matching specialization feats, known Weapon Training groups or a listed natural enhancement against the rounded-down half, full and one-and-a-half contributions. Known two-handed weapons retain their grip. A versatile weapon requires positive evidence of two-handed use. A rapier alone gets ×1. Paired weapons use hand markers, half damage, light weapon identity and finally printed order. Double Slice preserves off-hand Power Attack. Mixed manufactured and natural melee routines default their natural components to secondary. Separate natural routines can show increased Strength damage on a bite.
+
+Use /mcm debug on to inspect the role, multiplier and uncertain inferences. Ties, nonpositive Strength, unrecognized bonus sources, unfamiliar weapon names and unmarked hand assignments limit inference. An unidentified standalone manufactured weapon defaults to ×1. Explicit Dexterity damage and recognized agile or Fencing Grace cases avoid inferring a two-handed grip from higher Dexterity. Printed totals cannot uniquely distinguish all class features, grips or pre-applied bonuses.
