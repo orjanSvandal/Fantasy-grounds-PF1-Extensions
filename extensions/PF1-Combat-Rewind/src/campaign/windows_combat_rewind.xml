@@ -20,18 +20,28 @@
     <!-- Keep the native Cast row so other extensions can select it as a follow-up. -->
     <windowclass name="power_action_editor_cast" merge="join">
         <sheetdata>
-            <label name="pf1rw_cast_label" insertbefore="header_attack">
-                <anchored width="155" height="20">
+            <!-- Identical in Spell Targeting and Rewind. Only this spacer advances the column.
+                 Area Targets precedes header_attack, Rewind follows it in control order. -->
+            <genericcontrol name="pf1_cast_tools" merge="join" insertbefore="header_attack">
+                <anchored height="23" merge="replace">
                     <top parent="columnanchor" anchor="bottom" relation="relative" offset="6" />
                     <left offset="5" />
+                    <right offset="-5" />
+                </anchored>
+                <disabled />
+            </genericcontrol>
+            <label name="pf1rw_cast_label" insertbefore="atktype">
+                <anchored to="pf1_cast_tools" width="114" height="20">
+                    <top offset="1" />
+                    <left relation="relative" />
                 </anchored>
                 <static textres="pf1rw_cast_label" />
             </label>
-            <button_checkbox name="pf1rw_cast" insertbefore="header_attack">
+            <button_checkbox name="pf1rw_cast" insertbefore="atktype">
                 <anchored to="pf1rw_cast_label" position="righthigh" offset="5,0" width="20" height="20" />
                 <tooltip textres="pf1rw_cast_tooltip" />
             </button_checkbox>
-            <pf1rw_dialog_button name="pf1rw_setup" insertbefore="header_attack">
+            <pf1rw_dialog_button name="pf1rw_setup" insertbefore="atktype">
                 <anchored to="pf1rw_cast" position="righthigh" offset="8,-1" width="112" height="23" />
                 <text>Rewind Setup</text>
                 <tooltip text="Save the destination and resource cost for this Cast action." />

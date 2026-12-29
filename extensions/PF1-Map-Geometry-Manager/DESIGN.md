@@ -1,6 +1,6 @@
 # Implementation and verification report
 
-PF1 Map & Geometry Manager 0.10.4 is a standalone host service with an owner-editable PC configuration. It leaves native callback chains, movement approval, targeting and CT action resolution intact. No native source or reference archives ship with the extension. The single-color widget texture was generated for this package. Dialog frames, controls and Open Sans fonts are local copies from Spell Targeting with the included font license.
+PF1 Map & Geometry Manager 0.10.5 is a standalone host service with an owner-editable PC configuration. It leaves native callback chains, movement approval, targeting and CT action resolution intact. No native source or reference archives ship with the extension. The single-color widget texture was generated for this package. Dialog frames, controls and Open Sans fonts are local copies from Spell Targeting with the included font license.
 
 ## Integration evidence
 
@@ -71,7 +71,7 @@ Trigger & Reaction Manager 0.1.3 uses the [pre-transition contract](API.md#react
 
 ## Ranged previews in 0.3.0
 
-The supplied 3.5E record_char_weapon.xml and char_weapon.lua define the Actions rows inherited by PFRPG. The extension chains the row callbacks. The weapon fields mg_nearest and mg_target_distance default to off and empty. A positive rangeincrement and type 1 are required. The original increment override mg_range_steps and 110-foot preview ceiling still apply. Speed comes from speed.final with speed.total as the alternate field. Missing speed allows only stationary checks.
+The supplied 3.5E record_char_weapon.xml and char_weapon.lua define the Actions rows inherited by PFRPG. The extension chains the row callbacks. Clear shot starts off. The numeric editor displays 30 feet for a fresh weapon and writes the existing mg_target_distance string on edit or first activation. Saved blanks and enabled weapons without a distance keep the uncapped setting. The display uses -1 internally for blank and preserves zero. A positive rangeincrement and type 1 are required. The original increment override mg_range_steps and 110-foot preview ceiling still apply. Speed comes from speed.final with speed.total as the alternate field. Missing speed allows only stationary checks.
 
 The host checks one outgoing CT target and evaluates stationary first. A successful square requires no path search. Otherwise a single normal tree settles all ties at the first successful cost. The owner client supplies a visible token list. The host verifies token positions, visibility settings, CT links, target and weapon, derives the recipient from the PC owner and returns only the size of a confirmed current footprint. It uses only visible actors for soft cover. The client rechecks visibility, targeting and ownership. No empty-square hints or routes are sent. The protocol relies on client visibility because the host cannot reconstruct per-client fog.
 

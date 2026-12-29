@@ -1,5 +1,9 @@
 # Combat Rewind changelog
 
+## 1.6.2
+
+- Rename the Cast toggle to Activate Rewind and share one row with Area Targets when available. Keep the checkbox and Rewind Setup together.
+
 ## 1.6.1
 
 - Place Rewind in the host tracker control row between Next Actor and Menu so neighboring controls move with it.

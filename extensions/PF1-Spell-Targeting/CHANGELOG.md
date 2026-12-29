@@ -1,5 +1,9 @@
 # Spell Targeting changelog
 
+## 1.31.3
+
+- Share a single Cast editor row with optional Combat Rewind controls. Area Targets always starts the row.
+
 ## 1.31.2
 
 - Stack map status and targeting fields above the action buttons. Flow visible height and spacing fields together on both map surfaces.

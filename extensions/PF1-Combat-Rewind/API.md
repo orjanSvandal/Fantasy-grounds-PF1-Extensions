@@ -1,6 +1,6 @@
 # Combat Rewind host API
 
-Version 1.6.1 retains the 1.4.2 query. After script initialization, optional observers can check this at the point of a synchronous mutation.
+Version 1.6.2 retains the 1.4.2 query. After script initialization, optional observers can check this at the point of a synchronous mutation.
 
 ```lua
 if PF1CombatRewind and PF1CombatRewind.isRestoring and PF1CombatRewind.isRestoring() then

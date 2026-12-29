@@ -70,15 +70,20 @@ def check_targets(root, ruleset):
                         assert ET.tostring(map_fields[key]) == ET.tostring(anchor)
                     map_fields[key] = anchor
                 if name.endswith("_editor_main") or name.startswith("power_action_editor_"):
-                    if key not in ("pf1rw_cast", "pf1rw_setup"):
-                        check_edge(anchor, "top", "columnanchor", "bottom")
+                    if key in ("pf1at_target_setup", "pf1rw_cast_label", "pf1rw_cast", "pf1rw_setup", "mg_distance"):
+                        continue  # Horizontal chains checked for each provider order.
+                    if key == "pf1_attackcheck_open" or (key == "pf1ad_damage_link_open" and name != "power_action_editor_damage"):
+                        continue
+                    if key == "mg_nearest_label":
+                        continue
+                    check_edge(anchor, "top", "columnanchor", "bottom")
     check_map(map_fields)
-    check_orders(providers)
+    check_orders(providers, windows)
     print(ruleset, "native targets checked")
     return shared
 
 
-def check_orders(providers):
+def check_orders(providers, windows):
     """Check each window independently. An order here is a stress case, not a manifest change."""
     count = 0
     for name, packages in providers.items():
@@ -90,9 +95,11 @@ def check_orders(providers):
                     for control in packages[package]:
                         key = control.get("name")
                         if key in seen:
-                            assert key == "weaponlist", (name, key, order)
+                            assert key in ("weaponlist", "pf1_cast_tools"), (name, key, order)
                             assert ET.tostring(control).strip() == ET.tostring(seen[key]).strip()
                         seen[key] = control
+                if name in ("power_action_editor_cast", "char_weapon_editor_main"):
+                    check_compact(name, windows[name][0], seen)
     print(count, "per-window provider orders checked")
 
 
@@ -101,6 +108,66 @@ def check_edge(anchor, side, parent, edge, relation="relative"):
     assert node is not None and node.get("relation") == relation
     assert node.get("parent", anchor.get("to")) == parent
     assert node.get("anchor", side) == edge
+
+
+def check_compact(name, native, seen):
+    """Model insertbefore and native left stacks, including missing providers."""
+    cast = name == "power_action_editor_cast"
+    parent, start, minimum = ("atkmod", 120, 450) if cast else ("attacks", 137, 350)
+    order = [c.get("name") for c in native.findall("sheetdata/*")]
+    for key, control in seen.items():
+        if key not in order:
+            before = control.get("insertbefore")
+            order.insert(order.index(before) if before else len(order), key)
+
+    def stack(keys, x, anchor, edge):
+        expected = [k for k in keys if k in seen]
+        assert [k for k in order if k in keys] == expected
+        for k in expected:
+            a = seen[k].find("anchored")
+            check_edge(a, "left", anchor, edge)
+            assert a.find("top") is not None
+            x += int(a.find("left").get("offset", 0)) + int(a.get("width"))
+            x += int(a.find("left").get("postoffset", 0))
+        return x
+
+    buttons = ("pf1_attackcheck_open", "pf1ad_damage_link_open")
+    for key in buttons:
+        if key in seen:
+            assert seen[key].tag == "button_text_sm"
+            assert order.index(parent) < order.index(key)
+    right = stack(buttons, start, parent, "right")
+    tools = ("pf1at_target_setup", "pf1rw_cast_label")
+    row = "pf1_cast_tools"
+    assert (row in seen) == any(k in seen for k in tools)
+    if row in seen:
+        assert seen[row].get("merge") == "join"
+        assert order.index(row) < order.index("header_attack")
+        x = stack(tools, 5, row, "left")
+        if tools[1] in seen:
+            previous = tools[1]
+            for key in ("pf1rw_cast", "pf1rw_setup"):
+                a = seen[key].find("anchored")
+                assert a.get("to") == previous and a.get("position") == "righthigh"
+                x += int(a.get("offset").split(",")[0]) + int(a.get("width"))
+                previous = key
+        right = max(right, x)
+    if "mg_nearest" in seen:
+        assert not {"mg_range_steps", "mg_steps_label", "mg_distance_label"} & seen.keys()
+        checkbox = seen["mg_nearest"]
+        assert checkbox.tag == "button_checkbox"
+        left = checkbox.find("anchored/left")
+        assert left.get("parent") == "mg_nearest_label" and left.get("anchor") == "right"
+        assert seen["mg_nearest_label"].tag == "label_column"
+        field = seen["mg_distance"]
+        assert field.tag == "basicnumberc" and field.find("anchored").get("to") == "mg_nearest"
+        assert int(field.find("anchored").get("width")) >= 40
+        assert field.find("anchored").get("position") == "righthigh"
+        geo = sum(int(seen[key].find("anchored").get("width"))
+                  for key in ("mg_nearest_label", "mg_nearest", "mg_distance"))
+        right = max(right, geo + int(left.get("offset")) + int(field.find("anchored").get("offset").split(",")[0]))
+    for width, scale in product((minimum, minimum + 100, 800), (.75, 1, 1.25, 1.5, 2)):
+        assert round(right * scale) <= round((width - 5) * scale)
 
 
 def check_map(fields):

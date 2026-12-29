@@ -1,5 +1,9 @@
 # Auto Damage changelog
 
+## 1.8.5
+
+- Place the framed Action Links button after the attack modifier or attack count, following Attack Check when present.
+
 ## 1.8.4
 
 - Expose the local context of a targeted roll during modifier handling and notify observers once on final release or cancellation. Existing callback signatures and ticket ownership are unchanged.

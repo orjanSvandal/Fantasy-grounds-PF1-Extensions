@@ -1,5 +1,9 @@
 # Skill Checks changelog
 
+## 1.6.4
+
+- Place the framed Attack Check button beside the Cast modifier and weapon attack count. It precedes Action Links when both are installed.
+
 ## 1.6.3
 
 - Allow callers to correlate a public check with its native rolls even when the engine schedules dispatch after execute returns. The optional scope has no effect on modifiers or verdicts.

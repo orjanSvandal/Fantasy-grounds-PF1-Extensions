@@ -1,5 +1,9 @@
 # Map & Geometry Manager changelog
 
+## 0.10.5
+
+- Combine Clear shot and Max. (ft) on one line. Default new settings to off and 30 feet. Hide Increments and retain saved preview overrides.
+
 ## 0.10.4
 
 - Chain Reach, Profile and Mount after the base attack bonus. Give NPC Mount a separate footer row clear of the type selector.

@@ -1,6 +1,6 @@
 # Map & Geometry Manager
 
-Current version: 0.10.4
+Current version: 0.10.5
 
 [Native layout and compatibility checks](../../docs/native-layout.md)
 
@@ -8,7 +8,7 @@ A standalone **PFRPG and 3.5E** extension for Fantasy Grounds Unity. Test candid
 
 [Public API](API.md) · [Teleportation](TELEPORT.md) · [Design and measurements](DESIGN.md) · [Tabletop test plan](TESTING.md) · [Changes](CHANGELOG.md)
 
-### Testing 0.10.4
+### Testing 0.10.5
 
 This build consolidates how Geo reads PFRPG and 3.5E character and tracker values. Mounted movement traces now report both members when one has a movement exemption. Keep just one version of the extension installed. Verify the Combat tab, NPC Mount button, weapon editor, GM map refresh and native attacks on both peers using the [startup checklist](TESTING.md#startup-isolation). Existing campaign settings need no conversion. CoreRPG and 5E are still excluded from the launcher.
 
@@ -54,7 +54,7 @@ Select linked tokens on one map and run `/mgteleport list`. Try `/mgteleport che
 
 ## Ranged weapons on Actions
 
-In a ranged weapon editor enable **Clear shot** (off by default). Leave **Max dist. (ft)** empty or enter a nonnegative maximum distance to the target. Both settings persist on the weapon row. Target exactly one creature on the same open square-grid map. Hover the row on Actions. The attack buttons and rolls retain their native behavior.
+In a ranged weapon editor enable **Clear shot** (off by default). **Max. (ft)** starts at 30 for a new weapon. Enter a nonnegative distance from the target, or double-click the field to clear the additional limit. Zero and blank are distinct. Both settings persist on the weapon row. Target exactly one creature on the same open square-grid map. Hover the row on Actions. The attack buttons and rolls retain their native behavior.
 
 The GM sees the current footprint if the shot is clear. Otherwise the display marks every tied lowest-cost firing position reachable in one normal move. Movement costs include the map distance rule and any supplied terrain. The preview reads the PC sheet speed and needs live geometry. A shorter optional distance can bring positions closer. A legal shot must be in range and have line of effect with no cover. **The route may provoke reactions.** No token moves.
 
@@ -62,7 +62,7 @@ The owner can confirm a clear shot from their own footprint against a visible ta
 
 **Actions previews stop at 110 feet** on both GM and player machines. A composite longbow therefore shows one full range increment. The GM computer calculates cover automatically for both views. No manual sharing is needed. Weapon ranges used by combat queries and attack rolls are unchanged.
 
-The preview uses the shorter of 110 feet and the weapon maximum. Automatic range uses ten increments for projectiles or five for thrown weapons. Automatic thrown detection uses the Thrown property or a linked item's melee or thrown subtype. For exceptions, edit **Map range increments** in the weapon editor. Enter the maximum number of increments, or zero for automatic detection.
+The preview uses the shorter of 110 feet and the weapon maximum. Automatic range uses ten increments for projectiles or five for thrown weapons. Automatic thrown detection uses the Thrown property or a linked item's melee or thrown subtype. Existing positive Increments overrides still limit the preview. The editor no longer shows that legacy setting.
 
 ## Reach on a character
 

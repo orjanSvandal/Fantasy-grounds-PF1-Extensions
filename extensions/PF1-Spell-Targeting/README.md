@@ -1,6 +1,6 @@
 # Spell Targeting
 
-Current version: 1.31.2
+Current version: 1.31.3
 
 [Native layout and compatibility checks](../../docs/native-layout.md)
 

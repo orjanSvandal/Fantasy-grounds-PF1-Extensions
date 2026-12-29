@@ -1,4 +1,4 @@
-PF1 Map & Geometry Manager 0.10.4
+PF1 Map & Geometry Manager 0.10.5
 PFRPG and 3.5E tabletop test build
 
 Optional Trigger & Reaction Manager State v1
@@ -34,11 +34,12 @@ Replace check or calc with go to execute. Valid requests move immediately.
 Conflicts require GM review. Only Force ignores walls and occupied squares.
 Host commands start with /mghelp, /mgstatus and /mgoverlay hover.
 On a PC's Combat tab click Reach to edit profiles. Click Profile to switch.
-Enable Clear shot per ranged weapon (default off). Max dist. (ft) is optional.
+Enable Clear shot per ranged weapon (default off). Max. (ft) starts at 30.
+Double-click to clear the distance cap. Zero remains a distinct limit.
 Target one creature and hover Actions for nearest uncovered firing positions.
 GM sees tied destinations within one normal move. Routes may provoke.
 Owners see only a clear current position against a visible target.
-Actions previews stop at 110 feet. Increments defaults to 0 for automatic range.
+Actions previews stop at 110 feet. Saved increment overrides still apply.
 Use Refresh Map Geometry on the GM map toolbar for one map.
 Use /mgcoverdebug on, 1-16 or off for adjacent melee rays.
 Run /mgrefresh after door, wall or grid changes. Replan routes after edits.
