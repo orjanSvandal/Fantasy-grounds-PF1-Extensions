@@ -11,8 +11,9 @@ function refresh()
         row.invalid.setVisible(v.value==nil)
         row.bonus.setVisible(v.value~=nil)
         if v.value then
+            row.bonus.bind(record,v.selection)
             row.bonus.setValue(v.value)
-            row.bonus.setTooltipText(string.format("%d. %s  %+d",i,v.label,v.value))
+            row.bonus.setTooltipText(string.format("%d. %s  %+d — Double-click or drag for this attack only",i,v.label,v.value))
         end
     end
 end

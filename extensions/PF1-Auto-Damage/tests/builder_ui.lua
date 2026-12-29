@@ -287,7 +287,7 @@ end
 local entry=script("campaign/routine_entry",{getDatabaseNode=function() return routine end,
     idelete={setLockMode=function(locked) assert(not locked) end},
     bonuses={closeAll=function() list={} end,createWindow=function()
-        local row={invalid=control(),bonus=control()}
+        local row={invalid=control(),bonus=script("campaign/routine_bonus",control())}
         list[#list+1]=row
         return row
     end}})
@@ -299,6 +299,20 @@ assert(list[1].bonus.text==10)
 routine.common="-3"
 callbacks[routine.path..".commononUpdate"]()
 assert(list[1].bonus.text==9 and not second.bonus)
+local chosen,dragged
+PF1AutoDamage.runBuilder=function(actor,record,target,key)
+    assert(actor==sheet and record==routine and not target)
+    chosen=assert(PF1AutoDamageBuilder.compile(sheet,record,key))
+    return true
+end
+PF1AutoDamage.dragRoutine=function(record,drag,key)
+    assert(record==routine and drag=="drag")
+    dragged=assert(PF1AutoDamageBuilder.compile(sheet,record,key))
+    return true
+end
+assert(list[12].bonus.onDoubleClick() and #chosen==1 and not chosen.full and not chosen.template)
+assert(chosen[1].offset==-11 and chosen[1].common==-3)
+assert(list[1].bonus.onDragStart(1,0,0,"drag") and #dragged==1 and dragged[1].offset==-5)
 entry.onClose()
 assert(not next(callbacks))
 local xml=assert(io.open(root.."campaign/actions.xml"))

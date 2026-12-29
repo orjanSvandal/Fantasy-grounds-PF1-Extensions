@@ -1474,8 +1474,24 @@ function advance(sequence)
     if step.componentId then
         local ok, built = pcall(function()
             local action = PF1AutoDamageBuilder.attack(sequence.source,step)
-            local native = PF1AutoDamageRecords.attackManager().getRoll(sequence.source,action)
-            if not native or native.sType~=(step.maneuver and "grapple" or "attack") or isSkillCheck(native) then error("Unsupported attack") end
+            local manager = PF1AutoDamageRecords.attackManager()
+            -- Dispatch the current native action, not a type predicted at compile time.
+            local native
+            if action.cm and manager.getGrappleRoll then
+                native = manager.getGrappleRoll(sequence.source,action)
+                if native then
+                    native.tActionTags = native.tActionTags or action.tActionTags
+                    native.bWeapon = action.bWeapon
+                end
+            else
+                native = manager.getRoll(sequence.source,action)
+            end
+            if not native then error("Could not build native roll for "..step.label) end
+            if isSkillCheck(native) then error("Attack Check replacement unavailable in routines: "..step.label) end
+            step.maneuver = native.sType=="grapple"
+            if not step.maneuver and (action.cm or native.sType~="attack") then
+                error("Unexpected native roll for "..step.label..": "..tostring(native.sType))
+            end
             if step.maneuver and not tResultHooks.grapple then error("Native maneuver handler unavailable") end
             if step.link=="inherit" and not step.damageRows then route=PF1AutoDamageBuilder.inherited(sequence.source,step) end
             if step.damageRows and #step.damageRows>0 then
@@ -1538,15 +1554,15 @@ local function startSequence(source, steps, firstTarget, fixedTarget)
     PF1AutoDamage.advance(rSequence)
 end
 
-function runBuilder(source,record,dropped)
+function runBuilder(source,record,dropped,selection)
     if not Session.IsHost or not npcReady() then return nil,"Enable Auto Damage and finish any active Full Attack." end
     if PF1CombatRewind and PF1CombatRewind.isRestoring and PF1CombatRewind.isRestoring() then return nil,"Restoring combat" end
     if not source or not ActorManager.isPC(source) or not ActorManager.getCTNode(source) then return nil,"Add the PC to the tracker." end
     local target=dropped or selectedTarget(source)
     if not target or not ActorManager.getCTNode(target) then return nil,"Select exactly one tracker target." end
-    local steps,why=PF1AutoDamageBuilder.compile(source,record)
+    local steps,why=PF1AutoDamageBuilder.compile(source,record,selection)
     if not steps then return nil,why end
-    PF1AutoDamageBuilder.grant(source,steps)
+    if not selection then PF1AutoDamageBuilder.grant(source,steps) end
     startSequence(source,steps,nil,target)
     return true,"Started routine"
 end
@@ -1613,13 +1629,13 @@ local function droppedNPC(source, rolls)
     return source
 end
 
-function dragRoutine(record,drag)
+function dragRoutine(record,drag,selection)
     local sheet=DB.getChild(record,"...")
     if not sheet or not (Session.IsHost or DB.isOwner(sheet)) then return false end
     local roll={sType=sRoutineDrag,sDesc=DB.getValue(record,"name","Full Attack"),aDice={},nMod=0}
     ActionsManager.performMultiAction(drag,ActorManager.resolveActor(sheet),sRoutineDrag,{roll})
     drag.setSlot(1)
-    drag.setMetaData(sRoutineDrag,DB.getPath(record))
+    drag.setMetaData(sRoutineDrag,DB.getPath(record)..(selection and " "..selection or ""))
     return true
 end
 
@@ -1630,9 +1646,11 @@ local function nativeDrop(previous, drag, target, ...)
         drag.setSlot(1)
         local path=drag.getMetaData(sRoutineDrag)
         drag.setSlot(slot)
+        local base,selection=(path or ""):match("^(.-) (id%-%d+:%d+)$")
+        path=base or path
         local record=path and path:match("^charsheet%.[%w_%-]+%.pf1ad_routines%.id%-%d+$") and DB.findNode(path)
         if record and target and ActorManager.getCTNode(target) then
-            PF1AutoDamageUI.run(record,target)
+            PF1AutoDamageUI.run(record,target,selection)
         end
         return true
     end

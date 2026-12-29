@@ -1,5 +1,10 @@
 # Auto Damage changelog
 
+## 1.8.9
+
+- Build maneuver components from the current weapon action with the native grapple builder. Use the native result for explicit On Hit links and resume the existing queue after resolution.
+- Double-click or drag a read-only routine bonus to execute one saved attack with current modifiers and linked actions. The sword still runs the complete routine.
+
 ## 1.8.8
 
 - Open additional PA and DA effects in the native power action editor and frame individual Full Attack bonuses with the native weapon theme resource.

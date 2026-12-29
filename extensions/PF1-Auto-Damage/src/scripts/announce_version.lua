@@ -2,5 +2,5 @@ local announced
 function onTabletopInit()
     if announced then return end
     announced = true
-    Comm.addChatMessage({ font = "systemfont", text = "PF1 and 3.5E Auto Damage v1.8.8 loaded." })
+    Comm.addChatMessage({ font = "systemfont", text = "PF1 and 3.5E Auto Damage v1.8.9 loaded." })
 end

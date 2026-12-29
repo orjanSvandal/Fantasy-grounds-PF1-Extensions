@@ -94,9 +94,10 @@ local removed=0
 ActionAttack.onAttackResolve=function(s,t,r)
     if r.sResult=="miss" and not r.sDesc:find("[FULL]",1,true) then removed=removed+1 end
 end
-local maneuverRoll
+local maneuverRoll,nativeGrapple
 handlers.grapple=function(s,t,r)
     maneuverRoll=r
+    if nativeGrapple then r.nTotal=r.nMod+12; return nativeGrapple(s,t,r) end
     r.nDefenseVal=t.cmd
     r.sResult=r.nTotal>=t.cmd and "hit" or "miss"
 end
@@ -1087,6 +1088,28 @@ do
         DB.isOwner=owner
         changes["charsheet.*.pf1ad_requestonUpdate"]({})
         assert(#attacks==count+9 and attacks[#attacks].target==c and TargetingManager.getFullTargets()[1]==b)
+        do
+            local button=script("BonusControl","extensions/PF1-Auto-Damage/src/campaign/routine_bonus.lua")
+            local values=builder.bonuses(a,routine)
+            button.bind(routine,values[3].selection)
+            assert(button.onDoubleClick() and #attacks==count+10 and attacks[#attacks].target==b)
+            assert(attacks[#attacks].roll.nMod==-5 and not attacks[#attacks].roll.sDesc:find("[FULL]",1,true))
+            button.bind(routine,values[2].selection)
+            assert(button.onDragStart(1,0,0,drag))
+            -- Reorder and change the component after drag start. Resolve by ID on the host.
+            one.order,one.modifier=4,"-7"
+            Session.IsHost=false
+            DB.isOwner=function() return true end
+            assert(ActionsManager.actionDrop(drag,c))
+            Session.IsHost=true
+            DB.isOwner=owner
+            changes["charsheet.*.pf1ad_requestonUpdate"]({})
+            assert(#attacks==count+11 and attacks[#attacks].target==c and attacks[#attacks].roll.nMod==-7)
+            one.order,one.modifier,one.count=nil,"-2","1"
+            assert(not ad.runBuilder(a,routine,nil,values[2].selection))
+            assert(not ad.runBuilder(a,routine,nil,"id-99999:1") and #attacks==count+11)
+            one.count="2"
+        end
         User,ActorManager.resolveActor,DB.getParent,DB.getOwner=previousUser,resolve,parent,getOwner
         -- One confirmed attack, two independently applied arrows. A separate
         -- Haste swing inherits only the first damage row.
@@ -1122,6 +1145,98 @@ do
         receive()
         decline()
         assert(ad.npcReady() and #attacks==before+3)
+        do
+            -- Force the generic wrapper to return an ordinary attack even for CM.
+            -- Dispatch must call the native grapple builder and retain the CMB.
+            local oldRoll,oldGrapple,oldWeapon=ActionAttack.getRoll,ActionAttack.getGrappleRoll,CharManager.getWeaponAttackRollStructures
+            local oldAbility,oldLaunch=ActorManager35E,ActionsManager.roll
+            local priorText=EffectManager.hasTextOrTag
+            EffectManager.hasTextOrTag=function(_,tag) return tag=="POWERATTACK" end
+            ActorManager35E={getAbilityBonus=function() return 6 end}
+            pc["attackbonus.grapple.misc"]=4
+            sword.stat,sword.pf1ad_damage_link="strength",""
+            b.ac_final=12
+            ActionAttack.getRoll=function(actor,act)
+                local result=oldRoll(actor,act)
+                result.sType="attack"
+                return result
+            end
+            local order={}
+            ActionsManager.roll=function(actor,targets,r)
+                order[#order+1]=r.sType
+                return oldLaunch(actor,targets,r)
+            end
+            if native then
+                -- Run actual 3.5E weapon metadata, PFRPG grapple and CMD verdict.
+                sword["..."]=pc
+                CharReference.ActorManager.resolveActor=function(sheet) assert(sheet==pc);return a end
+                CharManager.getWeaponAttackRollStructures=function(node,...)
+                    if node==sword then return CharReference.getWeaponAttackRollStructures(node,...) end
+                    return oldWeapon(node,...)
+                end
+                local ref=AttackReference
+                ref.ActionAttack=ref
+                ref.ActionAttackCore.decodeRollData=noop
+                ref.ActorManager35E=DefenseReference
+                ref.OptionsManager={isOption=noop}
+                ref.ActionCore.isActionText=function() return true end
+                ref.DiceRollManager.getActorDice=function() return {{result=12}} end
+                ref.onPreAttackResolve,ref.onAttackResolve,ref.onPostAttackResolve=noop,noop,noop
+                ref.ActionsManager={createActionMessage=function() return {} end}
+                ref.GameManager={callEventFunctions=noop}
+                ActionAttack.getGrappleRoll=ref.getGrappleRoll
+                nativeGrapple=ref.onGrapple
+            else
+                ActionAttack.getGrappleRoll=oldRoll
+            end
+            local oldRows=DB.getChildList
+            local third={id=routine.id..".components.id-00003",action=two.action,link="disabled",order=3}
+            nodes[third.id]=third
+            DB.getChildList=function(node,k)
+                if node==routine and k=="components" then return {one,two,third} end
+                return oldRows(node,k)
+            end
+            two.order=1
+            for _,pos in ipairs({0,2,4}) do
+                one.order=pos
+                for _,cmd in ipairs({20,30}) do
+                    order,b.cmd={},cmd
+                    maneuverRoll=nil
+                    assert(ad.runBuilder(a,routine))
+                    assert(maneuverRoll and maneuverRoll.nMod==13,table.concat(messages," / "))
+                    assert(maneuverRoll.nDefenseVal==cmd and maneuverRoll.sResult==(cmd==20 and "hit" or "miss"))
+                    assert(#order==3 and order[pos/2+1]=="grapple" and ad.npcReady() and not next(packets))
+                end
+            end
+            -- Explicit On Hit is a distinct native damage action. Hold the
+            -- following attack until its blocking State reaction is released.
+            reset()
+            order,one.order,b.cmd,sword.pf1ad_damage_link={},2,20,"weaponlist.bow"
+            assert(ad.runBuilder(a,routine))
+            assert(table.concat(order,",")=="attack,grapple,damage" and #packets==1)
+            assert(not receive().roll.bCritical and not ad.npcReady() and #order==3)
+            decline()
+            assert(ad.npcReady() and table.concat(order,",")=="attack,grapple,damage,attack")
+            one.order,b.cmd,sword.pf1ad_damage_link=4,30,""
+            local bonus=script("CMBControl","extensions/PF1-Auto-Damage/src/campaign/routine_bonus.lua")
+            local oldResolve=ActorManager.resolveActor
+            ActorManager.resolveActor=function(v) if v==pc then return a end return oldResolve(v) end
+            bonus.bind(routine,builder.bonuses(a,routine)[3].selection)
+            order,c.cmd,c.ac_final={},24,12
+            assert(bonus.onDragStart(1,0,0,drag))
+            if native then
+                assert(DropReference.handleActionDropEvent(drag,c.id))
+            else assert(ActionsManager.actionDrop(drag,c)) end
+            assert(#order==1 and maneuverRoll.nDefenseVal==24 and maneuverRoll.sResult=="hit")
+            assert(not maneuverRoll.sDesc:find("[FULL]",1,true) and not next(packets))
+            assert(bonus.onDoubleClick() and #order==2 and maneuverRoll.nDefenseVal==30 and ad.npcReady())
+            ActorManager.resolveActor=oldResolve
+            c.cmd,c.ac_final,b.ac_final,one.order,two.order,sword.stat=nil,nil,nil,nil,nil,nil
+            nativeGrapple,DB.getChildList,EffectManager.hasTextOrTag=nil,oldRows,priorText
+            ActorManager35E,ActionsManager.roll=oldAbility,oldLaunch
+            ActionAttack.getRoll,ActionAttack.getGrappleRoll,CharManager.getWeaponAttackRollStructures=oldRoll,oldGrapple,oldWeapon
+            print("Mixed CM first/middle/last, native CMB versus CMD, individual CM drop and double-click passed")
+        end
         sword.type,sword.pf1ad_damage_link,b.cmd=0,"off",nil
         haste=true
         print("Host and owner drops, mixed grapple, implicit damage suppression and explicit On Hit passed")
@@ -1188,6 +1303,35 @@ do
         receive()
         decline()
         assert(not next(packets) and ad.npcReady())
+        do
+            reset()
+            local count=#attacks
+            local ability,damageBuilder=ActorManager35E,CharManager.getWeaponDamageRollStructures
+            ActorManager35E={getAbilityBonus=function() return 4 end}
+            CharManager.getWeaponDamageRollStructures=function(node)
+                local actor,damage=damageBuilder(node)
+                damage.clauses[1]={modifier=4,stat="strength",statmult=1}
+                return actor,damage
+            end
+            one.ability,one.offmult="1.5","0.5"
+            crossbow.stat,crossbow.bonus="dexterity",1
+            local key=builder.bonuses(a,routine)[1].selection
+            crossbow.bonus=2
+            assert(ad.runBuilder(a,routine,nil,key))
+            local attack=attacks[#attacks].roll
+            assert(attack.nMod==5 and attack.sDesc:find("[DA: -3]",1,true) and not attack.sDesc:find("[FULL]",1,true))
+            for i=1,2 do
+                assert(#packets==1 and packets[1].roll.clauses[1].modifier==9)
+                assert(#packets[1].roll.clauses==3-i)
+                receive()
+                assert(st.history(current("state","after")).context.damageIndex==i)
+                decline()
+            end
+            assert(#attacks==count+1 and not next(packets) and ad.npcReady())
+            one.ability,one.offmult,crossbow.stat,crossbow.bonus=nil,nil,nil,nil
+            ActorManager35E,CharManager.getWeaponDamageRollStructures=ability,damageBuilder
+            print("Single iterative with live weapon, ability, DA, Haste modifier and two ordered damage rolls passed")
+        end
         crossbow.pf1ad_damage_link="off"
         EffectManager=oldQ
         Session.RulesetName="3.5E"

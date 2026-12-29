@@ -36,8 +36,8 @@ function add(sheet)
     edit(record)
 end
 
-function run(record,target)
-    local ok,msg=PF1AutoDamageBuilder.request(DB.getChild(record,"..."),record,target)
+function run(record,target,selection)
+    local ok,msg=PF1AutoDamageBuilder.request(DB.getChild(record,"..."),record,target,selection)
     if not ok then PF1AutoDamage.tell(msg) end
 end
 

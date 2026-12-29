@@ -1,4 +1,4 @@
-PF1 and 3.5E Auto Damage 1.8.8
+PF1 and 3.5E Auto Damage 1.8.9
 ===============================
 
 Replace the earlier Auto Damage .ext in the Fantasy Grounds Unity
@@ -13,7 +13,9 @@ Use the PA and DA toggles for persistent one-round activation. Edit the
 weapon multiplier below native damage. Click + Full Attack to configure
 a routine. Attack # follows the configured row order, including after moves.
 Click the sword for one selected target or drag it to a token or CT
-entry. The gear edits the routine. Hit Bonus adjusts the first weapon
+entry. Double-click a bonus or drag it to a target for that attack only.
+A single attack keeps its links and never grants a Haste attack.
+The gear edits the routine. Hit Bonus adjusts the first weapon
 bonus. Custom multipliers offer Apply or Next. PFRPG Combat Maneuver
 weapons use CMB against CMD and require explicit links for damage.
 The host handles rolls and prompts. Old routines retain advanced editing.

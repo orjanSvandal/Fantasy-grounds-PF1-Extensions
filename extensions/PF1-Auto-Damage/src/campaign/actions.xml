@@ -131,6 +131,7 @@
             <simplenumberc name="bonus">
                 <anchored position="insidetop" height="20" /><readonly /><displaysign />
                 <frame name="slottedmodifier" offset="3,5,3,5" />
+                <script file="campaign/routine_bonus.lua" />
             </simplenumberc>
             <stringcontrol name="invalid">
                 <bounds>8,0,20,20</bounds><readonly /><font>sheetlabel</font><static text="?" />

@@ -105,7 +105,7 @@ After tabletop initialization, use these on the host. Keep returned tables local
 
 ## State Change in 1.6.0
 
-Use Auto Damage 1.8.8 and Trigger & Reaction Manager (TRM) 0.1.16 together on the host. Power Words 2.3.0 is optional. TRM 0.1.7 has State v1 but lacks the observer handoff, deferred final notification and discarded-roll callback. Upgrade both packages for the blocking After path. TRM now includes a State picker and saves conditions on the actor.
+Use Auto Damage 1.8.9 and Trigger & Reaction Manager (TRM) 0.1.16 together on the host. Power Words 2.3.0 is optional. TRM 0.1.7 has State v1 but lacks the observer handoff, deferred final notification and discarded-roll callback. Upgrade both packages for the blocking After path. TRM now includes a State picker and saves conditions on the actor.
 
 ### Producer timing and lifetime
 
@@ -206,7 +206,7 @@ The third argument of the State continuation carries the approved ID or nil. Onl
 
 ## Shared combat mechanics v1
 
-Auto Damage 1.8.8 exports `PF1AutoDamageMechanics.version == 1`. Test for the package and version before use. There is no dependency on Minion. The PC adapter and external callers use the same functions. The provider does not read NPC attack lines, select hands, construct NPC routines or predict tactical outcomes.
+Auto Damage 1.8.9 exports `PF1AutoDamageMechanics.version == 1`. Test for the package and version before use. There is no dependency on Minion. The PC adapter and external callers use the same functions. The provider does not read NPC attack lines, select hands, construct NPC routines or predict tactical outcomes.
 
 | Call | Result |
 | --- | --- |
@@ -260,9 +260,9 @@ The version and signatures remain unchanged. For hypothetical custom contributio
 
 The builder is a PC UI and host execution adapter. Its database and queue are private. See [Combat Settings](Combat-Settings.md) for the workflow. Existing public link, repeat, stored-roll and completion signatures are unchanged. A verified State event may additionally contain string `routineRecord` (sheet path), `componentId` (node name), numeric `repetition`, optional `grant="haste"` and numeric `damageIndex` (expanded replacement row in dispatch order). Existing `sequence`, `swing`, `attackRoll`, `damageRoll` and `autoDamage` identify the execution. Use the historical context, not a later actor LAST. The attack verdict can be critical even when an individual row suppresses multiplication. Sibling damage actions retain the verified attack key and have distinct damage keys. A repeat is a fresh native weapon attack, not a replay of the routine. Only participating leases and receipts delay the queue. No new persistent roll store or reaction lifecycle is required.
 
-### Routine drops and maneuvers in 1.8.1
+### Routine drops and maneuvers in 1.8.9
 
-The public mechanics and action data signatures are unchanged. The private sheet adapter passes a dropped CT target to the existing host queue. A native maneuver retains roll type `grapple` and the PFRPG CMD verdict. An explicit follow-up does not confer ordinary repeat-weapon eligibility on a maneuver. Display fields are transient and never issue rolls or consume effects.
+The public mechanics and action data signatures are unchanged. The private sheet adapter passes a dropped CT target to the existing host queue. A native maneuver retains roll type `grapple` and the PFRPG CMD verdict. An explicit follow-up does not confer ordinary repeat-weapon eligibility on a maneuver. Rendering bonuses is read-only. A double-click or drop identifies one saved component and repetition. The host rebuilds it as a one-step sequence with no FULL tag or Haste grant. The State context keeps the original componentId and repetition. The sword continues to dispatch all steps.
 
 ## Local action lifetime (1.8.4)
 

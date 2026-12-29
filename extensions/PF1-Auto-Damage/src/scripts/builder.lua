@@ -96,7 +96,7 @@ function bonuses(source,record)
         local ok,a=pcall(function() return attack(source,component(sheet,record,node)) end)
         local count=tonumber(DB.getValue(node,"count","1")) or 1
         for i=1,math.min(20,math.max(1,count)) do
-            result[#result+1]={value=ok and a.modifier or nil,label=ok and a.label or "Missing or invalid attack"}
+            result[#result+1]={selection=DB.getName(node)..":"..i,value=ok and a.modifier or nil,label=ok and a.label or "Missing or invalid attack"}
         end
     end
     return result
@@ -110,19 +110,32 @@ function inherited(source,step)
     return assert(PF1AutoDamageRecords.characterRoute(source,path),"Broken On Hit link for "..step.label)
 end
 
-local function compileSteps(source,record)
+local function compileSteps(source,record,selection)
     local sheet=ActorManager.getCreatureNode(source)
     local root=DB.getPath(sheet)
     assert(ActorManager.isPC(source) and DB.getPath(record):match("^(.-)%.pf1ad_routines%.[^.]+$")==root,"Invalid routine owner")
     local list,preview={},{}
     local suggested,chosen
-    for i,node in ordered(rows(record,"components")) do
+    local components=rows(record,"components")
+    local repetition
+    if selection then
+        -- Bind to the saved row, never its position or a client-supplied bonus.
+        local id,index=selection:match("^(id%-%d+):(%d+)$")
+        local selected
+        for _,node in ordered(components) do
+            if DB.getName(node)==id then selected=node; break end
+        end
+        repetition=tonumber(index)
+        assert(selected and repetition and repetition>=1 and repetition<=number(selected,"count",1),"Attack no longer available")
+        components={selected}
+    end
+    for i,node in ordered(components) do
         local step=component(sheet,record,node)
         local path=step.weaponPath
         local a=attack(source,step)
         step.label=a.label
-        step.maneuver=a.cm==true
-        local times=number(node,"count",1)
+        step.maneuver=not not a.cm
+        local times=selection and 1 or number(node,"count",1)
         local desc=string.format("%d. %dx %s %+d",i,times,a.label or "Attack",a.modifier)
         if step.link=="replace" then
             step.damageRows={}
@@ -169,11 +182,12 @@ local function compileSteps(source,record)
         for j=1,times do
             local copy={}
             for key,v in pairs(step) do copy[key]=v end
-            copy.repetition=j
+            copy.repetition=repetition or j
             list[#list+1]=copy
         end
     end
     assert(#list>0,"Add an attack first")
+    if selection then return list,preview end
     if DB.getValue(record,"full","yes")=="yes" then
         list.full=true
         if PF1AutoDamagePlayer.pf() then list.template=chosen or suggested end
@@ -188,8 +202,8 @@ local function compileSteps(source,record)
     return list,preview
 end
 
-function compile(source,record)
-    local ok,list,preview=pcall(compileSteps,source,record)
+function compile(source,record,selection)
+    local ok,list,preview=pcall(compileSteps,source,record,selection)
     if not ok then return nil,tostring(list) end
     return list,preview
 end
@@ -202,8 +216,8 @@ end
 
 -- The character's owner writes a request on that same character. No
 -- unauthenticated OOB actor, target, bonus or roll is accepted.
-function request(sheet,record,target)
-    if Session.IsHost then return PF1AutoDamage.runBuilder(ActorManager.resolveActor(sheet),record,target) end
+function request(sheet,record,target,selection)
+    if Session.IsHost then return PF1AutoDamage.runBuilder(ActorManager.resolveActor(sheet),record,target,selection) end
     if not DB.isOwner(sheet) then return nil,"Only the character owner can run this routine" end
     local suffix=""
     if target then
@@ -211,6 +225,7 @@ function request(sheet,record,target)
         if not ct then return nil,"Missing drop target" end
         suffix=" "..DB.getPath(ct)
     end
+    if selection then suffix=suffix.." "..selection end
     DB.setValue(sheet,"pf1ad_request","string",DB.getName(record).." "..PF1AutoDamage.nextId()..suffix)
     return true,"Requested host execution"
 end
@@ -222,6 +237,8 @@ local function receive(field)
     local value=DB.getValue(sheet,"pf1ad_request","")
     if type(value)~="string" or value=="" then return end
     DB.setValue(sheet,"pf1ad_request","string","")
+    local base,selection=value:match("^(.-) (id%-%d+:%d+)$")
+    value=base or value
     local id=value:match("^(id%-%d+) [%w%-]+$")
     local path
     if not id then id,path=value:match("^(id%-%d+) [%w%-]+ (combattracker%.list%.[%w_%-]+)$") end
@@ -241,7 +258,7 @@ local function receive(field)
         target=ActorManager.resolveActor(ct)
         if not target then return end
     end
-    local ok,why=PF1AutoDamage.runBuilder(ActorManager.resolveActor(sheet),record,target)
+    local ok,why=PF1AutoDamage.runBuilder(ActorManager.resolveActor(sheet),record,target,selection)
     if not ok then PF1AutoDamage.tell(why) end
 end
 

@@ -1,6 +1,6 @@
 # Combat Settings and Full Attack
 
-Auto Damage 1.8.8 • PFRPG and 3.5E
+Auto Damage 1.8.9 • PFRPG and 3.5E
 
 On the PC’s **Actions** tab, find **Weapons**. Set **Auto Damage on Hit** to Always or Ask. Off disables automation. Add the PC to the Combat Tracker. Select one target and click the sword beside a saved routine, or drag the sword onto a tracker entry or map token. A drop uses that target for the whole sequence without changing the selected targets. Client drops require a visible tracker entry. The owning player requests execution through that character’s sheet. The host resolves the references and handles rolls, prompts and the modifier stack. Only one scheduled routine can run at once.
 
@@ -39,7 +39,9 @@ Attack and damage chat use aggregate annotations such as `[PA: +0]`, `[DA: +6]`,
 
 Each application waits for participating After Damage links and reactions before proceeding. Continue, Choose New Target and Cancel remain available on a defeat pause. The host can use `/autofullattack stop` to cancel remaining work. Already applied damage stays committed.
 
-### Reading routine bonuses
+### Using individual routine bonuses
+
+Double-click a signed bonus to run one attack against the selected target. Drag it onto a Combat Tracker entry or map token to use that target without changing the current selection. The sword still executes the whole routine. An individual bonus runs exactly one occurrence, even when the row repeats. The host checks the component and repetition again, using current weapon values, Common Attack Bonus, Hit Bonus, multipliers, effects, Extra Damage and Action Links. Haste can modify the roll but cannot grant an extra attack. Wait for the current sequence and reactions to finish before starting another attack.
 
 The read-only numbers show the planned attacks in order, including repetitions. Each compact entry uses the first native weapon bonus plus Hit Bonus plus Common Attack Bonus. Native sheet adjustments are included, including the sheet’s temporary attack field. Target modifiers, effect bonuses and dynamically granted Haste attacks are excluded. Advanced routines keep their configured native slots. A question mark indicates an unresolved component. Bonus calculation never writes a weapon or runs an action.
 
@@ -74,4 +76,5 @@ Use disposable campaigns. Record Unity and ruleset builds, extension versions, h
 
 - [ ] Check the sword, gear and two-step delete at different UI scales. Build 12 attacks, resize the sheet, reorder rows, modify BAB and a linked weapon and check wrapping and signs. Verify Custom → Next and Apply on both weapon types and both row controls.
 - [ ] With a different target selected, drag onto a CT entry and then a map token as GM and as owner. Verify the entire routine follows the drop and the selected targets stay intact. Check removed and hidden targets.
-- [ ] Mix a maneuver and weapon attacks against distinct AC and CMD. Check success, miss, natural 20, Power Attack, explicit follow-up, a blocking CMB reaction and resumption. Repeat in 3.5E with native grapple output.
+- [ ] Double-click the first and last wrapped bonuses and drag an iterative bonus to a tracker entry and a token as both owner and GM. Check a repeated row under Haste, including Extra Damage. Verify one attack only and unchanged selected targets. Run the sword separately.
+- [ ] Place a maneuver first, in the middle and last. Execute each by itself and as part of the routine. Mix a maneuver and weapon attacks against distinct AC and CMD. Check success, miss, natural 20, Power Attack, explicit follow-up, a blocking CMB reaction and resumption. Repeat in 3.5E with native grapple output.
