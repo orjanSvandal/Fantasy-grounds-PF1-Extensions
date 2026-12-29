@@ -1,6 +1,6 @@
 # Combat Rewind
 
-Current version: 1.6.2
+Current version: 1.6.3
 
 [Native layout and compatibility checks](../../docs/native-layout.md)
 
@@ -8,7 +8,7 @@ Copy the .ext to the Fantasy Grounds data folder under `extensions/`. Replace an
 
 Enable **Feature: PF1 Combat Rewind** in PFRPG or 3.5E. Open the rewind menu from the GM Combat Tracker, a configured spell Cast action, or `/rewind`. Choose a recent initiative checkpoint. The host holds history and offers in memory. No other extension is required.
 
-In the Cast editor, select **Activate Rewind** and use **Rewind Setup**. When Spell Targeting is enabled, **Area Targets** appears first on the same row.
+In the Cast editor, select **Activate Rewind** and use **Rewind Setup**. When Spell Targeting is enabled, **Area Targets** comes first. Rewind moves below it if needed.
 
 ## Lifecycle integration
 

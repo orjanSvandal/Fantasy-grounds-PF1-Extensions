@@ -103,7 +103,7 @@ After tabletop initialization, use these on the host. Keep returned tables local
 
 ## State Change in 1.6.0
 
-Use Auto Damage 1.8.5 and Trigger & Reaction Manager (TRM) 0.1.16 together on the host. Power Words 2.3.0 is optional. TRM 0.1.7 has State v1 but lacks the observer handoff, deferred final notification and discarded-roll callback. Upgrade both packages for the blocking After path. TRM now includes a State picker and saves conditions on the actor.
+Use Auto Damage 1.8.6 and Trigger & Reaction Manager (TRM) 0.1.16 together on the host. Power Words 2.3.0 is optional. TRM 0.1.7 has State v1 but lacks the observer handoff, deferred final notification and discarded-roll callback. Upgrade both packages for the blocking After path. TRM now includes a State picker and saves conditions on the actor.
 
 ### Producer timing and lifetime
 
@@ -204,7 +204,7 @@ The third argument of the State continuation carries the approved ID or nil. Onl
 
 ## Shared combat mechanics v1
 
-Auto Damage 1.8.5 exports `PF1AutoDamageMechanics.version == 1`. Test for the package and version before use. There is no dependency on Minion. The PC adapter and external callers use the same functions. The provider does not read NPC attack lines, select hands, construct NPC routines or predict tactical outcomes.
+Auto Damage 1.8.6 exports `PF1AutoDamageMechanics.version == 1`. Test for the package and version before use. There is no dependency on Minion. The PC adapter and external callers use the same functions. The provider does not read NPC attack lines, select hands, construct NPC routines or predict tactical outcomes.
 
 | Call | Result |
 | --- | --- |

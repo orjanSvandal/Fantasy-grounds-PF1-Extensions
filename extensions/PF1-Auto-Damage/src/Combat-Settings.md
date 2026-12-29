@@ -1,6 +1,6 @@
 # Combat Settings and Full Attack
 
-Auto Damage 1.8.5 • PFRPG and 3.5E
+Auto Damage 1.8.6 • PFRPG and 3.5E
 
 On the PC’s **Actions** tab, find **Weapons**. Set **Auto Damage on Hit** to Always or Ask. Off disables automation. Add the PC to the Combat Tracker. Select one target and click the sword beside a saved routine, or drag the sword onto a tracker entry or map token. A drop uses that target for the whole sequence without changing the selected targets. Client drops require a visible tracker entry. The owning player requests execution through that character’s sheet. The host resolves the references and handles rolls, prompts and the modifier stack. Only one scheduled routine can run at once.
 
@@ -29,7 +29,7 @@ Attack and damage chat use aggregate annotations such as `[PA: +0]`, `[DA: +6]`,
 
 ## Build a routine
 
-1. Click **+ Full Attack**. Enter a name and a Common Attack Bonus (default 0). **+ Attack** creates a row. Select an existing weapon and set its signed **Hit Bonus** adjustment relative to the first native attack bonus. Use 0, −5, −10 for three iteratives. No other iterative penalty is added.
+1. Click **+ Full Attack**. Enter a name and a Common Attack Bonus (default 0). **+ Attack** creates a row. **Attack #** follows the component order as you add, move or remove rows. Haste and repetitions do not add component numbers. Select an existing weapon and set its signed **Hit Bonus** adjustment relative to the first native attack bonus. Use 0, −5, −10 for three iteratives. No other iterative penalty is added.
 2. Inherit the weapon’s ability and offensive multipliers or override either on a row. A native ability is needed to change its contribution. The original sheet remains unchanged. For Double Slice, use ability 1 and PA 0.5 on the off hand. For a Greatsword and secondary Bite use PA 1.5 and 0.5 and supply the Bite’s attack adjustment.
 3. Use Up, Down and X to order or remove attacks. Preview checks references and base values before effects. Save and Close validates the routine. Edits to database-bound rows take effect immediately. Use the gear for editing and the standard weapon delete control for removal.
 4. For a Rapid Shot style routine, use a common −2 and two rows at 0 before any iterative rows. For two arrows on the first hit, set its Extra Damage to the bow. The ordinary On Hit link runs first. Extra Damage rolls separately with ordinary damage bonuses, no extra attack, no automatic precision and no critical multiplication. External precision effects or built-in dice cannot be selectively removed. Use clean damage actions for these rows.

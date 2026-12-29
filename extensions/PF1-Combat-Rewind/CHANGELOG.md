@@ -1,5 +1,9 @@
 # Combat Rewind changelog
 
+## 1.6.3
+
+- Start Activate Rewind at the left edge without Area Targets and wrap it below Area Targets when the two groups do not fit.
+
 ## 1.6.2
 
 - Rename the Cast toggle to Activate Rewind and share one row with Area Targets when available. Keep the checkbox and Rewind Setup together.

@@ -24,12 +24,14 @@ function refresh()
     end
     update(window.pf1ad_pa,"pa","Power Attack","POWERATTACK")
     update(window.pf1ad_da,"da","Deadly Aim","DEADLYAIM")
+    window.pf1ad_weapon_row.reflow()
 end
 function onInit()
     if not PF1AutoDamagePlayer.pf() then
         window.pf1ad_pa.setVisible(false)
         window.pf1ad_da.setVisible(false)
         setVisible(false)
+        window.pf1ad_weapon_row.reflow()
         return
     end
     setTooltipText("Character Combat Settings")

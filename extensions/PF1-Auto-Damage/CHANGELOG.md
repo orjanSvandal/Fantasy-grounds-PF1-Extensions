@@ -1,5 +1,9 @@
 # Auto Damage changelog
 
+## 1.8.6
+
+- Keep Weapons controls inside the header and wrap the right group when needed. Align saved routines with native list buttons and wrap individual bonuses. Show read-only component numbers in the Full Attack Builder.
+
 ## 1.8.5
 
 - Place the framed Action Links button after the attack modifier or attack count, following Attack Check when present.

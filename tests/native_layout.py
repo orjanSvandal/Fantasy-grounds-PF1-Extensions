@@ -70,13 +70,15 @@ def check_targets(root, ruleset):
                         assert ET.tostring(map_fields[key]) == ET.tostring(anchor)
                     map_fields[key] = anchor
                 if name.endswith("_editor_main") or name.startswith("power_action_editor_"):
-                    if key in ("pf1at_target_setup", "pf1rw_cast_label", "pf1rw_cast", "pf1rw_setup", "mg_distance"):
+                    if key in ("pf1rw_available", "pf1at_target_setup", "pf1rw_cast_label", "pf1rw_cast", "pf1rw_setup", "mg_distance"):
                         continue  # Horizontal chains checked for each provider order.
                     if key == "pf1_attackcheck_open" or (key == "pf1ad_damage_link_open" and name != "power_action_editor_damage"):
                         continue
                     if key == "mg_nearest_label":
                         continue
                     check_edge(anchor, "top", "columnanchor", "bottom")
+    if ruleset != "5E":
+        check_routines(templates, windows["char_weapon"][0])
     check_map(map_fields)
     check_orders(providers, windows)
     print(ruleset, "native targets checked")
@@ -143,7 +145,9 @@ def check_compact(name, native, seen):
     if row in seen:
         assert seen[row].get("merge") == "join"
         assert order.index(row) < order.index("header_attack")
-        x = stack(tools, 5, row, "left")
+        origin = seen[row].find("anchored")
+        assert origin.get("width") == "0" and origin.find("right") is None
+        x = stack(tools, int(origin.find("left").get("offset")), row, "right")
         if tools[1] in seen:
             previous = tools[1]
             for key in ("pf1rw_cast", "pf1rw_setup"):
@@ -171,6 +175,8 @@ def check_compact(name, native, seen):
 
 
 def check_map(fields):
+    origin = fields["pf1at_map_fields"]
+    assert origin.get("width") == "0" and origin.find("right") is None
     for name in ("reset", "marked"):
         check_edge(fields["pf1at_map_" + name], "left", "pf1at_map_cancel", "right")
     for start, second in product((False, True), ("end", "spacing", None)):
@@ -209,16 +215,95 @@ def check_weapons(controls):
                 bottom = top + int(row.get("height"))
             assert bottom + int(anchors["weaponlist"].find("top").get("offset")) >= bottom
     visibility = list(product((False, True), repeat=3))
-    for width, scale, (pa, da, settings) in product((360, 440, 720), (.75, 1, 1.5, 2), visibility):
-        cursors = {"left": 0, "right": width}
+    for width, scale, (pa, da, settings) in product((175, 260, 277, 440, 720), (.75, 1, 1.25, 1.5, 2), visibility):
+        edges = {}
+        for side in ("left", "right"):
+            point = anchors["pf1ad_" + side]
+            assert point.get("to") == "pf1ad_weapon_row" and point.get("position") == "insidetop" + side
+            assert int(point.get("width")) == 0
+            edges[side] = 0 if side == "left" else width
+        boxes = []
         for key, visible, side in (("pa", pa, "left"), ("da", da, "left"),
                                    ("add", True, "right"), ("settings", settings, "right")):
             if visible:
                 a = anchors["pf1ad_" + key]
-                check_edge(a, side, "pf1ad_weapon_row", side)
+                edge = "right" if side == "left" else "left"
+                check_edge(a, side, "pf1ad_" + side, edge)
                 sign = 1 if side == "left" else -1
-                cursors[side] += sign * int(a.get("width")) + int(a.find(side).get("postoffset"))
-        assert round(cursors["left"] * scale) < round(cursors["right"] * scale)
+                start = edges[side] + int(a.find(side).get("offset", 0))
+                end = start + sign * int(a.get("width"))
+                edges[side] = end + int(a.find(side).get("postoffset"))
+                boxes.append((min(start, end), max(start, end), side))
+        wrap = edges["left"] > edges["right"] + 4
+        for i, (x, end, side) in enumerate(boxes):
+            assert 0 <= round(x * scale) < round(end * scale) <= round(width * scale)
+            for x2, end2, side2 in boxes[:i]:
+                assert (wrap and side != side2) or end <= x2 or end2 <= x
+
+
+def check_routines(templates, weapon):
+    """Resolve native template widths and current cursors around the wrapping list."""
+    xml = ET.parse("extensions/PF1-Auto-Damage/src/campaign/actions.xml")
+    entry = xml.find("windowclass[@name='pf1ad_entry']/sheetdata")
+    assert [c.get("name") for c in entry if c.get("name")] == [
+        "idelete", "activatedetail", "name", "button_attack", "bonuses"]
+    for key in ("activatedetail", "button_attack"):
+        icon = weapon.find(f"sheetdata/*[@name='{key}']/icon")
+        assert entry.find(f"*[@name='{key}']/icon").attrib == icon.attrib
+    grid = entry.find("windowlist")
+    cell = int(grid.find("columns").get("width"))
+    assert grid.find("columns").get("dynamic") == "true" and grid.find("noscroll") is not None
+    size = xml.find("windowclass[@name='pf1ad_bonus']/sizelimits/minimum")
+    assert int(size.get("width")) == cell
+    assert xml.find("windowclass[@name='pf1ad_bonus']/sheetdata/simplenumberc/displaysign") is not None
+    for width, scale, locked in product((300, 460, 720), (.75, 1, 1.25, 1.5, 2), (False, True)):
+        cursor = {"left": 0, "right": width}
+        for c in entry:
+            if not c.get("name") or c == grid or locked and c.get("name") == "idelete":
+                continue
+            base = templates[c.tag]
+            a = base.find("anchored")
+            side = a.get("to").removesuffix("anchor")
+            edge = a.find(side)
+            assert edge.get("relation") == "relative"
+            field_width = c.find("anchored")
+            while field_width is None or field_width.get("width") is None:
+                base = templates[base.tag]
+                field_width = base.find("anchored")
+            sign = 1 if side == "left" else -1
+            start = cursor[side] + int(edge.get("offset"))
+            end = start + sign * int(field_width.get("width"))
+            assert 0 <= min(start, end) < max(start, end) <= width
+            cursor[side] = end + int(edge.get("postoffset"))
+        for side in cursor:
+            check_edge(grid.find("anchored"), side, side + "anchor", side, "current")
+            cursor[side] += int(grid.find("anchored/" + side).get("offset"))
+        columns = (cursor["right"] - cursor["left"]) // cell
+        assert columns >= 1
+        if width == 460 and not locked:
+            assert cursor == {"left": 193, "right": 431}
+        for count in (1, 4, 12, 40):
+            rows = (count + columns - 1) // columns
+            for i in range(count):
+                y, x = divmod(i, columns)
+                assert round((cursor["left"] + (x + 1) * cell) * scale) <= round(cursor["right"] * scale)
+                assert y < rows
+            if count == 12 and not locked:
+                assert rows == {300: 6, 460: 2, 720: 1}[width]
+            if count == 40:
+                assert rows > 1
+    builder = xml.find("windowclass[@name='pf1ad_compact']/sheetdata")
+    components = builder.find("windowlist")
+    left, _, width, _ = map(int, components.findtext("bounds").split(","))
+    cells = xml.find("windowclass[@name='pf1ad_compact_row']/sheetdata")
+    assert cells[0].tag == "stringcontrol" and cells[0].find("readonly") is not None
+    assert cells[1].get("name") == "weapon"
+    end = 0
+    for c in cells:
+        x, _, w, _ = map(int, c.findtext("bounds").split(","))
+        assert end <= x and x + w <= width
+        end = x + w
+    assert int(builder.find("*[@name='number_heading']/bounds").text.split(",")[0]) == left + 2
 
 
 if __name__ == "__main__":

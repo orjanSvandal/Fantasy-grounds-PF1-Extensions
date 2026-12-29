@@ -23,17 +23,16 @@
             <!-- Identical in Spell Targeting and Rewind. Only this spacer advances the column.
                  Area Targets precedes header_attack, Rewind follows it in control order. -->
             <genericcontrol name="pf1_cast_tools" merge="join" insertbefore="header_attack">
-                <anchored height="23" merge="replace">
+                <anchored width="0" height="23" merge="replace">
                     <top parent="columnanchor" anchor="bottom" relation="relative" offset="6" />
                     <left offset="5" />
-                    <right offset="-5" />
                 </anchored>
                 <disabled />
             </genericcontrol>
             <label name="pf1rw_cast_label" insertbefore="atktype">
                 <anchored to="pf1_cast_tools" width="114" height="20">
                     <top offset="1" />
-                    <left relation="relative" />
+                    <left anchor="right" relation="relative" />
                 </anchored>
                 <static textres="pf1rw_cast_label" />
             </label>
@@ -47,6 +46,15 @@
                 <tooltip text="Save the destination and resource cost for this Cast action." />
                 <script>function onButtonPress() PF1RewindCast.setup(window.getDatabaseNode()) end</script>
             </pf1rw_dialog_button>
+            <genericcontrol name="pf1rw_available">
+                <anchored height="0">
+                    <left parent="pf1_cast_tools" anchor="left" />
+                    <right offset="-5" />
+                    <top parent="pf1_cast_tools" />
+                </anchored>
+                <disabled />
+                <script file="campaign/cast_layout.lua" />
+            </genericcontrol>
         </sheetdata>
     </windowclass>
 

@@ -24,17 +24,16 @@
             <!-- Identical in Spell Targeting and Rewind. Only this spacer advances the column.
                  Area Targets precedes header_attack, Rewind follows it in control order. -->
             <genericcontrol name="pf1_cast_tools" merge="join" insertbefore="header_attack">
-                <anchored height="23" merge="replace">
+                <anchored width="0" height="23" merge="replace">
                     <top parent="columnanchor" anchor="bottom" relation="relative" offset="6" />
                     <left offset="5" />
-                    <right offset="-5" />
                 </anchored>
                 <disabled />
             </genericcontrol>
             <pf1at_dialog_button name="pf1at_target_setup" insertbefore="header_attack">
                 <anchored to="pf1_cast_tools" width="133" height="23">
                     <top />
-                    <left relation="relative" postoffset="10" />
+                    <left anchor="right" relation="relative" postoffset="10" />
                 </anchored>
                 <text>Area Targets</text>
                 <tooltip text="Configure placement from this Cast action." />

@@ -1,6 +1,6 @@
 # Auto Damage
 
-Current version: 1.8.5
+Current version: 1.8.6
 
 [Native layout and compatibility checks](../../docs/native-layout.md)
 
@@ -18,7 +18,7 @@ Native adapters include `ActionAttack` and health/damage callbacks, weapon and s
 
 Version 1.5.0 exposes optional [external link execution](src/PF1-Auto-Damage-Action-Data-API.md#external-links-in-150), private stored-roll seeds and a completion callback for participating work. Auto Damage has no dependency on a reaction manager.
 
-## Combat Settings and Full Attack Builder in 1.8.5
+## Combat Settings and Full Attack Builder in 1.8.6
 
 On **Actions → Weapons**, use **Settings** for character-wide PFRPG mechanics. PA and DA show when recognized or enabled. **+ Full Attack** creates a routine in either ruleset. Click the routine’s sword with one target selected or drag it onto a tracker entry or map token. Read-only bonuses follow the saved order and wrap across rows. Combat Maneuver weapons use native rolls against CMD in Pathfinder. The gear opens a single ordered list for new routines and the advanced editor for existing routines. Native weapon entries remain independent.
 

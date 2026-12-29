@@ -107,8 +107,8 @@
     </template>
     <template name="pf1at_map_fields_anchor">
         <genericcontrol>
-            <anchored to="pf1at_map_status" height="24">
-                <left /><right />
+            <anchored to="pf1at_map_status" width="0" height="24">
+                <left anchor="left" />
                 <bottom anchor="top" offset="-14" />
             </anchored>
             <disabled /><invisible />

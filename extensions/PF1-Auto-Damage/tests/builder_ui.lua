@@ -241,3 +241,47 @@ for _,pattern in ipairs({"button_listitem_idelete_left","button_details","button
     assert(markup:find(pattern,1,true))
 end
 print("Native controls, dynamic twelve-attack display and Custom Apply / Next passed")
+
+-- Number real components, even when the list delivers windows in reverse order.
+local windows={}
+local function rebuild()
+    windows={}
+    for _,node in ipairs(PF1AutoDamageBuilder.rows(routine,"components")) do
+        table.insert(windows,1,{getDatabaseNode=function() return node end,attack_number=control()})
+    end
+end
+rebuild()
+local numbers=script("campaign/component_numbers",{
+    window={getDatabaseNode=function() return routine end},getWindows=function() return windows end})
+numbers.onInit()
+local function checkNumbers()
+    for _,w in ipairs(windows) do
+        local node=w.getDatabaseNode()
+        assert(w.attack_number.text==tostring(node.order) and node.attack_number==nil)
+    end
+end
+checkNumbers()
+local updateOrder=assert(callbacks[routine.path..".components.*.orderonUpdate"])
+local last=windows[1].getDatabaseNode()
+last.haste="template"
+last.count="3"
+ui.move(last,-1)
+updateOrder()
+checkNumbers()
+assert(windows[1].attack_number.text=="11")
+ui.move(last,1)
+updateOrder()
+checkNumbers()
+ui.addRow(routine)
+rebuild()
+numbers.onListChanged()
+checkNumbers()
+assert(windows[1].attack_number.text=="13")
+ui.move(last,0)
+rebuild()
+numbers.onListChanged()
+checkNumbers()
+assert(windows[1].attack_number.text=="12")
+numbers.onClose()
+assert(not next(callbacks))
+print("Read-only Attack # updates for Up, Down, add and delete passed")

@@ -1,4 +1,4 @@
-PF1 Spell Targeting 1.31.3
+PF1 Spell Targeting 1.31.4
 
 Open Area Targets on a PFRPG or 3.5E Cast. Creatures selects eligible
 targets. Saving throws independently selects Normal, Enemies only,

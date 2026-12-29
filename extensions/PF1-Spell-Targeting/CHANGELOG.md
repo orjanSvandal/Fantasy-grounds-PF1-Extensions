@@ -1,5 +1,9 @@
 # Spell Targeting changelog
 
+## 1.31.4
+
+- Start Area Targets from a zero-width left anchor in the Cast editor. Apply the same correction to the map height and spacing fields.
+
 ## 1.31.3
 
 - Share a single Cast editor row with optional Combat Rewind controls. Area Targets always starts the row.
