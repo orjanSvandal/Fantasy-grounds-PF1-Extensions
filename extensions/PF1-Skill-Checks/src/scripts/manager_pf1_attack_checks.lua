@@ -859,6 +859,7 @@ local function launchCheckRoll(check, rActor, rOther, rRoll, finish)
             end
         end)
     end
+    if check.rollScope then rRoll.sPF1SkillScope = check.rollScope end
     rRoll.sPF1ACDef = id
     rRoll.sDesc = rRoll.sDesc .. " [PF1ACDEF " .. id .. "]"
     rRoll.bSecret = check.secret or check.fromClient or nil

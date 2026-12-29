@@ -1,6 +1,6 @@
 # Skill Checks
 
-Current version: 1.6.2
+Current version: 1.6.3
 
 [Native layout and compatibility checks](../../docs/native-layout.md)
 

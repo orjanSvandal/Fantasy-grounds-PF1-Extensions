@@ -275,6 +275,7 @@ end
 -- Public host checks are session-local. Remove the request before invoking
 -- external code so re-entry, late dice and repeated cancellations are harmless.
 apiVersion = 1
+rollScopeVersion = 1
 local reactionProvider
 
 local function reactions()
@@ -290,6 +291,13 @@ end
 local function startExecution(request, check, finish)
     if closing or not Session.IsHost then return check.fail("Checks require an active host session.") end
     if type(request) ~= "table" then return check.fail("Expected a check request.") end
+    if request.rollScope ~= nil then
+        local scope = request.rollScope
+        if type(scope) ~= "string" or #scope > 64 or not scope:match("^[%w_.%-]+$") then
+            return check.fail("Invalid rollScope")
+        end
+        check.rollScope = scope
+    end
     check.source, check.target = request.source, request.target
     local source, target = actorPath(check.source), actorPath(check.target)
     if not source or (request.target ~= nil and not target) then

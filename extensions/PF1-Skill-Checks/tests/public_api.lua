@@ -79,6 +79,22 @@ local function expect(status, success, total, dc)
     if dc then assert(r.margin == total - dc) else assert(r.margin == nil) end
 end
 
+do
+    local fire
+    Timer = {start = function(_, fn) fire = fn; return true end}
+    assert(PF1SkillChecks.rollScopeVersion == 1)
+    run({skill="Acrobatics", rollScope="bad scope"})
+    expect("error")
+    local stop = run({skill="Acrobatics", rollScope="test.42"})
+    assert(#queue==0 and fire)
+    fire()
+    assert(#queue==1 and queue[1][3].sPF1SkillScope=="test.42")
+    stop()
+    land(12)
+    expect("cancelled")
+    Timer = nil
+end
+
 local acrobatics = { skill = "Acrobatics", defense = "CMD", modifier = 2, defenseModifier = 1 }
 -- Exercise the shared native skill filter and condition path when private
 -- references are available. Simulate a +4 skill effect and Sickened (-2).

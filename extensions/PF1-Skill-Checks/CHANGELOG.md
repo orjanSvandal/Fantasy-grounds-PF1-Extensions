@@ -1,5 +1,9 @@
 # Skill Checks changelog
 
+## 1.6.3
+
+- Allow callers to correlate a public check with its native rolls even when the engine schedules dispatch after execute returns. The optional scope has no effect on modifiers or verdicts.
+
 ## 1.6.2
 
 - Give Attack Check a separate row above the Cast attack section so it leaves the selector and other extensions clear.

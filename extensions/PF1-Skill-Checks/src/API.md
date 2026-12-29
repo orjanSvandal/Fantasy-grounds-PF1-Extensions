@@ -74,3 +74,9 @@ Pass a function as the second argument. A missing callback returns `nil, reason`
 - `status = "error"` includes a diagnostic `message` for invalid requests, unsupported checks or execution errors.
 
 With Trigger & Reaction Manager v1, native skill and ability reactions finish before comparison. On first use the API registers `pf1skillcheck` / `preliminary` for public comparisons. Its event includes source and target paths, total, defense, result and the skill name when applicable. Reactions may select `success`, `failure` or `cancel`. A verdict change preserves the numerical margin. The final summary and successful effect dispatch precede callback delivery. Independent actions launched by effects have their own lifetimes.
+
+## Roll correlation in 1.6.3
+
+Feature-test `PF1SkillChecks.rollScopeVersion == 1` alongside API v1. Optional `request.rollScope` accepts a caller-selected string of 1–64 letters, digits, underscores, dots or hyphens. Invalid values finish with status error. Native comparison rolls launched by the public check carry the same `roll.sPF1SkillScope` through modifier handling, including timer-delayed dispatch. Static values have no native roll. Multiple rolls of a comparison can share a scope. Separate child effects and reactions do not inherit it.
+
+Use a unique value per call and verify the actor and roll type. Discard the association after callback or cancellation. The field is correlation data only. It confers no permissions, reserves no resource and changes no modifier behavior. Never include secrets.
