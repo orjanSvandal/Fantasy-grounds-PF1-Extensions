@@ -1,5 +1,9 @@
 # Auto Damage changelog
 
+## 1.8.4
+
+- Expose the local context of a targeted roll during modifier handling and notify observers once on final release or cancellation. Existing callback signatures and ticket ownership are unchanged.
+
 ## 1.8.3
 
 - Preserve one-shot concealment and total concealment modifiers during repeated mechanics predictions, including while the native modifier stack is locked. Skip key reads when the non-consuming getter is unavailable.

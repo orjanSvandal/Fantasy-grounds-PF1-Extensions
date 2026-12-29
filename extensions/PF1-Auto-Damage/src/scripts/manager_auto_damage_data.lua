@@ -119,6 +119,30 @@ function afterChildren(lease,done)
     checkChildren(context)
 end
 
+-- A native verdict can be visible long before the final child receipt.
+-- Observers do not hold a lease on the context they are waiting for.
+function onContextClosed(id,callback)
+    local context=tContexts[id]
+    if not context or type(callback)~="function" then return nil end
+    local observers=context.observers or {}
+    context.observers=observers
+    local token={}
+    observers[token]=callback
+    return function() observers[token]=nil end
+end
+
+function getRollContext(roll)
+    local id=type(roll)=="table" and roll.sPF1ADContext
+    return id and tContexts[id] and id or nil
+end
+
+local function notifyClosed(context,problem)
+    for _,callback in pairs(context.observers or {}) do
+        local ok,err=pcall(callback,context.id,problem)
+        if not ok then log("close observer failed",err) end
+    end
+end
+
 function release(lease)
     local context = type(lease) == "table" and tContexts[lease.id]
     local reason = context and context.leases[lease]
@@ -134,6 +158,7 @@ function release(lease)
             local ok, err = pcall(context.complete, context.verdict, context.id, context.problem)
             if not ok then log("completion failed", err) end
         end
+        notifyClosed(context,context.problem)
         for _, receipt in pairs(context.receipts or {}) do Comm.deliverOOBMessage(receipt.message, receipt.owner) end
     end
     return true
@@ -571,6 +596,7 @@ function cancel(id)
     end
     PF1AutoDamage.abandon(id)
     if context.complete then pcall(context.complete, nil, id, "Context cancelled") end
+    notifyClosed(context,"Context cancelled")
     log("cleanup (canceled)", id)
     return true
 end
