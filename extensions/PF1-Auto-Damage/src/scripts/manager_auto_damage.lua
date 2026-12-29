@@ -695,6 +695,9 @@ local function finishAttack(ticket)
         or (needsConcealment and not concealment and bHit)
         or (concealment and concealment.result == nil)
     if concealment and concealment.result == "miss" then bHit = false end
+    if ticket.externalNPC and not uncertain and (attack.result or attack.threat) then
+        ticket.verdict = { hit = not not bHit, critical = not not (bHit and bCritical) }
+    end
     -- Freeze the opening before synchronous resolved listeners can move actors.
     if bHit and not uncertain and ticket.route and PF1AutoDamagePlayer and ticket.producer and ActorManager.isPC(ticket.source) then
         local ok, input = pcall(PF1AutoDamagePlayer.entitlement, ticket)
@@ -1123,6 +1126,7 @@ local function finishDamageApplication(application, applied)
         end
     end
     if application.ticket then
+        if application.ticket.verdict then application.ticket.verdict.damageApplied = not not applied end
         complete(application.ticket, outcome)
     else
         Comm.deliverOOBMessage({ type = sSequenceReply, id = application.id,
@@ -1339,7 +1343,7 @@ local function dispatchNPC(source, target, step, full, callback, options)
     Data.initializeLink(id, options or {}, function(_, key, problem)
         if problem then tAttempts[ticket.id], tDamage[ticket.id] = nil, nil end
         if ticket.dispatchFailed then return end
-        callback(key, problem or ticket.problem or (ticket.outcome == "failed" and "Damage application failed" or nil))
+        callback(key, problem or ticket.problem or (ticket.outcome == "failed" and "Damage application failed" or nil), ticket.verdict)
     end)
     setMarker(roll, "Q", ticket.id)
     Data.associate(root, source, roll, target)
@@ -1353,6 +1357,8 @@ local function dispatchNPC(source, target, step, full, callback, options)
     if ticket.dispatchFailed then return nil, ticket.problem end
     return id
 end
+
+function npcVerdictVersion() return 1 end
 
 function executeNPCStep(source, target, step, full, callback)
     return dispatchNPC(source, target, step, full, callback)

@@ -105,7 +105,7 @@ After tabletop initialization, use these on the host. Keep returned tables local
 
 ## State Change in 1.6.0
 
-Use Auto Damage 1.8.10 and Trigger & Reaction Manager (TRM) 0.1.16 together on the host. Power Words 2.3.0 is optional. TRM 0.1.7 has State v1 but lacks the observer handoff, deferred final notification and discarded-roll callback. Upgrade both packages for the blocking After path. TRM now includes a State picker and saves conditions on the actor.
+Use Auto Damage 1.8.11 and Trigger & Reaction Manager (TRM) 0.1.16 together on the host. Power Words 2.3.0 is optional. TRM 0.1.7 has State v1 but lacks the observer handoff, deferred final notification and discarded-roll callback. Upgrade both packages for the blocking After path. TRM now includes a State picker and saves conditions on the actor.
 
 ### Producer timing and lifetime
 
@@ -206,7 +206,7 @@ The third argument of the State continuation carries the approved ID or nil. Onl
 
 ## Shared combat mechanics v1
 
-Auto Damage 1.8.10 exports `PF1AutoDamageMechanics.version == 1`. Test for the package and version before use. There is no dependency on Minion. The PC adapter and external callers use the same functions. The provider does not read NPC attack lines, select hands, construct NPC routines or predict tactical outcomes.
+Auto Damage 1.8.11 exports `PF1AutoDamageMechanics.version == 1`. Test for the package and version before use. There is no dependency on Minion. The PC adapter and external callers use the same functions. The provider does not read NPC attack lines, select hands, construct NPC routines or predict tactical outcomes.
 
 | Call | Result |
 | --- | --- |
@@ -275,3 +275,7 @@ The public mechanics and action data signatures are unchanged. The private sheet
 On the rolling peer (host or client), after building the primary weapon damage roll and before native dispatch, Auto Damage calls `MGAttack.linkDamage(source, target, opening, roll)` when available. The first two arguments are actors. The third is the original attack roll for that target, retained by the ticket through confirmation and delayed acceptance. The last is the outgoing damage roll. Geo 0.11.0 stamps this roll and handles the bonus before critical multiplication. A false result never cancels damage or triggers a fallback search.
 
 Only the corresponding weapon or paired NPC damage qualifies. For ordered damage, put the attacking weapon's base damage first. Extra Damage, repeated rows, replacement weapons and subsequent links receive no handoff. No Geo installation or new saved settings are required.
+
+### NPC verdict (1.8.11)
+
+Host callers can test PF1AutoDamage.npcVerdictVersion() == 1. executeNPCStep retains its arguments and calls callback(contextID, problem, verdict) on context closure. The optional detached verdict contains boolean hit and critical after confirmation and miss chance. The optional boolean damageApplied records a received application acknowledgement, including zero HP loss. It is absent when no application was observed. Ignore on error or absent verdict. A hit does not imply damage penetrated defenses or was accepted in Ask mode. No listener registration or extra dispatch is needed.

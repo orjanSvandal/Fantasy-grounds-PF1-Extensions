@@ -1,5 +1,9 @@
 # Auto Damage changelog
 
+## 1.8.11
+
+- Expose final NPC hit and critical verdicts to the existing component completion callback.
+
 ## 1.8.10
 
 - Pass each target's opening attack to optional Map & Geometry Manager 0.11.0 for Point-Blank Shot on primary weapon damage, including delayed hits, critical hits and Full Attacks. Exclude additional damage rows and riders.

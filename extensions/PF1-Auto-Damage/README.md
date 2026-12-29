@@ -1,6 +1,6 @@
 # Auto Damage
 
-Current version: 1.8.10
+Current version: 1.8.11
 
 [Native layout and compatibility checks](../../docs/native-layout.md)
 
@@ -22,7 +22,7 @@ Version 1.5.0 exposes optional [external link execution](src/PF1-Auto-Damage-Act
 
 With Minion Combat Manager 0.6.1, each evaluated attack and linked damage roll shows its own PA or DA total, including any part supplied by a native effect. For example, a −5 Power Attack with a ×1.5 component shows `[PA: -5]` and `[PA: +15]`. Critical damage still uses the native rules. Unannotated NPC components remain supported.
 
-## Combat Settings and Full Attack Builder in 1.8.10
+## Combat Settings and Full Attack Builder in 1.8.11
 
 On **Actions → Weapons**, use **Settings** for character-wide PFRPG mechanics. PA and DA show when recognized or enabled. Each feat has its own **Modify standard formula** switch. Turn it off to use standard calculations while keeping custom formulas. The effect gear opens the native editor. **+ Full Attack** creates a routine in either ruleset. Click the routine’s sword with one target selected or drag it onto a tracker entry or map token. Read-only bonuses follow the saved order and wrap across rows. Double-click a bonus or drag it to a tracker entry or map token to execute just that attack, with its modifiers and links. The sword runs the full routine. Combat Maneuver weapons use native rolls against CMD in Pathfinder. The gear opens a single ordered list for new routines and the advanced editor for existing routines. Native weapon entries remain independent.
 

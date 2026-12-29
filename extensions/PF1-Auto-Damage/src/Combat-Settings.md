@@ -1,6 +1,6 @@
 # Combat Settings and Full Attack
 
-Auto Damage 1.8.10 • PFRPG and 3.5E
+Auto Damage 1.8.11 • PFRPG and 3.5E
 
 On the PC’s **Actions** tab, find **Weapons**. Set **Auto Damage on Hit** to Always or Ask. Off disables automation. Add the PC to the Combat Tracker. Select one target and click the sword beside a saved routine, or drag the sword onto a tracker entry or map token. A drop uses that target for the whole sequence without changing the selected targets. Client drops require a visible tracker entry. The owning player requests execution through that character’s sheet. The host resolves the references and handles rolls, prompts and the modifier stack. Only one scheduled routine can run at once.
 

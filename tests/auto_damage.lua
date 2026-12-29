@@ -275,7 +275,7 @@ do
         assert(part.attack.modifier==row[3]+(i==4 and 1 or 0))
         assert(part.damage.clauses[1].modifier+5==4+row[2])
         b.effect=-5
-        assert(ad.executeNPCStep(a,b,part,i~=5,function(_,err) assert(not err,err) end))
+        assert(ad.executeNPCStep(a,b,part,i~=5,function(_,err,result) assert(not err,err); assert(result.hit and result.critical and result.damageApplied and ad.npcVerdictVersion()==1) end))
         b.effect=nil
         local attack=table.remove(attacks).roll
         local damage=receive().roll
