@@ -105,7 +105,7 @@ After tabletop initialization, use these on the host. Keep returned tables local
 
 ## State Change in 1.6.0
 
-Use Auto Damage 1.8.7 and Trigger & Reaction Manager (TRM) 0.1.16 together on the host. Power Words 2.3.0 is optional. TRM 0.1.7 has State v1 but lacks the observer handoff, deferred final notification and discarded-roll callback. Upgrade both packages for the blocking After path. TRM now includes a State picker and saves conditions on the actor.
+Use Auto Damage 1.8.8 and Trigger & Reaction Manager (TRM) 0.1.16 together on the host. Power Words 2.3.0 is optional. TRM 0.1.7 has State v1 but lacks the observer handoff, deferred final notification and discarded-roll callback. Upgrade both packages for the blocking After path. TRM now includes a State picker and saves conditions on the actor.
 
 ### Producer timing and lifetime
 
@@ -206,7 +206,7 @@ The third argument of the State continuation carries the approved ID or nil. Onl
 
 ## Shared combat mechanics v1
 
-Auto Damage 1.8.7 exports `PF1AutoDamageMechanics.version == 1`. Test for the package and version before use. There is no dependency on Minion. The PC adapter and external callers use the same functions. The provider does not read NPC attack lines, select hands, construct NPC routines or predict tactical outcomes.
+Auto Damage 1.8.8 exports `PF1AutoDamageMechanics.version == 1`. Test for the package and version before use. There is no dependency on Minion. The PC adapter and external callers use the same functions. The provider does not read NPC attack lines, select hands, construct NPC routines or predict tactical outcomes.
 
 | Call | Result |
 | --- | --- |
@@ -252,7 +252,7 @@ For a detached prediction replace `facts` with a plain table. For example, with 
 
 ### Optional 1.8.0 inputs
 
-The version and signatures remain unchanged. For hypothetical custom contributions pass `actor.bonuses.powerAttack` or `actor.bonuses.deadlyAim` as a detached table of numbers. For example, `{attack=-3,damage=6,attackExtra=-1,scaled=2,flat=0}` gives −4 and +12 at multiplier 1.5 before compensation. The attack is the sum of attack and attackExtra. Damage is floor((damage + scaled) × multiplier) + flat. Omit the base values for standard BAB calculations. The caller determines which conditions match. The PC adapter queries native conditions and passes these numbers to the same evaluator. Evaluation cannot spend a use.
+The version and signatures remain unchanged. For hypothetical custom contributions pass `actor.bonuses.powerAttack` or `actor.bonuses.deadlyAim` as a detached table of numbers. For example, `{attack=-3,damage=6,attackExtra=-1,scaled=2,flat=0}` gives −4 and +12 at multiplier 1.5 before compensation. The attack is the sum of attack and attackExtra. Damage is floor((damage + scaled) × multiplier) + flat. Omit the base values for standard BAB calculations. The caller determines which conditions match. The PC adapter supplies custom base values only when the corresponding character formula switch is active. Legacy nonstandard expressions remain active until explicitly disabled. The PC adapter queries native conditions and passes these numbers to the same evaluator. Evaluation cannot spend a use.
 
 `sneakAttack.dice.modifier` adds flat precision to the nonmultiplying clause. For flat-only damage use `{count=0,sides=6,modifier=10}`. Pass `sneakAttack.unlimited=true` to omit only the ranged distance check. The character UI maps zero feet to this flag. Existing API consumers retain their original maxRange semantics.
 

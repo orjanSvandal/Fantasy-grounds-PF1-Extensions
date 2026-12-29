@@ -1,7 +1,34 @@
-local api,node
+local api,node,updating
+local function display(k,custom)
+    updating=true
+    self[k.."custom"].setValue(custom and 1 or 0)
+    for kind,standard in pairs(api.defaults) do
+        local field=self[k..kind]
+        local saved=custom and DB.getValue(node,"pf1ad_combat."..k..kind,"") or ""
+        field.setValue(saved~="" and saved or standard)
+        field.setReadOnly(not custom or DB.isReadOnly(node))
+    end
+    updating=false
+end
+
+function toggleFormula(k)
+    if not node or updating then return end
+    if DB.isReadOnly(node) then return display(k,api.customFormulas(node,k)) end
+    local value=self[k.."custom"].getValue()
+    DB.setValue(node,"pf1ad_combat."..k.."custom","number",value)
+    display(k,value==1)
+end
+
+function editFormula(k,kind)
+    if not node or updating or self[k.."custom"].getValue()~=1 or DB.isReadOnly(node) then return end
+    DB.setValue(node,"pf1ad_combat."..k..kind,"string",self[k..kind].getValue())
+end
+
 function reset(k)
-    self[k.."attack"].setValue(api.defaults.attack)
-    self[k.."damage"].setValue(api.defaults.damage)
+    if self[k.."custom"].getValue()~=1 or DB.isReadOnly(node) then return end
+    for kind,standard in pairs(api.defaults) do
+        self[k..kind].setValue(standard)
+    end
 end
 function categoryNext(advance)
     local values={both="melee",melee="ranged",ranged="both"}
@@ -15,10 +42,11 @@ end
 function onInit()
     api,node=PF1AutoDamageOffense,getDatabaseNode()
     for _,k in PF1AutoDamageRecords.ordered({"pa","da"}) do
-        for kind,default in pairs(api.defaults) do
-            local field=self[k..kind]
-            if field.getValue()=="" then field.setValue(default) end
+        local custom=api.customFormulas(node,k)
+        if custom and DB.getValue(node,"pf1ad_combat."..k.."custom",-1)==-1 and not DB.isReadOnly(node) then
+            DB.setValue(node,"pf1ad_combat."..k.."custom","number",1)
         end
+        display(k,custom)
     end
     if distance.getValue()=="" then distance.setValue("30") end
     if DB.getValue(node,"pf1ad_combat.modern",0)==0 and DB.getValue(node,"pf1ad_combat.sneak","off")~="on" then

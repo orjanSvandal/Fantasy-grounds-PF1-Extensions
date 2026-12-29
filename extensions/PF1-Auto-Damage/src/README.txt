@@ -1,4 +1,4 @@
-PF1 and 3.5E Auto Damage 1.8.7
+PF1 and 3.5E Auto Damage 1.8.8
 ===============================
 
 Replace the earlier Auto Damage .ext in the Fantasy Grounds Unity
@@ -7,6 +7,8 @@ extensions folder. Enable
 
 On Actions, use Settings below the Weapons heading to set character-wide
 Sneak Attack damage, distance and category, plus PA and DA formulas.
+Modify standard formula unlocks one feat at a time. Turn it off to keep
+custom expressions for later. Additional effects remain editable.
 Use the PA and DA toggles for persistent one-round activation. Edit the
 weapon multiplier below native damage. Click + Full Attack to configure
 a routine. Attack # follows the configured row order, including after moves.

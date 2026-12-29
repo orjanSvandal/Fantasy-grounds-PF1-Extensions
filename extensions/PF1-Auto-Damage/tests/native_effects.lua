@@ -233,6 +233,19 @@ end
 local r,d=swing("1.5")
 assert(r.nMod==6 and d[1].modifier==15,r.sDesc.." "..d[1].modifier)
 assert(r.sDesc:find("[PA: -4]",1,true) and d[2].modifier==4 and d[2].mult==1)
+-- Legacy custom PA is active before opening the UI. The lock switches
+-- only the base formulas, leaving the conditional Rage contribution intact.
+sheet["pf1ad_combat.paattack"]="-5"
+sheet["pf1ad_combat.padamage"]="10"
+r,d=swing("1.5")
+assert(r.nMod==4 and d[1].modifier==21 and sheet["pf1ad_combat.pacustom"]==nil)
+sheet["pf1ad_combat.pacustom"]=0
+r,d=swing("1.5")
+assert(r.nMod==6 and d[1].modifier==15)
+sheet["pf1ad_combat.pacustom"]=1
+r,d=swing("1.5")
+assert(r.nMod==4 and d[1].modifier==21)
+sheet["pf1ad_combat.pacustom"]=0
 effects={focus}
 dst.active=1
 weapon.properties="two-handed"
@@ -251,6 +264,12 @@ sheet["pf1ad_combat.dice"]="10"
 sheet["pf1ad_combat.dadamage"]="BAB+1"
 r,d=swing("0.5","R")
 assert(r.sDesc:find("[DA: -3]",1,true) and d[1].modifier==9 and d[2].modifier==10)
+sheet["pf1ad_combat.dacustom"]=0
+r,d=swing("0.5","R")
+assert(d[1].modifier==6 and sheet["pf1ad_combat.dadamage"]=="BAB+1")
+sheet["pf1ad_combat.dacustom"]=1
+r,d=swing("0.5","R")
+assert(d[1].modifier==9 and sheet["pf1ad_combat.pacustom"]==0)
 sheet["pf1ad_combat.category"]="melee"
 r,d=swing("1","R")
 assert(#d==1)

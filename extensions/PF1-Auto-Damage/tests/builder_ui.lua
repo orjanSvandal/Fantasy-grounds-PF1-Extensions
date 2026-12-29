@@ -47,7 +47,12 @@ PF1AutoDamageMechanics=script("scripts/mechanics")
 PF1AutoDamage={chooseLink=function(items,accept) assert(#items==1); accept(items[1]) end}
 local function control()
     local c={}
-    c.setValue=function(s) c.text=s end
+    c.setValue=function(s)
+        local changed=c.text~=s
+        c.text=s
+        if changed and c.onValueChanged then c.onValueChanged() end
+    end
+    c.setReadOnly=function(b) c.locked=b end
     c.setText=c.setValue
     c.setTooltipText=function(s) c.tooltip=s end
     c.setVisible=function(b) c.visible=b end
@@ -165,14 +170,76 @@ settingsView.self=settingsView
 settingsView.getDatabaseNode=function() return sheet end
 local saved=false
 settingsView.close=function() saved=true end
-for _,key in ipairs({"category","dice","distance","paattack","padamage","daattack","dadamage"}) do
+for _,key in ipairs({"category","dice","distance","pacustom","dacustom","paattack","padamage","daattack","dadamage"}) do
     settingsView[key]=control()
     settingsView[key].setValue("")
 end
 PF1AutoDamageOffense=script("scripts/offense")
 DiceManager={evalDiceMathExpression=function() return 3 end}
 local character=script("campaign/character",settingsView)
+local defaults=PF1AutoDamageOffense.defaults
+for _,key in ipairs({"pa","da"}) do
+    character[key.."custom"].onValueChanged=function() character.toggleFormula(key) end
+    for kind in pairs(defaults) do
+        character[key..kind].onValueChanged=function() character.editFormula(key,kind) end
+    end
+end
 character.onInit()
+assert(character.pacustom.text==0 and character.dacustom.text==0)
+assert(character.paattack.locked and character.padamage.locked and character.daattack.locked and character.dadamage.locked)
+assert(character.paattack.text==defaults.attack and character.dadamage.text==defaults.damage)
+sheet["pf1ad_combat.paattack"]="-(1 + bab // 4)"
+sheet["pf1ad_combat.dadamage"]="BAB+1"
+character.onInit()
+assert(character.pacustom.text==0 and character.dacustom.text==1 and sheet["pf1ad_combat.dacustom"]==1)
+assert(not character.daattack.locked and not character.dadamage.locked and character.dadamage.text=="BAB+1")
+character.dacustom.setValue(0)
+assert(character.dadamage.locked and character.dadamage.text==defaults.damage)
+character.pacustom.setValue(1)
+assert(not character.paattack.locked and not character.padamage.locked and character.daattack.locked)
+character.paattack.setValue("-4")
+character.padamage.setValue("8")
+character.pacustom.setValue(0)
+character.reset("pa")
+character.onInit()
+assert(character.paattack.text==defaults.attack and character.padamage.text==defaults.damage)
+assert(character.pacustom.text==0 and character.dacustom.text==0)
+character.pacustom.setValue(1)
+character.dacustom.setValue(1)
+assert(character.paattack.text=="-4" and character.padamage.text=="8" and character.dadamage.text=="BAB+1")
+character.reset("pa")
+assert(sheet["pf1ad_combat.paattack"]==defaults.attack and sheet["pf1ad_combat.padamage"]==defaults.damage)
+assert(sheet["pf1ad_combat.dadamage"]=="BAB+1")
+character.pacustom.setValue(0)
+character.dacustom.setValue(0)
+for _,key in ipairs({"pa","da"}) do
+    local row={name=key,label="IF: CUSTOM(Rage); DMG: 2",apply="onceperturn",scale=1,durunit="round"}
+    Interface.openWindow=function(class,node)
+        assert(class=="power_action_editor" and node==row and node.type=="effect")
+        local editor={main={}}
+        local native=os.getenv("FG_NATIVE")
+        if native then
+            editor.type={getValue=function() return node.type end}
+            editor.title=control()
+            editor.getDatabaseNode=function() return node end
+            editor.main.setValue=function(view,target)
+                assert(view=="power_action_editor_effect" and target==node)
+                editor.main.subwindow={name=control()}
+            end
+            editor.main.setVisible=function(show) assert(show) end
+            editor.self=editor
+            Interface.getString=function(k) return k end
+            setfenv(assert(loadfile(native.."/CoreRPG/campaign/scripts/power_action_editor.lua")),setmetatable(editor,{__index=_G}))()
+            editor.onInit()
+            assert(editor.title.text=="power_title_effect")
+        else editor.main.subwindow={name=control()} end
+        node.label="IFT: Prone; DMG: 3"
+        return editor
+    end
+    ui.editEffect(row)
+    assert(row.label=="IFT: Prone; DMG: 3" and row.scale==1 and row.apply=="onceperturn" and row.durunit=="round")
+end
+print("Independent formula locks, legacy migration, custom retention and native editor routing passed")
 assert(character.category.text=="Both" and character.distance.text=="30")
 character.categoryNext(true)
 assert(character.category.tooltip:find("Melee"))

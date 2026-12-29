@@ -2,6 +2,19 @@
 local ordered=ipairs or function(t) return PF1AutoDamageRecords.ordered(t) end
 defaults={attack="-(1+BAB//4)",damage="2*(1+BAB//4)"}
 
+-- Legacy sheets have expressions but no switch. Resolve them without
+-- writing during evaluation, even before the character window is opened.
+function customFormulas(sheet,key)
+    local prefix="pf1ad_combat."..key
+    local flag=DB.getValue(sheet,prefix.."custom",-1)
+    if flag~=-1 then return flag==1 end
+    for kind,standard in pairs(defaults) do
+        local value=DB.getValue(sheet,prefix..kind,"")
+        if value~="" and value:upper():gsub("%s","")~=standard then return true end
+    end
+    return false
+end
+
 function precision(text)
     local s=(text or ""):lower():gsub("%s","")
     local n,d,b=s:match("^(%d+)d(%d+)(.*)$")
@@ -92,8 +105,9 @@ function configure(input,source,target,sheet,weapon,roll,hit)
     local prefix="pf1ad_combat."..key
     local data={attackExtra=0,flat=0,scaled=0,uses={}}
     input.actor.bonuses={[feat]=data}
+    local custom=customFormulas(sheet,key)
     for name in pairs(defaults) do
-        local expr=DB.getValue(sheet,prefix..name,"")
+        local expr=custom and DB.getValue(sheet,prefix..name,"") or ""
         if expr~="" then
             data[name]=formula(expr,input.actor.bab)
             if not data[name] then data.invalid=true end

@@ -1,5 +1,10 @@
 # Auto Damage changelog
 
+## 1.8.8
+
+- Open additional PA and DA effects in the native power action editor and frame individual Full Attack bonuses with the native weapon theme resource.
+- Lock standard formulas independently for each feat. Preserve saved custom expressions while locked and automatically enable legacy overrides.
+
 ## 1.8.7
 
 - Show aggregate PA and DA amounts on NPC attacks and linked damage when the caller supplies the evaluated component. Share the PC formatter with native maneuver rolls. No new numerical modifiers are applied.

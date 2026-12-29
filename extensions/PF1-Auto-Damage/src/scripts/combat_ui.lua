@@ -4,6 +4,19 @@ function text(button,value,hint)
     button.setTooltipText(hint and value.." — "..hint or value)
 end
 
+function editEffect(node)
+    -- CoreRPG selects power_action_editor_effect from the action type.
+    if DB.getValue(node,"type","")~="effect" then
+        if DB.isReadOnly(node) then return end
+        DB.setValue(node,"type","string","effect")
+    end
+    local editor=Interface.openWindow("power_action_editor",node)
+    local content=editor and (editor.content or editor.main)
+    local view=content and content.subwindow
+    -- The native caption normally comes from a parent spell record.
+    if view and view.name then view.name.setValue(DB.getValue(node,"name","")) end
+end
+
 function edit(node)
     if DB.getValue(node,"compact",0)==1 then
         Interface.openWindow("pf1ad_compact",node)

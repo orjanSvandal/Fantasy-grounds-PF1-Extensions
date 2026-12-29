@@ -1,6 +1,6 @@
 # Combat Settings and Full Attack
 
-Auto Damage 1.8.7 • PFRPG and 3.5E
+Auto Damage 1.8.8 • PFRPG and 3.5E
 
 On the PC’s **Actions** tab, find **Weapons**. Set **Auto Damage on Hit** to Always or Ask. Off disables automation. Add the PC to the Combat Tracker. Select one target and click the sword beside a saved routine, or drag the sword onto a tracker entry or map token. A drop uses that target for the whole sequence without changing the selected targets. Client drops require a visible tracker entry. The owning player requests execution through that character’s sheet. The host resolves the references and handles rolls, prompts and the modifier stack. Only one scheduled routine can run at once.
 
@@ -16,7 +16,9 @@ Use the multiplier below native weapon damage. The default is 1. Zero excludes t
 
 ## Formulas and effects
 
-The default signed attack expression is `-(1+BAB//4)` and damage is `2*(1+BAB//4)` for both feats. Use integer arithmetic, parentheses and native integer division `//`. Formulas must give an integer and cannot roll dice or change BAB. Restore defaults resets that feat’s base expressions. Base damage always scales. At BAB 11, PA gives −3 to hit and +6, +3 or +9 with multipliers 1, 0.5 or 1.5.
+The default signed attack expression is `-(1+BAB//4)` and damage is `2*(1+BAB//4)` for both feats. Use integer arithmetic, parentheses and native integer division `//`. Formulas must give an integer and cannot roll dice or change BAB. Each feat has its own **Modify standard formula** switch. Check it to edit Hit Bonus and Damage. Uncheck it to lock both fields and immediately use the standard values. Rechecking restores your custom expressions. **Restore defaults** replaces the unlocked expressions permanently. Additional effects remain editable in either mode.
+
+Older characters with a nonstandard expression automatically use custom formulas for that feat, even before opening Settings. Differences in spacing or letter case alone keep the standard lock. Editing the expression does not change BAB. Base damage always scales. At BAB 11, PA gives −3 to hit and +6, +3 or +9 with multipliers 1, 0.5 or 1.5.
 
 Choose **+ Effect**, give the entry a name and enter an expression. The gear opens the native effect action editor on the same record. **Scale** includes its DMG in the scaled subtotal before rounding down. Other DMG adds afterward. ATK never scales. Examples follow.
 
@@ -50,6 +52,8 @@ Link a native Combat Maneuver weapon just like any other component. PFRPG rolls 
 Routines live in `pf1ad_routines`, separate from native weapons. New records use `compact=1`. Earlier records open in the advanced editor and retain native slots, offsets, repetitions, manual settings, Haste selection and Inherit, Replace or Disabled links. Their original adjustments keep their original meaning. Weapon links are sheet-relative and native structures are rebuilt at execution. Character settings use `pf1ad_combat`. Saving the new form switches to character-wide precision. Legacy weapon fields remain stored under `pf1ad_offense`. The old character dice text is retained in `legacydice`. Pathfinder mechanics stay disabled in 3.5E. No Minion, Power Words or Trigger Manager installation is required.
 
 ## Live test checklist
+
+Compare both effect gears with a native spell effect on the default and an alternate theme. Check borders, title, controls and scrolling when resizing. Edit a condition and application mode, reopen and verify both. Compare native attack fields with 1, 4 and 12 signed routine bonuses at 75–200% scale. Each bonus uses the theme’s native slotted frame individually, so adjacent borders may differ from the continuous weapon strip. Check all four locked tooltips, independent switches, saved custom values after reopening and the result of one melee and one ranged roll. Automated layout tests do not render themes.
 
 Use disposable campaigns. Record Unity and ruleset builds, extension versions, host and player chat, rolled clauses, resulting HP and remaining queue state. The Lua fixtures simulate UI and network callbacks. They cannot establish that Unity displays or delivers them correctly.
 

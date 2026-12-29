@@ -130,6 +130,7 @@
         <sheetdata>
             <simplenumberc name="bonus">
                 <anchored position="insidetop" height="20" /><readonly /><displaysign />
+                <frame name="slottedmodifier" offset="3,5,3,5" />
             </simplenumberc>
             <stringcontrol name="invalid">
                 <bounds>8,0,20,20</bounds><readonly /><font>sheetlabel</font><static text="?" />
@@ -249,10 +250,21 @@ function onButtonPress() PF1AutoDamageUI.multiplier(window.getDatabaseNode(),"pf
                 <font>pf1ad_dialog_label</font>
                 <static text="Enable Power Attack" />
             </stringcontrol>
+            <buttonc_checkbox name="pacustom">
+                <anchored to="pa_name" position="right" offset="6,0" width="20" height="20" />
+                <tooltip text="Enable custom base formulas for Power Attack." />
+                <script>function onValueChanged() window.toggleFormula("pa") end</script>
+            </buttonc_checkbox>
+            <stringcontrol name="pacustom_label">
+                <anchored to="pacustom" position="right" offset="6,0" width="228" height="25" />
+                <readonly />
+                <font>pf1ad_dialog_label</font>
+                <static text="Modify standard formula" />
+            </stringcontrol>
             <pf1ad_dialog_button name="pa_default">
                 <bounds>527,125,143,25</bounds>
                 <text>Restore defaults</text>
-                <tooltip text="Restore defaults" />
+                <tooltip text="Replace both unlocked formulas with the standard values." />
                 <script>function onButtonPress() window.reset("pa") end</script>
             </pf1ad_dialog_button>
             <stringcontrol name="pa_atk">
@@ -261,22 +273,28 @@ function onButtonPress() PF1AutoDamageUI.multiplier(window.getDatabaseNode(),"pf
                 <font>pf1ad_dialog_label</font>
                 <static text="Hit Bonus" />
             </stringcontrol>
-            <stringfield name="paattack" source="pf1ad_combat.paattack">
+            <stringcontrol name="paattack">
                 <bounds>92,159,208,25</bounds>
                 <font>pf1ad_dialog_input_text</font>
                 <frame name="pf1ad_dialog_input_frame" offset="3,1,3,1" />
-            </stringfield>
+                <readonly />
+                <tooltip text="This is the standard Pathfinder Power Attack formula. Only modify it if your character uses a specific rule or house rule that changes the base calculation. Use additional effects for ordinary conditional modifiers." />
+                <script>function onValueChanged() window.editFormula("pa","attack") end</script>
+            </stringcontrol>
             <stringcontrol name="pa_dmg">
                 <bounds>326,159,76,25</bounds>
                 <readonly />
                 <font>pf1ad_dialog_label</font>
                 <static text="Damage" />
             </stringcontrol>
-            <stringfield name="padamage" source="pf1ad_combat.padamage">
+            <stringcontrol name="padamage">
                 <bounds>406,159,260,25</bounds>
                 <font>pf1ad_dialog_input_text</font>
                 <frame name="pf1ad_dialog_input_frame" offset="3,1,3,1" />
-            </stringfield>
+                <readonly />
+                <tooltip text="This is the standard Pathfinder Power Attack formula. Only modify it if your character uses a specific rule or house rule that changes the base calculation. Use additional effects for ordinary conditional modifiers." />
+                <script>function onValueChanged() window.editFormula("pa","damage") end</script>
+            </stringcontrol>
             <stringcontrol name="pa_mult">
                 <bounds>20,189,440,25</bounds>
                 <readonly />
@@ -308,10 +326,21 @@ function onButtonPress() PF1AutoDamageUI.multiplier(window.getDatabaseNode(),"pf
                 <font>pf1ad_dialog_label</font>
                 <static text="Enable Deadly Aim" />
             </stringcontrol>
+            <buttonc_checkbox name="dacustom">
+                <anchored to="da_name" position="right" offset="6,0" width="20" height="20" />
+                <tooltip text="Enable custom base formulas for Deadly Aim." />
+                <script>function onValueChanged() window.toggleFormula("da") end</script>
+            </buttonc_checkbox>
+            <stringcontrol name="dacustom_label">
+                <anchored to="dacustom" position="right" offset="6,0" width="228" height="25" />
+                <readonly />
+                <font>pf1ad_dialog_label</font>
+                <static text="Modify standard formula" />
+            </stringcontrol>
             <pf1ad_dialog_button name="da_default">
                 <bounds>527,341,143,25</bounds>
                 <text>Restore defaults</text>
-                <tooltip text="Restore defaults" />
+                <tooltip text="Replace both unlocked formulas with the standard values." />
                 <script>function onButtonPress() window.reset("da") end</script>
             </pf1ad_dialog_button>
             <stringcontrol name="da_atk">
@@ -320,22 +349,28 @@ function onButtonPress() PF1AutoDamageUI.multiplier(window.getDatabaseNode(),"pf
                 <font>pf1ad_dialog_label</font>
                 <static text="Hit Bonus" />
             </stringcontrol>
-            <stringfield name="daattack" source="pf1ad_combat.daattack">
+            <stringcontrol name="daattack">
                 <bounds>92,375,208,25</bounds>
                 <font>pf1ad_dialog_input_text</font>
                 <frame name="pf1ad_dialog_input_frame" offset="3,1,3,1" />
-            </stringfield>
+                <readonly />
+                <tooltip text="This is the standard Pathfinder Deadly Aim formula. Only modify it if your character uses a specific rule or house rule that changes the base calculation. Use additional effects for ordinary conditional modifiers." />
+                <script>function onValueChanged() window.editFormula("da","attack") end</script>
+            </stringcontrol>
             <stringcontrol name="da_dmg">
                 <bounds>326,375,76,25</bounds>
                 <readonly />
                 <font>pf1ad_dialog_label</font>
                 <static text="Damage" />
             </stringcontrol>
-            <stringfield name="dadamage" source="pf1ad_combat.dadamage">
+            <stringcontrol name="dadamage">
                 <bounds>406,375,260,25</bounds>
                 <font>pf1ad_dialog_input_text</font>
                 <frame name="pf1ad_dialog_input_frame" offset="3,1,3,1" />
-            </stringfield>
+                <readonly />
+                <tooltip text="This is the standard Pathfinder Deadly Aim formula. Only modify it if your character uses a specific rule or house rule that changes the base calculation. Use additional effects for ordinary conditional modifiers." />
+                <script>function onValueChanged() window.editFormula("da","damage") end</script>
+            </stringcontrol>
             <stringcontrol name="da_mult">
                 <bounds>20,405,440,25</bounds>
                 <readonly />
@@ -390,7 +425,7 @@ function onButtonPress() PF1AutoDamageUI.multiplier(window.getDatabaseNode(),"pf
                 <bounds>485,4,26,25</bounds>
                 <state icon="action_option" />
                 <tooltip text="Edit native effect" />
-                <script>function onButtonPress() Interface.openWindow("pf1ad_effect_editor",window.getDatabaseNode()) end</script>
+                <script>function onButtonPress() PF1AutoDamageUI.editEffect(window.getDatabaseNode()) end</script>
             </buttoncontrol>
             <button_checkbox name="scale" source="scale">
                 <bounds>516,7,20,20</bounds>
@@ -408,21 +443,6 @@ function onButtonPress() PF1AutoDamageUI.multiplier(window.getDatabaseNode(),"pf
                 <tooltip text="Delete" />
                 <script>function onButtonPress() DB.deleteNode(window.getDatabaseNode()) end</script>
             </pf1ad_dialog_button>
-        </sheetdata>
-    </windowclass>
-    <windowclass name="pf1ad_effect_editor">
-        <frame>pf1ad_dialog_panel_frame</frame>
-        <placement>
-            <size width="470" height="485" />
-            <nosave />
-        </placement>
-        <sheetdata>
-            <pf1ad_dialog_close name="exit" />
-            <subwindow name="native">
-                <bounds>15,26,437,438</bounds>
-                <class>power_action_editor_effect</class>
-                <activate />
-            </subwindow>
         </sheetdata>
     </windowclass>
     <windowclass name="pf1ad_compact">

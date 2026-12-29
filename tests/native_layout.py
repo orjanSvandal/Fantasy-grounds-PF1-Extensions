@@ -78,6 +78,8 @@ def check_targets(root, ruleset):
                         continue
                     check_edge(anchor, "top", "columnanchor", "bottom")
     if ruleset != "5E":
+        assert {"type", "main"} <= names("power_action_editor")
+        assert {"label", "apply"} <= names("power_action_editor_effect")
         check_routines(templates, windows["char_weapon"][0])
     check_map(map_fields)
     check_orders(providers, windows)
@@ -255,7 +257,20 @@ def check_routines(templates, weapon):
     assert grid.find("columns").get("dynamic") == "true" and grid.find("noscroll") is not None
     size = xml.find("windowclass[@name='pf1ad_bonus']/sizelimits/minimum")
     assert int(size.get("width")) == cell
-    assert xml.find("windowclass[@name='pf1ad_bonus']/sheetdata/simplenumberc/displaysign") is not None
+    bonus = xml.find("windowclass[@name='pf1ad_bonus']/sheetdata/simplenumberc")
+    assert bonus.find("displaysign") is not None and bonus.find("readonly") is not None
+    native = weapon.find("sheetdata/*[@name='attackview']/frame")
+    assert bonus.find("frame").get("name") == native.get("name")
+    assert xml.find("windowclass[@name='pf1ad_effect_editor']") is None
+    settings = xml.find("windowclass[@name='pf1ad_character']/sheetdata")
+    for key, feat in (("pa", "Power Attack"), ("da", "Deadly Aim")):
+        switch = settings.find(f"buttonc_checkbox[@name='{key}custom']")
+        assert switch.find("anchored").get("to") == key + "_name"
+        assert switch.find("tooltip").get("text") and "toggleFormula" in switch.findtext("script")
+        for kind in ("attack", "damage"):
+            field = settings.find(f"stringcontrol[@name='{key}{kind}']")
+            assert field.find("readonly") is not None and field.find("disabled") is None
+            assert f"standard Pathfinder {feat} formula" in field.find("tooltip").get("text")
     for width, scale, locked in product((300, 460, 720), (.75, 1, 1.25, 1.5, 2), (False, True)):
         cursor = {"left": 0, "right": width}
         for c in entry:
