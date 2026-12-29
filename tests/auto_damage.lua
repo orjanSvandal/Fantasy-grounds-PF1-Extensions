@@ -493,11 +493,11 @@ do
     local targets=TargetingManager.getFullTargets
     local nearby={[c.id]=c}
     PF1MapGeometry={version=1,getActor=function() return {status="valid",map="map"} end,
-        reach=function(id,level) assert(id==a.id and level=="raw"); return {status="valid",cells={{},{}}} end,
-        occupants=function(map) assert(map=="map"); return nearby end,
+        reach=function(id,level) assert(id==a.id and level=="raw"); return {status="valid",effective=10,cells={{},{}}} end,
+        getMap=function() return {units=5} end,nearby=function(map) assert(map=="map"); return nearby end,
         registerReaction=noop,squares=function(_,id) assert(id==c.id); return {} end,
         threats=function() return {[a.id]=true},"valid" end,
-        attackEligibility=function() return {effective={cover="none"}} end}
+        attackEligibility=function() return {geometry={inReach=true},effective={cover="none"}} end}
     ActorManager.isVisible=function() return true end
     local list=script("AddMenu","extensions/PF1-Trigger-Reaction-Manager/src/campaign/list.lua")
     list.getDatabaseNode=function() return a end
@@ -627,7 +627,7 @@ do
     assert(not next(api.pending()))
     ActorManager.isVisible=function(id) return path(id)~=c.id end
     PF1MapGeometry.attackEligibility=function(_,id)
-        return {effective={cover=id==extra.id and "total" or "none"}}
+        return {geometry={inReach=true},effective={cover=id==extra.id and "total" or "none"}}
     end
     swing()
     assert(not next(api.pending()) and spent==uses)
@@ -666,7 +666,7 @@ do
     assert(attacks[#attacks].roll.nMod==24 and not attacks[#attacks].roll.sDesc:find("[FULL]",1,true))
     uses=spent
     nearby[extra.id]=extra
-    PF1MapGeometry.attackEligibility=function() return {effective={cover="partial"}} end
+    PF1MapGeometry.attackEligibility=function() return {geometry={inReach=true},effective={cover="partial"}} end
     Session.RulesetName="PFRPG"
     TargetingManager.getFullTargets=function() error("Replay read ordinary targets") end
     local first=swing(20) -- starts at zero
@@ -1446,9 +1446,9 @@ do
     local cfg=TRRecords.cleavingFinish("source",a.id)
     cfg.enabled=true
     PF1MapGeometry={version=1,getActor=function(id) return {id=id,map="test"} end,
-        registerReaction=noop,reach=function() return {status="valid",cells={{}}} end,
-        occupants=function() return {[b.id]=b,[c.id]=c} end,
-        attackEligibility=function() return {effective={cover="none"}} end}
+        registerReaction=noop,reach=function() return {status="valid",effective=10,cells={{}}} end,
+        getMap=function() return {units=5} end,nearby=function() return {[b.id]=b,[c.id]=c} end,
+        attackEligibility=function() return {geometry={inReach=true},effective={cover="none"}} end}
     api.register(cfg)
     local function attempt(fn,expected)
         reset()

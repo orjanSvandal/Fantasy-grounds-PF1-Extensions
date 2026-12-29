@@ -132,3 +132,9 @@ The cross-package tests exercise actual dispatch and historical conditions with 
 Run `lua5.1 tests/reaction_targets.lua` for the real Geometry index, coverage queries, prompt model, dialog and mailbox with simulated tokens and controls. Run `tests/auto_damage.lua` with and without FG_NATIVE for the sequence and PC bonus comparison. See the [runtime review and live checklist](../../docs/runtime-hotfix-review.md).
 
 Run lua5.1 extensions/PF1-Trigger-Reaction-Manager/tests/opportunities.lua from root for simulated picker, save, host filters, decline and execution. In Unity test an enemy departure versus a five-foot step, a ranged versus melee roll and a Minion stand versus manual deletion of Prone. Verify the actor remains prone during the response, the original action continues once and decline leaves the native AoO count unchanged. Repeat without Minion and without Geometry.
+
+### Elevation with Geometry 0.11.0
+
+Run `lua5.1 tests/reaction_targets.lua` from the repository root. The simulated map exercises a 10 ft minimum and maximum, adjacent elevated enemies, overlapping Large bodies, departures, ranged attacks and standing up.
+
+Live PFRPG and 3.5E checks remain pending. On a 5 ft grid set the reactor's minimum and maximum to 10 ft. Put an adjacent enemy at 0, +10 and +15 ft in turn. Only +10 should appear in Other enemy in reach or provoke for a normal departure, ranged attack or declared Stand Up. Repeat with a Large enemy two squares away at -5, -15 and -20 ft. Expect the first two only. Check a step, total cover and a blocked effect line separately. Verify declining costs nothing and movement resumes once on both host and client.

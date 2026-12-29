@@ -1,6 +1,6 @@
 # Configuring State reactions in Fantasy Grounds
 
-Use PF1 Trigger & Reaction Manager 0.1.17 on PFRPG or 3.5E. For all examples load Power Words 2.2.1, Auto Damage 1.6.4 in Ask or Always mode and Map & Geometry Manager 0.10.1. Open the map on the host for reach checks. Only the examples using those services need them. Back up a saved campaign before upgrading.
+Use PF1 Trigger & Reaction Manager 0.1.18 on PFRPG or 3.5E. For all examples load Power Words 2.2.1, Auto Damage 1.6.4 in Ask or Always mode and Map & Geometry Manager 0.11.0. Open the map on the host for reach checks. Only the examples using those services need them. Back up a saved campaign before upgrading.
 
 Put the owner on the Combat Tracker (CT). Open **Combat → Reactions** on the owner's character sheet. For an NPC the GM can activate its CT record and run `/trmanage`. Choose **Add Trigger → Blank reaction** unless using a preset. Name the row and leave **Automatic** clear for Ask. Choose **Trigger...** and search for **State**. Set **Responsible** (SOURCE) and **Affected** (TARGET) relative to the owner (SELF or OWNER). All accepts unknown attribution. Self requires an actual match. The separate **Action target** controls whom the response affects.
 

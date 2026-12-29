@@ -77,6 +77,26 @@ end
 function required(r)
     return r.event=="movement" or r.sight or r.effect or (r.minimum or 0)>0 or r.range and r.range~="unlimited"
 end
+-- Step cells carry XY only. Keep Geo's actor dimensions and the height at
+-- the relevant endpoint, even after the token has moved. Never edit Geo data.
+local function stepThreats(g,map,mover,step,enter,cells,active,event)
+    local body,err=g.squares(map,mover)
+    if not body then return nil,err end
+    local height=step[enter and "toHeight" or "fromHeight"]
+    if step.members and event and event.id and event.id~=mover then height=nil end
+    if body[1] and body[1].bodyHeight then
+        local points={}
+        for i,c in ordered(cells) do
+            points[i]={x=c.x,y=c.y,elevation=height or body[1].elevation,bodyHeight=body[1].bodyHeight}
+        end
+        cells=points
+    end
+    -- Enter triggers retain their own faction filters.
+    local opt={mover=mover,execution=step.execution or event and event.execution,index=step.index}
+    if enter then opt.relevant=function() return true end end
+    return g.threats(map,cells,active,opt)
+end
+
 function geometry(r,e,token)
     if not required(r) then return true end
     local g=service()
@@ -101,26 +121,24 @@ function geometry(r,e,token)
     if not dest then return false,"Missing endpoint" end
     if type(dest)=="string" then dest=TRRecords.ct(dest)
     elseif not e.map then return false,"Location needs map" end
+    -- Geo trace anchors can carry both internal pixels and public feet.
+    if type(dest)=="table" and dest.elevation and dest.z then
+        dest={x=dest.x,y=dest.y,size=dest.size,elevation=dest.elevation}
+    end
     if r.range=="reach" then
-        local cells,problem=g.squares(a.map,dest)
-        if not cells then return false,problem end
-        local hits,state=g.threats(a.map,cells,not token)
+        local hits,state
+        if e.transition and (endpoint=="source" or endpoint=="location") then
+            local enter=e.phase=="enter"
+            local cells=e.transition[enter and "entered" or "departed"]
+            if not cells then return false,"Missing movement footprint" end
+            hits,state=stepThreats(g,a.map,e.source,e.transition,enter,cells,not token,e.metadata)
+        else
+            local cells,problem=g.squares(a.map,dest)
+            if not cells then return false,problem end
+            hits,state=g.threats(a.map,cells,not token)
+        end
         if not hits or state~="valid" then return false,state or "Reach unavailable" end
         local match=hits[owner] and (token or hits[owner]["pf1tr."..r.id])
-        if not match and e.transition and dest==e.location and e.phase~="enter" and g.traceMovement then
-            -- Requery the service with mover identity to discount its own
-            -- cover. Never reuse a cached exposure after the map changes.
-            local step=e.transition
-            local trace=g.traceMovement(e.source,{step.from,step.to})
-            local first=trace and trace.transitions and trace.transitions[1]
-            local exposure=trace and trace.exposure
-            if first and first.members then
-                local member=first.members[e.source]
-                exposure=member and member.exposure
-            end
-            local keys=exposure and trace.map==e.map and trace.freshness=="valid" and exposure[owner]
-            match=keys and keys["pf1tr."..r.id]
-        end
         if not match then return false,"Outside active reach or pending" end
     end
     if (r.minimum or 0)>0 or r.range and r.range~="unlimited" and r.range~="reach" then
@@ -144,10 +162,22 @@ end
 -- Geometry 0.2 can hold an executor step before the token leaves its
 -- footprint. Ordinary token drags only have a committed event.
 local departures={}
-local function provokes(m,actor,key,r)
-    if (r.costs.aoo or 0)==0 or not m.movementExposure then return true end
-    local exposed=m.movementExposure[actor]
-    return exposed and exposed[key]
+-- Keep ordinary leave events separate from opportunity attacks. An empty
+-- movementExposure is authoritative even when general exposure is populated.
+local function visitMovement(hits,opportunity,visit)
+    for actor,keys in pairs(hits or {}) do
+        for key,id in pairs(keys) do
+            local r=registrations[id]
+            if r and key=="pf1tr."..id and r.event=="movement"
+                and (opportunity==nil or opportunity==((r.costs.aoo or 0)>0)) then
+                visit(actor,id,r)
+            end
+        end
+    end
+end
+local function departuresFor(info,visit)
+    visitMovement(info.exposure,false,visit)
+    visitMovement(info.movementExposure,true,visit)
 end
 local function canMove(path)
     local mover=ActorManager.resolveActor(path)
@@ -170,13 +200,9 @@ local function beforeMovement(m,resume)
     for _,id in ordered(movers(m)) do
         local member=m.members and m.members[id] or m
         local candidates={}
-        for actor,keys in pairs(member.exposure or {}) do
-            for key,value in pairs(keys) do
-                local r=registrations[value]
-                if r and r.event=="movement" and r.phase=="leave" and key=="pf1tr."..value
-                    and actor~=id and provokes(member,actor,key,r) then candidates[value]=true end
-            end
-        end
+        departuresFor(member,function(actor,value,r)
+            if r.phase=="leave" and actor~=id then candidates[value]=true end
+        end)
         if next(candidates) then
             batch.handled[id]=candidates
             table.insert(batch.queue,{event="movement",phase="leave",source=id,map=m.map,location=m.from,
@@ -224,42 +250,32 @@ local function committed(api,m,mover,prior)
         for _,phase in ordered({"enter","leave"}) do
             if api.has("movement",phase) or api.has("movement","through") then
                 local cells=phase=="enter" and step.entered or step.departed
-                local hits,state
-                if phase=="leave" and member then
-                    hits=member.exposure or {}
+                local function include(actor,id)
+                    if actor==mover or step.members and step.members[actor] then return end
+                    if phase=="leave" and seen.enter[id] and not seen.through[id] then
+                        sets.through[id],seen.through[id]=true,true
+                    end
+                    if not seen[phase][id] then sets[phase][id],seen[phase][id]=true,true end
+                end
+                if phase=="leave" and (member or step.movementExposure) then
+                    departuresFor(member or step,include)
                 else
-                    hits,state=g.threats(m.map,cells,true)
+                    local hits,state=stepThreats(g,m.map,mover,step,phase=="enter",cells,true,m)
                     if not hits or state~="valid" then return end
-                end
-                -- Older single-actor events can supplement square lookups.
-                if phase=="leave" and not member then
-                    local merged={}
-                    for actor,keys in pairs(hits) do merged[actor]=keys end
-                    for actor,keys in pairs(step.exposure or {}) do merged[actor]=keys end
-                    hits=merged
-                end
-                for actor,keys in pairs(hits) do
-                    if actor~=mover and not (step.members and step.members[actor]) then
-                        for key,id in pairs(keys) do
-                            if type(id)=="string" and key=="pf1tr."..id and registrations[id] then
-                                if phase=="leave" and seen.enter[id] and not seen.through[id] then
-                                    sets.through[id],seen.through[id]=true,true
-                                end
-                                if not seen[phase][id] then sets[phase][id],seen[phase][id]=true,true end
-                            end
-                        end
+                    if phase=="enter" then visitMovement(hits,nil,include)
+                    else
+                        -- Legacy events lack per-step exposure. Restrict the
+                        -- event-wide permission to this qualified footprint.
+                        visitMovement(hits,false,include)
+                        visitMovement(hits,true,function(actor,id)
+                            local allowed=m.movementExposure and m.movementExposure[actor]
+                            if allowed and allowed["pf1tr."..id] then include(actor,id) end
+                        end)
                     end
                 end
             end
         end
-        -- Skip only the departures already handled for this exact step.
-        -- Keep enter, through and independent registrations intact.
-        for id in pairs(sets.leave) do
-            local r=registrations[id]
-            if (prior and prior[id]) or not r or not provokes(member or (step.movementExposure and step or m),r.registered,"pf1tr."..id,r) then
-                sets.leave[id]=nil
-            end
-        end
+        for id in pairs(prior or {}) do sets.leave[id]=nil end
         send("leave",sets.leave,step.from,step)
         send("enter",sets.enter,step.to,step)
         send("through",sets.through,step.from,step)
@@ -400,7 +416,7 @@ end
 
 function canSelectOther()
     local g=service()
-    return g and g.getActor and g.reach and g.occupants and g.attackEligibility
+    return g and g.getActor and g.reach and g.nearby and g.getMap and g.attackEligibility
 end
 
 function visibleTarget(id)
@@ -415,25 +431,13 @@ function visibleTarget(id)
     return true
 end
 
--- Raw reach includes attackable squares with cover. The threat index
--- intentionally excludes them. Geometry owns the footprint and reach band.
--- Geometry's raw reach and cover are planar. Apply the same vertical
--- ceiling as movement reach using the documented image and map units.
+-- Covered enemies may be attackable even when they do not provoke.
 local function attackable(g,owner,actor,reach,id)
-    local target,why=g.getActor(id)
-    if not target or target.map~=actor.map then return false,why or "Different maps" end
-    if (actor.z or 0)~=(target.z or 0) then
-        local map=g.getMap and g.getMap(actor.map)
-        if not map or not map.grid or map.grid<=0 or not map.units or not reach.effective then
-            return false,"Missing elevation scale"
-        end
-        if math.abs((actor.z or 0)-(target.z or 0))*map.units>reach.effective*map.grid then
-            return false,"Outside vertical reach"
-        end
-    end
     local q,err=g.attackEligibility(owner,id,
         {type="melee",min=reach.minimum,max=reach.effective,properties={range="M"}})
     if not q or not q.effective or not q.effective.cover then return false,err or "Melee eligibility unavailable" end
+    if not q.geometry or q.geometry.inReach==nil then return false,"Requires Geometry 0.11.0 melee reach" end
+    if not q.geometry.inReach then return false,"Outside melee reach" end
     if q.effective.cover=="total" then return false,"Total cover" end
     if g.measure and not g.measure(actor.map,owner,id,"effect") then return false,"Line of effect blocked" end
     return true
@@ -459,21 +463,21 @@ function otherTargets(r,e,origin)
         return ids,"Geometry recalculating reach"
     end
     local selected=e.selectedTargets and e.selectedTargets[r.id]
-    local seen={[owner]=true,[original]=true}
-    for _,cell in ordered(reach.cells or {}) do
-        local occupants,problem=g.occupants(actor.map,cell)
-        if not occupants then return {},problem or "Occupancy unavailable" end
-        for id in pairs(occupants) do
-            if not seen[id] and (not selected or selected==id) then
-                seen[id]=true
-                if TRRecords.relation(owner,id)~="enemy" then why=why or "No hostile occupant"
-                elseif not visibleTarget(id) then why=why or "Alternative not visible"
-                elseif ActorHealthManager and ActorHealthManager.isDyingOrDead and ActorHealthManager.isDyingOrDead(id) then
-                    why=why or "Alternative dying or dead"
-                else
-                    local pass,reason=attackable(g,owner,actor,reach,id)
-                    if pass then ids[#ids+1]=id else why=reason end
-                end
+    -- Include the inner ring and stacked actors. Leave one grid unit of
+    -- latitude for Geo's second-diagonal exception in planar nearby().
+    local map=g.getMap(actor.map)
+    if not map or not map.units or not reach.effective then return ids,"Missing reach scale" end
+    local nearby,problem=g.nearby(actor.map,owner,reach.effective+map.units)
+    if not nearby then return ids,problem or "Nearby actors unavailable" end
+    for id in pairs(nearby) do
+        if id~=owner and id~=original and (not selected or selected==id) then
+            if TRRecords.relation(owner,id)~="enemy" then why=why or "No hostile occupant"
+            elseif not visibleTarget(id) then why=why or "Alternative not visible"
+            elseif ActorHealthManager and ActorHealthManager.isDyingOrDead and ActorHealthManager.isDyingOrDead(id) then
+                why=why or "Alternative dying or dead"
+            else
+                local pass,reason=attackable(g,owner,actor,reach,id)
+                if pass then ids[#ids+1]=id else why=reason end
             end
         end
     end

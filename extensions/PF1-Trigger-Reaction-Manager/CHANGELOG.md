@@ -1,5 +1,10 @@
 # Trigger & Reaction Manager changelog
 
+## 0.1.18
+
+- Use Geometry 0.11.0 occupied heights and melee bands for Other enemy in reach, including vertically separated enemies inside the planar minimum. Retain effective cover and line of effect.
+- Check movement opportunities against each mover's movementExposure and height-bearing departure cells. Keep ranged and stand opportunities on actor-specific active reach.
+
 ## 0.1.17
 
 - Anchor Reactions above the Fortitude label so it follows the native saving throw layout.

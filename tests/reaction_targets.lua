@@ -26,7 +26,7 @@ local one=put("one",3,5)
 local two=put("two",5,7,nil,2)
 local hidden=put("hidden",5,3)
 ct[hidden].hidden=true
-put("adjacent",6,5)
+local adjacent=put("adjacent",6,5)
 put("far",10,5)
 put("ally",3,3,"friend")
 ct[source].mg_mode1,ct[source].mg_value1,ct[source].mg_min1="static",10,10
@@ -188,6 +188,71 @@ assert(count==3)
 selection={original}
 useCT()
 assert(count==3)
+-- Real Geo 0.11.0. The active band is exactly 10 ft. A planar
+-- neighbour enters the band at +10, then leaves it again at +15.
+local function raise(id,feet)
+    MGRegistry.raise(map,g.getActor(id),g.getActor(source).z+feet*10)
+end
+local function eligible(id)
+    local ids=TRSpace.otherTargets(r,{target=original,selectedTargets={finish=id}})
+    return ids[1]==id
+end
+local presets={}
+for _,kind in ipairs({"ranged","stand","movement"}) do
+    local record=TRRecords.opportunity(kind,kind,sheet)
+    TRSpace.reach(record,true)
+    presets[kind]=record
+end
+local fired=0
+PF1TR.api={available={movement=true},has=function(_,phase) return phase=="leave" end,
+    publish=function(event)
+        assert(event.candidates.movement)
+        assert(TRSpace.geometry(presets.movement,event))
+        fired=fired+1
+    end}
+local function check(id,feet,expected)
+    raise(id,feet)
+    assert(eligible(id)==expected,id.." target at "..feet)
+    for _,kind in ipairs({"stand","ranged"}) do
+        local rec=presets[kind]
+        local ok=TRSpace.geometry(rec,{event=rec.event,phase=rec.phase,source=id,attack="ranged"})
+        assert(ok==expected,kind.." at "..feet)
+    end
+    local a=g.getActor(id)
+    local m=assert(g.traceMovement(id,{{x=a.x,y=a.y},{x=a.x+1,y=a.y}}))
+    local n=fired
+    TRSpace.movement(m)
+    assert(fired==n+(expected and 1 or 0),"departure at "..feet)
+end
+check(adjacent,0,false)
+check(adjacent,10,true)
+check(adjacent,15,false)
+check(adjacent,0,false)
+check(one,0,true)
+check(one,15,false)
+-- The general XY registration survives here, but the exact departure
+-- does not. Moving back down before dispatch must never add an AoO.
+local path={{x=3,y=5},{x=2,y=5}}
+local highMove=assert(g.traceMovement(one,path))
+assert(highMove.exposure[source] and not highMove.movementExposure[source])
+local n=fired
+raise(one,0)
+TRSpace.movement(highMove)
+assert(fired==n)
+local step=highMove.transitions[1]
+assert(not TRSpace.geometry(presets.movement,{event="movement",phase="leave",source=one,
+    map=map.id,location=step.from,transition=step,metadata=highMove}))
+local lowMove=assert(g.traceMovement(one,path))
+raise(one,15)
+TRSpace.movement(lowMove)
+assert(fired==n+1)
+-- Large lower body spans two layers. Its top overlaps the owner's
+-- layer at -5 and its nearest layer is still in the band at -15.
+check(two,-5,true)
+check(two,-15,true)
+check(two,-20,false)
+print("Elevation, Large bodies, inner reach, ranged, stand and movement opportunities passed")
+PF1TR.api=api
 PF1MapGeometry=nil
 assert(publish().finished and not shown and finished==9)
 assert(#errors==1)
