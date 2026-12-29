@@ -99,11 +99,13 @@ After tabletop initialization, use these on the host. Keep returned tables local
 
 * `PF1AutoDamageRecords.npcChoices(actor, line)` expands one native CT string into ordered alternatives with label and steps. Each step contains the parser's attack, paired damage and label with counts and iteratives expanded. Reparse after edits.
 * `PF1AutoDamage.npcReady()` checks host dispatch, damage tracking, mode and Full Attack queue availability. `awaitingChoice()` reports host confirmation or retarget decisions across contexts.
+* Optional since 1.8.7, set `step.offense = {powerAttack = result.mechanics.powerAttack}` or `{deadlyAim = result.mechanics.deadlyAim}` from the **current** host-side `PF1AutoDamageMechanics.evaluate` result. Supply one applicable item with `active` (boolean), `attack` and `damage` (signed numbers). Use the aggregate before critical expansion, including any represented effect. The caller still applies just the numerical deltas from `result.attack.modifier` and `result.damage.modifier`. Leave the supplied step unchanged until completion. Evaluate each iterative or Haste step separately. Missing or inactive metadata produces no annotation. Replays without a new evaluation omit the original chat metadata.
+* `PF1AutoDamage.annotateNPC(roll, offense)` is optional for integrations constructing their own local native roll, including Minion’s host-side `grapple` rolls. Pass the same item map before dispatch. Only `roll.sDesc` changes, once per feat. Attack and damage support PA or DA, maneuvers support PA only. Returns no value, retains no state and sends no message. The native roll controls visibility. `executeNPCStep` and `runRoutine` already handle this for supplied NPC steps.
 * `PF1AutoDamage.executeNPCStep(source, target, step, full, callback)` takes native CT actors, one returned step and a boolean for the FULL tag. The caller validates legality and orders components. Returns nil and reason on rejection, otherwise a context ID. Callback(id, problem) runs once at context cleanup, possibly inline. A problem requires manual review. Native actions already dispatched cannot be recalled. Missing receipts can leave a context pending. Observe independent reaction queues separately.
 
 ## State Change in 1.6.0
 
-Use Auto Damage 1.8.6 and Trigger & Reaction Manager (TRM) 0.1.16 together on the host. Power Words 2.3.0 is optional. TRM 0.1.7 has State v1 but lacks the observer handoff, deferred final notification and discarded-roll callback. Upgrade both packages for the blocking After path. TRM now includes a State picker and saves conditions on the actor.
+Use Auto Damage 1.8.7 and Trigger & Reaction Manager (TRM) 0.1.16 together on the host. Power Words 2.3.0 is optional. TRM 0.1.7 has State v1 but lacks the observer handoff, deferred final notification and discarded-roll callback. Upgrade both packages for the blocking After path. TRM now includes a State picker and saves conditions on the actor.
 
 ### Producer timing and lifetime
 
@@ -204,7 +206,7 @@ The third argument of the State continuation carries the approved ID or nil. Onl
 
 ## Shared combat mechanics v1
 
-Auto Damage 1.8.6 exports `PF1AutoDamageMechanics.version == 1`. Test for the package and version before use. There is no dependency on Minion. The PC adapter and external callers use the same functions. The provider does not read NPC attack lines, select hands, construct NPC routines or predict tactical outcomes.
+Auto Damage 1.8.7 exports `PF1AutoDamageMechanics.version == 1`. Test for the package and version before use. There is no dependency on Minion. The PC adapter and external callers use the same functions. The provider does not read NPC attack lines, select hands, construct NPC routines or predict tactical outcomes.
 
 | Call | Result |
 | --- | --- |

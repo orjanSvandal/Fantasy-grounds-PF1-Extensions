@@ -1,5 +1,9 @@
 # Auto Damage changelog
 
+## 1.8.7
+
+- Show aggregate PA and DA amounts on NPC attacks and linked damage when the caller supplies the evaluated component. Share the PC formatter with native maneuver rolls. No new numerical modifiers are applied.
+
 ## 1.8.6
 
 - Keep Weapons controls inside the header and wrap the right group when needed. Align saved routines with native list buttons and wrap individual bonuses. Show read-only component numbers in the Full Attack Builder.

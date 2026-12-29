@@ -143,6 +143,10 @@ function apply(n,a,ref,index,t,s,fx)
     activate(n,a)
     local result=evaluate(n,ref,index,t,s or {},fx or {},a.feat,false,a.activated)
     local step=ref.steps[index]
+    -- Send the aggregate for chat separately from the numerical delta.
+    local key=keys[ref.profiles[index].type]
+    local item=result.mechanics[key]
+    step.offense=item.active and {[key]=item} or nil
     step.attack.modifier=step.attack.modifier+result.attack.modifier
     local clauses=step.damage and step.damage.clauses
     if clauses and clauses[1] then
@@ -160,10 +164,10 @@ function maneuver(n,t,fx,choice,owned)
     end
     local requested=choice and choice.melee and true or nil
     local key=requested and "requestedCMB" or "activeCMB"
-    if not owned and fx[key] then return fx[key] end
+    if not owned and fx[key] then return fx[key].attack.modifier,fx[key].mechanics end
     local value=assert(PF1AutoDamageMechanics.evaluate({ruleset="PFRPG",facts=f,
         actor={bab=n.bab,requested={powerAttack=requested}},
         attack={mode="melee",maneuver=true,powerAttackMultiplier=1}}))
-    if not owned then fx[key]=value.attack.modifier end
-    return value.attack.modifier
+    if not owned then fx[key]=value end
+    return value.attack.modifier,value.mechanics
 end

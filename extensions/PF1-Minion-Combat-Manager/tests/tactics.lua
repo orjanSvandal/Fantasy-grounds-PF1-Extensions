@@ -561,8 +561,11 @@ assert(#writes==0)
 MCMFeats.apply(attacker,mixed,claws,1)
 assert(writes[1].sName=="Power Attack; ATK: -3 melee; DMG: 3 melee")
 assert(claws.steps[1].damage.clauses[1].modifier==10)
+local paNote=claws.steps[1].offense.powerAttack
+assert(paNote.attack==-3 and paNote.damage==9 and paNote.representedDamage==3)
 attacker.effects="power attack; atk: -3 melee; dmg: 3 melee"
 MCMFeats.apply(attacker,mixed,claws,2)
+assert(claws.steps[2].offense.powerAttack.damage==3 and paNote.damage==9)
 assert(#writes==1 and #MCMFeats.alternatives(attacker,claws)==1)
 attacker.effects=""
 local grouped=MCMPlan.generate(attacker,{id=201,auto=false},templates.get("Mindless"))

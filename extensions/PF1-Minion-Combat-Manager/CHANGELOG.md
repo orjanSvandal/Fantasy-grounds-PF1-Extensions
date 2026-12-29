@@ -1,5 +1,9 @@
 # Minion Combat Manager changelog
 
+## 0.6.1
+
+- Pass each executed component’s active feat totals to Auto Damage 1.8.7 for PA and DA chat annotations. Include Power Attack on native CMB rolls. Older providers retain their existing output.
+
 ## 0.6.0
 
 - Require Auto Damage 1.8.4 for automation. Use its detached mechanics for offensive feats, precision and Haste, with one ordered copy of each native alternative. Use Skill Checks 1.6.3 for optional Acrobatics and Feint.

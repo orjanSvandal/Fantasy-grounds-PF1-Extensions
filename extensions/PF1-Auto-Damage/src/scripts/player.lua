@@ -111,7 +111,7 @@ local function evaluate(input,spec,clauses,abilityBonus)
     return PF1AutoDamageMechanics.evaluate(overlay(input,{attack=attack,damage=damage}))
 end
 
-local function note(label,value)
+function note(label,value)
     return " ["..label..": "..string.format("%+d",value).."]"
 end
 

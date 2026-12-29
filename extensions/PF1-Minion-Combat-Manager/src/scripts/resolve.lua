@@ -131,11 +131,12 @@ function dispatch(e,n,t,m,callback)
     -- Geo 0.10.3's automatic modifier hook explicitly handles sType
     -- "attack" only. Native CMB uses "grapple".
     MCMFeats.activate(n,e.action)
-    local delta=MCMFeats.maneuver(n,t,fx,e.action.feat,e.action.activated)
+    local delta,offense=MCMFeats.maneuver(n,t,fx,e.action.feat,e.action.activated)
     local mod=base+delta+(s[m.slot].flank and not fx.noFlank and 2 or 0)-math.max(0,s[m.slot].cover-fx.cover)
     -- The ruleset reads the generic CT/sheet CMD, not printed exceptions.
     mod=mod+(t.nativeCMD or t.cmd)-m.baseDC
     local roll=ActionAttack.getGrappleRoll(n.native,{modifier=mod,stat=stat,range="M",label=m.kind})
+    if PF1AutoDamage and PF1AutoDamage.annotateNPC then PF1AutoDamage.annotateNPC(roll,offense) end
     native(e,n,t,roll,callback)
 end
 

@@ -247,6 +247,61 @@ single()
 receive()
 assert(complete==2 and scans==0 and statusReads==0 and api.stats.published==n)
 print("Standalone and cold State path passed under restricted Lua")
+do
+    -- Use the real Minion component adapter and the public NPC execution path.
+    local feats=script("MCMFeats","extensions/PF1-Minion-Combat-Manager/src/scripts/feats.lua")
+    local npc={bab=16,effects=""}
+    local function checkNote(roll,label,amount)
+        local text=roll.sDesc
+        assert(text:find("["..label..": "..amount.."]",1,true),text)
+        local _,count=text:gsub("%["..label..":","")
+        assert(count==1,text)
+    end
+    for i,row in ipairs({{1.5,15,20},{1,10,15},{.5,5,10},{1.5,15,20},{1,10,18,"ranged"}}) do
+        reset()
+        local mode=row[4] or "melee"
+        local ranged=mode=="ranged"
+        local key=ranged and "deadlyAim" or "powerAttack"
+        local tag=ranged and "DA" or "PA"
+        local part=step("Bite",ranged and "R" or "M")
+        part.attack.modifier=row[3]
+        part.damage.statmult=row[1]
+        part.damage.clauses[1].modifier=4
+        local ref={profiles={{type=mode}},steps={part}}
+        -- One effect covers -5 and +5. Only the remainder goes in the clause.
+        local facts={[key]=true,represented={[key]={attack=-5,damage=5}},haste=i==4}
+        feats.apply(npc,{},ref,1,{}, {},{offense=facts})
+        assert(part.attack.modifier==row[3]+(i==4 and 1 or 0))
+        assert(part.damage.clauses[1].modifier+5==4+row[2])
+        b.effect=-5
+        assert(ad.executeNPCStep(a,b,part,i~=5,function(_,err) assert(not err,err) end))
+        b.effect=nil
+        local attack=table.remove(attacks).roll
+        local damage=receive().roll
+        assert(attack.nMod==part.attack.modifier-5)
+        assert(damage.bCritical and damage.clauses[1].modifier==4+row[2]-5)
+        ad.annotateNPC(attack,part.offense)
+        ad.annotateNPC(damage,part.offense)
+        checkNote(attack,tag,"-5")
+        checkNote(damage,tag,"+"..row[2])
+    end
+    local delta,offense=feats.maneuver(npc,{}, {offense={powerAttack=true,represented={powerAttack={attack=-5}}}})
+    local cmb={sType="grapple",sDesc="Trip",nMod=17+delta}
+    ad.annotateNPC(cmb,offense)
+    assert(cmb.nMod==17)
+    checkNote(cmb,"PA","-5")
+    local combined=PF1AutoDamageMechanics.evaluate({ruleset="PFRPG",facts={powerAttack=true},
+        attack={mode="melee",powerAttackMultiplier=1.5},actor={bab=16,bonuses={powerAttack={attackExtra=5,scaled=2,flat=1}}}})
+    local roll={sType="attack",sDesc="Plain"}
+    ad.annotateNPC(roll,{powerAttack={active=false,attack=-5}})
+    assert(roll.sDesc=="Plain")
+    ad.annotateNPC(roll,combined.mechanics)
+    checkNote(roll,"PA","+0")
+    roll={sType="damage",sDesc="Damage"}
+    ad.annotateNPC(roll,combined.mechanics)
+    checkNote(roll,"PA","+19")
+    print("NPC PA, DA, CMB, iterative, Haste, critical and represented modifier annotations passed")
+end
 add("attack","before","attack")
 add("before","before")
 add("after","after")

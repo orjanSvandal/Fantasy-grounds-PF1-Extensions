@@ -1,6 +1,6 @@
 # PF1 Minion Combat Manager
 
-Current version: 0.6.0
+Current version: 0.6.1
 
 Host automation for hostile PFRPG NPCs. This is a test build. Back up the campaign and run the [live checks](TESTING.md) before using it in play.
 
@@ -62,6 +62,8 @@ Use `/mcm acro on` for focused host console diagnostics and `/mcm acro off` to s
 - `executor.lua` serializes checks, validates the locked route again, executes movement, rechecks each attack and waits for Auto Damage context and reaction completion before advancing once. `turn.lua` and `ui.lua` own host events and dialogs. Use `/mcm debug on` for detailed console diagnostics and `/mcm debug off` to disable them.
 
 ## Combat modifiers
+
+Use Auto Damage 1.8.7 or later for per-roll PA and DA chat totals, including PA on combat maneuvers. Older supported versions retain their original chat output.
 
 The host queries CoreRPG effects with expiration disabled, passing the other actor and native attack filters. It combines ATK, DMG, AC, confirmation, typed bonuses, common conditions, concealment, immunities and simple DR or resistance with the printed attack. Queries and probability distributions are cached only for this plan. Live components get fresh eligibility checks. An unrelated DMG bonus no longer disables Sneak Attack.
 

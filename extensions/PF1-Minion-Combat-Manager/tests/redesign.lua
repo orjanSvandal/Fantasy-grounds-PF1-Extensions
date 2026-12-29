@@ -259,7 +259,15 @@ do
     assert(on and off and on.special.modifier==off.special.modifier-2)
     eq(on.outcome.expected,on.special.chance*on.special.onSuccess+(1-on.special.chance)*on.special.onFailure)
     assert(on.special.onSuccess~=off.special.onSuccess)
+    local maneuverNote
+    PF1AutoDamage.annotateNPC=function(roll,offense)
+        assert(roll.sType=="grapple" and not maneuverNote)
+        maneuverNote=offense.powerAttack
+    end
     MCMRun.choose(selected.id,chosen)
+    PF1AutoDamage.annotateNPC=nil
+    assert(maneuverNote.active and maneuverNote.attack==-2 and maneuverNote.representedAttack==-2)
+    assert(hits[1].offense.powerAttack.attack==-2)
     assert(#hits==1 and hits[1].original==2 and #n.effects==1 and n.effects[1].label:find("Power Attack"))
     n.feats,n.effects,t.effects=old,{},{}
     local parse=CombatManager2.parseAttackLine

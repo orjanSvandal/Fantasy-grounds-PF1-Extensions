@@ -469,6 +469,7 @@ local function playLinkedAction(ticket)
     -- Native multi-target attack results may give the original target an nOrder.
     roll.bSecret, roll.bTower = ticket.bSecret, ticket.bTower
     roll.bCritical = ticket.critical
+    if route.damage then annotateNPC(roll, route.offense) end
     if bTracksDamage then
         -- A player keeps the queue, but only the host knows the result of
         -- applying damage. Ask for a receipt with the usual damage notice.
@@ -1274,6 +1275,25 @@ function awaitingChoice()
     return Session.IsHost and (rPrompt ~= nil or #tPrompts > 0 or (rSequence and rSequence.decision ~= nil)) or false
 end
 
+-- Presentation only. The caller already applied the unrepresented delta.
+-- The active item's aggregate includes any contribution on the CT effect.
+function annotateNPC(roll, offense)
+    if not roll or not offense then return end
+    local damage = roll.sType == "damage"
+    if not damage and roll.sType ~= "attack" and roll.sType ~= "grapple" then return end
+    local item, label = offense.powerAttack, "PA"
+    if not (item and item.active) then
+        if roll.sType == "grapple" then return end
+        item, label = offense.deadlyAim, "DA"
+    end
+    if not (item and item.active) then return end
+    local value = item[damage and "damage" or "attack"]
+    local desc = roll.sDesc or ""
+    if type(value) == "number" and not desc:find("["..label..":", 1, true) then
+        roll.sDesc = desc .. PF1AutoDamagePlayer.note(label, value)
+    end
+end
+
 local function dispatchNPC(source, target, step, full, callback, options)
     if not (options or npcReady()) or not ActorManager.getCTNode(source) or ActorManager.isPC(source)
         or not ActorManager.getCTNode(target) or type(callback) ~= "function" then
@@ -1284,10 +1304,11 @@ local function dispatchNPC(source, target, step, full, callback, options)
     attack.pf1adDamage = step.damage
     local roll = manager and manager.getRoll(source, attack)
     if not roll or roll.sType ~= "attack" then return nil, "Unsupported native attack" end
+    annotateNPC(roll, step.offense)
     if full then addFullTag(roll) end
     if CombatManager.isCTHidden(ActorManager.getCTNode(source)) then roll.bSecret = true end
     local route
-    if step.damage and step.damage.clauses and #step.damage.clauses > 0 then route = { damage = step.damage } end
+    if step.damage and step.damage.clauses and #step.damage.clauses > 0 then route = { damage = step.damage, offense = step.offense } end
     local id, root = Data.acquire(nil, "NPC dispatch")
     local ticket = newAttempt(source, target, route, step.label, nil, id)
     ticket.externalNPC, ticket.component = true, step
@@ -1341,6 +1362,7 @@ function repeatAttack(source, target, context, key, options, callback)
     end
     if component and bTracksDamage then
         local single = PF1AutoDamageRecords.copy(component)
+        single.offense = nil -- A fresh replay has no new component evaluation.
         single.attack.modifier = single.attack.pf1adFirst or single.attack.modifier
         single.attack.order, single.attack.count = 1, 1
         return dispatchNPC(source, target, single, false, function(id, why)
@@ -1447,7 +1469,7 @@ function advance(sequence)
     end
     sequence.paused = false
     local route = step.route
-    if step.damage and step.damage.clauses and #step.damage.clauses > 0 then route = { damage = step.damage } end
+    if step.damage and step.damage.clauses and #step.damage.clauses > 0 then route = { damage = step.damage, offense = step.offense } end
     local roll = step.roll
     if step.componentId then
         local ok, built = pcall(function()
@@ -1478,6 +1500,7 @@ function advance(sequence)
         tell("The native attack could not be built. Full Attack stopped.")
         return
     end
+    if step.attack then annotateNPC(roll, step.offense) end
     local ticket = newAttempt(sequence.source, target, route, step.label, sequence)
     ticket.startedDown = downStatus(target)
     ticket.step = step.componentId and step or nil
