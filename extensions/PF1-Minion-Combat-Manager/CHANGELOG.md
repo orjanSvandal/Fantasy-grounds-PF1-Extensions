@@ -1,5 +1,12 @@
 # Minion Combat Manager changelog
 
+## 0.9.0
+
+- Compare Escape Artist and CMB against grapple CMD, reverse an unpinned grapple in place, and re-evaluate only the remaining move after escape.
+- Include printed Constrict in hit and check branches. Serialize each native damage receipt, including maintenance damage and Rapid Grappler follow-ups.
+- Allow a printed Rake pair once against the same opponent held at turn start. Preserve Pounce and reject stale or already consumed grants.
+- Keep legal attacks while grappled and release-and-attack for the controller. Avoid repeatedly scoring control already gained.
+
 ## 0.8.1
 
 - Resolve printed Trip and Grab (including Improved Grab) after a qualifying hit even when a Full Attack has already committed the action budget. Separate manual and automated native result markers.

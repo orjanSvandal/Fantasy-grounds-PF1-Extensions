@@ -92,7 +92,6 @@ function describe(a)
     if a.kind=="end" then return "End turn" end
     if a.kind=="stand" then return "Stand up" end
     if a.kind=="Release" then return "Release "..name(a.target).." and end turn" end
-    if a.kind=="Escape" then return "Escape grapple vs "..name(a.target) end
     local text=a.stand and "Stand up and " or ""
     if a.movement=="step" then text=text..(a.attack.full and "5 ft step and full attack " or "5 ft step and attack ")
     elseif a.movement=="charge" then text=(a.pounce and "Pounce " or "Charge ")..a.cost.." ft (+2 attack, -2 AC) "
@@ -107,6 +106,7 @@ function describe(a)
     if a.special then
         local m=a.special
         local label=m.kind=="Blind" and "Dirty Trick (Blinded)" or m.kind
+        if m.kind=="Escape" then label="Escape ("..(m.skill or "CMB")..")" end
         if m.alone then text=(a.stand and "Stand up and " or "")..(a.movement=="step" and "5 ft step and " or a.path and "Move "..a.cost.." ft and " or "")..label.." vs "..name(a.target)
         else text=label.." ("..(m.cost=="replace" and "slot "..m.slot or m.cost)..") + "..text end
         if m.follow then text=text.." | Rapid Grappler (swift)" end
@@ -119,6 +119,7 @@ function describe(a)
         text=text..(a.attack.uncertainHaste and " | Haste (check printed repeats)" or " | Haste")
     end
     if a.release then text="Release grapple and "..text end
+    if a.opening then text="Rake + "..text end
     if a.feat and a.feat.key~="" then text=text.." | "..a.feat.key end
     if a.unknownRisk then text=text.." | Incomplete threats" end
     if not a.checks and a.movementRisk and next(a.movementRisk) then text=text.." | Unsafe - movement AoO" end

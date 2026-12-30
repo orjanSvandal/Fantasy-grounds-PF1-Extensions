@@ -45,7 +45,7 @@ function choose(ranked,cfg,draw)
             local gap=best.score-a.score
             local function qualifies(value) return gap<=math.abs(best.score)*value/100 end
             if #normal<limit and qualifies(cfg.below or 15) then normal[#normal+1]=a end
-            if cfg.prefer and #preferred<limit and a.special and a.special.kind~="Feint"
+            if cfg.prefer and #preferred<limit and a.special and a.special.kind~="Feint" and not a.special.skill
                 and qualifies(cfg.maneuver or 25) then preferred[#preferred+1]=a end
         end
     end

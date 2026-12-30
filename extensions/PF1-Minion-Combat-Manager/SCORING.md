@@ -1,4 +1,4 @@
-# Tactical scoring in 0.8.1
+# Tactical scoring in 0.9.0
 
 ## Decision order
 
@@ -118,3 +118,11 @@ For affected routines the convolution carries hit state per probability branch. 
 Let h be visible hit probability and c the visible confirmed critical probability. Let N and C be the first arrow’s normal and critical damage distributions, and W the provider’s repeated weapon distribution. Apply DR and resistance independently to each. The component distribution is (1−h) at zero plus (h−c) times the convolution of N and W plus c times the convolution of C and W. Include Deadly Aim and eligible Point-Blank Shot on each base. Exclude precision, critical multiplication and hit-only counters from W. Update hit history once. For a 50% hit, 5% confirmed critical, 5/10 first arrow, 5 second arrow and DR 2, the mean is .45×6 + .05×11 = 3.25. Against 6 HP, effective damage is 3 and defeat probability is 5%.
 
 An approach asks Geo for a legal prefix of a path to a future attack position, once per distinct band and route policy. It consumes only movement and has no current attack outcome. Future value uses the existing horizon. A positioning-only body reach band never supplies damage. Ordinary progress precedes optional safe detour queries. The existing risk model ranks the verified routes.
+
+### Grapple branches
+
+A skill check uses the ordinary skill threshold without the natural 1/20 attack bounds. The skill estimate uses the listed Escape Artist modifier or native Dexterity fallback plus read-only skill and condition modifiers. The two escape rows share the same recovered output estimate, max(0, reference − best legal bound routine), multiplied by success probability. Reverse estimates the former controller's next maintenance threat. This is a one-turn estimate. Existing control is not credited again on each maintenance damage check.
+
+Constrict adds a separate damage convolution on success. For a Grab attack the triggering mass is P(hit) × P(grapple succeeds). A later Grab cannot trigger again on a branch already holding the opponent. A failed check preserves the ordinary hit. At 10 HP with DR 3, a successful 1d8+9 Constrict yields 7–14 damage, mean 10.5, effective mean 9.25 and defeat probability 4/8. The −1 HP threshold and ordinary critical calculation are unchanged.
+
+The free Rake pair uses the printed native attack and damage distribution. The planner combines it with the paid action using capped HP buckets. As for ordinary routines, raw output can include overkill. Cross-routine changes such as a Rend threshold reached across the free and paid parts or a reaction changing AC are approximations. Execution checks actual hit history and live legality after each component.

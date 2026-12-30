@@ -149,6 +149,19 @@ local function native(e,n,t,roll,callback)
 end
 
 function dispatch(e,n,t,m,callback)
+    if m.skill=="Escape Artist" then
+        assert(n.escapeArtist==m.bonus and samePair(controller(t,n),m.pair),"Escape changed")
+        local done=false
+        local stop=MCMModifiers.skill({source=n.native,target=t.native,skill=m.skill,defense="CMD",
+            defenseModifier=MCMCMB.defense(t,"grapple",0)-(t.nativeCMD or t.cmd),opposed=false},
+            function(result)
+                if done then return end
+                done=true
+                callback(result)
+            end)
+        if not done then e.cancelCheck=assert(stop,"No escape handle") end
+        return
+    end
     if m.kind=="Feint" then
         assert(MCMSpecial.feintDC(t)==m.dc and MCMSpecial.feintModifier(t)==m.modifier and n.bluff,"Feint data changed")
         local done=false
@@ -163,7 +176,8 @@ function dispatch(e,n,t,m,callback)
     if m.maintain then assert(held(n,t),"Grapple ended") end
     if m.kind=="Grapple" then assert(not t.state.bound and not n.state.bound,"Invalid grapple") end
     local ref,s
-    if m.kind=="Escape" then
+    if m.kind=="Escape" or m.kind=="Reverse" then
+        assert(m.kind~="Reverse" or not n.state.conditions.Pinned,"Pinned")
         assert(samePair(controller(t,n),m.pair),"Grapple ended")
     else
         local ignored
@@ -186,7 +200,9 @@ function dispatch(e,n,t,m,callback)
     native(e,n,t,roll,callback)
 end
 
-function apply(e,n,t,m,result,callback)
+-- A second native damage context must close before the owning check
+-- can return. The original check verdict remains authoritative.
+local function applyResult(e,n,t,m,result,callback)
     local a=e.action
     local margin=result.margin or result.total and result.total-(result.dc or t.nativeCMD or t.cmd or m.dc)
     if result.success and MCMSpecial.redundant(m,t) then
@@ -196,10 +212,27 @@ function apply(e,n,t,m,result,callback)
     if not result.success then
         if m.backfire and margin and margin<=-10 and not n.state.prone then add(n,"Prone",n) end
         if m.maintain and m.cost~="swift" then release(n) end
+    elseif m.kind=="Reverse" then
+        local pair=controller(t,n)
+        assert(samePair(pair,m.pair) and not n.state.conditions.Pinned,"Grapple changed")
+        local owner=DB.findNode(n.id)
+        -- Swap controller on the two original effects, retaining duration
+        -- and identity. No release, new initiation or opportunity event.
+        EffectManager.setEffectSource(DB.findNode(pair.victim),owner)
+        EffectManager.setEffectSource(DB.findNode(pair.grip),owner)
+        if pair.owned then
+            for _,key in ipairs({"grip","held","pin","holding"}) do set(t.id,key) end
+        end
+        set(n.id,"holding",t.id)
+        set(n.id,"grip",pair.victim)
+        set(n.id,"held",pair.grip)
+        set(n.id,"pin")
+        assert(held(n,t),"Ownership transfer failed")
     elseif m.kind=="Escape" then
         local pair=controller(t,n)
-        if samePair(pair,m.pair) and pair.owned then release(t)
-        elseif samePair(pair,m.pair) then
+        assert(samePair(pair,m.pair),"Grapple changed")
+        if pair.owned then release(t)
+        else
             if pair.pin then remove(n,pair.pin,t.id,"Pinned") end
             remove(n,pair.victim,t.id,"Grappled")
             remove(t,pair.grip,t.id,"Grappled")
@@ -233,6 +266,30 @@ function apply(e,n,t,m,result,callback)
         return native(e,n,t,ActionDamageD20.getRoll(n.native,dmg),callback)
     end
     callback(result)
+end
+
+function apply(e,n,t,m,result,callback,continueDamage)
+    local eligible=result.success and (m.kind=="Grapple" or m.kind=="Reverse" or m.maintain)
+        and n.abilities and n.abilities.constrict
+    if not eligible then return applyResult(e,n,t,m,result,callback) end
+    local once=false
+    applyResult(e,n,t,m,result,function(receipt)
+        if once then return end
+        once=true
+        if receipt.status~="resolved" then return callback(receipt) end
+        local function dispatchDamage()
+            if not MCMActor.opponent(t.id,n.map) then return callback(result) end
+            local actor=MCMActor.read(n.id)
+            if actor.state.blocked or not held(actor,MCMActor.target(t.id,actor)) then return callback(result) end
+            local damage=PF1AutoDamageRecords.copy(eligible)
+            local roll=ActionDamageD20.getRoll(actor.native,damage)
+            native(e,actor,t,roll,function(final)
+                callback(final.status=="resolved" and result or final)
+            end)
+        end
+        if continueDamage then return continueDamage(dispatchDamage) end
+        dispatchDamage()
+    end)
 end
 
 function start(n,a)

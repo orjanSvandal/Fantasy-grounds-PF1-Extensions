@@ -90,7 +90,7 @@ local function started(node,skipped)
         return
     end
     seen=node
-    MCMAbilities.startTurn()
+    MCMAbilities.startTurn(node)
     MCMRun.cancel("New turn")
     MCMUI.closeConfig()
     if not MCMActor.hostile(node) then return MCMRun.resetSkips() end

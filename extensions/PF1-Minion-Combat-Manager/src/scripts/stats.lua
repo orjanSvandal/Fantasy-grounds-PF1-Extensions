@@ -205,6 +205,39 @@ local function component(ctx,n,ref,t,i,s,bonus,fx,offense,tier,rider,gap)
     return c
 end
 
+function empty(t)
+    return {distribution={[0]=1},expected=0,effective=0,kill=t.hp and 0}
+end
+
+function append(t,prior,extra)
+    if prior.unknown or extra.unknown then return {unknown=true,partial=true} end
+    local cap=t.hp and t.hp+1 or math.huge
+    local dist=combine(prior.distribution,extra.distribution,cap)
+    local kill=t.hp and (dist[cap] or 0)
+    return {expected=prior.expected+extra.expected,effective=mean(dist)-(kill or 0),distribution=dist,
+        kill=kill,partial=prior.partial or extra.partial,sneak=prior.sneak or extra.sneak,components=prior.components}
+end
+
+local function squeeze(ctx,n,t)
+    ctx.squeeze=ctx.squeeze or {}
+    local key=n.id.."/"..t.id
+    if not ctx.squeeze[key] then
+        local fx=MCMEffects.snapshot(ctx,n,t,{type="melee"})
+        ctx.dice=ctx.dice or {}
+        local d=damage(ctx.dice,{damage=n.abilities.constrict},false,nil,fx,0,nil,nil,true)
+        if not d then return end
+        ctx.squeeze[key]={distribution=d,expected=mean(d)}
+    end
+    return ctx.squeeze[key]
+end
+
+function constrict(ctx,n,t,prior)
+    if not (n.abilities and n.abilities.constrict) then return prior end
+    local extra=squeeze(ctx,n,t)
+    if not extra then return {unknown=true,partial=true} end
+    return append(t,prior,extra)
+end
+
 function evaluate(ctx,n,ref,t,scenarios,without,feat)
     ctx.dice,ctx.parts=ctx.dice or {},ctx.parts or {}
     local cap=t.hp and t.hp+1 or math.huge
@@ -238,7 +271,7 @@ function evaluate(ctx,n,ref,t,scenarios,without,feat)
                 end
                 c={damage={},mean=0,hit=0,critical=0,adjust=0,sneak=not not bonus}
                 local trip=not s.prone and ref.trip and MCMSpecial.onHitTrip(n,ref,i,t,s,feat,ctx)
-                local grab=ref.grab and MCMSpecial.onHitGrab(n,ref,i,t,s,feat,ctx)
+                local grab=not s.grip and ref.grab and MCMSpecial.onHitGrab(n,ref,i,t,s,feat,ctx)
                 for _,row in pairs(states) do
                     if row.state.grip and not MCMEconomy.usableBound(ref,i) then
                         merge(row.state,row.dist)
@@ -267,10 +300,20 @@ function evaluate(ctx,n,ref,t,scenarios,without,feat)
                         hit[0]=math.max(0,hit[0]-(1-part.hit))
                         local landed=combine(row.dist,hit,cap)
                         local function fork(state,dist,key,m,emit)
-                            if not m or state[key] or i==#ref.steps then return emit(state,dist) end
+                            if not m or state[key] then return emit(state,dist) end
+                            local extra=key=="grip" and n.abilities.constrict and squeeze(ctx,n,t)
+                            if not extra and i==#ref.steps then return emit(state,dist) end
                             local success,failure,changed={},{},{}
                             add(success,dist,m.chance)
                             add(failure,dist,1-m.chance)
+                            if extra then
+                                -- This mass is already conditioned on both the hit and
+                                -- the grapple check. Defeat is an absorbing bucket.
+                                for hp,mass in pairs(success) do
+                                    if hp<cap then c.mean=c.mean+mass*extra.expected end
+                                end
+                                success=combine(success,extra.distribution,cap)
+                            end
                             for k,v in pairs(state) do changed[k]=v end
                             changed[key]=true
                             emit(changed,success)
@@ -313,7 +356,7 @@ function compare(ctx,n,ref,t,scenarios,feat)
     for i,p in ipairs(ref.profiles) do
         local s=scenarios[i] or scenarios
         parts[#parts+1]=s.skip and "paid" or table.concat({s.denied and 1 or 0,s.touch and 1 or 0,s.flank and 1 or 0,
-            s.prone and 1 or 0,s.charge and 1 or 0,s.attackBonus or 0,s.damageBonus or 0,s.cover or 0,s.penalty or 0,
+            s.grip and 1 or 0,s.prone and 1 or 0,s.charge and 1 or 0,s.attackBonus or 0,s.damageBonus or 0,s.cover or 0,s.penalty or 0,
             p.type=="ranged" and s.distance and s.distance<=30 and 1 or 0},",")
     end
     local key=table.concat(parts,"/")

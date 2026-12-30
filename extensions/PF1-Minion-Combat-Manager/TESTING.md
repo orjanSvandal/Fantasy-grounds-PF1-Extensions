@@ -190,3 +190,11 @@ Run `lua5.1 extensions/PF1-Minion-Combat-Manager/tests/tactics.lua "$FG_NATIVE"`
 3. Compare +11 (+15 grapple) and CMD 23 (27 vs. trip) in debug and chat, with effects and both replacement settings. Expect +15 before live modifiers and +20 on eligible maintenance. Check native generic CMD compensation.
 4. On the next turn compare maintain, damage, pin, release and ordinary attacks. Test Greater Grapple and Rapid Grappler success and failure. Escape from the other side, including a pin and a source-linked external pair. Preserve unrelated conditions.
 5. Delay a reaction, pause, abort and rewind across the check. Confirm no duplicate checks, damage or initiative changes and verify restored CT ownership before re-evaluation.
+
+## 0.9.0 grapple verification in live PFRPG
+
+1. Use a source-linked pair with CMB +9, CMD 18 and Escape Artist +22, then +1. Compare manual selection and automatic choice. Repeat pinned, with SKILL and Dexterity effects, a specific grapple CMD and Skill Checks disabled. Failed checks preserve the effects. After escape, Reset must not offer a standard action or double move.
+2. Compare a dagger full attack, natural attacks and a two-handed weapon against Escape and Reverse. Pin excludes attacks and reversal. Check both effect paths before and after reversal, then verify the new controller can maintain on its next turn.
+3. Use bite plus Grab and Constrict (1d8+9) in all three modes. Force misses, failed and successful checks, DR, a critical bite and a delayed damage reaction. Expect one noncritical squeeze per successful check. Test Pin, damage plus squeeze and two independent Rapid Grappler checks. Stop on defeat.
+4. Use Rake (2 claws +8, 1d4+2) with and without Pounce. Test the initial Grab turn, the next activation, a second manual click, explicit penalty exemption and a broken grip. Check attack history, native modifiers and one pair only.
+5. Pause, abort and attempt Rewind during a pending roll. After a committed restoration check ownership and confirm no obsolete roll resumes. Test host and connected player reactions. Automated fixtures do not establish live FGU compatibility.

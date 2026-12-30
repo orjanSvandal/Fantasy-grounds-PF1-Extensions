@@ -10,9 +10,21 @@ end)
 register("pounce","charge",function(n,f,text)
     return text:find("%f[%a]pounce%f[%A]")~=nil
 end)
-register("rake","charge routine",function(n,f,text,r)
+register("constrict","grapple check",function(n,f,text)
+    local clause=text:match("%f[%a]constrict%s*(%b())")
+    if not clause then return end
+    local count,sides,bonus,kind=clause:gsub("%s+",""):match("^%((%d*)d(%d+)([+-]?%d*)(%a*)%)$")
+    if not count or bonus=="+" or bonus=="-" or (kind~="" and kind~="bludgeoning" and kind~="slashing" and kind~="piercing") then return end
+    count=tonumber(count) or 1
+    if count<1 or count>40 or tonumber(sides)<2 or tonumber(sides)>100 then return end
+    local dice={}
+    for i=1,count do dice[i]="d"..sides end
+    return {label="Constrict",range="M",clauses={{dice=dice,modifier=tonumber(bonus) or 0,
+        dmgtype=kind=="" and "bludgeoning" or kind,mult=1}}}
+end)
+register("rake","grapple or pounce",function(n,f,text)
     local bonus,damage=text:match("%f[%a]rake%s*%(%s*2%s+claws%s+([+-]%d+)%s*,%s*(%d*d%d+[+-]?%d*)%s*%)")
-    if r.pounce and bonus then return "2 claws "..bonus.." melee ("..damage..")" end
+    if bonus then return "2 claws "..bonus.." melee ("..damage..")" end
 end)
 register("vital","Attack action",function(n,f)
     local b=n.bab or 0
@@ -80,11 +92,47 @@ function inspect(n,text)
 end
 
 -- Activation-scoped streaks end at a turn boundary. Round receipts survive.
-function startTurn()
+local opening
+function startTurn(node)
+    opening=nil
+    if node and DB.getChildList then
+        for _,fx in ipairs(DB.getChildList(node,"effects")) do
+            if DB.getValue(fx,"label","")=="Grappled" and DB.getValue(fx,"isactive",1)==1 then
+                local actor=DB.getPath(node)
+                local target=DB.getValue(node,"mcm.holding","")
+                if target=="" then target=DB.getValue(fx,"source_name","") end
+                if target~="" and DB.findNode(target) then
+                    if opening then opening=nil; break end
+                    local peer
+                    for _,other in ipairs(DB.getChildList(DB.findNode(target),"effects")) do
+                        if DB.getValue(other,"label","")=="Grappled" and DB.getValue(other,"isactive",1)==1 then
+                            if peer then peer=nil; break end
+                            peer=DB.getPath(other)
+                        end
+                    end
+                    if peer then opening={actor=actor,target=target,path=DB.getPath(fx),peer=peer} end
+                end
+            end
+        end
+    end
     for _,h in pairs(history) do h.last,h.streak=nil,0 end
 end
 
+function rakeReady(n,t,claim)
+    if not opening or not n.grappleRake or n.state.conditions.Pinned or n.state.blocked or n.state.conditions.Nauseated
+        or opening.actor~=n.id or opening.target~=t.id then return false end
+    local path=opening.path
+    local pair=MCMResolve.controller(t,n)
+    local node=DB.findNode(n.id)
+    if not (pair and pair.victim==path and pair.grip==opening.peer or
+        MCMResolve.held(n,t) and DB.getValue(node,"mcm.grip","")==path and
+        DB.getValue(node,"mcm.held","")==opening.peer) then return false end
+    if claim then opening=nil end
+    return true
+end
+
 function forget(id)
+    if opening and (opening.actor==id or opening.target==id) then opening=nil end
     history[id],cache[id]=nil,nil
     revision[id]=(revision[id] or 0)+1
     for _,h in pairs(history) do
@@ -94,6 +142,7 @@ function forget(id)
 end
 
 function clear()
+    opening=nil
     history,cache,epoch,revision={},{},epoch+1,{}
 end
 
@@ -268,8 +317,15 @@ function bind(n)
     -- Restrict to natural attacks with matching reach, no extra printed claws.
     local line=n.abilities.rake
     if not line then return end
+    if not n.abilities.pounce and not (n.state and n.state.bound) then return end
     local parsed=PF1AutoDamageRecords.npcChoices(n.native,line)
     if #parsed~=1 or #parsed[1].steps~=2 then return end
+    local extra=MCMWeapons.routine(n,parsed[1],line,"grapple-rake")
+    if not extra or not extra.steps[1].damage or extra.profiles[1].category~="natural" then return end
+    extra.freeRake,extra.full,extra.originalCount=true,false,2
+    for _,step in ipairs(extra.steps) do step.rake=true end
+    if n.state and n.state.bound then n.grappleRake=extra end
+    if not n.abilities.pounce then return end
     n.rakes={}
     for _,r in ipairs(n.attacks) do
         local count,ok=0,r.full and r.melee and not r.line:lower():find("rake")

@@ -351,6 +351,7 @@ function read(id)
         end
     end
     npc.acrobatics=npc.acrobatics or untrained("dexterity")
+    npc.escapeArtist=tonumber((skills:gsub("([+-])%s+","%1"):match("%f[%a]escape%s+artist%s*([+-]%d+)"))) or untrained("dexterity")
     npc.bluff=npc.bluff or untrained("charisma")
     local block=field(node,"babgrp"):upper()
     local printed=tonumber(block:match("CMB%s*([+%-]?%d+)"))
@@ -367,6 +368,8 @@ function read(id)
         npc.baseSize=npc.baseSize or npc.sizeCategory
     end
     npc.grabText=(field(node,"specialattacks").." "..field(node,"specialqualities")):lower()
+    local rakeNote=npc.grabText:match("%f[%a]rake%s*%b()%s*([^,;]*)")
+    npc.exemptRake=rakeNote and (rakeNote:find("without penalty") or rakeNote:find("no penalty"))
     npc.init=number(node,"initresult")
     npc.temporary=number(node,"hptemp") or 0
     npc.restricted=restriction(npc.native,fx,speed,traits)

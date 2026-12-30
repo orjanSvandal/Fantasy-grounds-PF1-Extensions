@@ -1,6 +1,6 @@
 # PF1 Minion Combat Manager
 
-Current version: 0.8.1
+Current version: 0.9.0
 
 Host automation for hostile PFRPG NPCs. This is a test build. Back up the campaign and run the [live checks](TESTING.md) before using it in play.
 
@@ -146,6 +146,16 @@ Minion checks active maneuver conditions relative to the attacker and waits for 
 
 A supported hit with a printed natural attack such as bite (1d6 plus trip) or claw (1d4 plus improved grab) triggers a native check after damage. The special attack can also name the component, for example Grab (bite). An unqualified Grab entry alone never assigns a limb. Keep duplicate on-hit triggers disabled. These checks cost no slot, require no prompt, cannot provoke and do not reverse Trip on failure. A miss, invalid target for the ability or failed check leaves later legal attacks available. Grab normally requires a target no larger than the attacker. Explicit size caps such as Grab (Large or smaller) and one-size-larger exceptions require reliable size data. Unusual wording needs GM review.
 
-The controller can maintain, damage, pin or release. Selecting an ordinary attack instead releases a Minion-owned hold first. Standalone Release ends the selected sequence. The victim can escape by CMB even when pinned. Manual pairs require separate active Grappled effects with the controller as source on both actors and the same source on any Pin. Unlinked or ambiguous conditions need manual adjudication.
+The controller can maintain, damage, pin or release. Selecting an ordinary attack instead releases a Minion-owned hold first. Standalone Release ends the selected sequence. The victim can escape by CMB or Escape Artist even when pinned. Manual pairs require separate active Grappled effects with the controller as source on both actors and the same source on any Pin. Unlinked or ambiguous conditions need manual adjudication.
 
-Maintenance uses the existing single melee routine and eligible damage profile. Rapid Grappler chains the supported damage check after successful move-action maintenance. No Escape Artist choice, multiple simultaneous holds, −20 hold, Constrict, grapple relocation or new movement plan after release. Verify nonstandard statblocks and externally managed grapples manually.
+Maintenance uses the existing single melee routine and eligible damage profile. Rapid Grappler chains the supported damage check after successful move-action maintenance. No multiple simultaneous holds, −20 hold, grapple relocation or new movement plan after a voluntary Release. Verify nonstandard statblocks and externally managed grapples manually.
+
+### Starting a turn in a grapple
+
+Open **Maneuvers** to see both Escape choices when the skill provider is available. The automatic selector compares the better check against ordinary legal attacks and Reverse. A grappled victim may use a single or full routine that needs no two-handed attack. A pin prevents ordinary attacks, Rake and reversal. Escape or Reverse costs a standard action. Successful escape can offer the remaining move or standing up. Reset retains that spent standard action. Reverse changes both original effect sources and transfers maintenance to the new controller.
+
+A printed **Constrict (1d8+9)** supplies separate, noncritical bludgeoning damage on a successful initiation (including Grab), reversal, maintenance, damage or Pin check. Successful Rapid Grappler damage checks each qualify independently. Escape alone does not trigger it. Do not register duplicate damage triggers. Only simple printed dice with an optional signed constant and physical type are recognized. An unquantified ability or a compound expression needs GM handling.
+
+**Rake (2 claws +8, 1d4+2)** uses the two printed claws before the selected eligible stationary action against the same grapple opponent. The host must observe both grapple effects at the start of the turn. No ordinary Rake on the initial Grab turn. The Pounce exception is separate. A printed no-penalty exception immediately following the Rake clause offsets the native Grappled attack penalty. Unusual Rake counts, ambiguous repeated claws and unlinked grapples require manual review.
+
+Manual support applies to Minion's intercepted single-target NPC routines and their hit-triggered checks. It does not intercept arbitrary third-party damage or CMB rolls. Use Semi-automatic for explicit grapple choices. Rewind clears opening eligibility and never infers a new Rake grant from a restored mid-turn position.

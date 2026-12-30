@@ -70,7 +70,7 @@ local function change(s,kind,melee,t)
     elseif kind=="Blind" then x.denied=true
         -- Blinded AC penalty plus the unseen attacker bonus used by effects.lua.
         x.penalty=(x.penalty or 0)+2+((melee and t.blindFight) and 0 or 2)
-    elseif kind=="Grapple" then x.penalty=(x.penalty or 0)-2
+    elseif kind=="Grapple" then x.grip=true; x.penalty=(x.penalty or 0)-2
     elseif kind=="Pin" then x.denied=true; x.penalty=(x.penalty or 0)+4
     elseif kind=="Feint" and melee then x.denied=true
     elseif kind=="Flank" and melee then x.flank=true end
@@ -159,38 +159,81 @@ end
 -- available weapon slot (a pinned creature may still attempt escape).
 function grappleOptions(plan,t)
     local n=plan.npc
-    if not n.state.bound or not t.state.bound or n.state.blocked then return end
+    if not n.state.bound or not t.state.bound or n.state.blocked then return {} end
     local owns=MCMResolve.held(n,t)
     local escape=not owns and MCMResolve.controller(t,n)
-    if not owns and not escape then return end
-    local m={kind=owns and "Release" or "Escape",cost=owns and "free" or "standard",alone=true,chance=1}
-    if escape then
-        m.pair=escape
-        if not n.cmb or not t.cmd or not MCMResolve.available() or n.state.conditions.Nauseated then return end
-        m.bonus,m.stat=MCMCMB.base(n,nil,m,plan.rules)
-        local fx=MCMCMB.modifiers(plan,t,m.stat)
-        m.baseDC=MCMCMB.defense(t,"grapple",0)
-        m.dc=m.baseDC+fx.defense
-        m.modifier=fx.attack+MCMFeats.maneuver(n,t,MCMEffects.snapshot(plan.cache,n,t,{type="melee"}))
-        m.chance=MCMStats.maneuverChance(plan.cache,m.bonus+m.modifier,m.dc,fx.dice)
+    local list={}
+    local function option(kind,m)
+        local a={actor=n.id,target=t.id,movement="stationary",kind=kind,special=m,
+            family=kind,rank=8,cost=0,routeCost=0,destination=n}
+        list[#list+1]=a
+        return a
     end
-    local a={actor=n.id,target=t.id,movement="stationary",kind=m.kind,special=m,
-        family=m.kind,rank=8,cost=0,routeCost=0,destination=n}
-    if escape then
-        -- Value recovering a turn when pinned, or the output sacrificed
-        -- by remaining restricted to one-handed attacks.
-        local bound=0
-        if not n.state.conditions.Pinned then
-            for _,r in ipairs(n.attacks) do
-                if MCMEconomy.weapon(n.state,r) then
-                    local sc=MCMPlan.details(n,r,t,n,plan.partners,plan.cache)
-                    if sc then bound=math.max(bound,MCMStats.compare(plan.cache,n,r,t,sc).effective or 0) end
-                end
+    if owns then
+        option("Release",{kind="Release",cost="free",alone=true,chance=1})
+        return list
+    end
+    if not escape or not t.cmd or n.state.conditions.Nauseated then return list end
+    local pinned=n.state.conditions.Pinned
+    local bound=0
+    for _,r in ipairs(n.attacks) do
+        if MCMEconomy.weapon(n.state,r) then
+            local sc=MCMPlan.details(n,r,t,n,plan.partners,plan.cache)
+            if sc then bound=math.max(bound,MCMStats.compare(plan.cache,n,r,t,sc).effective or 0) end
+        end
+    end
+    local recovered=math.max(0,plan.base-bound)
+    local base=MCMCMB.defense(t,"grapple",0)
+    local function check(kind,skill)
+        local m={kind=kind,cost="standard",alone=true,pair=escape,skill=skill,baseDC=base}
+        local dice
+        if skill then
+            m.bonus=n.escapeArtist
+            m.modifier,dice=MCMEffects.skill(n,"escape artist","dexterity")
+        else
+            m.bonus,m.stat=MCMCMB.base(n,nil,m,plan.rules)
+        end
+        local fx=MCMCMB.modifiers(plan,t,m.stat or "dexterity")
+        m.dc=base+fx.defense
+        if not skill then
+            m.modifier=fx.attack+MCMFeats.maneuver(n,t,MCMEffects.snapshot(plan.cache,n,t,{type="melee"}))
+            dice=fx.dice
+        end
+        m.chance=MCMStats.maneuverChance(plan.cache,m.bonus+m.modifier,m.dc,dice,skill~=nil)
+        local a=option(kind,m)
+        a.control=m.chance*recovered
+        return a
+    end
+    local cmb
+    if n.cmb and MCMResolve.available() then
+        cmb=check("Escape")
+        if not pinned and not t.state.conditions.Pinned and EffectManager.setEffectSource and
+            not (t.traits or ""):find("immune to grapple") and not (t.traits or ""):find("cannot be grappled") and
+            not (t.traits or ""):find("freedom of movement") and not MCMEconomy.condition(t,"Freedom of Movement",n) then
+            local reverse=check("Reverse")
+            -- A reversal retains both penalties but prevents the former
+            -- controller's maintenance and may disrupt its casting.
+            local _,single=response(plan,t,t.distance)
+            local maintain=t.cmb and plan.self.cmd and
+                prob(MCMCMB.base(t,nil,{kind="Maintain",maintain=true},{}),MCMCMB.defense(plan.self,"grapple",0)) or .5
+            local loss=maintain*math.max(single,recovered)
+            reverse.control=reverse.special.chance*loss
+            if n.abilities.constrict then
+                local zero=MCMStats.empty(t)
+                reverse.outcome=MCMStats.mix(zero,MCMStats.constrict(plan.cache,n,t,zero),reverse.special.chance)
             end
         end
-        a.control=m.chance*math.max(0,plan.base-bound)
     end
-    return a
+    if n.escapeArtist and MCMModifiers.skillReady() then
+        local art=check("Escape","Escape Artist")
+        if cmb then
+            -- Preserve both rows for the GM. Only the better check
+            -- represents escape in automatic or randomized selection.
+            local weaker=art.special.chance>cmb.special.chance and cmb or art
+            weaker.manualOnly=true
+        end
+    end
+    return list
 end
 
 local function proposals(plan,a,t,feat,follow,grabHit)
@@ -349,6 +392,9 @@ local function branch(plan,a,t,m,feat)
     end
     if m.kind=="Damage" then hit=MCMStats.withDamage(plan.cache,plan.npc,r,t,hit,feat) end
     if not hit then return end
+    if m.kind=="Grapple" or m.maintain then
+        hit=MCMStats.constrict(plan.cache,plan.npc,t,hit)
+    end
     local b=copy(a)
     b.special,b.family=m,m.kind
     if m.kind=="Trip" and m.backfire then
@@ -405,7 +451,11 @@ local function branch(plan,a,t,m,feat)
         local spell=t.caster and math.max(output,plan.base) or 0
         local after=math.max(single,spell*(1-fail))
         if m.kind=="Pin" or t.state.conditions.Pinned then after=0 end
-        denial=math.max(output,spell)-math.max(after,escape*single)
+        -- Existing conditions already affect the live response. Do not
+        -- award initiation utility again for each damage/maintenance roll.
+        if not m.maintain or m.kind=="Pin" then
+            denial=math.max(output,spell)-math.max(after,escape*single)
+        end
         if m.kind=="Grapple" and plan.npc.state.react and MCMDanger.available(plan.npc.id) then
             local lost=MCMDanger.profile(plan,plan.self,nil,t)
             if not lost.fallback then denial=denial-lost.expected*(1-escape) end
@@ -483,7 +533,9 @@ function generate(plan,a,t,feat)
                 combined.special.follow=again
                 local success=MCMStats.compare(plan.cache,plan.npc,a.attack,t,a.scenarios,feat)
                 local once=MCMStats.withDamage(plan.cache,plan.npc,a.attack,t,success,feat)
+                once=MCMStats.constrict(plan.cache,plan.npc,t,once)
                 local twice=MCMStats.withDamage(plan.cache,plan.npc,a.attack,t,once,feat)
+                twice=MCMStats.constrict(plan.cache,plan.npc,t,twice)
                 local follow=MCMStats.mix(once,twice,again.chance)
                 combined.special.onSuccess=follow.expected
                 combined.outcome=MCMStats.mix(success,follow,m.chance)

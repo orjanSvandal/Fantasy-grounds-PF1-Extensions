@@ -44,7 +44,13 @@ end
 
 local function dispatch(job,index)
     local a=job.action
-    if index>#a.attack.steps then return discard() end
+    if index>#a.attack.steps then
+        if not job.afterRake then return discard() end
+        job.action,job.afterRake=job.afterRake,nil
+        job.action.activated=a.activated
+        if not MCMActor.opponent(a.target,a.destination.map) then return discard() end
+        return dispatch(job,1)
+    end
     local n=MCMActor.read(a.actor)
     assert(not MCMTurn.suspended() and CombatManager.getActiveCT()==job.node,"Turn changed")
     local opponent=MCMActor.opponent(a.target,n.map)
@@ -58,6 +64,10 @@ local function dispatch(job,index)
     if index>1 and n.state.bound and not MCMEconomy.usableBound(r,index) then return dispatch(job,index+1) end
     assert(MCMEconomy.weapon(n.state,r,false,index),"Attack restricted")
     local _,t,scenarios=MCMPlan.recheck(n,a,index)
+    if r.freeRake then
+        if not (MCMResolve.held(n,t) or MCMResolve.controller(t,n)) then return discard() end
+        if n.exemptRake then r.steps[index].attack.modifier=r.steps[index].attack.modifier+2 end
+    end
     local fx=MCMEffects.snapshot({},n,t,r.profiles[index])
     MCMFeats.apply(n,a,r,index,t,scenarios[index],fx)
     local p=MCMAbilities.prepare(n,a.target,r,index,a.feat)
@@ -76,7 +86,13 @@ local function dispatch(job,index)
                             protect(job,function()
                                 job.cancelCheck=nil
                                 assert(result.status=="resolved",m.kind.." unresolved")
-                                MCMResolve.apply(job,MCMActor.read(a.actor),MCMActor.target(a.target,now),m,result,resume)
+                                MCMResolve.apply(job,MCMActor.read(a.actor),MCMActor.target(a.target,now),m,result,
+                                    function(receipt)
+                                        protect(job,function()
+                                            assert(receipt.status=="resolved",receipt.message or "Damage unresolved")
+                                            resume()
+                                        end)
+                                    end,function(nextDamage) protect(job,nextDamage) end)
                             end)
                         end)
                     end,function() dispatch(job,index+1) end)
@@ -105,6 +121,11 @@ function pick(i)
             else MCMTemplates.attackPreference(j.node,j.key,"",w.group.getValue()==1) end
             j.window=nil
             w.close()
+        end
+        if v.opening then
+            local n=MCMActor.read(j.action.actor)
+            assert(MCMAbilities.rakeReady(n,MCMActor.target(j.action.target,n),true),"Grapple changed")
+            j.afterRake,j.action=j.action,v.opening
         end
         dispatch(j,1)
     end)
@@ -147,7 +168,8 @@ local function offer(node,row,line,combo,kind,explicit)
     end
     local choices=MCMAbilities.choices(n,r,MCMFeats.alternatives(n,r))
     local relevant=r.grab or r.trip or n.abilities.rend or n.abilities.tw or (r.full and n.abilities.gap)
-    if #choices==1 and not (n.track and relevant) and not r.haste and not r.manyshot and not n.sneak then return false end
+    local nativeOnly=#choices==1 and not (n.track and relevant) and not r.haste and not r.manyshot and not n.sneak
+    if nativeOnly and not n.grappleRake then return false end
     local t=MCMActor.target(id,n)
     local scenarios=MCMPlan.details(n,r,t,n,MCMPlan.partners(n))
     if not scenarios then
@@ -156,6 +178,13 @@ local function offer(node,row,line,combo,kind,explicit)
     end
     local plan={npc=n,choices={[r.key]=choices},cache={},base=MCMStats.reference(n),template=MCMTemplates.resolve(n)}
     local list=MCMObjectives.variants(plan,t,r,scenarios)
+    if n.grappleRake then
+        for _,v in ipairs(list) do
+            v.opening=MCMPlan.openingRake(n,t,{attack=r,feat=v.feat},plan.cache)
+            if v.opening then v.outcome=MCMStats.append(t,v.outcome,v.opening.outcome) end
+        end
+        if nativeOnly and not list[1].opening then return false end
+    end
     local j={node=node,explicit=explicit,key=r.full and "full" or "single",list=list,action={actor=n.id,target=id,attack=r,bab=n.bab,
         destination={x=n.x,y=n.y,size=n.size}}}
     local pref=MCMTemplates.attackPreference(node,j.key)

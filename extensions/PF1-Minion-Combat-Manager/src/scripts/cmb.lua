@@ -86,7 +86,7 @@ function base(n,r,m,rules)
     for _,prefix in ipairs({"improved ","greater "}) do
         if not printed and feat(n,prefix..name) then value=value+2 end
     end
-    if name=="grapple" and m.kind~="Escape" and not printed and
+    if name=="grapple" and m.kind~="Escape" and m.kind~="Reverse" and not printed and
         (m.grab or n.hasGrab or n.abilities and n.abilities.grab) then value=value+4 end
     if m.cost=="replace" then
         local i=m.slot

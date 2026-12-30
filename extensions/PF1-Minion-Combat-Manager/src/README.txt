@@ -1,4 +1,4 @@
-PF1 Minion Combat Manager 0.8.1
+PF1 Minion Combat Manager 0.9.0
 Host test build for PFRPG. Enable Map & Geometry Manager 0.12.1, Auto Damage
 1.9.0 and Trigger & Reaction Manager 0.1.18. Add Skill Checks 1.6.3 for
 Acrobatics and Feint. Use Auto Damage Always for unattended turns. Open a square-grid
@@ -66,3 +66,8 @@ Manyshot is automatic on the first qualifying bow attack of a Full Attack.
 Both arrows share a hit. Only the first can crit or deal precision damage.
 Hover over Charge, Pounce and Double Move to inspect their routes.
 An explicit Staggered special quality supplies the native CT condition.
+
+Grappled NPCs may attack, escape by CMB or Escape Artist (Skill Checks),
+or reverse an unpinned hold. Constrict follows successful grapple checks.
+An observed opening grapple can grant the printed Rake pair once.
+Avoid duplicate triggers. See the repository README for supported syntax.

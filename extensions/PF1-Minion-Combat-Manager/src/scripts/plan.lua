@@ -30,7 +30,7 @@ local function collect(n,template,e)
     plan.pool,plan.inReach,plan.canHit,plan.families,plan.meleeCosts,plan.costs={},{},{},{},{},{}
     plan.self=MCMActor.target(n.id)
     plan.self.attacks=n.attacks
-    local parts={revision,tostring(n.charisma),tostring(n.strength),tostring(n.dexterity),tostring(plan.rules.noProvoke),tostring(plan.rules.replace),tostring(plan.rules.noBackfire),tostring(n.cmb),tostring(n.recordedCMB),tostring(n.bab),tostring(n.baseSize),tostring(n.str),tostring(n.dex),tostring(n.bluff),
+    local parts={revision,tostring(n.escapeArtist),tostring(n.charisma),tostring(n.strength),tostring(n.dexterity),tostring(plan.rules.noProvoke),tostring(plan.rules.replace),tostring(plan.rules.noBackfire),tostring(n.cmb),tostring(n.recordedCMB),tostring(n.bab),tostring(n.baseSize),tostring(n.str),tostring(n.dex),tostring(n.bluff),
         n.feintTarget or "",n.id,n.effectKey,n.historyKey or "",n.rangedAbilities or "",n.maneuverText or "",tostring(n.disabled),tostring(n.hp),n.feats,tostring(n.speed),
         tostring(n.acrobatics),tostring(n.restricted),tostring(n.temporary),tostring(n.init),tostring(plan.self.ac),tostring(plan.self.sizeCategory),
         tostring(n.intelligence),n.sneak and n.sneak.count.."d"..n.sneak.sides or "",table.concat(plan.partners,",")}
@@ -130,7 +130,7 @@ function details(n,ref,t,destination,allies,cache,candidate)
 end
 
 function routine(n,a)
-    for _,ref in ipairs(a.attack.rake and n.rakes or a.attack.onlySlot and n.substitutions or n.attacks) do
+    for _,ref in ipairs(a.attack.freeRake and {n.grappleRake} or a.attack.rake and n.rakes or a.attack.onlySlot and n.substitutions or n.attacks) do
         if ref.key==a.attack.key and ref.line==a.attack.line and ref.full==a.attack.full and
             (ref.originalCount or #ref.steps)==(a.attack.originalCount or #a.attack.steps) then
             assert(ref.manyshot==a.attack.manyshot,"Manyshot eligibility changed")
@@ -176,6 +176,7 @@ function dispatchStep(n,a,index)
     local flank=s.flank and not fx.noFlank and not automatic("PF1MG_FLANK",n)
     local penalty=automatic("PF1MG_RANGE",n) and 0 or s.penalty
     step.attack.modifier=step.attack.modifier+penalty-cover+(flank and 2 or 0)
+    if ref.freeRake and n.exemptRake then step.attack.modifier=step.attack.modifier+2 end
     if a.feinted and ref.profiles[index].type=="melee" then
         s.denied=true
         step.attack.label=(step.attack.label or "").." [CA]"
@@ -244,9 +245,45 @@ local function clone(x)
     return y
 end
 
+-- Rake is one free printed pair, separate from the paid routine. Price
+-- it against the same opponent and resolve it before the hold can end.
+function openingRake(n,t,a,cache,partnersForActor)
+    if not MCMAbilities.rakeReady(n,t) or a.movement and a.movement~="stationary"
+        or a.attack and a.attack.line:lower():find("rake") then return end
+    local claws=0
+    for i,p in ipairs(a.attack and a.attack.profiles or {}) do
+        if not a.attack.steps[i].grant and p.name:match("^claws?$") then claws=claws+1 end
+    end
+    if claws>2 then return end
+    local ref=n.grappleRake
+    cache.rakePositions=cache.rakePositions or {}
+    local sc=cache.rakePositions[t.id]
+    if sc==nil then
+        sc=details(n,ref,t,n,partnersForActor or partners(n),cache) or false
+        if sc and n.exemptRake then
+            for _,v in ipairs(sc) do v.penalty=(v.penalty or 0)+2 end
+        end
+        cache.rakePositions[t.id]=sc
+    end
+    if not sc then return end
+    local feat=a.feat
+    if feat and feat.vital then feat=nil end
+    local out=MCMStats.compare(cache,n,ref,t,sc,feat)
+    if out.unknown then return end
+    return {actor=n.id,target=t.id,attack=ref,destination=n,movement="stationary",feat=feat,bab=n.bab,outcome=out}
+end
+
 local function admit(plan,a)
+    if plan.owner.remainingMove and (a.attack or a.special or not (a.stand or a.movement=="normal")) then return end
     if not MCMEconomy.legal(plan.npc.state,a) then return end
     if plan.holding and a.attack and not (a.special and a.special.maintain) then a.release=true end
+    if plan.npc.grappleRake and a.target and a.kind~="Release" and plan.template.allowMelee==1 then
+        local t=plan.byID[a.target]
+        a.opening=openingRake(plan.npc,t,a,plan.cache,plan.partners)
+        if a.opening then
+            a.outcome=MCMStats.append(t,a.outcome or MCMStats.empty(t),a.opening.outcome)
+        end
+    end
     MCMDanger.estimate(plan,a)
     local id=a.target
     if a.routeCost and a.kind~="away" then
@@ -318,7 +355,7 @@ local function rank(plan)
         local key=(item.target or "").."/"..(item.attack and item.attack.key or item.kind.."/"..item.movement)
         if item.attack and item.movement=="normal" then key=key.."/move" end
         if item.stand then key=key.."/stand" end
-        if item.special then key=key.."/"..item.special.kind end
+        if item.special then key=key.."/"..(item.special.skill or item.special.kind) end
         local g=index[key]
         if not g then g={key=key,items={},indices={}}; groups[#groups+1]=g; index[key]=g end
         g.items[#g.items+1]=item
@@ -329,7 +366,7 @@ local function rank(plan)
     local candidates={}
     for _,g in ipairs(groups) do
         for _,item in ipairs(g.items) do
-            if MCMSelector.eligible(item) then
+            if not item.manualOnly and MCMSelector.eligible(item) then
                 candidates[#candidates+1]=item
                 g.candidate=item
                 break
@@ -445,8 +482,7 @@ function generate(n,e,template)
     MCMObjectives.build(plan)
     if n.state.bound then
         for _,t in ipairs(plan.targets) do
-            local action=MCMSpecial.grappleOptions(plan,t)
-            if action then
+            for _,action in ipairs(MCMSpecial.grappleOptions(plan,t)) do
                 if action.kind=="Release" then plan.holding=t.id end
                 admit(plan,action)
             end

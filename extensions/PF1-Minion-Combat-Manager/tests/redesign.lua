@@ -83,7 +83,7 @@ CombatManager2={parseAttackLine=function(_,line)
 end}
 local events={}
 local function effects(actor,e)
-    local v={label=e.sName,id="fx"..(#events+1),rounds=e.nDuration}
+    local v={label=e.sName,source_name=e.sSource,id="fx"..(#events+1),rounds=e.nDuration}
     events[#events+1]=v
     db[v.id]=v
     actor.effects[#actor.effects+1]=v
@@ -166,6 +166,170 @@ local function choose(kind,slot,full)
     assert(wait or advances==old+1)
     return a
 end
+-- Source-linked ownership, authoritative Skill Checks and automatic damage.
+do
+    local oldSkill,oldSource,oldRoll,oldParse=PF1SkillChecks.execute,EffectManager.setEffectSource,ActionDamageD20.getRoll,CombatManager2.parseAttackLine
+    local skills,feats,special=n.skills,n.feats,n.specialattacks
+    local rolls,requests={},0
+    local verdict=false
+    EffectManager.setEffectSource=function(node,owner) node.source_name=owner.id end
+    ActionDamageD20.getRoll=function(_,d)
+        rolls[#rolls+1]=d.label
+        if d.label=="Constrict" then
+            assert(d.clauses[1].dice[1]=="d8" and d.clauses[1].modifier==9 and d.clauses[1].mult==1)
+        end
+        return {sType="damage",sDesc=d.label}
+    end
+    PF1SkillChecks.execute=function(req,done)
+        assert(req.skill=="Escape Artist" and req.target==t and req.defense=="CMD" and req.rollScope)
+        requests=requests+1
+        done({status="resolved",success=verdict})
+        done({status="resolved",success=not verdict})
+        return function() end
+    end
+    local function bind(owner,victim,pin)
+        local a,b=MCMActor.target(owner.id),MCMActor.target(victim.id)
+        MCMResolve.apply({action={}},a,b,{kind="Grapple"},{success=true},function() end)
+        if pin then MCMResolve.apply({action={}},a,b,{kind="Pin"},{success=true},function() end) end
+    end
+    local function locate(kind,skill)
+        for i,a in ipairs(selected.plan.actions) do
+            if a.kind==kind and a.special and a.special.skill==skill then return i,a end
+        end
+    end
+    local function run(kind,skill)
+        local i=assert(locate(kind,skill))
+        MCMRun.choose(selected.id,i)
+        assert(#errors==0,table.concat(errors," / "))
+        assert(not MCMRun.running())
+    end
+    n.skills="Escape Artist +22"
+    bind(t,n,true)
+    start()
+    assert(not locate("Reverse"))
+    for _,a in ipairs(selected.plan.actions) do assert(not a.attack) end
+    local _,art=locate("Escape","Escape Artist")
+    local _,cmb=locate("Escape")
+    assert(art.special.chance>cmb.special.chance and cmb.manualOnly)
+    run("Escape","Escape Artist")
+    assert(#n.effects==2)
+    verdict=true
+    MCMRun.start("a",true,settings)
+    assert(requests==2 and #n.effects==0 and #t.effects==0,errors[1])
+    bind(t,n,true)
+    settings.away=1
+    start()
+    local i=locate("Escape","Escape Artist")
+    MCMRun.choose(selected.id,i)
+    assert(selected.remainingMove and selected.spent.standard and selected.stage=="GM selection",errors[1])
+    for _,a in ipairs(selected.plan.actions) do
+        assert(not a.attack and not a.special and (a.movement=="normal" or a.kind=="end"))
+    end
+    MCMRun.choose(selected.id,#selected.plan.actions)
+    settings.away=0
+    n.skills="Escape Artist +1"
+    bind(t,n)
+    start()
+    local _,low=locate("Escape","Escape Artist")
+    assert(low.manualOnly)
+    local single,full
+    for _,a in ipairs(selected.plan.actions) do
+        if a.attack and not a.special then
+            if a.attack.full then full=a else single=a end
+        end
+    end
+    assert(single and full and not full.release)
+    local r=full.attack
+    r.steps[1].attack.twohanded=true
+    assert(not MCMEconomy.weapon(selected.npc.state,r))
+    miss=true
+    run("Reverse")
+    assert(t["mcm.holding"]=="a")
+    miss=false
+    local path=t["mcm.grip"]
+    n.specialattacks="constrict (1d8+9), grab"
+    start()
+    local _,rev=locate("Reverse")
+    assert(rev.outcome.expected>0 and rev.outcome.expected<13.5)
+    run("Reverse")
+    assert(n["mcm.held"]==path and db[path].source_name=="a" and #n.effects==1 and #t.effects==1)
+    assert(#rolls==1 and rolls[1]=="Constrict")
+    local src=MCMActor.read("a")
+    local dst=MCMActor.target("x",src)
+    dst.hp,dst.dr=10,3
+    local reduced=MCMStats.constrict({},src,dst,MCMStats.empty(dst))
+    eq(reduced.expected,10.5)
+    eq(reduced.kill,.5)
+    eq(reduced.effective,9.25)
+    start()
+    local _,maintenance=find("Maintain")
+    eq(maintenance.outcome.expected,13.5*maintenance.special.chance)
+    choose("Maintain")
+    start()
+    choose("Pin")
+    assert(#rolls==3 and #t.effects==2)
+    n.feats="Improved Grapple, Greater Grapple, Rapid Grappler"
+    start()
+    local index
+    for i,a in ipairs(selected.plan.actions) do
+        if a.special and a.special.follow then index=i; break end
+    end
+    MCMRun.choose(selected.id,assert(index))
+    assert(#rolls==7 and rolls[5]=="Constrict" and rolls[7]=="Constrict",errors[1] or #rolls)
+    miss=true
+    n.feats=feats
+    start()
+    choose("Maintain")
+    assert(#rolls==7 and #n.effects==0 and #t.effects==0)
+    miss=false
+    n.specialattacks="rake (2 claws +8, 1d4+2) without penalty"
+    CombatManager2.parseAttackLine=function(actor,line)
+        local a,d,c=oldParse(actor,line)
+        if line:find("2 claws") then
+            for _,v in ipairs(a) do v.label="claw";v.modifier="+8" end
+        end
+        return a,d,c
+    end
+    MCMAbilities.startTurn(n)
+    bind(n,t)
+    start()
+    local _,before=find("Maintain")
+    assert(not before.opening)
+    MCMRun.cancel("Test")
+    MCMAbilities.startTurn(n)
+    start()
+    local _,after=find("Maintain")
+    assert(after.opening and after.outcome.expected>0 and after.outcome.kill~=nil)
+    choose("Maintain")
+    assert(#hits==2 and hits[1].attack.modifier==10 and hits[2].attack.modifier==10)
+    assert(n["mcm.holding"]=="x")
+    -- The first check in this activation consumed the Rake grant.
+    assert(not MCMAbilities.rakeReady(MCMActor.read("a"),MCMActor.target("x")))
+    MCMAbilities.startTurn(n)
+    assert(MCMAbilities.rakeReady(MCMActor.read("a"),MCMActor.target("x")))
+    MCMAbilities.clear()
+    assert(not MCMAbilities.rakeReady(MCMActor.read("a"),MCMActor.target("x")))
+    start()
+    local _,spent=find("Maintain")
+    assert(not spent.opening)
+    run("Release")
+    bind(t,n)
+    MCMAbilities.startTurn(n)
+    local oldCT,oldT=ActorManager.getCTNode,TargetingManager
+    ActorManager.getCTNode=function(v) return v end
+    TargetingManager={getFullTargets=function() return {t} end}
+    hits={}
+    assert(MCMManual.intercept(n,n.attacks[1],"dagger",{1}))
+    assert(#hits==3 and hits[1].rake and hits[2].rake and not hits[3].rake and not MCMManual.busy(),errors[1])
+    ActorManager.getCTNode,TargetingManager=oldCT,oldT
+    MCMResolve.release(MCMActor.target("x"))
+    n.skills,n.feats,n.specialattacks=skills,feats,special
+    PF1SkillChecks.execute,EffectManager.setEffectSource,ActionDamageD20.getRoll,CombatManager2.parseAttackLine=oldSkill,oldSource,oldRoll,oldParse
+    MCMAbilities.clear()
+    MCMUtility.clearHistory()
+    advances,miss=0,nil
+    print("Escape Artist, pinned escape, reversal, Constrict, Rapid Grappler and opening Rake passed")
+end
 -- Resolved hit continuations must not request a new action. Hold native
 -- context closure explicitly and replay both duplicate attack receipts.
 do
@@ -220,12 +384,41 @@ do
     miss=true
     full()
     assert(count==6 and #checks==2 and #n.effects==0 and #t.effects==0)
+    local damageRoll,squeezes=ActionDamageD20.getRoll,0
+    ActionDamageD20.getRoll=function(actor,d)
+        if d.label=="Constrict" then squeezes=squeezes+1 end
+        return damageRoll(actor,d)
+    end
+    n.specialattacks="constrict (1d8+9)"
     routine("improved grab")
     full()
+    assert(squeezes==0)
     assert(count==8 and #checks==3 and #n.effects==0 and #t.effects==0)
     miss=false
     routine("grab")
+    local src=MCMActor.read("a")
+    local dst=MCMActor.target("x",src)
+    local ref=src.attacks[2]
+    local sc=MCMPlan.details(src,ref,dst,src,MCMPlan.partners(src))
+    sc[2].skip=true
+    dst.hp=18
+    local extra=src.abilities.constrict
+    local with=MCMStats.compare({},src,ref,dst,sc)
+    src.abilities.constrict=nil
+    local without=MCMStats.compare({},src,ref,dst,sc)
+    src.abilities.constrict=extra
+    local chance=MCMSpecial.onHitGrab(src,ref,1,dst,sc[1]).chance
+    eq(with.expected-without.expected,with.components[1].hit*chance*13.5)
+    assert(with.kill>without.kill and with.effective>without.effective)
+    PF1AutoDamageData.onContextClosed=function(id,fn)
+        if record.TYPE~="damage" then fn(id); return end
+        gate=function() fn(id); fn(id) end
+        return function() end
+    end
     full()
+    assert(count==9 and MCMRun.running() and squeezes==1)
+    gate()
+    PF1AutoDamageData.onContextClosed=close
     assert(count==10 and #checks==4 and checks[4].modifier==13 and n["mcm.holding"]=="x")
     local function relationship(kind)
         start()
@@ -268,11 +461,14 @@ do
     TargetingManager={getFullTargets=function() return {t} end}
     MCMAbilities.clear()
     assert(MCMManual.intercept(n,n.attacks[2],n.attacks[2].value,{1,2}))
+    assert(squeezes==3)
     assert(count==12 and not MCMManual.busy() and #n.effects==1,errors[1])
     MCMResolve.release(MCMActor.read("a"))
     ActorManager.getCTNode,TargetingManager=oldCT,oldT
     MCMAbilities.clear()
     MCMRun.start("a",true,f.get("Mindless"))
+    assert(squeezes==4)
+    ActionDamageD20.getRoll=damageRoll
     assert(count==14 and #n.effects==1 and not MCMRun.running(),errors[1] or count)
     MCMResolve.release(MCMActor.read("a"))
     local r=actor.attacks[2]
