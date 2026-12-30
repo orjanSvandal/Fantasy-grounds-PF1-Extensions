@@ -31,7 +31,7 @@ local function collect(n,template,e)
     plan.self=MCMActor.target(n.id)
     plan.self.attacks=n.attacks
     local parts={revision,tostring(n.charisma),tostring(n.strength),tostring(n.dexterity),tostring(plan.rules.noProvoke),tostring(plan.rules.replace),tostring(plan.rules.noBackfire),tostring(n.cmb),tostring(n.recordedCMB),tostring(n.bab),tostring(n.baseSize),tostring(n.str),tostring(n.dex),tostring(n.bluff),
-        n.feintTarget or "",n.id,n.effectKey,n.rangedAbilities or "",n.maneuverText or "",tostring(n.disabled),tostring(n.hp),n.feats,tostring(n.speed),
+        n.feintTarget or "",n.id,n.effectKey,n.historyKey or "",n.rangedAbilities or "",n.maneuverText or "",tostring(n.disabled),tostring(n.hp),n.feats,tostring(n.speed),
         tostring(n.acrobatics),tostring(n.restricted),tostring(n.temporary),tostring(n.init),tostring(plan.self.ac),tostring(plan.self.sizeCategory),
         tostring(n.intelligence),n.sneak and n.sneak.count.."d"..n.sneak.sides or "",table.concat(plan.partners,",")}
     for _,r in ipairs(n.entries) do parts[#parts+1]=r.key..r.line end
@@ -111,6 +111,7 @@ function details(n,ref,t,destination,allies,cache,candidate)
         local f=effective.flanking and not t.noFlank or false
         local cover={kind=effective.cover,ac=effective.cover=="none" and 0 or effective.cover=="partial" and 2 or 4}
         scenarios[i]={distance=shot and shot.distance or info.distance,cover=cover.ac,flank=f,denied=t.denied,
+            attackBonus=effective.attackBonus,damageBonus=effective.damageBonus,
             penalty=shot and shot.penalty or 0,increment=shot and shot.band,touch=touch,shot=shot}
         if not worst or worst.ac<cover.ac then worst=cover end
         flank=flank or f
@@ -129,7 +130,7 @@ function details(n,ref,t,destination,allies,cache,candidate)
 end
 
 function routine(n,a)
-    for _,ref in ipairs(a.attack.onlySlot and n.substitutions or n.attacks) do
+    for _,ref in ipairs(a.attack.rake and n.rakes or a.attack.onlySlot and n.substitutions or n.attacks) do
         if ref.key==a.attack.key and ref.line==a.attack.line and ref.full==a.attack.full and
             (ref.originalCount or #ref.steps)==(a.attack.originalCount or #a.attack.steps) then
             for i=1,ref.originalCount or #ref.steps do
@@ -179,6 +180,7 @@ function dispatchStep(n,a,index)
         step.attack.label=(step.attack.label or "").." [CA]"
         if not a.extended then a.feinted=nil end
     end
+    if a.movement=="charge" then step.attack.modifier=step.attack.modifier+2 end
     MCMFeats.apply(n,a,ref,index,t,s,fx)
     -- A firearm targeting touch AC remains a weapon for Deadly Aim.
     if s.shot and s.shot.touch and not automatic("PF1MG_FIREARM",n) then step.attack.touch=true end
@@ -194,6 +196,7 @@ local function materialize(plan,r)
     if ref then
         assert(r.kind~="double" and (not ref.full or r.kind~="normal"),"Illegal attack economy")
         if r.kind=="step" then kind=ref.full and "stepFull" or "stepSingle"
+        elseif r.kind=="charge" then kind=ref.full and "pounce" or "charge"
         elseif move then kind=ref.melee and "advance" or "advanceShot"
         else kind=ref.full and "full" or "single" end
     end
@@ -220,6 +223,13 @@ local function materialize(plan,r)
     if ref then
         a.scenarios,a.cover,a.flank,a.penalty,a.attackRisk=details(n,ref,t,r.destination,plan.partners,plan.cache,r)
         if not a.scenarios then return end
+        if r.kind=="charge" then
+            if not r.options.chargeTarget then return end
+            local v=PF1MapGeometry.validatePath(n.id,r.path,r.options)
+            if not v or not v.valid or v.terrainStatus=="unavailable" then return end
+            a.pounce=ref.full
+            for _,v in ipairs(a.scenarios) do v.charge=true end
+        end
         a.family=ref.profiles[1].name
         a.partners=r.partners
     end
@@ -268,7 +278,9 @@ local function price(plan,a)
             if v.outcome.unknown and a.movement=="step" then item.rank=6 end
             admit(plan,item)
         end
-        for _,special in ipairs(MCMSpecial.generate(plan,a,t,v.feat)) do admit(plan,special) end
+        if not v.feat.vital and a.movement~="charge" then
+            for _,special in ipairs(MCMSpecial.generate(plan,a,t,v.feat)) do admit(plan,special) end
+        end
     end
 end
 

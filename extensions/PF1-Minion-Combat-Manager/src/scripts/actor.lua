@@ -324,6 +324,10 @@ function read(id)
     npc.rangedAbilities=field(node,"specialqualities"):lower()
     for _,effect in ipairs(DB.getChildList(node,"effects")) do
         local label=DB.getValue(effect,"label",""):lower()
+        if DB.getValue(effect,"isactive",1)==1 and label:find("point[%s%-]+blank%s+shot") then
+            npc.printedPBSAttack=npc.printedPBSAttack or label:find("%f[%a]atk%s*:")
+            npc.printedPBSDamage=npc.printedPBSDamage or label:find("%f[%a]dmg%s*:")
+        end
         if DB.getValue(effect,"isactive",1)==1 and #DB.getChildList(effect,"targets")==0
             and (label:match("^point%-?%s*blank master%s*%b()$") or label=="close combat shot") then
             npc.rangedAbilities=npc.rangedAbilities.." "..label
@@ -364,11 +368,19 @@ function read(id)
     end
     npc.training=traits.." "..field(node,"specialabilities"):lower()
     MCMFeats.inspect(npc,field(node,"feats"))
+    MCMAbilities.inspect(npc,(text[1].." "..field(node,"specialabilities").." "..text[2]):lower())
     MCMCMB.inspect(npc,printed)
     local _,limited=incapacitated(node)
     npc.disabled=limited
     npc.state=MCMEconomy.state(npc)
     entries(npc,node)
+    MCMAbilities.bind(npc)
+    for _,r in ipairs(npc.attacks) do
+        if r.trip and MCMAbilities.supportsResults() then npc.track=true end
+        if (r.trip or npc.abilities.rend or npc.abilities.tw or npc.abilities.gap) and not npc.track then
+            npc.missingVerdict=true
+        end
+    end
     return npc
 end
 

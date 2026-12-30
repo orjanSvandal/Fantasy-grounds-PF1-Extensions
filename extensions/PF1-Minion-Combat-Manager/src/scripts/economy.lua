@@ -41,7 +41,7 @@ function state(a,spent)
         speed=speed,remaining=math.max(0,speed-(spent.distance or 0)),
         walk=mobile and move,step=available and mobile and not spent.walk and speed>5,
         stand=move and c.Prone and not bound,one=one,prone=c.Prone,bound=bound,blocked=blocked,
-        charge=mobile and standard and (one or move) and not c.Entangled,
+        charge=mobile and standard and not spent.walk and not spent.move and (one or move) and not c.Entangled and not c.Fatigued and not c.Exhausted and not c.Blinded,
         chargeBudget=one and speed or speed*2,
         react=not blocked and not bound and not c.Nauseated and
             (not c["Flat-footed"] or (a.feats or ""):find("combat reflexes",1,true)~=nil)}
@@ -69,6 +69,8 @@ function legal(st,a)
     if st.blocked then return false end
     if a.stand and not st.stand then return false end
     if a.movement=="step" and not (st.step or a.stand and st.speed>5) then return false end
+    if a.movement=="charge" and (not st.charge or a.stand or a.special or not a.attack or not a.attack.melee
+        or a.attack.full and not a.pounce or a.cost<10 or a.cost>st.chargeBudget) then return false end
     if a.movement=="normal" and (not st.walk or a.attack and not st.full) then return false end
     if a.movement=="double" and not (st.walk and st.full) then return false end
     if a.stand and st.one and a.attack then return false end
@@ -101,7 +103,9 @@ function onInit()
 end
 
 function spend(ledger,kind,distance)
-    if kind=="normal" or kind=="double" then
+    if kind=="charge" then
+        ledger.walk,ledger.distance,ledger.charging=true,distance,true
+    elseif kind=="normal" or kind=="double" then
         ledger.move,ledger.walk,ledger.distance=true,true,distance
         if kind=="double" then ledger.standard=true end
     elseif kind=="step" then ledger.step=true

@@ -23,6 +23,9 @@ local function modes(plan)
             end
         end
     end
+    if st.charge and f.move==1 and EffectManager and EffectManager.addEffectByTable then
+        list[#list+1]={kind="charge",policy="normal",budget=st.chargeBudget}
+    end
     return list
 end
 
@@ -62,6 +65,7 @@ local function assumptions(live,ref,t,cover,flank)
     for i,p in ipairs(ref.profiles) do
         local shot=live[i]
         s[i]={distance=p.weapon and live.distance or t.distance,cover=cover,flank=flank,denied=t.denied,
+            attackBonus=shot and shot.attackBonus,damageBonus=shot and shot.damageBonus,
             touch=shot and shot.touch,penalty=shot and shot.penalty or 0}
     end
     return s
@@ -87,9 +91,11 @@ function variants(plan,t,ref,scenario)
     local f=plan.template
     local list={}
     for i,feat in ipairs(plan.choices[ref.key]) do
-        local out=MCMStats.compare(plan.cache,plan.npc,ref,t,scenario,feat)
-        local value=MCMUtility.direct(f,out,plan.base)
-        list[i]={outcome=out,feat=feat,index=i,value=f.rule==2 and i or value}
+        if not (feat.vital and scenario[1] and scenario[1].charge) then
+            local out=MCMStats.compare(plan.cache,plan.npc,ref,t,scenario,feat)
+            local value=MCMUtility.direct(f,out,plan.base)
+            list[#list+1]={outcome=out,feat=feat,index=i,value=f.rule==2 and i or value}
+        end
     end
     if #list>1 then
         table.sort(list,function(a,b) return a.value>b.value or a.value==b.value and a.index<b.index end)
@@ -101,9 +107,20 @@ local function attacks(plan,t,ref,m,live)
     local n,f=plan.npc,plan.template
     local st=n.state
     local stationary,step=m.kind=="stationary",m.kind=="step"
+    if (ref.rake and m.kind~="charge") or (ref.rakeVariant and m.kind=="charge") then return end
     if m.kind=="double" or m.kind=="normal" and (ref.full or f.move==0 or not st.full)
         or live.distance>ref.max+2*m.budget+(ref.hasMelee and 5 or 0) then return end
     if not (MCMEconomy.weapon(st,ref,false) or st.stand and st.full and MCMEconomy.weapon(st,ref,true)) then return end
+    if m.kind=="charge" then
+        if not ref.melee or ref.onlySlot or ref.full and not n.abilities.pounce then return end
+        if t.chargeSight==nil then t.chargeSight=PF1MapGeometry.measure(n.map,n.id,t.id,"sight")==true end
+        if not t.chargeSight then return end
+        local hypothetical=assumptions(live,ref,t,0,false)
+        for _,v in ipairs(hypothetical) do v.charge=true end
+        local best=variants(plan,t,ref,hypothetical)[1]
+        record(plan,t,ref,m,"minimum",best.value,6,"any",false,nil,best.outcome)
+        return
+    end
     local function request(goal,grade,flank,d)
         local key=table.concat({t.id,ref.key,flank and 1 or 0},"/")
         local v=plan.prices[key]
@@ -140,11 +157,12 @@ function build(plan)
     local movement=modes(plan)
     local routines={}
     for _,r in ipairs(n.attacks) do routines[#routines+1]=r end
+    for _,r in ipairs(n.rakes or {}) do routines[#routines+1]=r end
     if f.rule==0 and (n.cmb or n.bluff) then
         for _,r in ipairs(n.substitutions or {}) do routines[#routines+1]=r end
     end
     for _,ref in ipairs(routines) do
-        plan.choices[ref.key]=MCMFeats.alternatives(n,ref)
+        plan.choices[ref.key]=MCMAbilities.choices(n,ref,MCMFeats.alternatives(n,ref))
         if allowed(f,ref) then plan.profiles[#plan.profiles+1]=ref.profile end
     end
     for i,t in ipairs(plan.targets) do
@@ -164,7 +182,7 @@ function build(plan)
                 local k=table.concat({ref.profile.type,ref.profile.min or 0,ref.max},"/")
                 for _,m in ipairs(movement) do
                     attacks(plan,t,ref,m,live)
-                    if not ref.onlySlot and not approaches[k] and f.approach==1 and (m.kind=="double" or m.kind=="normal") then
+                    if not ref.rake and not ref.onlySlot and not approaches[k] and f.approach==1 and (m.kind=="double" or m.kind=="normal") then
                         record(plan,t,ref,m,"approach",0,m.kind=="double" and 7 or 8)
                     end
                 end

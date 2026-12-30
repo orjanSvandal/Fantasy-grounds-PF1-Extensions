@@ -4,7 +4,9 @@ local skipped={}
 local holding=false
 -- Host preflight snapshot. A detached picker or parked continuation can
 -- be discarded without resuming it. A suspended Geo job is still active.
+function running() return live~=nil end
 function rewindStatus()
+    if MCMManual.busy() then return false,"Manual attack pending" end
     if not Session.IsHost then return false,"host only" end
     local e=live
     if MCMModifiers.busy() then return false,"native roll pending" end
@@ -243,6 +245,7 @@ end
 
 local function fresh(e)
     local npc=MCMActor.read(e.actor)
+    assert(not npc.missingVerdict,"Auto Damage 1.8.11 required for hit-dependent abilities")
     assert(npc.map==e.npc.map and npc.token==e.npc.token and npc.size==e.npc.size,"Actor or map changed")
     assert(PF1MapGeometry.freshness(npc.map)=="valid","Geometry unavailable")
     return npc
@@ -294,7 +297,7 @@ end
 local attack
 local function maneuver(e,n,index,m)
     local a=e.action
-    local _,t=MCMPlan.recheck(n,a)
+    local _,t=MCMPlan.recheck(n,a,m.afterHit and m.slot or nil)
     assert(not MCMSpecial.redundant(m,t),"Condition already active")
     if m.provokes and not e.provoked and t.state.react and MCMDanger.available(t.id)
         and MCMDanger.threats({},n,n)[t.id] then
@@ -305,7 +308,7 @@ local function maneuver(e,n,index,m)
         m.cost=="replace" and e.spent.full,"Maneuver no longer available")
     if m.cost=="replace" then MCMEconomy.spend(e.spent,a.attack.full and "full" or "standard")
     else MCMEconomy.spend(e.spent,m.cost) end
-    e.specialDone=true
+    if not m.afterHit then e.specialDone=true end
     stage(e,m.kind)
     local done=false
     MCMResolve.dispatch(e,n,t,m,function(result)
@@ -360,6 +363,10 @@ attack=function(e,index)
         return finish(e)
     end
     assert(MCMActor.opponent(a.target,npc.map),"Target removed or ineligible")
+    if a.movement=="charge" then
+        assert(e.charge and e.spent.charging and npc.state.charge and (not a.pounce or npc.abilities.pounce)
+            and npc.state.chargeBudget>=a.cost,"Charge interrupted")
+    end
     if a.attack.haste and not e.spent.haste then
         if MCMPlan.routine(npc,a).haste~=a.attack.haste then e.spent.haste=true end
     end
@@ -398,15 +405,29 @@ attack=function(e,index)
     stage(e,"Attack "..index.."/"..#ref.steps)
     MCMTurn.log(e,"Native dispatch",step.label)
     local done=false
-    local function completed(id,problem)
+    assert(not (a.feat and a.feat.vital and (a.special or a.movement=="charge")),"Invalid Attack action")
+    local pending=MCMAbilities.prepare(npc,a.target,ref,index,a.feat)
+    local function completed(id,problem,verdict)
         if done or live~=e then return end
         done=true
         deferred(e,function()
             assert(not problem,problem)
+            assert(MCMAbilities.record(pending,id,verdict),"NPC attack outcome unavailable")
             local target=DB.findNode(a.target) and MCMActor.target(a.target)
             if target and target.hp and e.startHP and target.hp<e.startHP then e.succeeded=true end
             MCMTurn.log(e,"Auto Damage complete",id)
-            boundary(e,function() attack(e,index+1) end)
+            boundary(e,function()
+                if pending and verdict.hit and step.trip and MCMActor.opponent(a.target,npc.map) then
+                    local now=fresh(e)
+                    local r,t,sc=MCMPlan.recheck(now,a,index)
+                    local trip=MCMSpecial.onHitTrip(now,r,index,t,sc[index],nil)
+                    if trip then
+                        trip.afterHit=true
+                        return maneuver(e,now,index+1,trip)
+                    end
+                end
+                attack(e,index+1)
+            end)
         end)
     end
     local id,why=MCMModifiers.call(npc.native,"attack",PF1AutoDamage.executeNPCStep,npc.native,ActorManager.resolveActor(a.target),
@@ -433,8 +454,12 @@ local function move(e,npc)
     if a.movement=="step" then
         assert(budget>5 and a.attack and a.cost==5,"Invalid five-foot step")
         budget=5
+    elseif a.movement=="charge" then
+        assert(not a.pounce or npc.abilities.pounce,"Pounce unavailable")
+        assert(PF1MapGeometry.measure(npc.map,npc.id,a.target,"sight"),"Charge sight changed")
+        budget=st.chargeBudget
     elseif a.movement=="double" then budget=budget*2 end
-    assert(not a.attack or not a.attack.full or a.movement=="step","Full attack requires a legal step")
+    assert(not a.attack or not a.attack.full or a.movement=="step" or a.pounce,"Invalid full attack movement")
     assert(a.movement~="double" or not a.attack,"No attack after double movement")
     local opt={}
     for key,value in pairs(a.options) do opt[key]=value end
@@ -462,7 +487,7 @@ local function move(e,npc)
         if not current then return false,"Mover unavailable" end
         if current.prone then return false,"Knocked prone" end
         if not MCMActor.opponent(a.target,npc.map) then return false,"Target unavailable" end
-        local allowance=current.remaining*(a.movement=="double" and 2 or 1)
+        local allowance=a.movement=="charge" and current.chargeBudget or current.remaining*(a.movement=="double" and 2 or 1)
         return active(e) and MCMEconomy.legal(current,a) and a.cost<=allowance
             and event.freshness=="valid"
             and (not a.checks or (event.terrain==1 and event.terrainStatus~="unavailable")),
@@ -487,6 +512,11 @@ local function move(e,npc)
         end
     end
     validate(e,opt)
+    if a.movement=="charge" then
+        assert(not e.charge and EffectManager.addEffectByTable(npc.native,{sName="Charge; AC: -2",
+            sSource=npc.id,nDuration=1,nInit=npc.init or 0}),"Cannot apply Charge penalty")
+        e.charge=true
+    end
     stage(e,"Movement")
     local anchors={}
     for _,p in ipairs(a.path) do anchors[#anchors+1]=p.x..","..p.y end
@@ -654,7 +684,8 @@ function navigate(id,command)
 end
 
 function start(actor,auto,template)
-    if holding or live or not Session.IsHost then return end
+    if holding or live or not Session.IsHost or MCMManual.busy() then return end
+    MCMManual.discard()
     serial=serial+1
     local e={id=serial,actor=actor,auto=auto,preflight=true,stage="Planning",elapsed=0}
     live=e
@@ -696,6 +727,7 @@ function start(actor,auto,template)
                     "Auto Damage mechanics v1 required. Enable Auto Damage 1.8.4 or newer.")
                 stage(e,"Planning")
                 e.npc=MCMActor.read(actor)
+                assert(not e.npc.missingVerdict,"Auto Damage 1.8.11 required for hit-dependent abilities")
                 local n=e.npc
                 MCMTurn.log(e,"NPC",table.concat({n.name,n.source,n.map,n.x,n.y,n.size,n.health,
                     tostring(n.speed),tostring(n.reach),#n.entries,tostring(n.caster)},"/"))

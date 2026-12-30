@@ -1,4 +1,4 @@
-# Tactical scoring in 0.6.2
+# Tactical scoring in 0.7.0
 
 ## Decision order
 
@@ -106,3 +106,9 @@ Minion classifies each printed component within its own native alternative befor
 Explicit role information takes priority. For positive Strength bonuses compare the first printed damage clause less identifiable enhancement, matching specialization feats, known Weapon Training groups or a listed natural enhancement against the rounded-down half, full and one-and-a-half contributions. Known two-handed weapons retain their grip. A versatile weapon requires positive evidence of two-handed use. A rapier alone gets ×1. Paired weapons use hand markers, half damage, light weapon identity and finally printed order. Double Slice preserves off-hand Power Attack. Mixed manufactured and natural melee routines default their natural components to secondary. Separate natural routines can show increased Strength damage on a bite.
 
 Use /mcm debug on to inspect the role, multiplier and uncertain inferences. Ties, nonpositive Strength, unrecognized bonus sources, unfamiliar weapon names and unmarked hand assignments limit inference. An unidentified standalone manufactured weapon defaults to ×1. Explicit Dexterity damage and recognized agile or Fencing Grace cases avoid inferring a two-handed grip from higher Dexterity. Printed totals cannot uniquely distinguish all class features, grips or pre-applied bonuses.
+
+## Conditional abilities
+
+Point-Blank Shot uses Geo's effective attack and damage bonuses once in the forecast. Named CT bonuses suppress that prediction adjustment independently. Charge adds two to attack and prices movement opportunities against two less AC. The ordinary attack damage base includes Devastating Strike and Hammer the Gap, so they multiply on critical hits. Vital Strike dice and Rend use separate multiplier-one clauses.
+
+For affected routines the convolution carries hit state per probability branch. Split out miss mass before adding landed damage, even if DR makes some hits deal zero. Merge equal hand masks, natural counters, round flags, streaks and prone states, retaining a distribution per state. A printed Trip can change later slots after the product of hit and CMB success. A paid maneuver slot cannot hit. Kill probability still uses HP plus one. The ordinary branch remains available without the state table.

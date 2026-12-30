@@ -156,6 +156,11 @@ function routine(npc,choice,line,key)
         p.id=key.."."..i
         ref.steps[i]=copy(step)
         ref.steps[i].original=i
+        local d=step.damage
+        if d and d.startpos and d.endpos and p.category=="natural" then
+            local text=line:sub(d.startpos,d.endpos):lower()
+            if text:find("%f[%a]plus%s+trip%f[%A]") then ref.steps[i].trip=true; ref.trip=true end
+        end
         ref.profiles[i]=p
         if p.type=="ranged" then
             ref.melee=false

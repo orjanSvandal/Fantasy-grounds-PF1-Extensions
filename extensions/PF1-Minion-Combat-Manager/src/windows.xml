@@ -523,4 +523,52 @@
             </pf1mcm_dialog_button>
         </sheetdata>
     </windowclass>
+    <windowclass name="ct_attack" merge="join">
+        <sheetdata>
+            <string_listitem_center_underline_multiline name="value" merge="join">
+                <script>
+                    function actionAttack(drag,combo)
+                        if not drag and combo and MCMManual then
+                            local row=window.getDatabaseNode()
+                            if row and MCMManual.intercept(ActorManager.getCTNode(super.getActor()),row,getValue(),combo) then return true end
+                        end
+                        return super.actionAttack(drag,combo)
+                    end
+                </script>
+            </string_listitem_center_underline_multiline>
+        </sheetdata>
+    </windowclass>
+    <windowclass name="mcm_manual">
+        <frame>pf1mcm_dialog_panel_frame</frame>
+        <placement><size width="540" height="252" /><nosave /></placement>
+        <script>function onClose() MCMManual.closed() end</script>
+        <sheetdata>
+            <stringcontrol name="heading"><bounds>20,12,500,24</bounds><font>pf1mcm_dialog_title</font><readonly /></stringcontrol>
+            <pf1mcm_dialog_button name="choice1">
+                <bounds>20,41,500,28</bounds><state text="Attack" />
+                <script>function onButtonPress() MCMManual.pick(1) end</script>
+            </pf1mcm_dialog_button>
+            <pf1mcm_dialog_button name="choice2">
+                <bounds>20,72,500,28</bounds><state text="Attack" />
+                <script>function onButtonPress() MCMManual.pick(2) end</script>
+            </pf1mcm_dialog_button>
+            <pf1mcm_dialog_button name="choice3">
+                <bounds>20,103,500,28</bounds><state text="Attack" />
+                <script>function onButtonPress() MCMManual.pick(3) end</script>
+            </pf1mcm_dialog_button>
+            <pf1mcm_dialog_button name="choice4">
+                <bounds>20,134,500,28</bounds><state text="Attack" />
+                <script>function onButtonPress() MCMManual.pick(4) end</script>
+            </pf1mcm_dialog_button>
+            <pf1mcm_choice_checkbox name="remember"><bounds>20,170,20,20</bounds></pf1mcm_choice_checkbox>
+            <pf1mcm_choice_checkbox name="group"><bounds>20,195,20,20</bounds></pf1mcm_choice_checkbox>
+            <stringcontrol name="rememberLabel"><bounds>46,170,370,22</bounds><font>pf1mcm_dialog_body</font><readonly /><static text="Remember choice (except Vital Strike)" /></stringcontrol>
+            <stringcontrol name="groupLabel"><bounds>46,195,370,22</bounds><font>pf1mcm_dialog_body</font><readonly /><static text="Share remembered choice with identical NPCs" /></stringcontrol>
+            <stringcontrol name="hint"><bounds>20,219,490,22</bounds><font>pf1mcm_dialog_body</font><readonly /><static text="* Suggested before GM modifiers. Ctrl + double-click to review." /></stringcontrol>
+            <pf1mcm_dialog_button name="cancel">
+                <bounds>421,175,99,30</bounds><state text="Cancel" />
+                <script>function onButtonPress() MCMManual.pick() end</script>
+            </pf1mcm_dialog_button>
+        </sheetdata>
+    </windowclass>
 </root>

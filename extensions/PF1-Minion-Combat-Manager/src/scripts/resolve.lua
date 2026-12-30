@@ -107,7 +107,8 @@ local function native(e,n,t,roll,callback)
     end
     assert(d.onResolved(receive),"Action data unavailable")
     e.cancelCheck=stop
-    MCMModifiers.call(n.native,roll.sType,ActionsManager.actionDirect,n.native,roll.sType,{roll},{{t.native}})
+    if e.manual then ActionsManager.actionDirect(n.native,roll.sType,{roll},{{t.native}})
+    else MCMModifiers.call(n.native,roll.sType,ActionsManager.actionDirect,n.native,roll.sType,{roll},{{t.native}}) end
 end
 
 function dispatch(e,n,t,m,callback)
@@ -124,7 +125,7 @@ function dispatch(e,n,t,m,callback)
     assert(available() and t.cmd and n.cmb==e.npc.cmb,"Maneuver data changed")
     if m.maintain then assert(held(n,t),"Grapple ended") end
     if m.kind=="Grapple" then assert(t.caster and not t.state.bound and not n.state.bound,"Invalid grapple") end
-    local ref,_,s=MCMPlan.recheck(n,e.action)
+    local ref,_,s=MCMPlan.recheck(n,e.action,m.afterHit and m.slot or nil)
     local base,stat=MCMCMB.base(n,ref,m,MCMEconomy.options())
     MCMTurn.log(e,"Native CMB",m.kind.." base="..base.." stat="..stat.." planned="..m.bonus)
     local fx=MCMEffects.snapshot({},n,t,{type="melee"})

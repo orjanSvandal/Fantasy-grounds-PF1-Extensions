@@ -202,6 +202,101 @@ PF1AutoDamage={npcReady=function() return true end,awaitingChoice=function() ret
         return "attack"
     end}
 local pauseStep
+-- Reuse the host, native alternatives, Geo and effect fixtures above.
+do
+    local oldPA,oldEM=PF1AutoDamage,EffectManager
+    PF1AutoDamage={npcVerdictVersion=function() return 1 end}
+    EffectManager={addEffectByTable=function() return {} end}
+    local A=MCMAbilities
+    local function setup(text,feats)
+        mover.strength,mover.dexterity,mover.babgrp=18,18,"+16"
+        mover.feats,mover.specialattacks=feats or "",text
+        return MCMActor.read("m")
+    end
+    local n=setup("rend (2 claws, 1d8+9), pounce","Vital Strike, Improved Vital Strike, Greater Vital Strike")
+    local r=n.attacks[2]
+    local t=MCMActor.target("victim",n)
+    local out=MCMStats.compare({},n,r,t,{})
+    local base=MCMStats.compare({},setup(""),r,t,{})
+    approx(out.expected-base.expected,13.5*out.components[1].hit*out.components[2].hit)
+    local p=A.prepare(n,t.id,r,1)
+    assert(A.record(p,1,{hit=true}) and not A.record(p,1,{hit=true}))
+    local p2=A.prepare(n,"guard1",r,1)
+    assert(#r.steps[1].damage.clauses==1 and A.record(p2,2,{hit=true}))
+    local follow=A.prepare(n,t.id,r,2)
+    assert(r.steps[2].damage.clauses[2].mult==1)
+    assert(A.record(follow,3,{hit=false}))
+    local nextRef=MCMActor.read("m").attacks[2]
+    assert(A.record(A.prepare(n,t.id,nextRef,1),4,{hit=true}))
+    assert(#nextRef.steps[1].damage.clauses==2)
+    assert(A.record(A.prepare(n,"guard1",nextRef,2),5,{hit=true}))
+    assert(#nextRef.steps[2].damage.clauses==1)
+    A.clear()
+    assert(not A.record(p2,6,{hit=true}))
+    local one=n.attacks[1]
+    assert(A.vital(n,one)==3 and not A.vital(n,r))
+    local v=MCMStats.compare({},n,one,t,{}, {key="Greater Vital Strike",vital=3})
+    approx(v.expected-MCMStats.compare({},n,one,t,{}).expected,v.components[1].hit*13.5)
+    A.prepare(n,t.id,one,1,{vital=3})
+    local clause=one.steps[1].damage.clauses[2]
+    assert(#clause.dice==3 and clause.mult==1 and clause.modifier==0)
+    local fury=setup("Rend (2 claws, 1d8+9)","Rending Fury, Improved Rending Fury")
+    local fr=fury.attacks[2]
+    A.prepare(fury,t.id,fr,1)
+    local bonus=fr.steps[1].damage.clauses[2]
+    assert(bonus.mult==1 and bonus.dice[2]=="d6" and bonus.modifier==9)
+    local dev=setup("","Vital Strike, Improved Vital Strike, Devastating Strike")
+    local dr=dev.attacks[1]
+    local vital={key="Improved Vital Strike",vital=2}
+    local boosted=MCMStats.compare({},dev,dr,t,{},vital)
+    local dc=boosted.components[1]
+    approx(boosted.expected-MCMStats.compare({},dev,dr,t,{}).expected,dc.hit*9+(dc.hit+dc.critical)*4)
+    A.prepare(dev,t.id,dr,1,vital)
+    assert(dr.steps[1].damage.clauses[1].modifier==8)
+    local gap=setup("","Hammer the Gap")
+    r=gap.attacks[2]
+    approx(MCMStats.compare({},gap,r,t,{}).expected-base.expected,base.components[1].hit*(base.components[2].hit+base.components[2].critical))
+    local tw=setup("","Double Slice, Two-Weapon Fighting, Improved Two-Weapon Fighting, Two-Weapon Rend")
+    local pair={profiles={{type="melee"},{type="melee"}},steps={{role="offhand"},{role="mainhand"}}}
+    local first=A.transition(tw,pair,1,A.initial(tw,t.id),true)
+    local _,rend=A.transition(tw,pair,2,first,true)
+    assert(rend.mod==6 and rend.sides==10)
+    for i,step in ipairs(pair.steps) do
+        step.attack={modifier=8}
+        step.damage={clauses={{dice={"d6"},modifier=4,mult=2}}}
+    end
+    pair.key,pair.full,pair.line="tw",true,"dagger and rapier"
+    local expected=MCMStats.compare({},tw,pair,t,{})
+    local plain=MCMStats.compare({},setup(""),pair,t,{})
+    approx(expected.expected-plain.expected,11.5*plain.components[1].hit*plain.components[2].hit)
+    assert(A.record(A.prepare(tw,t.id,pair,1),"off",{hit=true}))
+    local manual=A.prepare(tw,t.id,pair,2)
+    local extra=pair.steps[2].damage.clauses[2]
+    assert(extra.dice[1]=="d10" and extra.modifier==6 and extra.mult==1)
+    assert(A.record(manual,"main",{hit=true,critical=true}))
+    A.startTurn()
+    assert(A.initial(tw,t.id).tw)
+    local oldRead=DB.getValue
+    DB.getValue=function(node,key,default)
+        if node=="combattracker.round" then return 2 end
+        return oldRead(node,key,default)
+    end
+    assert(not A.initial(tw,t.id).tw)
+    DB.getValue=oldRead
+    A.clear()
+    n=setup("pounce","Vital Strike")
+    local plan=MCMPlan.generate(n,{id=719,auto=false},MCMTemplates.get("High"))
+    local charge,pounce
+    for _,a in ipairs(plan.pool) do
+        if a.movement=="charge" then
+            assert(not a.feat.vital and a.cost>=10 and a.options.type=="charge")
+            if a.pounce then pounce=a else charge=a end
+        end
+    end
+    assert(charge and pounce,"missing charge or pounce")
+    PF1AutoDamage,EffectManager=oldPA,oldEM
+    mover.strength,mover.dexterity,mover.babgrp,mover.feats,mover.specialattacks=nil,nil,"","","sneak attack +2d6"
+end
 MGNative.commitStep=function(a,q)
     moved=moved+1
     put(a.id,q.x,q.y)
@@ -217,6 +312,53 @@ local realSelect=MCMUI.select
 MCMUI.select=function(e) selection=e end
 MCMUI.closeExecution=function() end
 MCMUI.status=function(e) paused=e.stage=="Paused" end
+do
+    begin()
+    local oldAD,oldI,oldT,oldE,oldC=PF1AutoDamage,Interface,TargetingManager,EffectManager,ActorManager.getCTNode
+    local w,dispatched,penalties=nil,{},0
+    PF1AutoDamage={npcReady=function() return true end,npcVerdictVersion=function() return 1 end,awaitingChoice=oldAD.awaitingChoice,
+        executeNPCStep=function(_,_,step,full,done)
+            dispatched[#dispatched+1]=step
+            local id="ctx"..#dispatched
+            done(id,nil,{hit=true}); done(id,nil,{hit=true})
+            return id
+        end}
+    EffectManager={addEffectByTable=function(_,data)
+        if data.sName=="Charge; AC: -2" then penalties=penalties+1 end
+        return {}
+    end}
+    ActorManager.getCTNode=function(t) return t end
+    TargetingManager={getFullTargets=function() return {target} end}
+    Interface={openWindow=function()
+        w={heading={setValue=function() end},close=MCMManual.closed,remember={getValue=function() return 1 end},group={getValue=function() return 1 end}}
+        for i=1,4 do w["choice"..i]={setVisible=function() end,setTooltipText=function() end,setStateText=function(_,text) w[i]=text end} end
+        return w
+    end}
+    mover.babgrp,mover.feats,mover.specialattacks="+11","Vital Strike","rend (2 claws, 1d8+9)"
+    put("victim",6,5)
+    assert(MCMManual.intercept(mover,mover.attacks[1],"dagger",{1}))
+    assert(w and w[1]:find("Vital Strike") and #dispatched==0)
+    MCMManual.pick(1)
+    assert(#dispatched==1 and dispatched[1].damage.clauses[2].mult==1 and not MCMManual.busy(),issues[1])
+    assert(MCMManual.intercept(mover,mover.attacks[2],"claws",{1}))
+    assert(#dispatched==3 and #dispatched[3].damage.clauses==2 and advanced==0,issues[1])
+    MCMTemplates.attackPreference(mover,"full","use:Power Attack",true)
+    assert(MCMTemplates.attackPreference(db.second,"full")=="use:Power Attack")
+    MCMTemplates.attackPreference(mover,"full","",true)
+    put("victim",9,5)
+    mover.specialattacks="pounce"
+    MCMRun.start("m",false,templates.get("High"))
+    assert(selection,issues[1])
+    local pick
+    for i,v in ipairs(selection.plan.actions) do if v.pounce and v.target=="victim" then pick=i; break end end
+    assert(pick,"No pounce")
+    MCMRun.choose(selection.id,pick)
+    assert(advanced==1 and moved==3 and penalties==1 and #dispatched==5 and dispatched[4].attack.modifier==10,issues[1])
+    PF1AutoDamage,Interface,TargetingManager,EffectManager,ActorManager.getCTNode=oldAD,oldI,oldT,oldE,oldC
+    mover.babgrp,mover.feats,mover.specialattacks="","","sneak attack +2d6"
+    MCMAbilities.clear()
+    MCMUtility.clearHistory()
+end
 begin()
 local auto=MCMPlan.generate(actor,{id=101,auto=true})
 local semi=MCMPlan.generate(actor,{id=102,auto=false})
@@ -526,6 +668,24 @@ for i=1,5 do
 end
 print(string.format("Planning benchmark, 8 opponents, 4 routines, 5 choices: %.1f ms/plan, %d objectives/plan",
     (os.clock()-start)*200,count/5))
+do
+    local oldEffect,oldAPI=EffectManager,PF1AutoDamage.npcVerdictVersion
+    PF1AutoDamage.npcVerdictVersion=function() return 1 end
+    EffectManager={addEffectByTable=function() error("Read-only planning wrote effect") end}
+    mover.babgrp,mover.feats,mover.specialattacks="+11","Vital Strike, Improved Vital Strike, Hammer the Gap","pounce, rend (2 claws, 1d8+9)"
+    local total,prior,thenCPU=0,nil,os.clock()
+    for i=1,5 do
+        local plan=MCMPlan.generate(MCMActor.read("m"),{id=i,auto=false},templates.get("Ranged"))
+        local best=plan.actions[1]
+        local signature=table.concat({best.target,best.kind,best.feat.key,best.score},"/")
+        assert(not prior or prior==signature)
+        prior=signature
+        total=total+#plan.objectives
+    end
+    print(string.format("Ability benchmark %.1f ms/plan, %d objectives, %s",(os.clock()-thenCPU)*200,total/5,prior))
+    mover.babgrp,mover.feats,mover.specialattacks="","","sneak attack +2d6"
+    EffectManager,PF1AutoDamage.npcVerdictVersion=oldEffect,oldAPI
+end
 
 -- Offensive alternatives share the destination, movement and group limit.
 local writes={}
@@ -688,6 +848,13 @@ do
     put("m",b.destination.x,b.destination.y)
     assert(dispatch(b,"foe","friend").touch and not dispatch(b,"none","foe").touch)
     put("m",5,5)
+    Session.RulesetName="PFRPG"
+    mover.feats="Point-Blank Shot"
+    local close=shoot("longbow",11)
+    local far=shoot("longbow",12)
+    assert(close.scenarios[1].attackBonus==1 and close.scenarios[1].damageBonus==1)
+    approx(close.outcome.components[1].hit-far.outcome.components[1].hit,.05)
+    assert(close.outcome.expected>far.outcome.expected and dispatch(close,"all","none").modifier==8)
     mover.feats,mover.babgrp="Deadly Aim","+8/+12"
     EffectManager={addEffectByTable=function(_,effect)
         assert(effect.sName=="Deadly Aim; ATK: -3 ranged; DMG: 6 ranged")
@@ -810,6 +977,12 @@ if root then
         for _,str in ipairs({1,0,-1}) do
             assert(check("longsword +12 melee (1d8+1)",{2},"",str).steps[1].uncertain)
         end
+        local wolf=check("bite +10 melee (1d6+4 plus trip)",{2})
+        assert(wolf.steps[1].trip)
+        mover.specialattacks="pounce, rake (2 claws +8, 1d4+2)"
+        local cat=MCMActor.read("m")
+        assert(#cat.rakes==1 and #cat.rakes[1].steps==3 and cat.rakes[1].steps[2].attack.modifier==8)
+        assert(#cat.attacks[2].steps==1 and not cat.attacks[2].rake)
         print("Native NPC component roles and Auto Damage prediction/dispatch parity passed")
     end
 end

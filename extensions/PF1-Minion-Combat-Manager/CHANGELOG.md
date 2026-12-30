@@ -1,5 +1,9 @@
 # Minion Combat Manager changelog
 
+## 0.7.0
+
+- Share host NPC ability recognition, component history and conditional damage across tactical attacks and eligible manual CT double-clicks. Add Vital Strike tiers, Devastating Strike, Rend, Two-Weapon Rend, Rending Fury and Improved Rending Fury, Hammer the Gap and printed natural plus Trip. Add Geo Charge and Pounce with explicit paired Rake. Include Geo Point-Blank Shot in predictions.
+
 ## 0.6.2
 
 - Determine NPC Power Attack multipliers from individual native components, known damage bonuses and weapon roles. Correct paired weapons including Double Slice, preserve iterative and Haste roles, and flag ambiguous evidence in debug output. Auto Damage continues to calculate and annotate the modifiers.

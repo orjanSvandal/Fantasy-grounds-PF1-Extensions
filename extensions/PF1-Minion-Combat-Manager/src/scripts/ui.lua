@@ -93,6 +93,7 @@ function describe(a)
     if a.kind=="stand" then return "Stand up" end
     local text=a.stand and "Stand up and " or ""
     if a.movement=="step" then text=text..(a.attack.full and "5 ft step and full attack " or "5 ft step and attack ")
+    elseif a.movement=="charge" then text=(a.pounce and "Pounce " or "Charge ")..a.cost.." ft (+2 attack, -2 AC) "
     elseif a.path then text=(a.movement=="double" and "Double move " or "Move ")..a.cost.." ft " end
     if a.attack then
         if a.movement~="step" then

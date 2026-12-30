@@ -139,3 +139,20 @@ function remember(n,t,group)
         if t then write(node,"mcm.tactics","") end
     else write(node,"mcm.tactics",data) end
 end
+
+-- Only a choice identifier is persistent. No targets, checks or actions.
+function attackPreference(node,kind,value,group)
+    local key="mcm.manual_"..kind
+    local path=typePath(node)
+    if value==nil then
+        local own=DB.getValue(node,key,"")
+        if own~="" then return own end
+        local shared=path and DB.findNode(path)
+        return shared and DB.getValue(shared,key,"") or ""
+    end
+    if group and path then
+        DB.setValue(DB.createNode(path),key,"string",value)
+        value=""
+    end
+    DB.setValue(node,key,"string",value)
+end

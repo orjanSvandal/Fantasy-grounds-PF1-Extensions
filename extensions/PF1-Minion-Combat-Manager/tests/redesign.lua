@@ -167,6 +167,45 @@ local function choose(kind,slot,full)
     return a
 end
 do
+    local parse,execute=CombatManager2.parseAttackLine,PF1AutoDamage.executeNPCStep
+    local line="bite +8 melee (1d6+3 plus trip)"
+    n.attacks[1].value=line
+    CombatManager2.parseAttackLine=function(actor,text)
+        if text~=line then return parse(actor,text) end
+        local attacks,damage,combos=parse(actor,"dagger")
+        attacks[1].label="bite"
+        damage[1].startpos,damage[1].endpos=15,#line
+        return attacks,damage,combos
+    end
+    PF1AutoDamage.npcVerdictVersion=function() return 1 end
+    for trial=1,3 do
+        miss=trial==2
+        PF1AutoDamage.executeNPCStep=function(_,_,step,_,done)
+            assert(step.trip)
+            done(trial,nil,{hit=trial~=3})
+            done(trial,nil,{hit=true})
+            return trial
+        end
+        start()
+        local picked
+        for i,a in ipairs(selected.plan.actions) do
+            if not a.special and a.attack and a.attack.trip then picked=i; break end
+        end
+        assert(picked)
+        MCMRun.choose(selected.id,picked)
+        assert(#errors==0,table.concat(errors," / "))
+        assert((trial==1 and #t.effects==1 and t.effects[1].label=="Prone") or trial>1 and #t.effects==0)
+        assert(#n.effects==0)
+        t.effects={}
+    end
+    advances,miss=0,nil
+    PF1AutoDamage.npcVerdictVersion=nil
+    CombatManager2.parseAttackLine,PF1AutoDamage.executeNPCStep=parse,execute
+    n.attacks[1].value="dagger"
+    MCMAbilities.clear()
+    MCMUtility.clearHistory()
+end
+do
     local old,oldFX,oldMod,oldRng=DB.setValue,EffectManager.addEffectByTable,ModifierManager,math.random
     local function unsafe() error("Planning attempted a live operation") end
     local oldCheck,oldAttack,oldMove=PF1SkillChecks.execute,PF1AutoDamage.executeNPCStep,PF1MapGeometry.executeMovement

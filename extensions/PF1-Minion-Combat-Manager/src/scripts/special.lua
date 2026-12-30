@@ -66,7 +66,7 @@ end
 
 local function change(s,kind,melee,t)
     local x=copy(s)
-    if kind=="Trip" then x.penalty=(x.penalty or 0)+(melee and 4 or -4)
+    if kind=="Trip" then x.prone=true; x.penalty=(x.penalty or 0)+(melee and 4 or -4)
     elseif kind=="Blind" then x.denied=true
         -- Blinded AC penalty plus the unseen attacker bonus used by effects.lua.
         x.penalty=(x.penalty or 0)+2+((melee and t.blindFight) and 0 or 2)
@@ -155,7 +155,7 @@ function feintDC(t)
     return 10+math.max(base or -100,t.sense or -100)
 end
 
-local function proposals(plan,a,t,feat)
+local function proposals(plan,a,t,feat,follow)
     local n,r=plan.npc,a.attack
     local list={}
     local c=t.applied or t.state.conditions
@@ -163,7 +163,7 @@ local function proposals(plan,a,t,feat)
     local function offer(kind,cost,slot)
         if r.onlySlot and not (cost=="replace" and slot==r.onlySlot or cost=="standard" and not r.full) then return end
         if kind=="Feint" and feat and feat.key~="" and (cost=="standard" or cost=="replace" and #r.steps==1) then return end
-        if slot and r.steps[slot].grant then return end
+        if not follow and slot and r.steps[slot].grant then return end
         if not MCMEconomy.cost(n.state,cost) then return end
         if cost=="move" and (r.full or a.stand or a.movement=="normal" or not n.state.full) then return end
         if cost=="standard" and r.full then return end
@@ -185,7 +185,7 @@ local function proposals(plan,a,t,feat)
             local name=kind=="Blind" and "dirty trick" or kind=="Trip" and "trip" or "grapple"
             local improved=has(n,"improved "..name)
             m.maintain=kind=="Pin" or kind=="Damage" or kind=="Maintain"
-            m.provokes=not plan.rules.noProvoke and not improved and not m.maintain and t.state.react
+            m.provokes=not follow and not plan.rules.noProvoke and not improved and not m.maintain and t.state.react
                 and MCMDanger.available(t.id) and MCMDanger.threats(plan.cache,n,a.destination)[t.id]==true
             local legs=tonumber(traits:match("(%d+)%s+legs")) or (traits:find("quadruped") and 4 or 2)
             m.legs=kind=="Trip" and math.max(0,legs-2)*2 or 0
@@ -207,7 +207,7 @@ local function proposals(plan,a,t,feat)
         if kind=="Feint" then m.chance=MCMStats.maneuverChance(plan.cache,m.bonus,m.dc,plan.bluff.dice,true) end
         list[#list+1]=m
     end
-    if r.profiles[1].type=="melee" and n.bluff and MCMModifiers.skillReady()
+    if not follow and r.profiles[1].type=="melee" and n.bluff and MCMModifiers.skillReady()
         and not t.denied and not c.Blinded and feintModifier(t) and n.feintTarget~=t.id then
         local improved=has(n,"improved feint") and n.state.full and not a.stand and a.movement~="normal"
         if improved then offer("Feint","move") end
@@ -225,9 +225,9 @@ local function proposals(plan,a,t,feat)
     end
     if not n.cmb or plan.rules.replace and n.recordedCMB==nil or not t.cmd or not MCMResolve.available() or traits:find("incorporeal") or traits:find("swarm") then return list end
     local snapshot=MCMEffects.snapshot(plan.cache,n,t,r.profiles[1])
-    if snapshot.conceal>0 or snapshot.immune.all then return list end
+    if not follow and snapshot.conceal>0 or snapshot.immune.all then return list end
     local held=MCMResolve.held(n,t)
-    if held and r.melee and not r.onlySlot then
+    if not follow and held and r.melee and not r.onlySlot then
         local cost=has(n,"greater grapple") and not r.full and n.state.full and "move" or "standard"
         if a.movement=="stationary" then
             offer("Maintain",cost)
@@ -243,6 +243,13 @@ local function proposals(plan,a,t,feat)
     end
     local trip=not snapshot.immune.trip and not c.Prone and not traits:find("cannot be tripped") and not traits:find("immune to trip")
         and not traits:find("legless") and not traits:find("ooze") and sizeOK
+    if follow then
+        if trip and not c.Flying and not traits:find("cannot be knocked prone") then
+            offer("Trip","free",follow)
+            if list[1] then list[1].backfire=false end
+        end
+        return list
+    end
     local blind=not snapshot.immune.blinded and not snapshot.immune.blind and not c.Blinded and not traits:find("blindsight") and not traits:find("sightless")
         and not traits:find("immune to blind")
     local grab=not snapshot.immune.grapple and not snapshot.immune.grappled and t.caster and not c.Pinned and not c.Grappled and not t.state.bound and not n.state.bound and not traits:find("freedom of movement")
@@ -356,6 +363,14 @@ local function branch(plan,a,t,m,feat)
     b.control=(b.control or 0)+alive*denial
     b.futureValue=alive*math.min(math.max(0,room-math.max(0,extra)),follow)
     return b
+end
+
+-- Printed "plus trip" uses the same size, immunity, CMD and feat facts
+-- as voluntary Trip, but never spends a slot, provokes or trips the attacker.
+function onHitTrip(n,r,i,t,pos,feat,cache)
+    if not r.steps[i].trip or not n.track or not t.body or not n.state or not t.state then return end
+    local plan={npc=n,rules=MCMEconomy.options(),cache=cache or {},self=n}
+    return proposals(plan,{attack=r,scenarios={[i]=pos}},t,feat,i)[1]
 end
 
 function generate(plan,a,t,feat)

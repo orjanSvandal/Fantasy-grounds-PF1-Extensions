@@ -75,9 +75,9 @@ function routines(t)
 end
 
 -- A single opportunity attack never inherits the whole full-attack routine.
-function profile(plan,t,link,defender)
+function profile(plan,t,link,defender,charging)
     defender=defender or plan.self
-    local key=t.id.."/"..defender.id.."/"..(link or "")
+    local key=t.id.."/"..defender.id.."/"..(link or "")..(charging and "/charge" or "")
     plan.threats=plan.threats or {}
     if plan.threats[key] then return plan.threats[key] end
     local ctx={opportunity=true}
@@ -89,7 +89,7 @@ function profile(plan,t,link,defender)
             for i,p in ipairs(ref.profiles) do
                 if p.type=="melee" then
                     local one={key=ref.key.."/"..i,line=ref.line,steps={ref.steps[i]},profiles={p}}
-                    local ok,out=pcall(MCMStats.evaluate,ctx,t,one,defender,{},false)
+                    local ok,out=pcall(MCMStats.evaluate,ctx,t,one,defender,{penalty=charging and 2 or 0},false)
                     if ok and not out.unknown then
                         if not best or out.expected>best.expected then best=out end
                         if exact then match=out; break end
@@ -131,7 +131,8 @@ function prepare(plan,a,row)
             if not old or (risk.link or "")~="" and (old.link or "")=="" then a.provocations[risk.id]=risk end
         end
     end
-    local checks,fast,cost=MCMAcrobatics.requirements(plan,row,route)
+    local checks,fast,cost
+    if row.kind~="charge" then checks,fast,cost=MCMAcrobatics.requirements(plan,row,route) end
     a.checks,a.fast,a.cost=checks,fast,cost or row.cost
     a.safe=not a.partnerExposure and not next(a.provocations)
     for _,c in ipairs(checks or {}) do a.provocations[c.id].chance=c.chance end
@@ -144,7 +145,7 @@ function estimate(plan,a)
         if not usable(t) then return end
         local node=DB.findNode(t.id)
         local remaining=DB.getValue(node,"aoomax",1)-DB.getValue(node,"aoo",0)
-        local hit=profile(plan,t,link)
+        local hit=profile(plan,t,link,nil,a.movement=="charge")
         a.fallback=a.fallback or hit.fallback
         if (used[t.id] or 0)>=remaining then
             -- A successful skill check can leave the last reaction available

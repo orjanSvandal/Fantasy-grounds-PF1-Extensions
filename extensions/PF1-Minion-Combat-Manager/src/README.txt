@@ -1,6 +1,6 @@
-PF1 Minion Combat Manager 0.6.2
-Host test build for PFRPG. Enable Map & Geometry Manager 0.10.4, Auto Damage
-1.8.4 and Trigger & Reaction Manager 0.1.17. Add Skill Checks 1.6.3 for
+PF1 Minion Combat Manager 0.7.0
+Host test build for PFRPG. Enable Map & Geometry Manager 0.11.0, Auto Damage
+1.8.11 and Trigger & Reaction Manager 0.1.18. Add Skill Checks 1.6.3 for
 Acrobatics and Feint. Use Auto Damage Always for unattended turns. Open a square-grid
 map and refresh Geometry manually after door or toggleable wall changes.
 Power Words 2.3.0 is optional. Select a template directly in Minion Control.
@@ -53,3 +53,10 @@ Use Manual mode for hand-adjusted turns. Feint and Acrobatics need the
 optional Skill Checks 1.6.3 roll scope. The Haste marker indicates one
 additional copy of the first printed attack on eligible full routines.
 Check unlabeled pre-buffed stat blocks before automating them.
+
+Host CT double-click with one selected enemy opens applicable attack choices.
+Ctrl + double-click reviews remembered choices. Vital Strike requires an Attack
+action. Manual drags stay native. Use Auto Damage 1.8.11 for resolved hit
+history. Enable Geo automatic range for Point-Blank Shot. Do not duplicate
+Rend or plus Trip with custom triggers. Charge and Pounce require Geo.
+Review partially restored rounds manually after Rewind.

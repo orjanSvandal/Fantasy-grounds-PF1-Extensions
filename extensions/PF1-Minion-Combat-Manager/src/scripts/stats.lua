@@ -55,10 +55,12 @@ function maneuverChance(cache,bonus,dc,terms,skill)
     return chance,severe
 end
 
-local function damage(cache,step,crit,extra,t,power)
+local function damage(cache,step,crit,extra,t,power,tier,rider)
     local base=step.damage.clauses[1]
     local clauses={}
     for _,c in ipairs(step.damage.clauses) do clauses[#clauses+1]=c end
+    if tier then clauses[#clauses+1]=MCMAbilities.clause(base,tier) end
+    if rider then clauses[#clauses+1]=MCMAbilities.clause(base,nil,rider) end
     for _,c in ipairs(t.extra) do
         if (not c.critical or crit) and not (c.precision and t.noPrecision) then
             local multiply=not c.critical and not c.precision and #(c.dice or {})==0
@@ -127,7 +129,7 @@ local function add(dist,d,p)
     for x,q in pairs(d) do dist[x]=(dist[x] or 0)+p*q end
 end
 
-local function component(ctx,n,ref,t,i,s,bonus,fx,offense)
+local function component(ctx,n,ref,t,i,s,bonus,fx,offense,tier,rider,gap)
     local step=ref.steps[i]
     local a=step.attack
     local flat=s.denied or fx.denied
@@ -139,15 +141,15 @@ local function component(ctx,n,ref,t,i,s,bonus,fx,offense)
     if not ac or not modifier or not (step.damage and step.damage.clauses and step.damage.clauses[1]) then return end
     ac=ac+(touch and fx.touchAC or flat and fx.flatAC or fx.ac)
     local flank=s.flank and not fx.noFlank and not t.noFlank and ref.profiles[i].type=="melee"
-    local amount=offense.damage.modifier
-    local adjust=fx.atk+offense.attack.modifier+(flank and 2 or 0)+(s.penalty or 0)-math.max(s.cover or 0,fx.cover)+(s.charge and 2 or 0)
+    local amount=(tier and n.abilities.devastating or 0)+offense.damage.modifier+(not n.printedPBSDamage and s.damageBonus or 0)+(gap or 0)
+    local adjust=fx.atk+(not n.printedPBSAttack and s.attackBonus or 0)+offense.attack.modifier+(flank and 2 or 0)+(s.penalty or 0)-math.max(s.cover or 0,fx.cover)+(s.charge and 2 or 0)
     -- Share clean component distributions across identical defenses.
     -- Always evaluate target-specific facts first. Keep complex defense,
     -- extra damage and attack dice under their own target identity.
     local shared=not fx.dr and not next(fx.immune) and not next(fx.resist)
         and not next(fx.extra) and not (fx.reductions and next(fx.reductions))
         and not next(fx.attackDice)
-    local damageKey=table.concat({n.id or "",ref.key,shared and "" or t.id,i,amount,bonus and 1 or 0},"/")
+    local damageKey=table.concat({n.id or "",ref.key,shared and "" or t.id,i,amount,bonus and 1 or 0,tier or 0,rider and rider.name or ""},"/")
     local key=table.concat({damageKey,ac,adjust,fx.conceal,fx.crit or 20,fx.cc,fx.keen and 1 or 0,fx.noCrit and 1 or 0},"/")
     if ctx.parts[key] then return ctx.parts[key] end
     local terms={}
@@ -172,8 +174,8 @@ local function component(ctx,n,ref,t,i,s,bonus,fx,offense)
     ctx.damage=ctx.damage or {}
     local cached=ctx.damage[damageKey]
     if not cached then
-        cached={damage(ctx.dice,step,false,bonus,fx,amount),
-            damage(ctx.dice,step,true,bonus,fx,amount)}
+        cached={damage(ctx.dice,step,false,bonus,fx,amount,tier,rider),
+            damage(ctx.dice,step,true,bonus,fx,amount,tier,rider)}
         if not cached[1] or not cached[2] then return end
         ctx.damage[damageKey]=cached
     end
@@ -191,6 +193,8 @@ function evaluate(ctx,n,ref,t,scenarios,without,feat)
     ctx.dice,ctx.parts=ctx.dice or {},ctx.parts or {}
     local cap=t.hp and t.hp+1 or math.huge
     local out={components={},distribution={[0]=1},expected=0,partial=ref.uncertainHaste or t.partial or not t.hp or (n.effects or "")~=""}
+    local states
+    if n.track and (ref.trip or n.abilities.rend or n.abilities.tw or ref.full and n.abilities.gap) then states={{state=MCMAbilities.initial(n,t.id),dist={[0]=1}}} end
     for i=1,#ref.steps do
         local s=scenarios[i] or scenarios
         local c,bonus,ambiguous
@@ -203,16 +207,71 @@ function evaluate(ctx,n,ref,t,scenarios,without,feat)
             ambiguous=result.mechanics.sneakAttack.status=="ambiguous"
             if #result.missing>0 or #result.warnings>0 then out.partial=true end
             if ambiguous then out.partial=true; out.ambiguous=true end
-            c=component(ctx,n,ref,t,i,s,bonus,fx,result)
+            local tier=feat and feat.vital
+            if not states then
+                c=component(ctx,n,ref,t,i,s,bonus,fx,result,tier)
+            else
+                -- Split miss mass before convolution. A successful hit reduced
+                -- to zero damage still advances hit-dependent abilities.
+                local nextStates={}
+                local function merge(h,d)
+                    local k=MCMAbilities.stateKey(h)
+                    local row=nextStates[k] or {state=h,dist={}}
+                    add(row.dist,d,1)
+                    nextStates[k]=row
+                end
+                c={damage={},mean=0,hit=0,critical=0,adjust=0,sneak=not not bonus}
+                for _,row in pairs(states) do
+                    local h,rider,gap=MCMAbilities.transition(n,ref,i,row.state,true)
+                    local pos=s
+                    if h.prone and not s.prone then
+                        pos={}
+                        for k,v in pairs(s) do pos[k]=v end
+                        pos.penalty=(s.penalty or 0)+(ref.profiles[i].type=="melee" and 4 or -4)
+                    end
+                    local part=component(ctx,n,ref,t,i,pos,bonus,fx,result,tier,rider,gap)
+                    if not part then out.unknown=true; out.partial=true; return out end
+                    local weight=0
+                    for _,q in pairs(row.dist) do weight=weight+q end
+                    c.hit,c.critical=c.hit+weight*part.hit,c.critical+weight*part.critical
+                    c.adjust=c.adjust+weight*part.adjust
+                    c.mean=c.mean+weight*part.mean
+                    add(c.damage,part.damage,weight)
+                    local hit={}
+                    add(hit,part.damage,1)
+                    hit[0]=math.max(0,hit[0]-(1-part.hit))
+                    local landed=combine(row.dist,hit,cap)
+                    local trip=not s.prone and not h.prone and ref.trip and MCMSpecial.onHitTrip(n,ref,i,t,s,feat,ctx)
+                    if trip and i<#ref.steps then
+                        local success,failure={},{}
+                        add(success,landed,trip.chance)
+                        add(failure,landed,1-trip.chance)
+                        merge(h,failure)
+                        local down={}
+                        for k,v in pairs(h) do down[k]=v end
+                        down.prone=true
+                        merge(down,success)
+                    else merge(h,landed) end
+                    local miss={}
+                    add(miss,row.dist,1-part.hit)
+                    merge(MCMAbilities.transition(n,ref,i,row.state,false),miss)
+                end
+                states=nextStates
+                c.perHit=c.hit>0 and c.mean/c.hit or 0
+            end
         end
         if not c then out.unknown=true; out.partial=true; return out end
         out.components[i]=c
         out.sneak=out.sneak or not not bonus
         out.expected=out.expected+c.mean
-        if not s.skip then
+        if not states and not s.skip then
             if i==1 and cap==math.huge then out.distribution=c.damage
             else out.distribution=combine(out.distribution,c.damage,cap) end
         end
+    end
+    if states then
+        out.distribution={}
+        for _,row in pairs(states) do add(out.distribution,row.dist,1) end
     end
     out.effective=mean(out.distribution)
     out.kill=t.hp and (out.distribution[cap] or 0)
@@ -226,7 +285,7 @@ function compare(ctx,n,ref,t,scenarios,feat)
     for i,p in ipairs(ref.profiles) do
         local s=scenarios[i] or scenarios
         parts[#parts+1]=s.skip and "paid" or table.concat({s.denied and 1 or 0,s.touch and 1 or 0,s.flank and 1 or 0,
-            s.charge and 1 or 0,s.cover or 0,s.penalty or 0,
+            s.prone and 1 or 0,s.charge and 1 or 0,s.attackBonus or 0,s.damageBonus or 0,s.cover or 0,s.penalty or 0,
             p.type=="ranged" and s.distance and s.distance<=30 and 1 or 0},",")
     end
     local key=table.concat(parts,"/")

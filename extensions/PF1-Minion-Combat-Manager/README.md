@@ -1,16 +1,24 @@
 # PF1 Minion Combat Manager
 
-Current version: 0.6.2
+Current version: 0.7.0
 
 Host automation for hostile PFRPG NPCs. This is a test build. Back up the campaign and run the [live checks](TESTING.md) before using it in play.
 
 ## Getting started
 
-Copy the compressed extensions from `dist/` to the Fantasy Grounds data folder under `extensions/`. Remove older copies. Enable PF1 Minion Combat Manager, Map & Geometry Manager 0.10.4, Auto Damage 1.8.4 and Trigger & Reaction Manager 0.1.17. Enable Skill Checks 1.6.3 for Acrobatics and Feint. See [dependencies and integration contracts](DEPENDENCIES.md).
+Copy the compressed extensions from `dist/` to the Fantasy Grounds data folder under `extensions/`. Remove older copies. Enable PF1 Minion Combat Manager, Map & Geometry Manager 0.11.0, Auto Damage 1.8.11 and Trigger & Reaction Manager 0.1.18. Enable Skill Checks 1.6.3 for Acrobatics and Feint. See [dependencies and integration contracts](DEPENDENCIES.md).
 
 Set Auto Damage on Hit to **Always** for unattended turns. **Ask** waits for decisions. **Off** disables automation. Open the square-grid map on the host, use feet and check geometry with `/mgstatus`. Refresh with `/mgrefresh` after door or toggleable wall edits. Use Trigger & Reaction Manager to configure actual reactions.
 
 Choose Manual, Semi-automatic or Fully automatic when a hostile NPC first becomes active. **Remember** saves its mode. Otherwise the choice applies once. The group checkbox applies mode, persistence and an explicitly selected template to identical hostile CT entries currently present. Matching uses the original source record, falling back to a name without instance numbering. Each caster warning is acknowledged separately. Use **M** to edit or reset control. Editing the active NPC this way stops its automation.
+
+## NPC combat abilities
+
+See the [ability report and rules index](Combat-Minion-Ability-Expansion-Report.md). Use Auto Damage 1.8.11 for hit receipts, Geo 0.11.0 or 0.12.0 for PFRPG and TRM 0.1.18. Enable automatic range penalties for the NPC faction for live Point-Blank Shot. Use a verified square grid and terrain data for charges.
+
+On the host, select one opposing CT target and double-click the active hostile NPC's CT attack entry. A supported optional choice opens a compact dialog with expected damage and a suggested alternative. Hover for first-attack details. Choose Vital Strike only when spending an Attack action. Close or Cancel to roll nothing. Remember saves the selected combination separately for single or full attacks. Share applies the preference to the NPC identity. Hold Ctrl while double-clicking to review. Vital Strike always needs an explicit choice. Automatic riders alone need no prompt. Manual rolls retain GM modifiers. This path never advances initiative. Drags, sheet buttons, reactive attacks and ambiguous targets retain native behavior and do not feed Minion history.
+
+For semi-automatic or automatic turns, Move and attack permits Charge. A charge requires a legal Geo approach and an available native effect manager. Check the AC penalty, route exposure, and the chosen routine. Pounce uses a printed melee full attack. Follow-ups such as Rend are part of linked damage. Do not configure duplicate on-hit triggers or manually embed the same extra damage. Session-local hit history is invalidated by a committed Rewind. Play partially restored rounds manually.
 
 ## Selecting tactics
 
@@ -67,7 +75,7 @@ Use Auto Damage 1.8.7 or later for per-roll PA and DA chat totals, including PA 
 
 The host queries CoreRPG effects with expiration disabled, passing the other actor and native attack filters. It combines ATK, DMG, AC, confirmation, typed bonuses, common conditions, concealment, immunities and simple DR or resistance with the printed attack. Queries and probability distributions are cached only for this plan. Live components get fresh eligibility checks. An unrelated DMG bonus no longer disables Sneak Attack.
 
-Cover reduces hit probability. For each category enabled for this attacker, Geo 0.10.4 owns native application. Native partial or ordinary cover subtracts 2 or 4 from attack. The defender only adds any excess effect cover beyond the roll tag. When automatic cover is disabled, Minion supplies the missing penalty. Flanking, range penalties and firearm Touch AC each follow their own Geo option. Minion supplies only disabled categories on the freshly parsed step. Firearm Touch AC preserves Deadly Aim eligibility.
+Cover reduces hit probability. For each category enabled for this attacker, Geo 0.11.0 owns native application. Native partial or ordinary cover subtracts 2 or 4 from attack. The defender only adds any excess effect cover beyond the roll tag. When automatic cover is disabled, Minion supplies the missing penalty. Flanking, range penalties and firearm Touch AC each follow their own Geo option. Minion supplies only disabled categories on the freshly parsed step. Firearm Touch AC preserves Deadly Aim eligibility.
 
 **GM modifiers.** Prepare keys or stack entries for your own rolls as usual. Minion ignores these for its automated checks, combat maneuvers, attacks and linked damage. GM reactions use normal modifiers. Choose Manual to modify the NPC’s turn by hand. Avoid third-party hooks that read the stack outside native modifier handling.
 
@@ -78,7 +86,7 @@ Cover reduces hit probability. For each category enabled for this attacker, Geo 
 ## Known limitations
 
 * No live FGU verification yet. Host-only PFRPG. Use a fresh turn with no prior manual actions. The providers cannot account for unrelated manual actions, ammunition, reloads, head switching, every special weapon rule or all movement already spent.
-* Charge remains manual. No automated mounted combat, spells, new monster abilities, multi-target allocation, or campaign lethality adjustments.
+* Mounted combat, spells, unlisted monster abilities, multi-target allocation and campaign lethality adjustments remain manual.
 * Native conditions that depend on position see the live token during planning. Geometry handles hypothetical cover and flanking. Exotic bypass combinations, global effect changes while the picker is open, unusual critical dice, unlabeled off-hand attacks and custom immunity exceptions may need manual review. Use Reset after such changes. Handedness uses explicit labels, native Strength multipliers and common weapon classifications. Auto Damage checks touch exclusions per slot. Only the common mixed bonus persists for independent attacks outside the routine.
 * Estimates model supported native numbers. Conditional effects, hidden modifiers, defense substitutions, unusual damage types, precision already folded into unlabelled base dice, immunity exceptions and changes during roll reactions can alter outcomes. Verify ambiguous NPCs manually. Flanks use Geometry partner reach and supported ability checks. Range penalties are applied to fresh steps. Geo handles enabled automatic modifiers. Check independent third-party adjustments.
 * Land movement assumes ordinary terrain when Geometry has no terrain data. Acrobatics excludes known difficult or unavailable terrain, observed movement restrictions and enemy-occupied spaces. Explicitly check armor, load, special terrain and conditions that the stat block omits. A missing skill, provider or verifiable AoO registration excludes that conditional option. Missing CMD gives a conservative 0% estimate. The provider still decides a selected check.

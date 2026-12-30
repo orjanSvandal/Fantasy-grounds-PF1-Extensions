@@ -10,6 +10,7 @@ local function blocked()
     return next(offers) or committing or restoring()
 end
 
+function suspended() return not not blocked() end
 function traceAcro() return debugging or acroDebug end
 
 function acro(e,event,detail)
@@ -89,6 +90,7 @@ local function started(node,skipped)
         return
     end
     seen=node
+    MCMAbilities.startTurn()
     MCMRun.cancel("New turn")
     MCMUI.closeConfig()
     if not MCMActor.hostile(node) then return MCMRun.resetSkips() end
@@ -104,6 +106,7 @@ local function invalidate(reason)
     MCMUI.closeConfig()
     MCMRun.resetSkips()
     MCMUtility.clearHistory()
+    MCMManual.discard()
     seen,detached,destination,once,temporary=nil,nil,nil,{},{}
 end
 
@@ -132,6 +135,7 @@ local function lifecycle(stage,info)
         local safe,reason=MCMRun.rewindStatus()
         if not safe then error("Minion action still pending: "..reason) end
         committing=info.id
+        MCMAbilities.clear()
         invalidate("Rewind commit")
     elseif stage=="completed" or stage=="failed" then
         offers[info.id]=nil
@@ -191,6 +195,7 @@ function onTabletopInit()
         protect(function() started(node,skipped) end)
     end)
     CombatManager.setCustomTurnEnd(function(node)
+        MCMManual.discard()
         if node==seen then destination=nil; seen=nil; MCMRun.cancel("Turn ended"); MCMUI.closeConfig() end
     end)
     CombatManager.addAllCombatantFieldChangeHandler("active","onUpdate",function()
@@ -204,13 +209,15 @@ function onTabletopInit()
         end)
     end)
     CombatManager.setCustomPreDeleteCombatantHandler(function(node)
+        MCMManual.removed(DB.getPath(node))
+        MCMAbilities.forget(DB.getPath(node))
         MCMRun.removed(DB.getPath(node))
         temporary[DB.getPath(node)]=nil
         once[DB.getPath(node)]=nil
         if seen==node then seen=nil; MCMRun.cancel("Actor removed"); MCMUI.closeConfig() end
     end)
     Comm.registerSlashHandler("mcm",function(_,value)
-        if value=="stop" then destination=nil; MCMRun.cancel("GM stop")
+        if value=="stop" then MCMManual.discard(); destination=nil; MCMRun.cancel("GM stop")
         elseif value=="fresh" then protect(freshTurn)
         elseif value=="debug on" or value=="debug off" then debugging=value=="debug on"; tell(value)
         elseif value=="acro on" or value=="acro off" then acroDebug=value=="acro on"; tell(value)
@@ -222,6 +229,7 @@ function onTabletopClose()
     if Session.IsHost then
         if subscription then subscription.unsubscribeLifecycle(lifecycle); subscription=nil end
         offers,committing={},nil
+        MCMAbilities.clear()
         invalidate("Tabletop closed")
         MCMRun.endRewindHold()
         if PF1TR and PF1TR.api then PF1TR.api.subscribe("mcm",nil) end
