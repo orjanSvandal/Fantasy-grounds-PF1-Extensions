@@ -55,14 +55,14 @@ function maneuverChance(cache,bonus,dc,terms,skill)
     return chance,severe
 end
 
-local function damage(cache,step,crit,extra,t,power,tier,rider)
+local function damage(cache,step,crit,extra,t,power,tier,rider,repeatWeapon)
     local base=step.damage.clauses[1]
     local clauses={}
     for _,c in ipairs(step.damage.clauses) do clauses[#clauses+1]=c end
     if tier then clauses[#clauses+1]=MCMAbilities.clause(base,tier) end
     if rider then clauses[#clauses+1]=MCMAbilities.clause(base,nil,rider) end
     for _,c in ipairs(t.extra) do
-        if (not c.critical or crit) and not (c.precision and t.noPrecision) then
+        if (not c.critical or crit) and not (c.precision and (t.noPrecision or repeatWeapon)) then
             local multiply=not c.critical and not c.precision and #(c.dice or {})==0
             clauses[#clauses+1]={modifier=c.modifier,dice=c.dice,dmgtype=c.dmgtype,
                 mult=multiply and (base.mult or 2) or 1}
@@ -149,7 +149,7 @@ local function component(ctx,n,ref,t,i,s,bonus,fx,offense,tier,rider,gap)
     local shared=not fx.dr and not next(fx.immune) and not next(fx.resist)
         and not next(fx.extra) and not (fx.reductions and next(fx.reductions))
         and not next(fx.attackDice)
-    local damageKey=table.concat({n.id or "",ref.key,shared and "" or t.id,i,amount,bonus and 1 or 0,tier or 0,rider and rider.name or ""},"/")
+    local damageKey=table.concat({n.id or "",ref.key,shared and "" or t.id,i,ref.manyshot==i and "bow" or "",gap or 0,amount,bonus and 1 or 0,tier or 0,rider and rider.name or ""},"/")
     local key=table.concat({damageKey,ac,adjust,fx.conceal,fx.crit or 20,fx.cc,fx.keen and 1 or 0,fx.noCrit and 1 or 0},"/")
     if ctx.parts[key] then return ctx.parts[key] end
     local terms={}
@@ -177,6 +177,22 @@ local function component(ctx,n,ref,t,i,s,bonus,fx,offense,tier,rider,gap)
         cached={damage(ctx.dice,step,false,bonus,fx,amount,tier,rider),
             damage(ctx.dice,step,true,bonus,fx,amount,tier,rider)}
         if not cached[1] or not cached[2] then return end
+        if ref.manyshot==i then
+            -- The final link repeats the clean weapon. Condition both
+            -- damage distributions on ONE hit, then mix in the miss mass.
+            ctx.arrows=ctx.arrows or {}
+            local arrow=ctx.arrows[step]
+            if not arrow then
+                local links=MCMAbilities.arrow(step)
+                local apps=assert(PF1AutoDamageMechanics.damageApplications({
+                    damage=step.damage,extraDamage=links,offense=step.offense}))
+                arrow=apps[#apps]
+                ctx.arrows[step]=arrow
+            end
+            local second=damage(ctx.dice,arrow,false,nil,fx,amount-(gap or 0),nil,nil,true)
+            if not second then return end
+            for j=1,2 do cached[j]=combine(cached[j],second,math.huge) end
+        end
         ctx.damage[damageKey]=cached
     end
     local normal,critical=cached[1],cached[2]

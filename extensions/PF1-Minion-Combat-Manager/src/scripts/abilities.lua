@@ -20,6 +20,10 @@ end)
 register("devastating","damage",function(n,f,text,r)
     if r.vital and f["devastating strike"] and n.bab>=9 then return 2*r.vital end
 end)
+-- The printed feat is authoritative, including class-granted bonus feats.
+register("manyshot","first bow attack of a full attack",function(n,f)
+    return f.manyshot==true
+end)
 register("gap","full attack",function(n,f)
     return f["hammer the gap"] and (n.bab or 0)>=6
 end)
@@ -160,6 +164,40 @@ function clause(base,tier,rider)
     return c
 end
 
+-- Mark the original slot before Haste copies or maneuver substitutions.
+-- Never transfer the arrow after a miss or a replaced slot.
+function bowSlot(n,r)
+    if not (r.full and n.abilities and n.abilities.manyshot) then return end
+    for i,p in ipairs(r.profiles) do
+        local name=(p.name or ""):gsub("^composite ","")
+        if p.type=="ranged" and (name=="longbow" or name=="shortbow" or name=="bow") then
+            local step=r.steps[i]
+            local a=step.attack
+            if step.grant or a.opportunity or a.bOpportunity or a.cm or a.spell or a.charge or a.manyshot then return end
+            local text=(r.line or ""):lower()
+            if text:find("%sor%s") then
+                local d=step.damage or {}
+                text=((a.label or "").." "..text:sub(d.startpos or 1,d.endpos or 0)):lower()
+            end
+            if text:find("%f[%a]manyshot%f[%A]") or text:find("%f[%d]2%s+arrows?%f[%A]") or text:find("two arrows") then return end
+            for _,link in ipairs(step.extraDamage or {}) do
+                if not link.damage and not link.critical and link.application~="combined" and not link.weaponDamage then return end
+            end
+            if step.damage and step.damage.clauses and step.damage.clauses[1] then return i end
+            return
+        end
+    end
+end
+
+function arrow(step,clean)
+    local api=PF1AutoDamageMechanics
+    assert(api and api.extraDamageVersion==1 and api.damageApplications,"Manyshot requires Auto Damage 1.9.0")
+    local links={}
+    for i,v in ipairs(step.extraDamage or {}) do links[i]=v end
+    links[#links+1]={application="separate",critical=false,weaponDamage=clean}
+    return links
+end
+
 function prepare(n,target,r,i,choice)
     local step=r.steps[i]
     local clauses=step.damage and step.damage.clauses
@@ -168,6 +206,11 @@ function prepare(n,target,r,i,choice)
         assert(tier==vital(n,r),"Vital Strike eligibility changed")
         clauses[#clauses+1]=clause(clauses[1],tier)
         clauses[1].modifier=(clauses[1].modifier or 0)+(n.abilities.devastating or 0)
+    end
+    if i==r.manyshot then
+        assert(not tier and r.full and not step.grant,"Invalid Manyshot slot")
+        -- Snapshot before hit-only riders. Auto Damage removes precision.
+        step.extraDamage=arrow(step,n.track and PF1AutoDamageRecords.copy(step.damage) or nil)
     end
     if not n.track then return end
     assert(clauses and clauses[1],"Missing damage for hit-dependent ability")

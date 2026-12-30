@@ -133,6 +133,7 @@ function routine(n,a)
     for _,ref in ipairs(a.attack.rake and n.rakes or a.attack.onlySlot and n.substitutions or n.attacks) do
         if ref.key==a.attack.key and ref.line==a.attack.line and ref.full==a.attack.full and
             (ref.originalCount or #ref.steps)==(a.attack.originalCount or #a.attack.steps) then
+            assert(ref.manyshot==a.attack.manyshot,"Manyshot eligibility changed")
             for i=1,ref.originalCount or #ref.steps do
                 assert(ref.steps[i].scale==a.attack.steps[i].scale,"Native CT weapon role changed")
             end
@@ -210,7 +211,7 @@ local function materialize(plan,r)
     local signature=table.concat(key,"/")
     if plan.seen[signature] then return end
     if not MCMDanger.prepare(plan,a,r) then return end
-    if not ref and r.future and plan.template.horizon==2 then
+    if not ref and r.future and not meta.attack.positionOnly and plan.template.horizon==2 then
         local nextS=details(n,meta.attack,t,r.future.destination,plan.partners,plan.cache)
         if nextS then
             local nextOut=MCMStats.compare(plan.cache,n,meta.attack,t,nextS)
@@ -263,7 +264,8 @@ end
 local function price(plan,a)
     local ref,n=a.attack,plan.npc
     if not ref then
-        if a.kind=="approach" and plan.canHit[a.target] and (not a.meleeGoal or plan.meleeCosts[a.target]) then return end
+        -- An approach to a square we already occupy cannot improve reach.
+        if a.kind=="approach" and a.meleeGoal and plan.inReach[a.target] then return end
         return admit(plan,a)
     end
     if not MCMEconomy.legal(n.state,a) then return end
@@ -453,6 +455,29 @@ function generate(n,e,template)
             end
         end
         plan.report=assert(PF1MapGeometry.tacticalSearch(n.id,options))
+        -- A bounded search can stop at an unreachable first target. Retry
+        -- only unvisited ordinary approach goals, never an exhausted tree.
+        local report=plan.report
+        if report.freshness=="valid" and (report.reason=="lookahead limit" or report.reason=="search limit") then
+            local pending={}
+            for i=#report.objectives+1,#plan.objectives do
+                local o=plan.objectives[i]
+                if o.goal=="approach" and o.threatPolicy=="normal" and o.target~=plan.objectives[#report.objectives].target then
+                    pending[#pending+1]=o
+                end
+            end
+            if #pending>0 then
+                local rest=clone(options)
+                rest.objectives=pending
+                local other=assert(PF1MapGeometry.tacticalSearch(n.id,rest))
+                if PF1MapGeometry.isCurrent(report) and #other.results>0 then
+                    -- Neither the search context nor its result array belongs to us.
+                    plan.report=clone(report)
+                    plan.report.results=clone(report.results)
+                    for _,row in ipairs(other.results) do table.insert(plan.report.results,row) end
+                end
+            end
+        end
     end
     fill(plan,total)
     return plan

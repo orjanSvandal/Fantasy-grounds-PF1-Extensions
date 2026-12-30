@@ -39,7 +39,7 @@ function state(a,spent)
     return {conditions=c,standard=standard,move=move,full=standard and move and not one,
         swift=available and not spent.swift and not c.Nauseated,free=available and not c.Nauseated,
         speed=speed,remaining=math.max(0,speed-(spent.distance or 0)),
-        walk=mobile and move,step=available and mobile and not spent.walk and speed>5,
+        walk=mobile and (move or standard),step=available and mobile and not spent.walk and speed>5,
         stand=move and c.Prone and not bound,one=one,prone=c.Prone,bound=bound,blocked=blocked,
         charge=mobile and standard and not spent.walk and not spent.move and (one or move) and not c.Entangled and not c.Fatigued and not c.Exhausted and not c.Blinded,
         chargeBudget=one and speed or speed*2,
@@ -106,8 +106,9 @@ function spend(ledger,kind,distance)
     if kind=="charge" then
         ledger.walk,ledger.distance,ledger.charging=true,distance,true
     elseif kind=="normal" or kind=="double" then
+        local usedMove=ledger.move
         ledger.move,ledger.walk,ledger.distance=true,true,distance
-        if kind=="double" then ledger.standard=true end
+        if kind=="double" or usedMove then ledger.standard=true end
     elseif kind=="step" then ledger.step=true
     elseif kind=="full" then ledger.full,ledger.standard,ledger.move=true,true,true
     elseif kind~="free" and kind~="replace" then ledger[kind]=true end

@@ -241,18 +241,23 @@ end
 
 local function entries(npc,node)
     npc.substitutions={}
-    local rows=DB.getChildList(node,"attacks")
+    local rows={}
+    for i,row in ipairs(DB.getChildList(node,"attacks")) do rows[i]=row end
     table.sort(rows,function(a,b) return DB.getPath(a)<DB.getPath(b) end)
+    local single,fullLine=field(node,"atk"),field(node,"fullatk")
     for i,row in ipairs(rows) do
         local line=DB.getValue(row,"value","")
-        local full=i==2 or (i==1 and field(node,"atk")=="" and field(node,"fullatk")~="")
-        if i<=2 and line~="" then
+        -- Native CT rows can be edited/reordered or recreated on restore.
+        -- Match a distinctive printed line before using the legacy ordinal.
+        local full=i==2 or (i==1 and single=="" and fullLine~="")
+        if single~=fullLine and (line==single or line==fullLine) then full=line==fullLine end
+        if line~="" and (i<=2 or line==single or line==fullLine) then
             for k,choice in ipairs(PF1AutoDamageRecords.npcChoices(npc.native,line)) do
                 local key=DB.getPath(row).."/"..k
                 local ref,why=MCMWeapons.routine(npc,choice,line,key)
                 npc.entries[#npc.entries+1]={line=line,key=key,problem=why}
                 if ref and (full or #choice.steps==1) then
-                    ref.full=full
+                    ref.full,ref.row,ref.combo=full,DB.getPath(row),k
                     MCMWeapons.sequence(npc,ref)
                     if ref.hasMelee then npc.melee=true end
                     if not ref.melee then npc.ranged=true end

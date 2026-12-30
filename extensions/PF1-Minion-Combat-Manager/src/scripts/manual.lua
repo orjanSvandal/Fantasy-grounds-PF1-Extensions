@@ -1,7 +1,16 @@
--- Host CT double-clicks only. No initiative, target list or modifier ownership.
+-- One host entry point for native CT and sheet attack lines. Leave
+-- initiative, the target list and the manual modifier stack untouched.
+local dragRequest,previousDrop,dropWrapper
+local serial=0
+local function reaction()
+    return (ModifierManager and ModifierManager.getRawKey and ModifierManager.getRawKey("ATT_OPP"))
+        or (Input and Input.isShiftPressed and Input.isShiftPressed())
+        or (PF1TR and PF1TR.api and PF1TR.api.pending and next(PF1TR.api.pending() or {}))
+end
 local current
 function busy() return current and current.running end
 function discard()
+    dragRequest=nil
     local job=current
     current=nil
     if job and job.cancelCheck then job.cancelCheck() end
@@ -38,15 +47,16 @@ local function dispatch(job,index)
     if index>#a.attack.steps then return discard() end
     local n=MCMActor.read(a.actor)
     assert(not MCMTurn.suspended() and CombatManager.getActiveCT()==job.node,"Turn changed")
-    if index>1 and not MCMActor.opponent(a.target,n.map) then return discard() end
-    assert(targets(n)==a.target,"Target changed")
+    local opponent=MCMActor.opponent(a.target,n.map)
+    if index>1 and not opponent then return discard() end
+    assert(opponent and (job.explicit or targets(n)==a.target),"Target changed")
+    if index==1 then assert(not reaction(),"Reaction or opportunity attack pending") end
     assert(n.x==a.destination.x and n.y==a.destination.y,"Position changed")
     assert(not n.missingVerdict,"NPC verdict API unavailable")
     local r=MCMPlan.routine(n,a)
     if index==a.attack.haste and r.haste~=index then return discard() end
     assert(MCMEconomy.weapon(n.state,r,false,index),"Attack restricted")
-    local t=MCMActor.target(a.target,n)
-    local scenarios=assert(MCMPlan.details(n,r,t,n,MCMPlan.partners(n)),"Position changed")
+    local _,t,scenarios=MCMPlan.recheck(n,a,index)
     local fx=MCMEffects.snapshot({},n,t,r.profiles[index])
     MCMFeats.apply(n,a,r,index,t,scenarios[index],fx)
     local p=MCMAbilities.prepare(n,a.target,r,index,a.feat)
@@ -103,35 +113,53 @@ function pick(i)
     end)
 end
 
-local function offer(node,row,line,combo)
+local function offer(node,row,line,combo,kind,explicit)
     if not Session.IsHost or not MCMActor.hostile(node) or CombatManager.getActiveCT()~=node or not MCMActor.canAct(node)
         or MCMTurn.suspended() or MCMRun.running() or not PF1AutoDamage or not PF1AutoDamage.npcReady
         or not PF1AutoDamage.npcReady() or not PF1MapGeometry or not PF1AutoDamageMechanics then return false end
+    if reaction() then return false end
     if current then return true end
     local n=MCMActor.read(DB.getPath(node))
     if n.missingVerdict then MCMTurn.tell("Auto Damage 1.8.11 required for hit-dependent abilities"); return false end
-    local id=targets(n)
-    if not id then return false end
+    local id=explicit or targets(n)
+    if not id or not MCMActor.opponent(id,n.map) then return false end
     local _,_,combos=CombatManager2.parseAttackLine(n.native,line)
-    local key
+    local index
     for i,c in ipairs(combos or {}) do
-        if table.concat(c,",")==table.concat(combo,",") then key=DB.getPath(row).."/"..i end
+        if table.concat(c,",")==table.concat(combo,",") then index=i; break end
     end
     local r
-    for _,ref in ipairs(n.attacks) do if ref.key==key and ref.line==line then r=ref end end
-    if not r or not MCMEconomy.weapon(n.state,r,false) then return false end
+    for _,ref in ipairs(n.attacks) do
+        if ref.line==line and ref.combo==index and
+            (kind and ref.full==(kind=="fullatk") or not kind and row and ref.row==DB.getPath(row)) then
+            if r then return false end
+            r=ref
+        end
+    end
+    if not r or not MCMEconomy.weapon(n.state,r,false) then
+        if MCMTurn.debugEnabled() then Debug.console("MCM manual fallback",kind or "CT",line,index,
+            r and "action restricted" or "no matching supported routine") end
+        return false
+    end
     for _,step in ipairs(r.steps) do
         if not (step.damage and step.damage.clauses and step.damage.clauses[1]) then return false end
     end
+    if r.manyshot and (PF1AutoDamageMechanics.extraDamageVersion~=1 or not PF1AutoDamageMechanics.damageApplications) then
+        MCMTurn.tell("Manyshot requires Auto Damage 1.9.0. Using native attack.")
+        return false
+    end
     local choices=MCMAbilities.choices(n,r,MCMFeats.alternatives(n,r))
     local relevant=r.trip or n.abilities.rend or n.abilities.tw or (r.full and n.abilities.gap)
-    if #choices==1 and not (n.track and relevant) and not r.haste and not n.sneak then return false end
+    if #choices==1 and not (n.track and relevant) and not r.haste and not r.manyshot and not n.sneak then return false end
     local t=MCMActor.target(id,n)
     local scenarios=MCMPlan.details(n,r,t,n,MCMPlan.partners(n))
-    if not scenarios then return false end
+    if not scenarios then
+        if MCMTurn.debugEnabled() then Debug.console("MCM manual fallback","position",r.key,id) end
+        return false
+    end
     local plan={npc=n,choices={[r.key]=choices},cache={},base=MCMStats.reference(n),template=MCMTemplates.resolve(n)}
     local list=MCMObjectives.variants(plan,t,r,scenarios)
-    local j={node=node,key=r.full and "full" or "single",list=list,action={actor=n.id,target=id,attack=r,bab=n.bab,
+    local j={node=node,explicit=explicit,key=r.full and "full" or "single",list=list,action={actor=n.id,target=id,attack=r,bab=n.bab,
         destination={x=n.x,y=n.y,size=n.size}}}
     local pref=MCMTemplates.attackPreference(node,j.key)
     current=j
@@ -158,11 +186,76 @@ local function offer(node,row,line,combo)
     return true
 end
 
-function intercept(node,row,line,combo)
-    local ok,handled=pcall(offer,node,row,line,combo)
+function intercept(node,row,line,combo,kind,explicit)
+    local ok,handled=pcall(offer,node,row,line,combo,kind,explicit)
     if ok then return handled end
     local owned=current~=nil
     if owned then discard() end
     if MCMTurn.debugEnabled() then Debug.console("Minion NPC options",handled) end
     return owned
+end
+
+-- Use only an exact live CT identity or the active NPC's actual source
+-- record. Never choose a copy by display name.
+local function source(actor)
+    local node=ActorManager.getCTNode(actor)
+    if node then return node end
+    local active=CombatManager.getActiveCT()
+    local record=ActorManager.getCreatureNode(actor)
+    if record and active and MCMActor.identity(active)==DB.getPath(record) then return active end
+end
+
+local marker="sMCMNativeAttack"
+local function tag(drag,value)
+    local slot=drag.getSlot and drag.getSlot()
+    drag.setSlot(1)
+    if value then drag.setMetaData(marker,value) end
+    local id=drag.getMetaData(marker)
+    if slot then drag.setSlot(slot) end
+    return id
+end
+
+function entry(native,actor,row,kind,line,drag,combo)
+    if not Session.IsHost or not combo or not actor or reaction() then return native(drag,combo) end
+    local node=source(actor)
+    if not node or node~=CombatManager.getActiveCT() or not MCMActor.hostile(node) then return native(drag,combo) end
+    if not drag then
+        if intercept(node,row,line,combo,kind) then return true end
+        return native(nil,combo)
+    end
+    -- Let the native control build its normal drag (including other drop
+    -- destinations). No ability is committed before a CT/token target exists.
+    local result=native(drag,combo)
+    if dropWrapper and drag.getType()=="attack" and drag.getSlotCount()>0 then
+        serial=serial+1
+        dragRequest={node=node,row=row,kind=kind,line=line,combo=combo,id=tostring(serial)}
+        tag(drag,dragRequest.id)
+    end
+    return result
+end
+
+function onTabletopInit()
+    if not Session.IsHost or dropWrapper or not ActionsManager or not ActionsManager.actionDrop then return end
+    previousDrop=ActionsManager.actionDrop
+    local fallback=previousDrop
+    dropWrapper=function(drag,target,...)
+        if target and drag.getType()=="attack" and drag.getSlotCount()>0 then
+            local id=tag(drag)
+            if id and id~="" then
+                local q=dragRequest
+                if not q or q.id~=id then return true end -- duplicate or invalidated
+                dragRequest=nil
+                local dest=ActorManager.getCTNode(target)
+                if dest and intercept(q.node,q.row,q.line,q.combo,q.kind,DB.getPath(dest)) then return true end
+            end
+        end
+        return fallback(drag,target,...)
+    end
+    ActionsManager.actionDrop=dropWrapper
+end
+
+function onTabletopClose()
+    if dropWrapper and ActionsManager.actionDrop==dropWrapper then ActionsManager.actionDrop=previousDrop end
+    previousDrop,dropWrapper=nil,nil
+    discard()
 end

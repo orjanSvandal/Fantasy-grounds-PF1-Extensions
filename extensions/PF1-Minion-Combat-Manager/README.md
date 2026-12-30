@@ -1,12 +1,12 @@
 # PF1 Minion Combat Manager
 
-Current version: 0.7.0
+Current version: 0.8.0
 
 Host automation for hostile PFRPG NPCs. This is a test build. Back up the campaign and run the [live checks](TESTING.md) before using it in play.
 
 ## Getting started
 
-Copy the compressed extensions from `dist/` to the Fantasy Grounds data folder under `extensions/`. Remove older copies. Enable PF1 Minion Combat Manager, Map & Geometry Manager 0.11.0, Auto Damage 1.8.11 and Trigger & Reaction Manager 0.1.18. Enable Skill Checks 1.6.3 for Acrobatics and Feint. See [dependencies and integration contracts](DEPENDENCIES.md).
+Copy the compressed extensions from `dist/` to the Fantasy Grounds data folder under `extensions/`. Remove older copies. Enable PF1 Minion Combat Manager, Map & Geometry Manager 0.12.1, Auto Damage 1.9.0 and Trigger & Reaction Manager 0.1.18. Enable Skill Checks 1.6.3 for Acrobatics and Feint. See [dependencies and integration contracts](DEPENDENCIES.md).
 
 Set Auto Damage on Hit to **Always** for unattended turns. **Ask** waits for decisions. **Off** disables automation. Open the square-grid map on the host, use feet and check geometry with `/mgstatus`. Refresh with `/mgrefresh` after door or toggleable wall edits. Use Trigger & Reaction Manager to configure actual reactions.
 
@@ -14,9 +14,17 @@ Choose Manual, Semi-automatic or Fully automatic when a hostile NPC first become
 
 ## NPC combat abilities
 
-See the [ability report and rules index](Combat-Minion-Ability-Expansion-Report.md). Use Auto Damage 1.8.11 for hit receipts, Geo 0.11.0 or 0.12.0 for PFRPG and TRM 0.1.18. Enable automatic range penalties for the NPC faction for live Point-Blank Shot. Use a verified square grid and terrain data for charges.
+See the [ability report and rules index](Combat-Minion-Ability-Expansion-Report.md). Use Auto Damage 1.9.0 for hit receipts, Geo 0.12.1 for PFRPG and TRM 0.1.18. Enable automatic range penalties for the NPC faction for live Point-Blank Shot. Use a verified square grid and terrain data for charges.
 
-On the host, select one opposing CT target and double-click the active hostile NPC's CT attack entry. A supported optional choice opens a compact dialog with expected damage and a suggested alternative. Hover for first-attack details. Choose Vital Strike only when spending an Attack action. Close or Cancel to roll nothing. Remember saves the selected combination separately for single or full attacks. Share applies the preference to the NPC identity. Hold Ctrl while double-clicking to review. Vital Strike always needs an explicit choice. Automatic riders alone need no prompt. Manual rolls retain GM modifiers. This path never advances initiative. Drags, sheet buttons, reactive attacks and ambiguous targets retain native behavior and do not feed Minion history.
+On the host, double-click a single attack or Full Attack on the active hostile NPC’s tracker entry or creature sheet with one opposing target selected. Alternatively, drag the attack onto an opposing CT entry or map token. A drop uses the receiving actor even with no target or a different preselection. A supported optional choice opens a compact dialog with expected damage and a suggested alternative. Hover for first-attack details. Choose Vital Strike only when spending an Attack action. Close or Cancel to roll nothing. Remember saves the selected combination separately for single or full attacks. Share applies the preference to the NPC identity. Hold Ctrl while double-clicking to review. Vital Strike always needs an explicit choice. Automatic riders alone need no prompt. Manual rolls retain GM modifiers. This path never advances initiative. Reactive attacks, damage clicks, multiple selected targets, ambiguous source records and unsupported routines stay native and do not feed Minion history. The source must be the active CT actor or its exact linked sheet, with the matching printed attack and a valid map position.
+
+**Manyshot** applies automatically to a qualifying bow Full Attack. It uses one hit and two damage applications. Only the first arrow can crit or deal precision damage. A miss spends the opportunity. A Haste copy cannot repeat it. Check custom records for extra arrows already folded into unlabelled dice.
+
+**Staggered** in Special Qualities supplies a permanent native condition even in Manual mode. An existing condition takes precedence. Check the actual field on imported NPCs. Creature names and undead type never grant the quality.
+
+**Approach** in Tactics enables movement without attacking, including partial Double Moves toward distant targets. Hover to inspect the selected Geo route for Double Move, Charge or Pounce. A Staggered creature may charge up to one speed if legal. It cannot make an ordinary Full Attack, Pounce or Double Move.
+
+See the [implementation report and live verification checklist](Live-Corrections-Report.md).
 
 For semi-automatic or automatic turns, Move and attack permits Charge. A charge requires a legal Geo approach and an available native effect manager. Check the AC penalty, route exposure, and the chosen routine. Pounce uses a printed melee full attack. Follow-ups such as Rend are part of linked damage. Do not configure duplicate on-hit triggers or manually embed the same extra damage. Session-local hit history is invalidated by a committed Rewind. Play partially restored rounds manually.
 
@@ -75,7 +83,7 @@ Use Auto Damage 1.8.7 or later for per-roll PA and DA chat totals, including PA 
 
 The host queries CoreRPG effects with expiration disabled, passing the other actor and native attack filters. It combines ATK, DMG, AC, confirmation, typed bonuses, common conditions, concealment, immunities and simple DR or resistance with the printed attack. Queries and probability distributions are cached only for this plan. Live components get fresh eligibility checks. An unrelated DMG bonus no longer disables Sneak Attack.
 
-Cover reduces hit probability. For each category enabled for this attacker, Geo 0.11.0 owns native application. Native partial or ordinary cover subtracts 2 or 4 from attack. The defender only adds any excess effect cover beyond the roll tag. When automatic cover is disabled, Minion supplies the missing penalty. Flanking, range penalties and firearm Touch AC each follow their own Geo option. Minion supplies only disabled categories on the freshly parsed step. Firearm Touch AC preserves Deadly Aim eligibility.
+Cover reduces hit probability. For each category enabled for this attacker, Geo 0.12.1 owns native application. Native partial or ordinary cover subtracts 2 or 4 from attack. The defender only adds any excess effect cover beyond the roll tag. When automatic cover is disabled, Minion supplies the missing penalty. Flanking, range penalties and firearm Touch AC each follow their own Geo option. Minion supplies only disabled categories on the freshly parsed step. Firearm Touch AC preserves Deadly Aim eligibility.
 
 **GM modifiers.** Prepare keys or stack entries for your own rolls as usual. Minion ignores these for its automated checks, combat maneuvers, attacks and linked damage. GM reactions use normal modifiers. Choose Manual to modify the NPC’s turn by hand. Avoid third-party hooks that read the stack outside native modifier handling.
 

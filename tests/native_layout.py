@@ -77,6 +77,15 @@ def check_targets(root, ruleset):
                     if key == "mg_nearest_label":
                         continue
                     check_edge(anchor, "top", "columnanchor", "bottom")
+    if ruleset == "PFRPG":
+        for name, keys in (("ct_attack", {"value"}), ("npc_combat_creature", {"atk", "fullatk"})):
+            hooks = providers[name]["PF1-Minion-Combat-Manager"]
+            assert {c.get("name") for c in hooks} == keys
+            for hook in hooks:
+                key = hook.get("name")
+                native = [w.find(f"sheetdata/{hook.tag}[@name='{key}']/script") for w in windows[name]]
+                assert any(s is not None and s.get("file") == "common/scripts/string_attackline.lua" for s in native)
+                assert hook.get("merge") == "join" and "MCMManual.entry" in hook.findtext("script")
     if ruleset != "5E":
         assert {"type", "main"} <= names("power_action_editor")
         assert {"label", "apply"} <= names("power_action_editor_effect")
@@ -314,8 +323,17 @@ def check_routines(templates, weapon):
     assert cells[0].tag == "stringcontrol" and cells[0].find("readonly") is not None
     assert cells[1].get("name") == "weapon"
     end = 0
-    for c in cells:
-        x, _, w, _ = map(int, c.findtext("bounds").split(","))
+    for index, c in enumerate(cells):
+        if c.get("name") == "extra_options":
+            # Auto Damage 1.9 attaches the link editor to the Extra Damage button.
+            anchor = c.find("anchored")
+            assert anchor.get("to") == cells[index - 1].get("name") == "extra"
+            assert anchor.get("position") == "righthigh"
+            dx, dy = map(int, anchor.get("offset").split(","))
+            assert dy == 0 and int(anchor.get("height")) == 25
+            x, w = end + dx, int(anchor.get("width"))
+        else:
+            x, _, w, _ = map(int, c.findtext("bounds").split(","))
         assert end <= x and x + w <= width
         end = x + w
     assert int(builder.find("*[@name='number_heading']/bounds").text.split(",")[0]) == left + 2

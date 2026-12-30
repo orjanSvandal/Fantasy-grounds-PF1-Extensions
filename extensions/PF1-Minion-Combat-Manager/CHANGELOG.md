@@ -1,5 +1,12 @@
 # Minion Combat Manager changelog
 
+## 0.8.0
+
+- Separate ordinary and double approaches from attack generation, retain legal routes alongside Charge and recover unvisited targets after a bounded search stops. Show Charge and Pounce paths through Geo's normal preview.
+- Route host NPC sheet and CT attacks through the same manual choice and receipt handling, including targeted token and tracker drops. Resolve distinct printed full attack lines before relying on CT row order.
+- Add automatic Manyshot on the original first bow slot with Auto Damage 1.9.0. Share hit probability, apply defenses separately and keep one history event. Use Geo 0.12.1 for linked Point-Blank Shot.
+- Reconcile the explicit Staggered special quality on NPC add, startup and completed Rewind. Respect existing native conditions and restricted charges. Preserve a legal move when only the standard action remains.
+
 ## 0.7.0
 
 - Share host NPC ability recognition, component history and conditional damage across tactical attacks and eligible manual CT double-clicks. Add Vital Strike tiers, Devastating Strike, Rend, Two-Weapon Rend, Rending Fury and Improved Rending Fury, Hammer the Gap and printed natural plus Trip. Add Geo Charge and Pounce with explicit paired Rake. Include Geo Point-Blank Shot in predictions.

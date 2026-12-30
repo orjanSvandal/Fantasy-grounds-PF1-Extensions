@@ -114,6 +114,7 @@ end
 function sequence(n,ref)
     ref.originalCount=#ref.steps
     if not ref.full then return end
+    ref.manyshot=MCMAbilities.bowSlot(n,ref)
     if not n.grants then
         local api=PF1AutoDamageMechanics
         local facts=api.snapshot(n.native,nil,{mode="melee"})

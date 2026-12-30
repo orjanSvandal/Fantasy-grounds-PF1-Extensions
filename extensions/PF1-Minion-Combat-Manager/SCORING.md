@@ -1,4 +1,4 @@
-# Tactical scoring in 0.7.0
+# Tactical scoring in 0.8.0
 
 ## Decision order
 
@@ -112,3 +112,9 @@ Use /mcm debug on to inspect the role, multiplier and uncertain inferences. Ties
 Point-Blank Shot uses Geo's effective attack and damage bonuses once in the forecast. Named CT bonuses suppress that prediction adjustment independently. Charge adds two to attack and prices movement opportunities against two less AC. The ordinary attack damage base includes Devastating Strike and Hammer the Gap, so they multiply on critical hits. Vital Strike dice and Rend use separate multiplier-one clauses.
 
 For affected routines the convolution carries hit state per probability branch. Split out miss mass before adding landed damage, even if DR makes some hits deal zero. Merge equal hand masks, natural counters, round flags, streaks and prone states, retaining a distribution per state. A printed Trip can change later slots after the product of hit and CMB success. A paid maneuver slot cannot hit. Kill probability still uses HP plus one. The ordinary branch remains available without the state table.
+
+## Manyshot and approaches
+
+Let h be visible hit probability and c the visible confirmed critical probability. Let N and C be the first arrow’s normal and critical damage distributions, and W the provider’s repeated weapon distribution. Apply DR and resistance independently to each. The component distribution is (1−h) at zero plus (h−c) times the convolution of N and W plus c times the convolution of C and W. Include Deadly Aim and eligible Point-Blank Shot on each base. Exclude precision, critical multiplication and hit-only counters from W. Update hit history once. For a 50% hit, 5% confirmed critical, 5/10 first arrow, 5 second arrow and DR 2, the mean is .45×6 + .05×11 = 3.25. Against 6 HP, effective damage is 3 and defeat probability is 5%.
+
+An approach asks Geo for a legal prefix of a path to a future attack position, once per distinct band and route policy. It consumes only movement and has no current attack outcome. Future value uses the existing horizon. A positioning-only body reach band never supplies damage. Ordinary progress precedes optional safe detour queries. The existing risk model ranks the verified routes.

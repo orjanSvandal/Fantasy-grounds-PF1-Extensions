@@ -142,6 +142,7 @@ local function lifecycle(stage,info)
         local committed=committing==info.id
         committing=nil
         invalidate("Rewind "..stage)
+        if committed and stage=="completed" then MCMQualities.existing() end
         if not next(offers) then MCMRun.endRewindHold() end
         if stage=="failed" then
             tell("Rewind stopped. Review the tracker before continuing. "..tostring(info.reason or ""))

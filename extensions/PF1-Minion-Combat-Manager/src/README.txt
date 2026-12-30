@@ -1,6 +1,6 @@
-PF1 Minion Combat Manager 0.7.0
-Host test build for PFRPG. Enable Map & Geometry Manager 0.11.0, Auto Damage
-1.8.11 and Trigger & Reaction Manager 0.1.18. Add Skill Checks 1.6.3 for
+PF1 Minion Combat Manager 0.8.0
+Host test build for PFRPG. Enable Map & Geometry Manager 0.12.1, Auto Damage
+1.9.0 and Trigger & Reaction Manager 0.1.18. Add Skill Checks 1.6.3 for
 Acrobatics and Feint. Use Auto Damage Always for unattended turns. Open a square-grid
 map and refresh Geometry manually after door or toggleable wall changes.
 Power Words 2.3.0 is optional. Select a template directly in Minion Control.
@@ -9,7 +9,7 @@ Geo handles enabled range, firearm Touch AC, cover and flank modifiers.
 M changes hostile NPC control. Semi-automatic and automatic use the same
 tactics. Hover for estimates and route previews. An asterisk marks incomplete
 data. Use Tactics beside the initial dropdown. More choices continues the search.
-Charge remains manual. Check special weapons, terrain, armor,
+Check special weapons, terrain, armor,
 conditions and precision effects manually. No live FGU verification yet.
 Pause waits for a safe boundary. Abort or /mcm stop returns manual control.
 Native actions may still finish. A missing timer disables automatic timeouts.
@@ -54,9 +54,15 @@ optional Skill Checks 1.6.3 roll scope. The Haste marker indicates one
 additional copy of the first printed attack on eligible full routines.
 Check unlabeled pre-buffed stat blocks before automating them.
 
-Host CT double-click with one selected enemy opens applicable attack choices.
+On an active hostile NPC, double-click a CT or sheet attack with one target,
+or drop it on a CT entry or token. Multi-target attacks remain native.
 Ctrl + double-click reviews remembered choices. Vital Strike requires an Attack
-action. Manual drags stay native. Use Auto Damage 1.8.11 for resolved hit
+action. Use Auto Damage 1.9.0 for Manyshot and resolved hit
 history. Enable Geo automatic range for Point-Blank Shot. Do not duplicate
 Rend or plus Trip with custom triggers. Charge and Pounce require Geo.
 Review partially restored rounds manually after Rewind.
+
+Manyshot is automatic on the first qualifying bow attack of a Full Attack.
+Both arrows share a hit. Only the first can crit or deal precision damage.
+Hover over Charge, Pounce and Double Move to inspect their routes.
+An explicit Staggered special quality supplies the native CT condition.

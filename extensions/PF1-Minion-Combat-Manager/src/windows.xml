@@ -528,14 +528,28 @@
             <string_listitem_center_underline_multiline name="value" merge="join">
                 <script>
                     function actionAttack(drag,combo)
-                        if not drag and combo and MCMManual then
-                            local row=window.getDatabaseNode()
-                            if row and MCMManual.intercept(ActorManager.getCTNode(super.getActor()),row,getValue(),combo) then return true end
-                        end
-                        return super.actionAttack(drag,combo)
+                        return MCMManual.entry(super.actionAttack,super.getActor(),window.getDatabaseNode(),nil,getValue(),drag,combo)
                     end
                 </script>
             </string_listitem_center_underline_multiline>
+        </sheetdata>
+    </windowclass>
+    <windowclass name="npc_combat_creature" merge="join">
+        <sheetdata>
+            <string_columnh name="atk" merge="join">
+                <script>
+                    function actionAttack(drag,combo)
+                        return MCMManual.entry(super.actionAttack,super.getActor(),nil,"atk",getValue(),drag,combo)
+                    end
+                </script>
+            </string_columnh>
+            <string_columnh name="fullatk" merge="join">
+                <script>
+                    function actionAttack(drag,combo)
+                        return MCMManual.entry(super.actionAttack,super.getActor(),nil,"fullatk",getValue(),drag,combo)
+                    end
+                </script>
+            </string_columnh>
         </sheetdata>
     </windowclass>
     <windowclass name="mcm_manual">

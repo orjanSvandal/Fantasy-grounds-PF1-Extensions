@@ -1,0 +1,408 @@
+-- Reuse the tactical harness with real Geo, Auto Damage and native parser
+-- where authorized private rulesets are available. No live token or dice.
+local env=...
+local mover,target,put,map,loadScript=env.mover,env.target,env.put,env.map,env.loadScript
+local manager,geo,ad=MCMManual,PF1MapGeometry,PF1AutoDamageMechanics
+local function check(a,b) assert(math.abs(a-b)<1e-7,tostring(a).." not "..tostring(b)) end
+local function noop() end
+local old={}
+for _,key in ipairs({"Interface","TargetingManager","Input","EffectManager","OptionsManager","CombatManager2",
+    "ActionCore","StringManager","DiceManager","ActionDamageCore","ActorManager35E","ActionsManager","PF1AutoDamage",
+    "CombatRecordManager","ModifierManager","ActorManager","CombatManager","DB","DataCommon"}) do old[key]={_G[key]} end
+local function copy(t)
+    local x={}
+    for k,v in pairs(t or {}) do x[k]=v end
+    return x
+end
+local orig=copy(mover)
+ActorManager,DB,CombatManager=copy(ActorManager),copy(DB),copy(CombatManager)
+ActorManager.getCTNode=function(a) if not a.sheet then return a end end
+ActorManager.getCreatureNode=function(a) return a end
+local on,after,adds={},nil,0
+DB.addHandler=function(_,event,fn) on[event]=fn end
+DB.removeHandler=function(_,event) on[event]=nil end
+DB.getParent=function(list) return list.parent end
+local external={label="Staggered",duration=2}
+EffectManager={hasCondition=function(a,key,o)
+    assert(o.bIgnoreExpire)
+    for _,v in ipairs(a.effects or {}) do if v.label==key and v.isactive~=0 then return true end end
+end,addEffectByTable=function(a,e)
+    assert(e.sName=="Staggered" and e.nDuration==0)
+    adds=adds+1
+    a.effects={{label=e.sName,duration=0}}
+    return a.effects[1]
+end}
+CombatRecordManager={getRecordTypePostAddCallback=function() return after end,
+    setRecordTypePostAddCallback=function(_,fn) after=fn end}
+local native=function(info)
+    info.nodeCT.effects={external}
+    return "native"
+end
+after=native
+CombatManager.getAllCombatantNodes=function() return {mover} end
+mover.specialqualities="Undead traits, Staggered (Ex)"
+MCMQualities.onTabletopInit()
+assert(adds==1 and MCMActor.read("m").state.one)
+MCMQualities.existing()
+assert(adds==1)
+mover.effects={}
+assert(after({nodeCT=mover})=="native" and adds==1 and mover.effects[1]==external)
+mover.effects={}
+on.onChildDeleted({parent=mover})
+assert(adds==2 and external.duration==2)
+mover.effects={}
+mover.specialqualities="Zombie, undead traits, immune to staggered"
+MCMQualities.reconcile(mover)
+assert(adds==2)
+MCMQualities.onTabletopClose()
+assert(after==native and not next(on))
+print("Native-first Staggered post-add, reconciliation and expiry passed")
+
+MGRegistry.remove("guard1")
+MGRegistry.remove("guard2")
+mover.specialattacks,mover.specialqualities,mover.feats="pounce","",""
+local function options(x,spent)
+    put("victim",x,5)
+    local n=MCMActor.read("m")
+    n.state=MCMEconomy.state(n,spent)
+    local p=MCMPlan.generate(n,{id=1009},MCMTemplates.get("Mindless"))
+    local items={}
+    for _,v in ipairs(p.pool) do
+        items[v.kind=="approach" and v.target..v.movement or v.kind]=v
+        if v.kind=="approach" then assert(not v.attack and v.path and v.cost>0) end
+    end
+    return items,p
+end
+local rows=options(14)
+assert(rows.charge and rows.pounce and rows.victimdouble.cost==40)
+-- Render actual returned points without a second planning call or token write.
+local oldPreview,oldSearch=geo.previewPath,geo.tacticalSearch
+local shown,clears=nil,0
+local button={setValue=noop,setVisible=noop,setStateText=noop,setTooltipText=noop}
+Interface={openWindow=function() return setmetatable({close=noop},{__index=function() return button end}) end}
+geo.tacticalSearch=function() error("Hover searched") end
+geo.previewPath=function(actor,path,snapshot,kind)
+    assert(geo.isCurrent(snapshot) and actor=="m" and (kind=="normal" or kind=="double"))
+    shown=path
+    return function() shown=nil; clears=clears+1 end
+end
+local actions={rows.charge,rows.pounce,rows.victimdouble,{kind="end"}}
+env.select({npc={name="test"},plan={template={name="test"},groups={{indices={1}},{indices={2}},{indices={3}}},actions=actions}})
+for i=1,3 do
+    MCMUI.hover(i,true)
+    assert(shown==actions[i].path and shown[#shown].x==actions[i].destination.x)
+end
+MCMUI.hover(3,false)
+assert(not shown and clears==3 and geo.getActor("m").x==5)
+MCMUI.hover(1,true)
+env.close()
+assert(not shown and clears==4)
+geo.previewPath,geo.tacticalSearch=oldPreview,oldSearch
+local saved=mover.attacks
+mover.attacks={}
+assert(options(24).victimdouble,"Movement depends on an executable attack")
+mover.attacks=saved
+local far=options(24)
+assert(not far.charge and far.victimdouble.cost==60 and far.victimdouble.destination.x<23)
+assert(options(18).victimdouble.cost==60)
+put("other",24,15)
+local two=options(23)
+assert(two.victimdouble and two.otherdouble)
+MGRegistry.remove("other")
+MGRegistry.geometry(map,{{ax=8,ay=4,bx=8,by=7}})
+local detour=options(14)
+assert(not detour.charge and detour.victimdouble)
+MGRegistry.geometry(map,{{ax=8,ay=0,bx=8,by=24}})
+assert(not options(14).victimdouble)
+-- If a sealed target exhausts bounded lookahead, the second target
+-- must still receive a verified prefix. Slow terrain leaves a frontier.
+assert(geo.setTerrainProvider(map.id,function() return 2 end))
+put("other",5,20)
+local progress,limited=options(10)
+assert(limited.reason=="lookahead limit" and progress.otherdouble and not progress.victimdouble,limited.reason)
+MGRegistry.remove("other")
+assert(geo.setTerrainProvider(map.id,nil))
+MGRegistry.geometry(map,{})
+for _,spent in ipairs({{standard=true},{move=true}}) do
+    local one=options(20,spent)
+    assert(one.victimnormal and not one.victimdouble and not one.charge)
+end
+mover.effects={{label="Staggered"}}
+local short=options(11)
+assert(short.charge and short.charge.cost<=30 and not short.pounce and not short.victimdouble)
+local long=options(14)
+assert(not long.charge and not long.pounce and long.victimnormal and not long.victimdouble)
+assert(not options(6).full)
+mover.effects={}
+print("Charge, Pounce and Double Move previews, detours, partial and restricted movement passed")
+
+-- Shared hit 50%, confirmed critical 5%, first arrow 5/10, second 5,
+-- DR 2 on each. 6 damage on hit exactly reaches 0 HP, only crit kills.
+local step={attack={modifier=0,crit=19},damage={clauses={{modifier=4,dice={},mult=2}}}}
+local r={key="bow",line="composite longbow",full=true,steps={step},profiles={{type="ranged",name="composite longbow"}}}
+local n={id="test",feats="Rapid Shot, Manyshot",bab=6,effects=""}
+local t={id="target",ac=12,hp=6,dr=2}
+MCMAbilities.inspect(n,"")
+r.manyshot=MCMAbilities.bowSlot(n,r)
+assert(r.manyshot==1)
+local sc={attackBonus=1,damageBonus=1,distance=30}
+local out=MCMStats.compare({},n,r,t,sc)
+check(out.expected,3.25)
+check(out.effective,3)
+check(out.kill,.05)
+assert(not step.extraDamage and step.damage.clauses[1].modifier==4)
+local da=MCMStats.compare({},n,r,t,sc,{key="Deadly Aim",ranged=2})
+check(da.expected,.4*14+.04*9)
+n.sneak={count=1,sides=6}
+t.flat=t.ac
+sc.denied=true
+local sneak=MCMStats.compare({},n,r,t,sc)
+check(sneak.expected,out.expected+.5*3.5)
+r.full=false
+assert(not MCMAbilities.bowSlot(n,r))
+r.full=true
+for _,name in ipairs({"heavy crossbow","sling","dart"}) do
+    r.profiles[1].name=name
+    assert(not MCMAbilities.bowSlot(n,r))
+end
+r.profiles[1].name="shortbow"
+r.line="shortbow (two arrows)"
+assert(not MCMAbilities.bowSlot(n,r))
+r.line="shortbow"
+step.attack.bOpportunity=true
+assert(not MCMAbilities.bowSlot(n,r))
+step.attack.bOpportunity=nil
+step.extraDamage={{damage={clauses={{dice={"d6"}}}}}}
+MCMAbilities.prepare(n,t.id,r,1)
+assert(#step.extraDamage==2 and #ad.damageApplications(step)==3)
+n.feats="Rapid Shot"
+MCMAbilities.inspect(n,"")
+assert(not MCMAbilities.bowSlot(n,r))
+print("Detached Manyshot shared hit, PBS, critical, DR, precision, Deadly Aim and defeat passed")
+local report=Comm
+local messages={}
+Comm={addChatMessage=function(msg) messages[#messages+1]=msg.text end}
+local selected,dialogs,window,ordinary,forwarded,opportunity={target},0,nil,0,0,false
+local sent,queue={},{}
+local function native(drag) ordinary=ordinary+1; return true end
+local function drop() forwarded=forwarded+1; return true end
+ActionsManager={actionDrop=drop}
+manager.onTabletopInit()
+ModifierManager={getRawKey=function(k) assert(k=="ATT_OPP"); return opportunity end}
+Input={isControlPressed=function() return false end,isShiftPressed=function() return false end}
+TargetingManager={getFullTargets=function() return selected end}
+Interface={openWindow=function(name)
+    assert(name=="mcm_manual")
+    dialogs=dialogs+1
+    window={heading=button,remember={getValue=function() return 0 end},group={getValue=function() return 0 end},close=manager.closed}
+    for i=1,4 do
+        window["choice"..i]={setVisible=noop,setTooltipText=noop,setStateText=function(_,text) window[i]=text end}
+    end
+    return window
+end}
+PF1AutoDamage={npcVerdictVersion=function() return 1 end,npcReady=function() return true end,
+    awaitingChoice=function() return false end,executeNPCStep=function(src,dst,step,full,done)
+        assert(src==mover and dst==target)
+        sent[#sent+1]={step=step,full=full}
+        local id="test"..#sent
+        queue[#queue+1]=function(hit)
+            done(id,nil,{hit=hit,critical=hit})
+            done(id,nil,{hit=true})
+        end
+        return id
+    end}
+local function receipt(hit) table.remove(queue,1)(hit) end
+local function drag()
+    local slot,metadata=2,{}
+    return {getType=function() return "attack" end,getSlotCount=function() return 2 end,
+        getSlot=function() return slot end,setSlot=function(n) slot=n end,
+        setMetaData=function(k,v) assert(slot==1); metadata[k]=v end,
+        getMetaData=function(k) assert(slot==1); return metadata[k] end}
+end
+
+-- Test the actual three XML delegates through the same drop callback
+-- used by CoreRPG for both CT and map destinations.
+local f=assert(io.open("extensions/PF1-Minion-Combat-Manager/src/windows.xml"))
+local xml=f:read("*a")
+f:close()
+local function request(sheet,full,method,combo)
+    local field=sheet and (full and "fullatk" or "atk") or "value"
+    local row=mover.attacks[full and 2 or 1]
+    local code=assert(xml:match('name="'..field..'" merge="join">%s*<script>(.-)</script>'))
+    local scope=setmetatable({super={actionAttack=native,getActor=function()
+        if sheet then return {sheet=true,id=mover.source} end
+        return mover
+    end},window={getDatabaseNode=function() return row end},getValue=function() return row.value end},{__index=_G})
+    setfenv(assert(loadstring(code)),scope)()
+    local d=method~="click" and drag() or nil
+    assert(scope.actionAttack(d,combo or {1}))
+    if d then
+        assert(d.getSlot()==2)
+        assert(ActionsManager.actionDrop(d,target))
+        assert(ActionsManager.actionDrop(d,target))
+        assert(d.getSlot()==2)
+    end
+end
+
+mover.babgrp,mover.strength,mover.dexterity="+11",18,18
+mover.feats="Deadly Aim, Point-Blank Shot, Rapid Shot, Manyshot, Hammer the Gap, Vital Strike"
+mover.specialattacks=""
+mover.attacks={{id="a",value="longbow"},{id="b",value="longbow"}}
+local private=arg[1]
+if private then
+    local core=private.."/CoreRPG/scripts/"
+    loadScript("CombatManager2",private.."/3.5E/scripts/manager_combat2.lua")
+    loadScript("ActionCore",core.."manager_action_core.lua")
+    loadScript("StringManager",core.."manager_string.lua")
+    loadScript("DiceManager",core.."manager_dice.lua")
+    ActionDamageCore={getDamageTypeArray=function() return {} end}
+    ActorManager35E={getAbilityBonus=function() return 4 end}
+    DataCommon=copy(DataCommon)
+    DataCommon.naturaldmgtypes,DataCommon.weapondmgtypes={},{}
+    OptionsManager={getOption=function() return "off" end,isOption=function() return false end}
+    mover.atk="longbow +12 ranged (1d8+4/x3)"
+    mover.fullatk="longbow +10/+10/+5 ranged (1d8+4/x3)"
+    mover.attacks={{id="z",value=mover.atk},{id="b",value=mover.fullatk}}
+else
+    local parser=CombatManager2.parseAttackLine
+    CombatManager2={parseAttackLine=function(a,line)
+        local attacks,d,combos=parser(a,"longbow")
+        attacks[1].modifier=line=="bow" and "+12" or "+10/+10/+5"
+        return attacks,d,combos
+    end}
+    mover.attacks[1].value="bow"
+end
+local ruleset=Session.RulesetName
+Session.RulesetName="PFRPG"
+for _,x in ipairs({10,12,11}) do
+    put("victim",x,5)
+    local archer=MCMActor.read("m")
+    local victim=MCMActor.target("victim",archer)
+    for _,ref in ipairs(archer.attacks) do
+        local view=assert(MCMPlan.details(archer,ref,victim,archer,{}))
+        local bonus=x<=11 and 1 or 0
+        assert(view[1].damageBonus==bonus and view[1].attackBonus==bonus)
+        if ref.full then
+            assert(ref.manyshot==1)
+            local shot=ref.steps[1]
+            local h=PF1AutoDamageRecords.copy(ref)
+            archer.grants={{key="haste",count=1}}
+            MCMWeapons.sequence(archer,h)
+            MCMAbilities.prepare(archer,"victim",h,h.haste)
+            assert(h.haste==4 and not h.steps[h.haste].extraDamage and not shot.extraDamage)
+        end
+    end
+end
+for _,sheet in ipairs({false,true}) do
+    for _,full in ipairs({false,true}) do
+        for _,method in ipairs({"click","ct","token"}) do
+            selected=method=="click" and {target} or method=="ct" and {} or {mover}
+            local before,count=dialogs,#sent
+            MCMAbilities.clear()
+            request(sheet,full,method)
+            assert(dialogs==before+1 and #sent==count and forwarded==0,method)
+            local printed
+            for i=1,4 do if window[i] and window[i]:find("Printed attack") then printed=i end end
+            assert(printed and (not full or not window[3]))
+            manager.pick(printed)
+            for i=1,full and 3 or 1 do
+                assert(#sent==count+i and #queue==1 and sent[#sent].full==full)
+                local step=sent[#sent].step
+                assert((step.extraDamage~=nil)==(full and i==1))
+                assert(step.attack.modifier==(full and (i==3 and 5 or 10) or 12))
+                if step.extraDamage then assert(#ad.damageApplications(step)==2) end
+                receipt(i~=1 or method~="ct")
+            end
+            assert(not manager.busy() and #queue==0 and dialogs==before+1)
+            if full then assert(MCMAbilities.initial({id="m"},"victim").streak==(method=="ct" and 2 or 3)) end
+        end
+    end
+end
+assert(ordinary==8 and forwarded==0)
+selected={target}
+local count=#sent
+request(false,true,"click")
+manager.pick(nil)
+assert(#sent==count and not manager.busy())
+selected={target,mover}
+request(false,true,"click")
+assert(ordinary==9 and #sent==count)
+selected={target}
+opportunity=true
+request(true,true,"click")
+opportunity=false
+assert(ordinary==10 and #sent==count)
+MCMTemplates.attackPreference(mover,"full","use:",false)
+request(true,true,"click")
+assert(#sent==count+1 and manager.busy())
+manager.discard()
+receipt(true)
+assert(#sent==count+1 and not manager.busy())
+MCMTemplates.attackPreference(mover,"full","",false)
+-- Compound CT full attack has one decision and two distinct hand roles.
+if private then
+    local archer=copy(mover)
+    mover.feats="Power Attack, Two-Weapon Fighting, Improved Two-Weapon Fighting, Double Slice, Two-Weapon Rend"
+    mover.atk="rapier +11 melee (1d6+4/18-20)"
+    mover.fullatk="rapier +9/+4 melee (1d6+4/18-20) and dagger +9/+4 melee (1d4+4/19-20)"
+    mover.attacks={{id="a",value=mover.atk},{id="b",value=mover.fullatk}}
+    put("victim",6,5)
+    MCMAbilities.clear()
+    local opened=dialogs
+    request(true,true,"ct",{1,2})
+    assert(dialogs==opened+1 and (window[1]..window[2]):find("Power Attack"))
+    manager.pick(window[1]:find("Printed") and 1 or 2)
+    for i=1,4 do
+        local s=sent[#sent].step
+        assert(s.scale==(i<=2 and 2 or 1) and s.damage.clauses[1].modifier==4)
+        assert(#s.damage.clauses==(i==3 and 2 or 1))
+        receipt(true)
+    end
+    assert(dialogs==opened+1 and not manager.busy())
+    for k,v in pairs(archer) do mover[k]=v end
+    put("victim",11,5)
+end
+manager.onTabletopClose()
+assert(ActionsManager.actionDrop==drop)
+
+-- Both automated modes dispatch the same clean, ordered routine.
+local selection,advanced=nil,0
+local saved={MCMUI.select,MCMUI.status,MCMUI.closeExecution,Comm}
+MCMUI.select=function(e) selection=e end
+MCMUI.status,MCMUI.closeExecution=noop,noop
+CombatManager.nextActor=function() advanced=advanced+1 end
+mover.feats="Manyshot, Point-Blank Shot, Rapid Shot"
+for _,auto in ipairs({false,true}) do
+    local start=#sent
+    MCMAbilities.clear()
+    MCMRun.start("m",auto,MCMTemplates.get("Mindless"))
+    if not auto then
+        assert(selection.plan.actions[1].kind=="full" and selection.plan.actions[1].attack.manyshot==1)
+        MCMRun.choose(selection.id,1)
+    end
+    for i=1,3 do
+        assert(#sent==start+i and #queue==1 and sent[#sent].full)
+        assert(sent[#sent].step.damage.clauses[1].modifier==4)
+        assert(sent[#sent].step.attack.modifier==(i==3 and 5 or 10))
+        assert((sent[#sent].step.extraDamage~=nil)==(i==1))
+        receipt(i>1)
+    end
+    assert(#queue==0 and not MCMRun.running())
+end
+assert(advanced==2)
+MCMUI.select,MCMUI.status,MCMUI.closeExecution,Comm=unpack(saved)
+Session.RulesetName=ruleset
+MCMUtility.clearHistory()
+print("12 manual routes, targeted drops, one popup, cancellation, delayed receipts and both tactical Manyshot modes passed")
+
+assert(#messages==0,messages[1])
+Comm=report
+for k,v in pairs(old) do _G[k]=v[1] end
+for k in pairs(mover) do mover[k]=nil end
+for k,v in pairs(orig) do mover[k]=v end
+put("victim",9,5)
+for i,id in ipairs({"guard1","guard2"}) do
+    put(id,4,4+i).ac_final=55
+    assert(geo.registerReaction(id,"pf1tr."..id,id))
+end
+MCMAbilities.clear()

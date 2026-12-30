@@ -308,6 +308,9 @@ g.beforeMovement("test",function(tr)
 end)
 CombatManager={getActiveCT=function() return mover end,nextActor=function() advanced=advanced+1 end}
 Comm={addChatMessage=function(m) issues[#issues+1]=m.text end}
+begin()
+assert(loadfile("extensions/PF1-Minion-Combat-Manager/tests/fixtures/live.lua"))({
+    mover=mover,target=target,put=put,map=map,loadScript=loadScript,select=MCMUI.select,close=MCMUI.closeExecution})
 local realSelect=MCMUI.select
 MCMUI.select=function(e) selection=e end
 MCMUI.closeExecution=function() end

@@ -110,6 +110,9 @@ function describe(a)
         if m.follow then text=text.." | Rapid Grappler (swift)" end
         if m.provokes then text=text.." | Provokes" end
     end
+    if a.attack and a.attack.manyshot and not (a.special and (a.special.alone or a.special.slot==a.attack.manyshot)) then
+        text=text.." | Manyshot"
+    end
     if a.attack and a.attack.haste then
         text=text..(a.attack.uncertainHaste and " | Haste (check printed repeats)" or " | Haste")
     end
@@ -194,7 +197,10 @@ function hover(i,inside)
     local g=PF1MapGeometry
     if a then s.window.details.setValue(detail(a)) end
     if not a or not a.path or not g or not g.previewPath then return end
-    local ok,release,why=pcall(g.previewPath,a.actor,a.path,a.snapshot,a.movement)
+    -- Geo's preview accepts drawing styles, not charge validation options.
+    -- Draw the verified points verbatim. Execution retains chargeTarget etc.
+    local style=a.movement=="charge" and "normal" or a.movement
+    local ok,release,why=pcall(g.previewPath,a.actor,a.path,a.snapshot,style)
     if ok and release then s.hovered,s.release=i,release
     else MCMTurn.log(s.e,"Preview unavailable",why or release) end
 end

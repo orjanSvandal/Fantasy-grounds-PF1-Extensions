@@ -161,12 +161,30 @@ function build(plan)
     if f.rule==0 and (n.cmb or n.bluff) then
         for _,r in ipairs(n.substitutions or {}) do routines[#routines+1]=r end
     end
+    -- Movement needs a destination band, not an executable attack. Build
+    -- these once per actor, independent of attack type and action budget.
+    local routes,seen={},{}
+    local function band(ref)
+        local p=ref.profile
+        local k=table.concat({p.type,p.min or 0,ref.max},"/")
+        if seen[k] then return end
+        seen[k]=true
+        routes[#routes+1]=ref
+        if ref.positionOnly then plan.profiles[#plan.profiles+1]=p end
+    end
     for _,ref in ipairs(routines) do
-        plan.choices[ref.key]=MCMAbilities.choices(n,ref,MCMFeats.alternatives(n,ref))
-        if allowed(f,ref) then plan.profiles[#plan.profiles+1]=ref.profile end
+        if allowed(f,ref) then
+            plan.choices[ref.key]=MCMAbilities.choices(n,ref,MCMFeats.alternatives(n,ref))
+            plan.profiles[#plan.profiles+1]=ref.profile
+            if f.approach==1 and not ref.rake and not ref.onlySlot then band(ref) end
+        end
+    end
+    if f.approach==1 and #routes==0 and f.allowMelee==1 and n.reach and n.reach>0
+        and (#n.entries==0 or #n.attacks>0) then
+        local p={id="mcm-body",type="melee",min=n.minimum or 0,max=n.reach}
+        band({key=p.id,profile=p,max=p.max,positionOnly=true,hasMelee=true})
     end
     for i,t in ipairs(plan.targets) do
-        local approaches={}
         for _,ref in ipairs(routines) do
             if allowed(f,ref) then
                 local live=baseline(plan,t,ref)
@@ -179,14 +197,14 @@ function build(plan)
                         hypothetical[kind]=MCMStats.compare(plan.cache,n,ref,t,scenario)
                     end
                 end
-                local k=table.concat({ref.profile.type,ref.profile.min or 0,ref.max},"/")
-                for _,m in ipairs(movement) do
-                    attacks(plan,t,ref,m,live)
-                    if not ref.rake and not ref.onlySlot and not approaches[k] and f.approach==1 and (m.kind=="double" or m.kind=="normal") then
-                        record(plan,t,ref,m,"approach",0,m.kind=="double" and 7 or 8)
-                    end
+                for _,m in ipairs(movement) do attacks(plan,t,ref,m,live) end
+            end
+        end
+        for _,ref in ipairs(routes) do
+            for _,m in ipairs(movement) do
+                if m.kind=="double" or m.kind=="normal" then
+                    record(plan,t,ref,m,"approach",0,m.kind=="double" and 7 or 8)
                 end
-                approaches[k]=true
             end
         end
         if i==1 and f.away==1 and f.rule==0 then
@@ -198,6 +216,12 @@ function build(plan)
     table.sort(plan.objectives,function(x,y)
         local a,b=plan.meta[x.id],plan.meta[y.id]
         if (a.rank>=7)~=(b.rank>=7) then return a.rank<7 end
+        -- Geo stops on the first inconclusive objective. Prove progress
+        -- before asking whether a safer route to the same future goal exists.
+        if x.goal=="approach" and y.goal=="approach" then
+            local ordinaryX,ordinaryY=x.threatPolicy=="normal",y.threatPolicy=="normal"
+            if ordinaryX~=ordinaryY then return ordinaryX end
+        end
         if a.score~=b.score then return a.score>b.score end
         if a.rank~=b.rank then return a.rank<b.rank end
         return a.index<b.index

@@ -1,4 +1,4 @@
-# Host integration contracts for 0.7.0
+# Host integration contracts for 0.8.0
 
 Auto Damage 1.8.7 adds optional roll annotations. At dispatch Minion passes the active evaluated item under `step.offense.powerAttack` or `step.offense.deadlyAim`. Its signed attack and damage totals include native effects. Only the existing deltas enter numerical execution. For CMB the host calls `PF1AutoDamage.annotateNPC(roll, mechanics)` when available. Older providers ignore these fields and keep the previous chat output.
 
@@ -6,9 +6,9 @@ Minion Combat Manager loads at 1250. Automated operation requires the host capab
 
 | Dependency | Host use | Failure behavior |
 | --- | --- | --- |
-| [Geometry 0.11.0](../PF1-Map-Geometry-Manager/API.md) v1 | Actor, map, footprint measurement, rangedWeapon, rangedAttack, attackEligibility, tacticalSearch, continueTactical, hypothetical, isCurrent, previewPath, occupants, validatePath, executeMovement, getMovementStatus, cancelMovement, suppressThreat and releaseSuppression | Stale or unresolved priorities stop further search. Revalidate the identical raw route after owned leases change the epoch. |
+| [Geometry 0.12.1](../PF1-Map-Geometry-Manager/API.md) v1 | Actor, map, footprint measurement, rangedWeapon, rangedAttack, attackEligibility, tacticalSearch, continueTactical, hypothetical, isCurrent, previewPath, occupants, validatePath, executeMovement, getMovementStatus, cancelMovement, suppressThreat and releaseSuppression | Stale snapshots invalidate plans. A bounded inconclusive result can leave other goals unvisited. Revalidate the identical raw route after owned leases change the epoch. |
 | [Skill Checks 1.6.3](../PF1-Skill-Checks/src/API.md) apiVersion 1 | Optional execute with native actors, Acrobatics, CMD, opposed false and separate DC adjustments. Keep cancellation through the final callback. | Missing execute or rollScopeVersion 1 disables conditional movement and Feint. Error or cancellation stops execution. A resolved false verdict permits the exposed route. |
-| [Auto Damage 1.8.11](../PF1-Auto-Damage/src/PF1-Auto-Damage-Action-Data-API.md) | PF1AutoDamageMechanics v1, PF1AutoDamageData roll identity and closure, PF1AutoDamageRecords.npcChoices, PF1AutoDamage.npcReady, executeNPCStep, awaitingChoice. Native attack data and linked damage go to exactly one target. | Automation needs enabled damage tracking. Wait for each context and handle problems before dispatching again. |
+| [Auto Damage 1.9.0](../PF1-Auto-Damage/src/PF1-Auto-Damage-Action-Data-API.md) | PF1AutoDamageMechanics v1, PF1AutoDamageData roll identity and closure, PF1AutoDamageRecords.npcChoices, PF1AutoDamage.npcReady, executeNPCStep, awaitingChoice. Native attack data and linked damage go to exactly one target. | Automation needs enabled damage tracking. Wait for each context and handle problems before dispatching again. |
 | [Trigger & Reaction 0.1.18](../PF1-Trigger-Reaction-Manager/API.md) v1 | subscribe, pending and query for eligible leave reactions | Respect outstanding prompts. Unknown registrations never receive a lease. |
 | PFRPG with CoreRPG and shared 3.5E | Native CT turn hooks, stock Attack and Full Attack order, effects, record links and AC/HP fields | Other rulesets are outside this extension's manifest. |
 
@@ -18,7 +18,7 @@ TRM 0.1.18 has no documented reverse lookup from Geometry registrations to AoO d
 
 ## Native evaluation and modifiers
 
-Use Geo 0.11.0 host v1 `rangedWeapon` for native labels and metadata, `rangedAttack` for live or projected shots and `attackEligibility` for effective cover and flanking. The shared catalogue replaces the Minion ranged tables. Geo has no corresponding melee reach catalogue. The planner uses tactical rows directly for single components and checks mixed profiles through `hypothetical`. It rechecks geometry and modifier eligibility at execution.
+Use Geo 0.12.1 host v1 `rangedWeapon` for native labels and metadata, `rangedAttack` for live or projected shots and `attackEligibility` for effective cover and flanking. The shared catalogue replaces the Minion ranged tables. Geo has no corresponding melee reach catalogue. The planner uses tactical rows directly for single components and checks mixed profiles through `hypothetical`. It rechecks geometry and modifier eligibility at execution.
 
 The independent Geo options `PF1MG_COVER`, `PF1MG_FLANK`, `PF1MG_RANGE` and `PF1MG_FIREARM` delegate native application when set to all or the attacker’s faction. Auto Damage builds the native roll. If its label omits a custom increment after the damage text, Geo's automatic hook may lack that information. Prefer a matching native weapon record. There is no per-roll acknowledgement to detect missing metadata or a bypassed hook before dispatch. Special ammunition, scatter and misfires require GM review.
 
@@ -28,7 +28,7 @@ CoreRPG EffectManager queries use `bIgnoreExpire=true`, native target and filter
 
 ## Maneuvers and response estimates
 
-The reference source combination is Geo 0.11.0, TRM 0.1.18, Auto Damage 1.8.11, optional Skill Checks 1.6.3 and optional Power Words 2.3.0. Runtime checks use public capabilities. PFRPG CMB dispatch uses ActionAttack.getGrappleRoll and ActionsManager.actionDirect with one explicit target. Auto Damage action data onResolved/offResolved, actorId and getValue identify a matching source, target, roll type and unique description. CMB requires a final RESULT. Native ActionDamageD20 grapple damage waits for DAMAGEAPPLIED. The Geo automatic attack hook accepts attack rolls only, so grapple rolls carry their own Geo cover and flank adjustment. Feint uses Skill Checks execute with Bluff and a fixed DC. Its final verdict controls native combat advantage and the existing precision adapter.
+The reference source combination is Geo 0.12.1, TRM 0.1.18, Auto Damage 1.9.0, optional Skill Checks 1.6.3 and optional Power Words 2.3.0. Runtime checks use public capabilities. PFRPG CMB dispatch uses ActionAttack.getGrappleRoll and ActionsManager.actionDirect with one explicit target. Auto Damage action data onResolved/offResolved, actorId and getValue identify a matching source, target, roll type and unique description. CMB requires a final RESULT. Native ActionDamageD20 grapple damage waits for DAMAGEAPPLIED. The Geo automatic attack hook accepts attack rolls only, so grapple rolls carry their own Geo cover and flank adjustment. Feint uses Skill Checks execute with Bluff and a fixed DC. Its final verdict controls native combat advantage and the existing precision adapter.
 
 The host registers a TRM event named `mcm_provoke` with pausable phases `stand`, `maneuver` `greaterTrip` and `ranged`. Source is the provoking CT actor. The maneuver target is the defender. Greater Trip uses the tripped creature as source and the tripper as target. Stand has no target. Metadata includes the execution ID and action kind when applicable. The continuation waits for registered jobs and cancellation. Register only relevant reactions with the native AoO cost, enemy relationship, reach and applicable owner restrictions. A movement-only registration does not authorize these separate provocations. Do not also configure duplicate responses on native CMB.
 
@@ -61,7 +61,7 @@ At tabletop init Minion subscribes by identity to [Combat Rewind lifecycle v1](.
 
 **Public query** `MCMRun.rewindStatus() -> ready, reason`. Feature-test the function after initialization. Dot call, no arguments. Host only, read-only, synchronous and valid only at call time. Pending native contexts return false even after a manual abort. Otherwise returns true when no Minion execution is live or its decision/continuation is parked for a rewind and can be invalidated safely. Otherwise returns false and the stage string, or false and "host only" on a client. This covers the current Minion execution. A consumer must retain its own preflight for provider jobs, already dispatched work after manual abort, remote dice, GM windows and player decisions. Recheck immediately before applying. Never use readiness to infer remaining actions. Combat Rewind checkpoints do not include Minion's action ledger.
 
-## Movement and standing with Geo 0.11.0
+## Movement and standing with Geo 0.12.1
 
 Geo safe search excludes registered threats. A registration may serve another event or a zero-cost notification. Prefer safe templates also inspect a bounded conditional search for TRM registrations. MCMDanger.query checks each relevant departure against TRM movement/leave, owner, eligibility and positive AoO cost. Unknown registrations and exposed linked partners cannot certify a safe route. A safe label concerns registered movement opportunities only. A shot, a stand and other reactions have independent gates.
 
@@ -73,7 +73,7 @@ TRM's opportunity("stand",id,ownerPath,link) uses the existing mcm_provoke/stand
 
 Skill Checks manager_pf1_attack_checks.lua runPublicCheck initializes targetmod to zero and adds defenseModifier once. getDefense adds this to the native getCMD result. The Minion integration fixture checks DC 15 and 25 through that adapter. Live defense effects can change native CMD. Use /mcm acro on to compare the planned DC, request and final verdict. The earlier whole-route speed flag could charge +10 to every guard when only some departures exceeded the budget. No additional +10 was reproduced on a fully slowed route.
 
-Geo 0.11.0 grid.lua MGGrid.placement returns "occupied footprint" for hostile overlap. A future host contract would need an opt-in traversal predicate in tacticalSearch, validatePath and executeMovement, plus a failed entry stop at the prior legal anchor and a reaction gate. Minion cannot authorize overlap. Its DC arithmetic includes the occupied-space +5 for validation only. Only departures in the selected route are known. Checks made manually earlier in the round have no shared ledger.
+Geo 0.12.1 grid.lua MGGrid.placement returns "occupied footprint" for hostile overlap. A future host contract would need an opt-in traversal predicate in tacticalSearch, validatePath and executeMovement, plus a failed entry stop at the prior legal anchor and a reaction gate. Minion cannot authorize overlap. Its DC arithmetic includes the occupied-space +5 for validation only. Only departures in the selected route are known. Checks made manually earlier in the round have no shared ledger.
 
 ## Native effect lifecycle
 
@@ -89,7 +89,7 @@ For stand declarations, Minion queries the registered opportunity link once per 
 
 ## Offensive mechanics and roll ownership
 
-Use Auto Damage 1.8.11 or later with mechanics v1. The read-only snapshot correction from 1.8.3 is included. For each source, target and mode, `snapshot` reads non-expiring effect facts. Minion substitutes the native effect-only concealment value to exclude manual keys. `evaluate` receives printed clauses, NPC role evidence, BAB, requested round choices and effective geometry. Only returned increments enter the distribution or freshly parsed dispatch step. `evaluateRoutine` supplies the Haste grant. No PC builder, resource ledger or persistent NPC routine is involved.
+Use Auto Damage 1.9.0 or later with mechanics v1. The read-only snapshot correction from 1.8.3 is included. For each source, target and mode, `snapshot` reads non-expiring effect facts. Minion substitutes the native effect-only concealment value to exclude manual keys. `evaluate` receives printed clauses, NPC role evidence, BAB, requested round choices and effective geometry. Only returned increments enter the distribution or freshly parsed dispatch step. `evaluateRoutine` supplies the Haste grant. No PC builder, resource ledger or persistent NPC routine is involved.
 
 The host uses CoreRPG `ActionsManager.applyModifiers` after targeting, with the native skip-stack argument and private modifier key access limited to that synchronous invocation. Keys set inside the handler, including Geo cover, remain available there. The stack stays intact. Manual calls enter the ordinary handler, including nested reactions. After the call, the engine functions are restored even on errors. A bound context alone does not authorize a roll. Minion matches its root, then same-source confirmation, miss chance, mirror and damage descendants. `PF1AutoDamageData.getRollContext` identifies the live roll and `onContextClosed` retires ownership. The manual key state is never stored in a pending callback.
 
@@ -99,8 +99,18 @@ A target-specific CMB verdict or grapple damage receipt can precede other linked
 
 These guarantees cover the inspected CoreRPG/PFRPG paths. Third-party modifiers read before targeting, direct stack reads outside the native handler, replacement handlers, remote rolls and unassociated child rolls require independent verification. A missing required API, changed entry point at preflight or missing owned roll context stops automation. A runtime preventing the Shift override while Shift is down requires Manual control. No per-turn modifier reset is used.
 
-## 0.7.0 host ability integration
+## 0.8.0 host ability integration
 
-Minion consumes PF1AutoDamage.npcVerdictVersion() == 1 and the optional third argument to executeNPCStep's existing callback. Missing verdict support blocks automation for affected hit-dependent NPCs and leaves manual CT clicks native. The existing mechanics API remains v1. Auto Damage 1.8.11 is the tested build. Use Geo's automatic range option for the attacker. The query reports entitlement independently of whether automatic live bonuses are enabled. Geo 0.12.0 keeps the PFRPG hooks. No Geo, TRM, Skill Checks or Rewind modifications are required.
+Minion consumes PF1AutoDamage.npcVerdictVersion() == 1 and the optional third argument to executeNPCStep's existing callback. Missing verdict support blocks automation for affected hit-dependent NPCs and leaves manual CT clicks native. The existing mechanics API remains v1. Auto Damage 1.9.0 is the tested build. Use Geo's automatic range option for the attacker. The query reports entitlement independently of whether automatic live bonuses are enabled. Geo 0.12.1 keeps the PFRPG hooks. No Geo, TRM, Skill Checks or Rewind modifications are required.
 
-The manual adapter extends ct_attack.value.actionAttack on the host and delegates to super for unsupported clicks. It uses native CombatManager2.parseAttackLine combo indices and Auto Damage npcChoices to locate the same row and alternative. A single pending host job rechecks the locked CT target, position and routine for every slot. The remembered key is stored in mcm.manual_single or mcm.manual_full under the CT entry or the existing NPC type node. No roll or history state is persisted. /mcm stop cancels future dispatch. Already issued native rolls may finish.
+### Native entry and lifecycle contracts
+
+The host extends the existing actionAttack function on ct_attack.value and npc_combat_creature.atk / fullatk. Native damage, clients and unsupported requests delegate unchanged. A tagged native drag carries an opaque request ID. CoreRPG CombatDropManager.handleActionDropEvent supplies the explicit actor through ActionsManager.actionDrop. Minion chains the previous handler, including Auto Damage, for all other drops. Matching uses CombatManager2.parseAttackLine and PF1AutoDamageRecords.npcChoices. The host job pins one CT target and rechecks each slot. Choices remain under mcm.manual_single and mcm.manual_full on the CT entry or NPC type. /mcm stop cancels future dispatch. Already issued native rolls may finish.
+
+CombatRecordManager's single NPC post-add callback is chained after CombatManager2.onNPCPostAdd. Existing CT rows use CombatManager.getAllCombatantNodes. EffectManager.hasCondition uses bIgnoreExpire and addEffectByTable supplies a zero-duration condition. The isolated registry is in scripts/qualities.lua. Remove one registration to disable future processing of that quality. No handler deletes saved conditions.
+
+### Manyshot and route display
+
+Require PF1AutoDamageMechanics.extraDamageVersion == 1 and damageApplications(step) for Manyshot. Append one {application="separate", critical=false} weapon repeat to step.extraDamage. Capture weaponDamage before hit-only riders if needed. PF1AutoDamage.executeNPCStep(source,target,step,true,callback) returns one final receipt. Geo and Auto Damage retain ownership of linked Point-Blank Shot via MGAttack.linkDamage, including delayed rolls. Minion does not call that handoff itself.
+
+Geo previewPath accepts normal, double and step. Use normal display for the exact points of a Charge or Pounce. Only execution uses the original charge profile, target and budget. No new public API, persisted attack records, resource integration or changes to other packages.
