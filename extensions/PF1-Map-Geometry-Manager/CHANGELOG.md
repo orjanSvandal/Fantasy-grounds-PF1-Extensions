@@ -1,5 +1,9 @@
 # Map & Geometry Manager changelog
 
+## 0.12.1
+
+- Accept optional weapon base clause indexes in MGAttack.linkDamage. Apply Point-Blank Shot once per eligible weapon in a combined native application before critical expansion. Existing four-argument calls still use the first clause.
+
 ## 0.12.0
 
 - Enable experimental CoreRPG and 5E square-grid maps with host movement, obstruction samples, explicit reach, terrain, previews, diagnostics and teleportation.

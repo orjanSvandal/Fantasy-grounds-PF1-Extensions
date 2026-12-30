@@ -4,7 +4,7 @@ Check `PF1MapGeometry and PF1MapGeometry.version == 1` at tabletop initializatio
 
 ## Ruleset support
 
-Version 0.12.0 retains the 62 v1 function declarations. Check the public `MGStartup.capabilities()` on either peer at tabletop initialization or later. It returns a new table describing the ruleset policy, independent of campaign option values or current map readiness. The function is separate from the frozen facade. Earlier builds do not export it. Use `freshness` and `isCurrent` for live data.
+Version 0.12.1 retains the 62 v1 function declarations. Check the public `MGStartup.capabilities()` on either peer at tabletop initialization or later. It returns a new table describing the ruleset policy, independent of campaign option values or current map readiness. The function is separate from the frozen facade. Earlier builds do not export it. Use `freshness` and `isCurrent` for live data.
 
 ```lua
 local geo = PF1MapGeometry
@@ -312,15 +312,15 @@ Combat Minion should add these values once in predictions and submit unadjusted 
 
 ### Optional delayed damage handoff
 
-Geo never matches delayed damage by name or last attack. Auto Damage 1.8.10 performs the handoff in `manager_auto_damage.lua`, `playLinkedAction`, after a successful damage build and before `ActionsManager.actionDirect`. Only for the corresponding weapon's base damage, call on the rolling peer with the actual actor objects and that specific per-target attack roll.
+Geo never matches delayed damage by name or last attack. Auto Damage 1.9.0 performs the handoff in `manager_auto_damage.lua`, `playLinkedAction`, after a successful damage build and before `ActionsManager.actionDirect`. Only for eligible weapon damage, call on the rolling peer with the actual actor objects and that specific per-target attack roll.
 
 ```lua
 if MGAttack and MGAttack.linkDamage then
-    MGAttack.linkDamage(ticket.source, target, ticket.openingRoll, roll)
+    MGAttack.linkDamage(ticket.source, target, ticket.openingRoll, roll, ticket.weaponBases)
 end
 ```
 
-`MGAttack.linkDamage(source,target,opening,roll)` stamps the damage roll. True means a matching eligible opening. False means no transfer. The modifier verifies both CT IDs again. Apply this handoff once to the primary weapon damage, never to riders. In `nextDamage`, propagate the parent's opening roll only to the corresponding base row. Geo never reads pending tickets or installs an Auto Damage hook. Recognizable unlinked tickets receive no bonus. Without any link marker a direct damage roll is a fresh query. Both the Geo simulation and the Auto Damage integration fixture exercise this handoff.
+`MGAttack.linkDamage(source,target,opening,roll[,bases])` stamps the damage roll. True means a matching eligible opening. False means no transfer. The modifier verifies both CT IDs again. Call once per eligible native application, including separate additional arrows. Since 0.12.1, `bases` optionally lists strictly increasing 1-based indexes of eligible weapon base clauses before critical expansion. Omit it for the first clause only. For example, `{1,3}` skips the intervening precision clause. Geo adds one per selected base to the clauses and roll total with a single annotation. Never include riders or precision. Older builds handle only the first base. Geo never reads pending tickets or installs an Auto Damage hook. Recognizable unlinked tickets receive no bonus. Without any link marker a direct damage roll is a fresh query. Both the Geo simulation and the Auto Damage integration fixture exercise this handoff.
 
 Trigger Manager 0.1.18 uses height-bearing squares, qualified movement exposure and the melee eligibility result in its spatial adapter. Preserve its cover and effect checks. Never substitute planar exposure for a height-qualified miss.
 

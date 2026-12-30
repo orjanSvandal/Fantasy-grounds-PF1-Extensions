@@ -192,12 +192,24 @@ local function apply(s,t,r,...)
 end
 -- Called only for a known weapon damage child, never inferred by timing
 -- or matching labels. A mismatch must not fall through to a fresh range check.
-function linkDamage(source,target,opening,roll)
+function linkDamage(source,target,opening,roll,bases)
     if not roll or roll.sType~="damage" or roll.bSpell or roll.sRange=="M" or roll.bOngoing then return false end
-    roll.sMGPBSLink="no"
+    roll.sMGPBSLink,roll.sMGPBSBases="no",nil
     if not (opening and opening.sType=="attack" and opening.sMGPBSLink=="yes" and source and target) then return false end
     local a,b=ActorManager.getCTNodeName(source),ActorManager.getCTNodeName(target)
     if not a or not b or a~=opening.sMGPBSSource or b~=opening.sMGPBSTarget then return false end
+    if bases then
+        local ids={}
+        local last=0
+        for i=1,#bases do
+            local id=bases[i]
+            if type(id)~="number" or id%1~=0 or id<=last then return false end
+            last=id
+            ids[i]=tostring(id)
+        end
+        if last==0 then return false end
+        roll.sMGPBSBases=table.concat(ids,",")
+    end
     roll.sMGPBSSource,roll.sMGPBSTarget,roll.sMGPBSLink=a,b,"yes"
     return true
 end
@@ -217,12 +229,20 @@ local function addDamage(s,t,r)
     local clauses=r.clauses
     if r.sClauseData then clauses=UtilityManager.decodeStringToTable(r.sClauseData) end
     if not clauses or not clauses[1] then return end
-    local base=clauses[1]
-    base.modifier=(base.modifier or 0)+1
+    local count,last=0,0
+    for index in (r.sMGPBSBases or "1"):gmatch("%d+") do
+        local i=tonumber(index)
+        local base=clauses[i]
+        if i>last and base and not (base.dmgtype or ""):lower():find("precision",1,true) then
+            base.modifier=(base.modifier or 0)+1
+            count,last=count+1,i
+        end
+    end
+    if count==0 then return end
     if r.sClauseData then r.sClauseData=UtilityManager.encodeTableToString(clauses) end
     r.clauses=clauses
-    r.nMod=(r.nMod or 0)+1
-    r.sDesc=r.sDesc.." [Point-Blank Shot +1]"
+    r.nMod=(r.nMod or 0)+count
+    r.sDesc=r.sDesc.." [Point-Blank Shot +"..count.."]"
     r.sMGPBSApplied="1"
 end
 local function applyDamage(s,t,r,...)

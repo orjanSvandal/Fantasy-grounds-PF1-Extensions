@@ -1,4 +1,4 @@
-PF1 Map & Geometry Manager 0.12.0
+PF1 Map & Geometry Manager 0.12.1
 Square-grid tabletop test build for PFRPG and 3.5E.
 Experimental CoreRPG and 5E modes use CT-linked tokens on bounded square images.
 
@@ -32,8 +32,8 @@ PF1 range costs 2 per extra increment or 1 with Far Shot. Early firearms use
 Touch AC for one increment and advanced firearms for five. Check range warnings.
 Leave range penalties off for controllers that already include them.
 In PFRPG the same option enables Point-Blank Shot within 30 feet for ranged
-weapon attacks and direct targeted damage. Auto Damage 1.8.10 passes
-the opening roll for eligible primary weapon damage. Melee, flanks and AoOs use occupied layers.
+weapon attacks and direct targeted damage. Auto Damage 1.9.0 passes
+the opening roll and eligible weapon clauses for linked damage. Melee, flanks and AoOs use occupied layers.
 Shots can clear other creatures vertically. Walls remain infinitely tall.
 Ranged attacks estimate exposed area across the whole target. Reach uses corner rays.
 Both use native partial and regular cover. Total cover warns the GM.

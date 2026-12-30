@@ -1,6 +1,6 @@
 # Map & Geometry Manager
 
-Current version: 0.12.0
+Current version: 0.12.1
 
 [Native layout and compatibility checks](../../docs/native-layout.md)
 
@@ -8,7 +8,7 @@ A standalone square-grid extension for Fantasy Grounds Unity. **PFRPG and 3.5E**
 
 [Public API](API.md) · [Teleportation](TELEPORT.md) · [Design and measurements](DESIGN.md) · [Tabletop test plan](TESTING.md) · [Changes](CHANGELOG.md)
 
-### Testing 0.12.0 on CoreRPG and 5E
+### Testing 0.12.1 on CoreRPG and 5E
 
 [Migration report and capability matrix](Geo-CoreRPG-5E-Migration-Report.md) · [Integration examples](API.md#ruleset-support)
 
@@ -22,7 +22,7 @@ Preview with `/mgreachable 30`. Use `/mgroute 12 8 30` for a path to cell (12,8)
 
 A Medium creature at 10 feet occupies 10–15 feet. A Huge creature at the same elevation occupies 10–25 feet. Melee, flanking and movement reactions now use the nearest occupied layers. Shots can clear intervening creatures above or below the line. Walls retain their full height. See the [combat geometry contract](API.md#combat-elevation-and-point-blank-shot) and [test plan](TESTING.md).
 
-In PFRPG, **Automatic Range Penalties** also enables **Point-Blank Shot**. A qualifying ranged weapon roll within 30 feet shows **[Point-Blank Shot +1]**. Direct targeted damage uses the current distance. Automatic delayed damage requires the originating roll. Auto Damage 1.8.10 passes the matched opening to Geo for primary damage. Existing campaign options and the Clear shot editor are unchanged.
+In PFRPG, **Automatic Range Penalties** also enables **Point-Blank Shot**. A qualifying ranged weapon roll within 30 feet shows **[Point-Blank Shot +1]**. Direct targeted damage uses the current distance. Automatic delayed damage requires the originating roll. Auto Damage 1.9.0 passes the original target-specific roll for each eligible weapon application. Combined weapon clauses share one aggregate annotation. Existing campaign options and the Clear shot editor are unchanged.
 
 ## Spatial State reactions
 

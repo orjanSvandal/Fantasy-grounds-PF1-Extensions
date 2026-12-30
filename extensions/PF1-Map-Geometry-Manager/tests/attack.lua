@@ -570,6 +570,17 @@ assert(damage(two).nMod==3 and damage(two,third).nMod==4 and damage(three,first)
 assert(damage(three,second).nMod==3)
 local crit=damage(two,first,true)
 assert(crit.nMod==12 and crit.clauses[1].modifier==4 and crit.clauses[2].modifier==8)
+do
+    local multi=deep(dmg)
+    multi.clauses[2]={modifier=2,dice={},dmgtype="precision",mult=1}
+    multi.clauses[3]={modifier=3,dice={},dmgtype="piercing",mult=1}
+    local r=ActionDamageD20.getRoll(a,multi)
+    assert(not MGAttack.linkDamage(a,two,first,r,{1,1}))
+    assert(MGAttack.linkDamage(a,two,first,r,{1,3}))
+    r.bCritical=true
+    hooks.damage(a,two,r)
+    assert(r.nMod==18 and r.clauses[3].modifier==2 and r.clauses[4].modifier==4)
+end
 R.raise(m,two,0)
 a.effects={{label="Point-Blank Shot; ATK: 1 ranged; DMG: 1 ranged",isactive=1}}
 assert(fire(two).nMod==10 and damage(two).nMod==3)
