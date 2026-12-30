@@ -195,6 +195,10 @@ Interface={openWindow=function(name)
     assert(name=="mcm_manual")
     dialogs=dialogs+1
     window={heading=button,remember={getValue=function() return 0 end},group={getValue=function() return 0 end},close=manager.closed}
+    window.pounce={setVisible=function(v) window.canPounce=v end,
+        setValue=function(v) window.charged=v end,getValue=function() return window.charged end}
+    window.pounceLabel={setVisible=function(v) window.pounceLabelVisible=v end}
+    window.remember={setValue=function(v) window.saved=v end,getValue=function() return window.saved or 0 end}
     for i=1,4 do
         window["choice"..i]={setVisible=noop,setTooltipText=noop,setStateText=function(_,text) window[i]=text end}
     end
@@ -301,6 +305,7 @@ for _,sheet in ipairs({false,true}) do
             MCMAbilities.clear()
             request(sheet,full,method)
             assert(dialogs==before+1 and #sent==count and forwarded==0,method)
+            assert(not window.canPounce and not window.pounceLabelVisible)
             local printed
             for i=1,4 do if window[i] and window[i]:find("Printed attack") then printed=i end end
             assert(printed and (not full or not window[3]))
@@ -361,6 +366,84 @@ if private then
     assert(dialogs==opened+1 and not manager.busy())
     for k,v in pairs(archer) do mover[k]=v end
     put("victim",11,5)
+end
+-- The GM owns charge movement. Test both native delegates and both
+-- explicit drop destinations without an optional feat or a valid route.
+if private then
+    local prior,add=copy(mover),EffectManager.addEffectByTable
+    local penalties=0
+    EffectManager.addEffectByTable=function(src,e)
+        assert(src==mover and e.sName=="Charge; AC: -2" and e.nDuration==1 and e.sSource=="m")
+        penalties=penalties+1
+        return {}
+    end
+    mover.feats,mover.specialattacks="","Pounce, Rake (2 claws +8, 1d4+2)"
+    mover.atk="bite +10 melee (1d6+4)"
+    mover.fullatk="bite +10 melee (1d6+4) and 2 claws +8 melee (1d4+2)"
+    mover.attacks={{id="a",value=mover.atk},{id="b",value=mover.fullatk}}
+    local function forbid() error("Manual Pounce requested movement") end
+    local search,move,validate=geo.tacticalSearch,geo.executeMovement,geo.validatePath
+    geo.tacticalSearch,geo.executeMovement,geo.validatePath=forbid,forbid,forbid
+    put("victim",23,5)
+    for _,sheet in ipairs({false,true}) do
+        for _,method in ipairs({"click","ct","token"}) do
+            selected=method=="click" and {target} or {mover}
+            local before,count,oldPenalty=dialogs,#sent,penalties
+            request(sheet,true,method,{1,2})
+            assert(dialogs==before+1 and #sent==count and window.canPounce and window.pounceLabelVisible,messages[1] or method)
+            assert(window.charged==0 and window[1]:find("Printed") and not window[2])
+            window.pounce.setValue(1)
+            manager.refreshChoices()
+            assert(window[1]:find("expected damage"))
+            window.remember.setValue(1)
+            manager.pick(1)
+            assert(MCMTemplates.attackPreference(mover,"full")=="use:")
+            for i=1,5 do
+                assert(#sent==count+i and #queue==1 and sent[#sent].full,messages[1] or i)
+                local step=sent[#sent].step
+                assert(step.attack.modifier==(i==1 and 12 or 10))
+                assert((step.rake==true)==(i>3))
+                receipt(true)
+            end
+            assert(penalties==oldPenalty+1 and not manager.busy())
+        end
+    end
+    -- Unchecked at the same distance still sends only the printed routine.
+    selected={target}
+    local before,count=dialogs,#sent
+    request(true,true,"click",{1,2})
+    assert(dialogs==before+1 and window.charged==0 and window.saved==1)
+    manager.pick(1)
+    for i=1,3 do
+        assert(sent[#sent].step.attack.modifier==(i==1 and 10 or 8))
+        receipt(false)
+    end
+    assert(#sent==count+3 and #queue==0 and penalties==6)
+    put("victim",6,5)
+    mover.specialattacks="Pounce"
+    request(false,true,"click",{1,2})
+    window.pounce.setValue(1)
+    manager.pick(nil)
+    assert(not manager.busy() and penalties==6 and #sent==count+3)
+    request(true,true,"click",{1,2})
+    assert(window.charged==0)
+    window.pounce.setValue(1)
+    manager.pick(1)
+    for i=1,3 do receipt(true) end
+    assert(penalties==7 and #sent==count+6 and not manager.busy())
+    before=dialogs
+    request(true,false,"click")
+    assert(dialogs==before and #sent==count+6)
+    mover.feats="Power Attack"
+    request(false,true,"click",{1,2})
+    assert(window.canPounce and window.charged==0 and (window[1]..window[2]):find("Power Attack"))
+    manager.pick(nil)
+    MCMTemplates.attackPreference(mover,"full","",false)
+    geo.tacticalSearch,geo.executeMovement,geo.validatePath=search,move,validate
+    EffectManager.addEffectByTable=add
+    for k,v in pairs(prior) do mover[k]=v end
+    put("victim",11,5)
+    print("Manual Pounce across six routes, reset, remember, cancellation, charge bonuses and Rake passed")
 end
 manager.onTabletopClose()
 assert(ActionsManager.actionDrop==drop)

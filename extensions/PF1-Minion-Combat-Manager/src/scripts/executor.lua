@@ -547,8 +547,8 @@ local function move(e,npc)
     end
     validate(e,opt)
     if a.movement=="charge" then
-        assert(not e.charge and EffectManager.addEffectByTable(npc.native,{sName="Charge; AC: -2",
-            sSource=npc.id,nDuration=1,nInit=npc.init or 0}),"Cannot apply Charge penalty")
+        assert(not e.charge,"Cannot apply Charge penalty")
+        MCMAbilities.beginCharge(npc)
         e.charge=true
     end
     stage(e,"Movement")

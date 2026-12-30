@@ -1,6 +1,6 @@
 # PF1 Minion Combat Manager
 
-Current version: 0.9.0
+Current version: 0.9.1
 
 Host automation for hostile PFRPG NPCs. This is a test build. Back up the campaign and run the [live checks](TESTING.md) before using it in play.
 
@@ -17,6 +17,8 @@ Choose Manual, Semi-automatic or Fully automatic when a hostile NPC first become
 See the [ability report and rules index](Combat-Minion-Ability-Expansion-Report.md). Use Auto Damage 1.9.0 for hit receipts, Geo 0.12.1 for PFRPG and TRM 0.1.18. Enable automatic range penalties for the NPC faction for live Point-Blank Shot. Use a verified square grid and terrain data for charges.
 
 On the host, double-click a single attack or Full Attack on the active hostile NPC’s tracker entry or creature sheet with one opposing target selected. Alternatively, drag the attack onto an opposing CT entry or map token. A drop uses the receiving actor even with no target or a different preselection. A supported optional choice opens a compact dialog with expected damage and a suggested alternative. Hover for first-attack details. Choose Vital Strike only when spending an Attack action. Close or Cancel to roll nothing. Remember saves the selected combination separately for single or full attacks. Share applies the preference to the NPC identity. Hold Ctrl while double-clicking to review. Vital Strike always needs an explicit choice. Automatic riders alone need no prompt. Manual rolls retain GM modifiers. This path never advances initiative. Reactive attacks, damage clicks, multiple selected targets, ambiguous source records and unsupported routines stay native and do not feed Minion history. The source must be the active CT actor or its exact linked sheet, with the matching printed attack and a valid map position.
+
+**Charge (Pounce)** appears for a Pounce-capable NPC's manual melee Full Attack even with no other optional feats or a saved choice. Check it before clicking the desired attack. The GM handles movement and charge legality. Minion gives +2 on each attack, adds the eligible printed Rake pair and applies −2 AC once for one round. It never moves the token or requires a charge route. The box always reopens unchecked, including when Remember or Share is active. Outside current reach, the estimate omits unavailable positional bonuses.
 
 **Manyshot** applies automatically to a qualifying bow Full Attack. It uses one hit and two damage applications. Only the first arrow can crit or deal precision damage. A miss spends the opportunity. A Haste copy cannot repeat it. Check custom records for extra arrows already folded into unlabelled dice.
 

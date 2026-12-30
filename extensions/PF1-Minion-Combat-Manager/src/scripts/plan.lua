@@ -182,7 +182,7 @@ function dispatchStep(n,a,index)
         step.attack.label=(step.attack.label or "").." [CA]"
         if not a.extended then a.feinted=nil end
     end
-    if a.movement=="charge" then step.attack.modifier=step.attack.modifier+2 end
+    if a.movement=="charge" then MCMAbilities.chargeAttack(step) end
     MCMFeats.apply(n,a,ref,index,t,s,fx)
     -- A firearm targeting touch AC remains a weapon for Deadly Aim.
     if s.shot and s.shot.touch and not automatic("PF1MG_FIREARM",n) then step.attack.touch=true end

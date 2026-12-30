@@ -10,6 +10,16 @@ end)
 register("pounce","charge",function(n,f,text)
     return text:find("%f[%a]pounce%f[%A]")~=nil
 end)
+-- Manual declaration and Geo-confirmed movement share the same effects.
+function beginCharge(n)
+    assert(EffectManager.addEffectByTable(n.native,{sName="Charge; AC: -2",
+        sSource=n.id,nDuration=1,nInit=n.init or 0}),"Cannot apply Charge penalty")
+end
+
+function chargeAttack(step)
+    step.attack.modifier=step.attack.modifier+2
+end
+
 register("constrict","grapple check",function(n,f,text)
     local clause=text:match("%f[%a]constrict%s*(%b())")
     if not clause then return end

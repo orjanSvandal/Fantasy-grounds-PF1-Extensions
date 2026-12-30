@@ -1,5 +1,10 @@
 # Minion Combat Manager changelog
 
+## 0.9.1
+
+- Always offer an unchecked Charge (Pounce) box for eligible manual melee Full Attacks, including CT and NPC sheet clicks and targeted drops. Remember stores only the ordinary feat choice.
+- Reuse Charge bonuses, the one-round AC penalty and the matching printed Pounce/Rake sequence. The GM handles manual movement. Automatic and semi-automatic route checks are unchanged.
+
 ## 0.9.0
 
 - Compare Escape Artist and CMB against grapple CMD, reverse an unpinned grapple in place, and re-evaluate only the remaining move after escape.

@@ -576,11 +576,17 @@
             </pf1mcm_dialog_button>
             <pf1mcm_choice_checkbox name="remember"><bounds>20,170,20,20</bounds></pf1mcm_choice_checkbox>
             <pf1mcm_choice_checkbox name="group"><bounds>20,195,20,20</bounds></pf1mcm_choice_checkbox>
-            <stringcontrol name="rememberLabel"><bounds>46,170,370,22</bounds><font>pf1mcm_dialog_body</font><readonly /><static text="Remember choice (except Vital Strike)" /></stringcontrol>
+            <pf1mcm_choice_checkbox name="pounce">
+                <bounds>322,170,20,20</bounds><invisible />
+                <tooltip text="This attack only. +2 attack, -2 AC and eligible Rake attacks. The GM handles movement." />
+                <script>function onValueChanged() MCMManual.refreshChoices() end</script>
+            </pf1mcm_choice_checkbox>
+            <stringcontrol name="pounceLabel"><bounds>348,170,175,22</bounds><invisible /><font>pf1mcm_dialog_body</font><readonly /><static text="Charge (Pounce)" /></stringcontrol>
+            <stringcontrol name="rememberLabel"><bounds>46,170,270,22</bounds><font>pf1mcm_dialog_body</font><readonly /><static text="Remember feat choice" /></stringcontrol>
             <stringcontrol name="groupLabel"><bounds>46,195,370,22</bounds><font>pf1mcm_dialog_body</font><readonly /><static text="Share remembered choice with identical NPCs" /></stringcontrol>
             <stringcontrol name="hint"><bounds>20,219,490,22</bounds><font>pf1mcm_dialog_body</font><readonly /><static text="* Suggested before GM modifiers. Ctrl + double-click to review." /></stringcontrol>
             <pf1mcm_dialog_button name="cancel">
-                <bounds>421,175,99,30</bounds><state text="Cancel" />
+                <bounds>421,195,99,24</bounds><state text="Cancel" />
                 <script>function onButtonPress() MCMManual.pick() end</script>
             </pf1mcm_dialog_button>
         </sheetdata>

@@ -42,6 +42,30 @@ local function protect(job,fn)
     end
 end
 
+local function canPounce(n,r)
+    return r.full and r.melee and n.abilities.pounce and n.state.charge
+        and EffectManager and type(EffectManager.addEffectByTable)=="function"
+end
+
+-- Keep the selected native alternative, including its own Haste ordering.
+local function pounceRoutine(n,r)
+    for _,variant in ipairs(n.rakes or {}) do
+        if variant.key==r.key.."/rake" then return variant end
+    end
+    return r
+end
+
+-- The GM adjudicates the approach. Retain actual positional bonuses
+-- when available, but a melee reach miss cannot veto a declared charge.
+local function manualView(n,r,t,charge)
+    local view=MCMPlan.details(n,r,t,n,MCMPlan.partners(n)) or {}
+    for i in ipairs(r.steps) do
+        view[i]=view[i] or {denied=t.denied}
+        view[i].charge=charge
+    end
+    return view
+end
+
 local function dispatch(job,index)
     local a=job.action
     if index>#a.attack.steps then
@@ -57,13 +81,29 @@ local function dispatch(job,index)
     if index>1 and not opponent then return discard() end
     assert(opponent and (job.explicit or targets(n)==a.target),"Target changed")
     if index==1 then assert(not reaction(),"Reaction or opportunity attack pending") end
-    assert(n.x==a.destination.x and n.y==a.destination.y,"Position changed")
+    assert(a.pounce or n.x==a.destination.x and n.y==a.destination.y,"Position changed")
     assert(not n.missingVerdict,"NPC verdict API unavailable")
     local r=MCMPlan.routine(n,a)
     if index==a.attack.haste and r.haste~=index then return discard() end
     if index>1 and n.state.bound and not MCMEconomy.usableBound(r,index) then return dispatch(job,index+1) end
     assert(MCMEconomy.weapon(n.state,r,false,index),"Attack restricted")
-    local _,t,scenarios=MCMPlan.recheck(n,a,index)
+    local t,scenarios
+    if job.pounce then
+        t=MCMActor.target(a.target,n)
+        -- Recheck only the live slot, including any added Rake claw.
+        local slot={key=r.key,full=true,steps={r.steps[index]},profiles={r.profiles[index]}}
+        scenarios={[index]=manualView(n,slot,t,a.pounce)[1]}
+        if a.pounce then
+            if index==1 then
+                assert(canPounce(n,r),"Pounce no longer available")
+                MCMAbilities.beginCharge(n)
+            end
+            MCMAbilities.chargeAttack(r.steps[index])
+        end
+    else
+        local ignored
+        ignored,t,scenarios=MCMPlan.recheck(n,a,index)
+    end
     if r.freeRake then
         if not (MCMResolve.held(n,t) or MCMResolve.controller(t,n)) then return discard() end
         if n.exemptRake then r.steps[index].attack.modifier=r.steps[index].attack.modifier+2 end
@@ -111,18 +151,24 @@ function pick(i)
     if not i then return discard() end
     protect(j,function()
         local v=assert(j.list[i])
+        if j.pounce and j.window.pounce.getValue()==1 then
+            j.action.attack,j.action.pounce=j.pounce,true
+        end
         j.action.feat=v.feat
         j.running=true
         local w=j.window
         if w then
             if w.remember.getValue()==1 then
-                -- Never remember permission to treat a future roll as an Attack action.
-                MCMTemplates.attackPreference(j.node,j.key,v.feat.vital and "" or "use:"..v.feat.key,w.group.getValue()==1)
+                -- Keep a shared preference shared when confirming it unchanged.
+                local group=w.group.getValue()==1
+                if i~=j.remembered or group then
+                    MCMTemplates.attackPreference(j.node,j.key,v.feat.vital and "" or "use:"..v.feat.key,group)
+                end
             else MCMTemplates.attackPreference(j.node,j.key,"",w.group.getValue()==1) end
             j.window=nil
             w.close()
         end
-        if v.opening then
+        if v.opening and not j.action.pounce then
             local n=MCMActor.read(j.action.actor)
             assert(MCMAbilities.rakeReady(n,MCMActor.target(j.action.target,n),true),"Grapple changed")
             j.afterRake,j.action=j.action,v.opening
@@ -168,16 +214,24 @@ local function offer(node,row,line,combo,kind,explicit)
     end
     local choices=MCMAbilities.choices(n,r,MCMFeats.alternatives(n,r))
     local relevant=r.grab or r.trip or n.abilities.rend or n.abilities.tw or (r.full and n.abilities.gap)
-    local nativeOnly=#choices==1 and not (n.track and relevant) and not r.haste and not r.manyshot and not n.sneak
+    local pounce=canPounce(n,r) and pounceRoutine(n,r)
+    local nativeOnly=not pounce and #choices==1 and not (n.track and relevant) and not r.haste and not r.manyshot and not n.sneak
     if nativeOnly and not n.grappleRake then return false end
     local t=MCMActor.target(id,n)
     local scenarios=MCMPlan.details(n,r,t,n,MCMPlan.partners(n))
-    if not scenarios then
+    if not scenarios and not pounce then
         if MCMTurn.debugEnabled() then Debug.console("MCM manual fallback","position",r.key,id) end
         return false
     end
     local plan={npc=n,choices={[r.key]=choices},cache={},base=MCMStats.reference(n),template=MCMTemplates.resolve(n)}
-    local list=MCMObjectives.variants(plan,t,r,scenarios)
+    local list=MCMObjectives.variants(plan,t,r,scenarios or {})
+    if pounce then
+        local charged=manualView(n,pounce,t,true)
+        for _,v in ipairs(list) do
+            v.charged=MCMStats.compare(plan.cache,n,pounce,t,charged,v.feat)
+            if not scenarios then v.outcome={} end
+        end
+    end
     if n.grappleRake then
         for _,v in ipairs(list) do
             v.opening=MCMPlan.openingRake(n,t,{attack=r,feat=v.feat},plan.cache)
@@ -185,31 +239,50 @@ local function offer(node,row,line,combo,kind,explicit)
         end
         if nativeOnly and not list[1].opening then return false end
     end
-    local j={node=node,explicit=explicit,key=r.full and "full" or "single",list=list,action={actor=n.id,target=id,attack=r,bab=n.bab,
+    local j={node=node,pounce=pounce,explicit=explicit,key=r.full and "full" or "single",list=list,action={actor=n.id,target=id,attack=r,bab=n.bab,
         destination={x=n.x,y=n.y,size=n.size}}}
     local pref=MCMTemplates.attackPreference(node,j.key)
     current=j
-    if #list==1 then pick(1); return true end
+    if not pounce and #list==1 then pick(1); return true end
     for i,v in ipairs(list) do
-        if not v.feat.vital and pref=="use:"..v.feat.key and not Input.isControlPressed() then pick(i); return true end
+        if not v.feat.vital and pref=="use:"..v.feat.key then
+            if not pounce and not Input.isControlPressed() then pick(i); return true end
+            if pounce then j.remembered=i end
+        end
     end
     local w=assert(Interface.openWindow("mcm_manual",""))
+    if w.pounce then
+        w.pounce.setValue(0)
+        w.pounce.setVisible(not not pounce)
+        w.pounceLabel.setVisible(not not pounce)
+    end
     j.window=w
+    if j.remembered then w.remember.setValue(1) end
     w.heading.setValue(n.name.." / "..r.label.." vs "..DB.getValue(DB.findNode(id),"name","target"))
+    refreshChoices()
+    return true
+end
+
+function refreshChoices()
+    local j=current
+    if not j or j.running or not j.window then return end
+    local w=j.window
+    local charged=j.pounce and w.pounce.getValue()==1
     for i=1,4 do
-        local v=list[i]
+        local v=j.list[i]
         w["choice"..i].setVisible(v~=nil)
         if v then
             local label=v.feat.key=="" and "Printed attack" or v.feat.key
             if v.feat.vital then label="Attack action only - "..label end
-            local c=v.outcome.components and v.outcome.components[1]
+            local out=charged and v.charged or v.outcome
+            local c=out.components and out.components[1]
             if c and c.adjust then
                 w["choice"..i].setTooltipText(string.format("First attack %+g net, %.1f%% hit, %.1f damage per hit. Excludes GM modifiers.",c.adjust,c.hit*100,c.perHit or 0))
-            end
-            w["choice"..i].setStateText(0,(i==1 and "* " or "")..label..(v.outcome.expected and string.format("   %.1f expected damage",v.outcome.expected) or ""))
+            else w["choice"..i].setTooltipText("") end
+            local prefix=j.remembered==i and "Saved: " or i==1 and not charged and "* " or ""
+            w["choice"..i].setStateText(0,prefix..label..(out.expected and string.format("   %.1f expected damage",out.expected) or ""))
         end
     end
-    return true
 end
 
 function intercept(node,row,line,combo,kind,explicit)

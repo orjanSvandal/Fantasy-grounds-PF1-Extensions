@@ -198,3 +198,7 @@ Run `lua5.1 extensions/PF1-Minion-Combat-Manager/tests/tactics.lua "$FG_NATIVE"`
 3. Use bite plus Grab and Constrict (1d8+9) in all three modes. Force misses, failed and successful checks, DR, a critical bite and a delayed damage reaction. Expect one noncritical squeeze per successful check. Test Pin, damage plus squeeze and two independent Rapid Grappler checks. Stop on defeat.
 4. Use Rake (2 claws +8, 1d4+2) with and without Pounce. Test the initial Grab turn, the next activation, a second manual click, explicit penalty exemption and a broken grip. Check attack history, native modifiers and one pair only.
 5. Pause, abort and attempt Rewind during a pending roll. After a committed restoration check ownership and confirm no obsolete roll resumes. Test host and connected player reactions. Automated fixtures do not establish live FGU compatibility.
+
+## 0.9.1 manual Pounce
+
+With one active hostile Pounce NPC and no optional feats, double-click Full Attack from the CT and linked NPC sheet. Repeat by dragging each onto a token and CT entry with no preselection. Verify one dialog each time and Charge (Pounce) off. Cancel, then repeat with Remember, Share and Power Attack. Check +2 on each selected charge attack, one AC −2 effect lasting one round, and just the eligible printed Rake pair. Try adjacent and distant targets without moving. Reopen and confirm no charge or extra claws on unchecked execution. Single attacks and ranged routines should have no box. Verify semi-automatic and automatic Pounce still require Geo charge paths.
