@@ -77,7 +77,7 @@ local function commit(a)
         if not current.scheduled then MGRegistry.complete(current) end
     end
     if moved or heightChanged or not prior or prior.faction~=current.faction or prior.config.ignoreAllies~=current.config.ignoreAllies then invalidate(current.map)
-    elseif current.faction=="friend" or (prior and prior.faction=="friend") then MGOverlay.changed(current.map) end
+    elseif MGRegistry.maps[current.map].portable or current.faction=="friend" or (prior and prior.faction=="friend") then MGOverlay.changed(current.map) end
     return event
 end
 local function sync(ct)
@@ -87,7 +87,7 @@ local function sync(ct)
     local t=CombatManager.getTokenFromCT(ct)
     local token,map=tokenKey(t)
     local m=MGRegistry.maps[map]
-    if MGMounted then MGMounted.checkMap(ct,id,map) end
+    if MGMounted and not MGStartup.portable() then MGMounted.checkMap(ct,id,map) end
     if not m or MGActorData.excluded(ct) then
         forget(id)
         return
@@ -115,13 +115,13 @@ local function sync(ct)
         end
     end
     commit(a)
-    if MGMounted and not old then
+    if MGMounted and not m.portable and not old then
         local function restore() MGMounted.restore(MGRegistry.actors[id]) end
         if MGState and (DB.getValue(ct,"mg_mounted",0)==1 or DB.getValue(ct,"mg_rider","")~="") then
             MGState.restore(restore)
         else restore() end
     end
-    if TokenManager.updateSizeHelper and (not old or old.token~=token or old.config.enabled~=a.config.enabled) then
+    if not m.portable and TokenManager.updateSizeHelper and (not old or old.token~=token or old.config.enabled~=a.config.enabled) then
         pcall(TokenManager.updateSizeHelper,t,ct)
     end
 end
@@ -244,7 +244,7 @@ local function moved(t)
         end
     else
         event=commit({id=a.id,token=token,instance=t,noHeight=a.noHeight,map=map,x=x,y=y,z=z,px=px,py=py,space=a.space,size=a.size,bodyHeight=a.bodyHeight,
-            pc=a.pc,record=a.record,name=a.name,owner=a.owner,faction=a.faction,base=a.base,config=a.config})
+            pc=a.pc,speed=a.speed,record=a.record,name=a.name,owner=a.owner,faction=a.faction,base=a.base,config=a.config})
     end
     if observation then MGState.deliver(observation,event) end
 end
@@ -328,7 +328,7 @@ function teleportBatch(m,rows,nearest,movementID)
     end
     for _,a in ipairs(missing) do if MGRegistry.actors[a.id]==a then forget(a.id) end end
     if MGRegistry.maps[m.id]==m then
-        if not pcall(MGMounted and MGMounted.reconcile or MGRegistry.relocate,m,updates,not err or (partial and "partial")) then
+        if not pcall(not m.portable and MGMounted and MGMounted.reconcile or MGRegistry.relocate,m,updates,not err or (partial and "partial")) then
             err,partial="position index update failed",true
             MGRegistry.geometry(m,{},"refresh required")
         end
@@ -350,7 +350,7 @@ local function observeField(ct,space)
     local a=MGRegistry.actors[id]
     local b=MGState and a and not relocating[id] and DB.getValue(ct,"tokenrefnode","")==a.map
         and tokenKey(CombatManager.getTokenFromCT(ct))==a.token and MGState.capture(a,"resize")
-    if not space or not MGMounted or not MGMounted.spaceChanged(ct) then sync(ct) end
+    if not space or MGStartup.portable() or not MGMounted or not MGMounted.spaceChanged(ct) then sync(ct) end
     if b then MGState.deliver(b) end
 end
 local function fieldChanged(field)
@@ -462,7 +462,8 @@ local function gridInfo(id,image)
     ox,oy=ox or 0,oy or 0
     local w,h=Image.getSize(node)
     local diag=Interface.getDistanceDiagMult()
-    diag=diag=="*" and "*" or tonumber(diag) or 1.5
+    diag=diag=="*" and "*" or tonumber(diag) or (MGStartup.portable() and 1 or 1.5)
+    if MGStartup.portable() and diag~=1 and diag~=1.5 and diag~="*" then return end
     if image.getGridType()~="square" or not grid or grid<=0 or (height and height~=grid)
         or not units or units<=0 or not w or not h or w<=0 or h<=0 then
         return
@@ -667,38 +668,52 @@ local function installMapHandlers()
     Token.addEventHandler("onContainerChanged",transferred)
     Token.addEventHandler("onAdd",function(t) sync(CombatManager.getCTFromToken(t)) end)
 end
-local function installD20Trackers()
+local function installTrackers(d20)
     CombatManager.addAllCombatantFieldChangeHandler("space","onUpdate",function(field)
         observeField(DB.getParent(field),true)
     end)
-    for _,field in ipairs({"reach","friendfoe","tokenrefnode","tokenrefid","name","link",
-        "pf1at_marker","pf1wd_wall"}) do
+    local tracked={"reach","friendfoe","tokenrefnode","tokenrefid","name","link"}
+    if d20 then
+        tracked[#tracked+1]="pf1at_marker"
+        tracked[#tracked+1]="pf1wd_wall"
+    else tracked[#tracked+1]="mg_mapreach" end
+    for _,field in ipairs(tracked) do
         CombatManager.addAllCombatantFieldChangeHandler(field,"onUpdate",fieldChanged)
     end
-    for _,field in ipairs(fields) do
+    for _,field in ipairs(d20 and fields or {}) do
         DB.addHandler("charsheet.*."..field,"onUpdate",sheetChanged)
         CombatManager.addAllCombatantFieldChangeHandler(field,"onUpdate",fieldChanged)
+    end
+    if Session.RulesetName=="5E" then
+        DB.addHandler("charsheet.*.speed.total","onUpdate",function(field)
+            local ct=ActorManager.getCTNode(DB.getParent(DB.getParent(field)))
+            if ct then sync(ct) end
+        end)
+        CombatManager.addAllCombatantFieldChangeHandler("speed","onUpdate",fieldChanged)
     end
     DB.addHandler(CombatManager.getTrackerPath()..".*","onDelete",function(ct)
         local id=DB.getPath(ct)
         forget(id)
-        MGMounted.removed(id,true)
+        if d20 then MGMounted.removed(id,true) end
     end)
     OptionsManager.registerCallback("HRDD",function() refresh() end)
 end
 function onTabletopInit()
-    -- Both request protocols depend on d20 character records. Do not
-    -- install either side, the CT observers or GM commands on other systems.
-    if not MGStartup.usesD20Bindings() then return end
-    MGPlayerRange.install()
-    MGTeleportRequest.install()
+    local d20=MGStartup.usesD20Bindings()
+    if not d20 and not MGStartup.portable() then return end
+    if d20 then
+        MGPlayerRange.install()
+        MGTeleportRequest.install()
+    end
     if not Session.IsHost or ready then return end
     ready=true
-    if MGMounted then MGMounted.install() end
-    originalReach=TokenManager.getReachUnderlayGridUnits
-    if originalReach then TokenManager.getReachUnderlayGridUnits=hoverRadius end
+    if d20 then
+        if MGMounted then MGMounted.install() end
+        originalReach=TokenManager.getReachUnderlayGridUnits
+        if originalReach then TokenManager.getReachUnderlayGridUnits=hoverRadius end
+    end
     installMapHandlers()
-    installD20Trackers()
+    installTrackers(d20)
     for _,image in ipairs(ImageManager.getActiveImages()) do opened(image) end
     MGDebug.install()
     MGTrial.install()

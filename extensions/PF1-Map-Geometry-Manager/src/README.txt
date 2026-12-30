@@ -1,5 +1,16 @@
-PF1 Map & Geometry Manager 0.11.0
-PFRPG and 3.5E tabletop test build
+PF1 Map & Geometry Manager 0.12.0
+Square-grid tabletop test build for PFRPG and 3.5E.
+Experimental CoreRPG and 5E modes use CT-linked tokens on bounded square images.
+
+CoreRPG and 5E
+GM commands include /mghelp, /mgrefresh, /mgreach 10, /mgreach reset,
+ /mgcover, /mgroute X Y 30, /mgvalidate and /mgmove. Use map units.
+Refresh Map Geometry after door and wall edits. Teleport is host-only here.
+CoreRPG shows geometric samples. 5E offers optional Automatic Cover and
+Automatic Flanking, both off by default. Native 5E handles range and effects.
+Registered reach exits do not spend reactions. Check visibility and eligibility.
+
+PFRPG and 3.5E features
 
 Optional Trigger & Reaction Manager State v1
 Use State / Before / Any position for guided steps. After observations include
@@ -21,8 +32,8 @@ PF1 range costs 2 per extra increment or 1 with Far Shot. Early firearms use
 Touch AC for one increment and advanced firearms for five. Check range warnings.
 Leave range penalties off for controllers that already include them.
 In PFRPG the same option enables Point-Blank Shot within 30 feet for ranged
-weapon attacks and direct targeted damage. Check linked Auto Damage manually
-until it passes the opening roll. Melee, flanks and AoOs use occupied layers.
+weapon attacks and direct targeted damage. Auto Damage 1.8.10 passes
+the opening roll for eligible primary weapon damage. Melee, flanks and AoOs use occupied layers.
 Shots can clear other creatures vertically. Walls remain infinitely tall.
 Ranged attacks estimate exposed area across the whole target. Reach uses corner rays.
 Both use native partial and regular cover. Total cover warns the GM.

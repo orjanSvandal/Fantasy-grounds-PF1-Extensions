@@ -2,6 +2,7 @@
 -- Resolve the host API lazily, including in timerless sessions.
 local serial=0
 local function service()
+    if MGStartup and MGStartup.portable() then return end
     local tr=Session.IsHost and PF1TR and PF1TR.version==1 and PF1TR.api
     local st=tr and tr.state
     if st and st.version==1 and st.interested and st.publish and st.suppressed

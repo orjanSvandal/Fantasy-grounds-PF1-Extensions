@@ -1,6 +1,74 @@
 # PF1MapGeometry API v1
 
-Check `PF1MapGeometry and PF1MapGeometry.version == 1` at tabletop initialization or later. Call functions with a dot. The namespace and version can be checked on either side. **Host only**, except for the two client entry points in the [teleportation API](TELEPORT.md). Host-only calls return `nil, "host only"` on clients. Keep spatial records and debug output private. Owner ranged previews and teleport results use private OOB messages.
+Check `PF1MapGeometry and PF1MapGeometry.version == 1` at tabletop initialization or later. Call functions with a dot. The namespace and version can be checked on either side. **Host only**, except in PFRPG and 3.5E for the two client entry points in the [teleportation API](TELEPORT.md). Host-only calls return `nil, "host only"` on clients. Keep spatial records and debug output private. Owner ranged previews and teleport results use private OOB messages.
+
+## Ruleset support
+
+Version 0.12.0 retains the 62 v1 function declarations. Check the public `MGStartup.capabilities()` on either peer at tabletop initialization or later. It returns a new table describing the ruleset policy, independent of campaign option values or current map readiness. The function is separate from the frozen facade. Earlier builds do not export it. Use `freshness` and `isCurrent` for live data.
+
+```lua
+local geo = PF1MapGeometry
+local caps = MGStartup and MGStartup.capabilities and MGStartup.capabilities()
+if not geo or geo.version ~= 1 or not caps or not caps.square or not Session.IsHost then return end
+local a = assert(geo.getActor("combattracker.list.id-00001"))
+local b = assert(geo.getActor("combattracker.list.id-00002"))
+local separation = assert(geo.measure(a.map, a.id, b.id, "occupied"))
+local targeting, method = geo.measure(a.map, a.id, b.id, "spatial")
+local cover = assert(geo.cover(a.map, a.id, b.id, {ranged=true}))
+if cover.obstruction then Debug.console(cover.kind,cover.clearSamples,cover.sampleCount) end
+```
+
+`version` is the discovery schema (1). `ruleset` is the session name. Boolean fields are `square`, `pathfinding`, `movement`, `teleport`, `clientTeleport`, `mounted`, `tacticalSearch`, `stateV1` (producer support), `obstruction`, `spatialDistance`, `manualReach` (GM command), `attackEligibility`, `weaponRange`, `flanking`, `pointBlankShot`, `nativeAdvantage` and `automaticOpportunityAttacks` (always false). `cover` is `"d20"`, `"obstruction"` or `"5E"`. `exposure` is `"departure"` or `"exit"`. Unknown sessions lack these two policies. See the [matrix](Geo-CoreRPG-5E-Migration-Report.md).
+
+All four systems support two additional measurement kinds. `"occupied"` returns nearest occupied layer distance. `"spatial"` returns distance and `"native"` or `"estimated"` using targeting distance when available and the three-axis grid estimate otherwise. Planar `"distance"` stays unchanged. Supply CT references, a current hypothetical record or top-left cells with optional `size` and `elevation` in map units. Use `z` only for raw image height.
+
+### CoreRPG and 5E square maps
+
+Both modes are experimental. Only the host has spatial access including all teleport calls. Keep the client teleport and PC weapon hover protocols confined to the two original rulesets. CT space is measured in system units and converted to map units. The occupied size is rounded up to cells with native token sizing. Height uses unrounded space. Native reach follows the same scale. Absent reach falls back to zero for CoreRPG and one cell for 5E. The host command `/mgreach N` stores `mg_mapreach` on this CT entry in map units, 0 through 64 cells. `/mgreach reset` writes −1 to follow native input. Neither changes native reach. Path budgets are caller-supplied map units. All stationary occupants block CoreRPG passage. 5E permits same-side non-neutral traversal without ending there. Terrain providers and wall sweeps are shared.
+
+`cover` returns the best single origin's four rays per occupied target square. `obstruction=true`, `clearSamples`, `sampleCount`, `blockedFraction`, `visible` (wall-clear), `softVisible`, `softAlly`, `softOther` and `effect` report evidence where available. A slit can preserve effect even with zero clear corners. `kind` is `none`, `obstructed` or `total` on CoreRPG. On 5E, replace `obstructed` with `half` (AC 2) or `threeQuarters` (AC 5) when at least 75% of the corner rays are blocked. Only hard geometry can yield `total`. Neither mode supplies a PF Reflex bonus.
+
+Use `reachable`, `path`, `hypothetical(ref,p,{max=optionalReach})`, `placement`, `occupants`, `nativeOverlaps`, `overlappingPairs`, `reach` and `threats` for positioning. A hypothetical record supplies the projected actor, occupancy and reach. Combat profiles, d20 tactical and profile searches, charge, step, Withdraw, mount controls and profile switching are unavailable. CoreRPG also excludes weapon, attack eligibility, handler registration and flanking calls. An unsupported call returns `nil,reason`. Do not use function presence alone.
+
+`reach` uses occupied distance and an open line of effect, independent of registration. `registerReaction` explicitly opts a source into exit reporting. `safe` checks registered eligible exits only. The default filter compares factions. Use `relevant` for other relationships. Use `{disengage=true}` consistently in planning, validation and execution, or `{type="forced"}` for forced movement. These remove reaction risk from `movementExposure` while preserving `exposure`. Suppression leases still apply. Teleportation never generates path reactions. No reaction use, senses, visibility, speed expenditure or action economy is inferred.
+
+```lua
+local geo = PF1MapGeometry
+if Session.IsHost and MGStartup.capabilities().exposure=="exit" then
+    geo.subscribe("example.edges",function(event)
+        if not event.exact or event.freshness~="valid" then return end
+        for _,step in ipairs(event.transitions) do
+            for owner in pairs(step.reachExited or {}) do Debug.console(owner,event.id,"left") end
+            for owner in pairs(step.reachEntered or {}) do Debug.console(owner,event.id,"entered") end
+        end
+    end)
+    -- Later remove with geo.subscribe("example.edges",nil)
+end
+```
+
+The sets on exact committed and traced XY transitions map incoming reach owners' CT IDs to true. The mover is `event.id`. These sets include allies and unregistered actors and ignore suppression. They are absent for uncertain observations. They are geometric evidence only. A movement controller must validate any actual reaction separately.
+
+### 5E query adapter
+
+`rangedWeapon(weapon,source)` also accepts melee inputs in 5E. Pass an unambiguous PC weapon name, a native action or roll, or a table with `range` or `sRange` equal to `M` or `R`. Supply `nRange`, optional `nRangeLong`, `bWeapon` or `bSpell` as appropriate. Explicit `reach` and English `properties` containing reach or range are supported. NPC names alone and unknown ranged distances fail. The result contains `type`, `sRange`, `weapon`, `spell`, optional `name`, and `normal` and `long` or `reach`. Pass that record back to the queries. `getActor(ref).speed` reports PC speed.total or a leading numeric NPC land speed when known. Pass a deliberate budget to pathfinding.
+
+```lua
+local geo = PF1MapGeometry
+if Session.IsHost and MGStartup.capabilities().ruleset=="5E" then
+    local a,b="combattracker.list.id-00001","combattracker.list.id-00002"
+    local w=assert(geo.rangedWeapon({sRange="R",nRange=80,nRangeLong=320,bWeapon=true},a))
+    local opt={type="ranged",weapon=w,position={x=4,y=6,elevation=10}}
+    local bands=assert(geo.rangedAttack(a,b,w,opt))
+    local q=assert(geo.attackEligibility(a,b,opt))
+    Debug.console(bands.distance,bands.inRange,q.range.disadvantage,q.effective.cover)
+    local melee=assert(geo.attackEligibility(a,b,{type="melee",weapon={range="M",reach=10}}))
+    Debug.console(melee.geometry.inReach,melee.geometry.flanking.flanking)
+end
+```
+
+The range result includes `weapon`, `distance`, `distanceSource`, `normalRange`, `maxRange`, `inRange`, `longRange` and `disadvantage` from range alone. The optional `weapon` on eligibility fills `range` for ranged attacks or the melee maximum unless explicitly set. Use the existing `position` and `targetPosition` options. Eligibility handlers may return 5E cover names or suppress flanking. Planning reads native sheet feat predicates when available. Native roll-only effects, adjacent enemies, other advantage sources and cancellation are resolved at dispatch. Optional flanking requires adjacent opposite positions with reach and effect. Its automated use is disabled by default. No PF numeric range penalty, firearm rule or Point-Blank Shot applies.
+
+The rest of this reference describes the original PFRPG and 3.5E contracts. Use the exceptions above for CoreRPG and 5E.
 
 ## Teleportation in 0.5.0
 
@@ -244,7 +312,7 @@ Combat Minion should add these values once in predictions and submit unadjusted 
 
 ### Optional delayed damage handoff
 
-Geo never matches delayed damage by name or last attack. In Auto Damage 1.8.9 the **future** caller belongs in `manager_auto_damage.lua`, `playLinkedAction`, after a successful damage build and before `ActionsManager.actionDirect`. Only for the corresponding weapon's base damage, call on the rolling peer with the actual actor objects and that specific per-target attack roll.
+Geo never matches delayed damage by name or last attack. Auto Damage 1.8.10 performs the handoff in `manager_auto_damage.lua`, `playLinkedAction`, after a successful damage build and before `ActionsManager.actionDirect`. Only for the corresponding weapon's base damage, call on the rolling peer with the actual actor objects and that specific per-target attack roll.
 
 ```lua
 if MGAttack and MGAttack.linkDamage then
@@ -252,9 +320,9 @@ if MGAttack and MGAttack.linkDamage then
 end
 ```
 
-`MGAttack.linkDamage(source,target,opening,roll)` stamps the damage roll. True means a matching eligible opening. False means no transfer. The modifier verifies both CT IDs again. Apply this handoff once to the primary weapon damage, never to riders. In `nextDamage`, propagate the parent's opening roll only to the corresponding base row. Geo never reads pending tickets or installs an Auto Damage hook. Recognizable unlinked tickets receive no bonus. Without any link marker a direct damage roll is a fresh query. This release tests the proposed call in a fixture only. Auto Damage remains unchanged.
+`MGAttack.linkDamage(source,target,opening,roll)` stamps the damage roll. True means a matching eligible opening. False means no transfer. The modifier verifies both CT IDs again. Apply this handoff once to the primary weapon damage, never to riders. In `nextDamage`, propagate the parent's opening roll only to the corresponding base row. Geo never reads pending tickets or installs an Auto Damage hook. Recognizable unlinked tickets receive no bonus. Without any link marker a direct damage roll is a fresh query. Both the Geo simulation and the Auto Damage integration fixture exercise this handoff.
 
-Trigger Manager can use height-bearing `squares` and `movementExposure` directly. Its separate `space.lua` helper `attackable` still checks absolute base altitude and raw cells. For large creatures and vertical minimum-reach holes it should use `attackEligibility(...).geometry.inReach` instead, retaining its cover and effect checks. A generic reach condition should never fall back to planar exposure to override a qualified miss.
+Trigger Manager 0.1.18 uses height-bearing squares, qualified movement exposure and the melee eligibility result in its spatial adapter. Preserve its cover and effect checks. Never substitute planar exposure for a height-qualified miss.
 
 ## Movement elevation
 

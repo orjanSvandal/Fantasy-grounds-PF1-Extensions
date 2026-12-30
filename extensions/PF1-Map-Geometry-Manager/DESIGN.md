@@ -1,6 +1,6 @@
 # Implementation and verification report
 
-PF1 Map & Geometry Manager 0.11.0 is a standalone host service with an owner-editable PC configuration. It leaves native callback chains, movement approval, targeting and CT action resolution intact. No native source or reference archives ship with the extension. The single-color widget texture was generated for this package. Dialog frames, controls and Open Sans fonts are local copies from Spell Targeting with the included font license.
+PF1 Map & Geometry Manager 0.12.0 is a standalone host service with an owner-editable PC configuration. It leaves native callback chains, movement approval, targeting and CT action resolution intact. No native source or reference archives ship with the extension. The single-color widget texture was generated for this package. Dialog frames, controls and Open Sans fonts are local copies from Spell Targeting with the included font license.
 
 ## Integration evidence
 
@@ -8,14 +8,14 @@ Source inspection used the supplied 2026-10-06 announcements for CoreRPG (releas
 
 - CoreRPG base.xml, manager_image, manager_combat, manager_token, manager_token_move, manager_actor, manager_actor_common and manager_image_distance establish image lifecycle, token links, movement signatures, CT space and reach fields, ownership and HRDD diagonal settings. Quick Map's grid offset and size conversions inform the coordinate convention.
 - 3.5E manager_combat2, manager_gamesystem, gameelements and record_char_combat supply the native space/reach callbacks, five-unit grid, alternating diagonals and Combat tab anchor. PFRPG imports 3.5E. The PC's default follows CT reach, including native changes. Artwork scale never changes the footprint independently of CT space.
-- 5E uses different diagonal defaults and NPC size handling. Its source was a compatibility reference only. It is excluded from the manifest.
+- 5E uses different diagonal defaults and NPC size handling. See the [migration report](Geo-CoreRPG-5E-Migration-Report.md) for the experimental adapter and native modifier tests.
 - Spell Targeting 1.28.0 provided the live image export pattern, coordinate conversion and local 2D widget approach. The parser is adapted in walls.lua to retain open doors, sight and effect separately. Wall Draw's wall_sight and wall_render distinguish sight-only and transparent blockers from painted art. Neither package is loaded by this code. The host excludes their marker and wall CT records.
 
 ## Startup boundaries
 
 `MGStartup.usesD20Bindings()` reads the session name only at initialization. PFRPG imports the 3.5E sheet and attack contracts. An attack handler or a window with the same name in another ruleset is insufficient evidence of compatibility. Both peers check the binding before installing combat options, attack and character request handlers or State metadata. The GM installs the existing map callbacks and CT observers in their original order before hydrating open images and registering commands. Missing ruleset identity at tabletop initialization leaves these integrations inactive.
 
-The CoreRPG toolbar merge lives in `campaign/refresh.xml`. The five sheet and weapon merges separately require PFRPG or 3.5E. This separation does not enable other rulesets. Future generic map activation still needs verified actor inputs, movement rules and command eligibility. No runtime policy checks are added to search or geometry loops.
+The CoreRPG toolbar merge lives in `campaign/refresh.xml`. The five sheet and weapon merges separately require PFRPG or 3.5E. CoreRPG and 5E now share the map callbacks with a separate CT field list and filtered commands. MGGrid.new binds portable and 5E policy flags once per map. Only PFRPG and 3.5E replace the reach underlay callback and install mounted control, player teleport and State v1.
 
 ## Data flow
 
@@ -47,7 +47,7 @@ Integer and fractional endpoints use the same grid walk. Crossing times use exac
 
 **overlay.lua** defaults to hover. The host wraps CoreRPG TokenManager.getReachUnderlayGridUnits only for managed, enabled tokens while the overlay is on. It preserves native space and faction display and delegates other calls to the previous function. Switching off asks CoreRPG to refresh its underlays. Shutdown restores the function if this extension still owns it. Test co-loaded overrides and third-party underlays, since the native size helper removes and rebuilds underlays.
 
-Reach uses pooled, disabled token-local 2D bitmap widgets, following the active token pattern in CoreRPG manager_token. Coordinates use the observed 100 units per grid square and offset from the actual token center. Zoom and pan are handled by the parent transform without a Lua timer or mouse re-entry. Verify scaling and rotation on the tabletop. Path and area previews and fallback hosts without token widgets use image-space projection. Non-hover modes and previews poll every 150 ms when timers exist. Without a timer an image-space preview can require another draw after a camera change. No paint layers or geometry broadcasts are created. **debug.lua** and **trial.lua** use host chat. **api.lua** is the only integration surface.
+Reach uses pooled, disabled token-local 2D bitmap widgets, following the active token pattern in CoreRPG manager_token. Coordinates use the observed 100 units per grid square and offset from the actual token center. Zoom and pan are handled by the parent transform without a Lua timer or mouse re-entry. Verify scaling and rotation on the tabletop. Path and area previews and fallback hosts without token widgets use image-space projection. Non-hover modes and previews poll every 150 ms when timers exist. Without a timer an image-space preview can require another draw after a camera change. No paint layers or geometry broadcasts are created. **debug.lua** and **trial.lua** use host chat. **api.lua** retains the 62 public functions. **startup.lua** also provides capability discovery.
 
 ## Planning and movement
 
@@ -181,7 +181,7 @@ Teleport requests normalize CT references to paths before transport. Formation r
 
 Landing uses MGGrid.placement with a set of departing CT IDs. Competing endpoints are resolved in one bounded minimum-total-distance assignment. In addition to the cell work budget, the solver stops at 65,536 stored options. It never sweeps the path between endpoints. Automatic LOS updates remain on hold.
 
-CoreRPG OOB callbacks provide a message table without a verified sender parameter. The player request therefore uses the anchor sheet's existing write ownership. Only the owner receives the final OOB result. The host keeps the unbound review window and geometry in memory. See [the contract](TELEPORT.md). The reference inspection covered CoreRPG, 3.5E and PFRPG imports and the 5E CoreRPG reference. No 5E compatibility or live FGU version is claimed.
+CoreRPG OOB callbacks provide a message table without a verified sender parameter. The player request therefore uses the anchor sheet's existing write ownership. Only the owner receives the final OOB result. The host keeps the unbound review window and geometry in memory. See [the contract](TELEPORT.md). The reference inspection covered CoreRPG, 3.5E and PFRPG imports and the 5E CoreRPG reference. The owner teleport channel stays disabled on 5E and CoreRPG.
 
 ### Mounted geometry and movement
 

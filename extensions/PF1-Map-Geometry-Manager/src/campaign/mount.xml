@@ -24,7 +24,7 @@
             </button_text_sm>
         </sheetdata>
     </windowclass>
-    <windowclass name="pf1mg_mount">
+    <windowclass name="pf1mg_mount" ruleset="PFRPG|3.5E">
         <frame>pf1mg_panel</frame>
         <placement><size width="450" height="215" /></placement>
         <sizelimits><minimum width="450" height="215" /></sizelimits>

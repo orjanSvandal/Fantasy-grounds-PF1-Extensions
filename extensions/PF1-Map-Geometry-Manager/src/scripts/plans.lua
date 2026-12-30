@@ -118,6 +118,7 @@ local function request(a,opt)
         if type(supplied)~="table" then return false end
         local hi,lo=supplied.max or b.effective,supplied.min or b.minimum
         if not number(hi) or not number(lo) then return false end
+        if m.five then hi=math.min(hi,m.units) end
         c.partners[b.id]={actor=b,min=lo,max=hi}
     end
     if opt.partners then
@@ -146,6 +147,10 @@ local function opposite(x,y,u,v,t)
 end
 local function flank(c,q,t,lo,hi)
     local out={flanking=false,partners={}}
+    if c.m.five then
+        if q.faction==t.faction or t.faction=="neutral" or MGGrid.meleeDistance(c.m,q,t)>c.m.units then return out end
+        hi=math.min(hi,c.m.units)
+    end
     if not MGGrid.meleeRange(c.m,q,t,lo,hi) then return out end
     local stamp=MGGrid.clock()
     MGGrid.count("flankChecks")
@@ -166,7 +171,8 @@ local function flank(c,q,t,lo,hi)
                     if opposite(s.x+.5,s.y+.5,p.x+.5,p.y+.5,t) and MGGrid.meleeRange(c.m,b.actor,t,b.min,b.max,p) then
                         map=map or view(c.m,c.a,q)
                         if MGCover.test(map,q,t,{limit=hi,any=true,sourceCell=s})
-                            and MGCover.test(map,b.actor,t,{limit=b.max,sourceCell=p}).kind=="none" then
+                            and (map.five and MGCover.test(map,b.actor,t,{limit=b.max,sourceCell=p,any=true})
+                                or not map.five and MGCover.test(map,b.actor,t,{limit=b.max,sourceCell=p}).kind=="none") then
                             out.partners[id]={source=s,partner=p}
                             out.flanking,found=true,true
                             break

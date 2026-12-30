@@ -429,13 +429,26 @@ local function byExposure(a,b)
     return byCorners(a,b)
 end
 
+-- Portable systems use the same independently flagged rays. Select a
+-- single origin over the full footprint. Only a hard barrier can deny LoE.
+local function obstruction(m,r,open)
+    local n=r.rays
+    local clear=r.combinedVisible
+    local kind=not open and "total" or clear==n and "none" or "obstructed"
+    if m.five and kind=="obstructed" then kind,r.ac=MGFive.cover(clear,n) end
+    r.obstruction,r.kind,r.clearSamples,r.sampleCount=true,kind,clear,n
+    r.blockedFraction=1-clear/n
+    r.effect=open
+    return r
+end
+
 local function ranged(m,a,b,opt,ignore,cache,key)
     local candidates={}
     local source=opt.sourceCell or a
     local hasWalls=next(m.index)~=nil
     -- A range limit determines whether an attack exists, never which
     -- fraction of an otherwise legal target contributes to its area.
-    if opt.limit and b.size>1 and hasWalls and
+    if not m.portable and opt.limit and b.size>1 and hasWalls and
         not test(m,a,b,{any=true,ranged=true,limit=opt.limit,sourceCell=opt.sourceCell}) then
         return classify({visible=0,rays=4,softAlly=false,softOther=false,ignoreAllies=ignore})
     end
@@ -457,6 +470,7 @@ local function ranged(m,a,b,opt,ignore,cache,key)
                             if not r.walls then r.walls={}; cache.hard[k]=r.walls end
                         end
                         sample(m,a,b,r,opt,cache,0)
+                        if m.portable and r.combinedVisible==r.rays then return obstruction(m,r,true) end
                         if r.combinedVisible==r.rays then
                             sample(m,a,b,r,opt,cache,1)
                             if r.exposed==r.samples then return finishArea(r) end
@@ -467,6 +481,14 @@ local function ranged(m,a,b,opt,ignore,cache,key)
                 end
             end
         end
+    end
+    if m.portable then
+        if #candidates>0 then
+            table.sort(candidates,byCorners)
+            return obstruction(m,candidates[1],true)
+        end
+        local open=test(m,a,b,{any=true,ranged=true,limit=opt.limit,sourceCell=opt.sourceCell})
+        return obstruction(m,firstHidden or {visible=0,combinedVisible=0,rays=4},open)
     end
     if #candidates==0 then
         -- Preserve the exact old corner/edge gap verdict, even for a slit
@@ -532,6 +554,7 @@ end
 function test(m,a,b,opt)
     MGGrid.count("coverEvaluations")
     if m.problem then return nil,m.problem end
+    if m.portable and not (opt and opt.any) then return area(m,a,b,opt or {}) end
     if opt and opt.ranged and not opt.any then return area(m,a,b,opt) end
     if not opt or not opt.any or opt.sourceCell or (opt.limit and not opt.ranged and (a.z~=b.z or a.elevation~=b.elevation)) then return evaluate(m,a,b,opt) end
     local k=table.concat({"effect/",a.x,a.y,a.size,b.x,b.y,b.size,opt.limit or "*",

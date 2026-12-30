@@ -10,7 +10,7 @@ end
 local manifest=read("extension.xml")
 local names={}
 for name in manifest:gmatch("<ruleset><name>(.-)</name></ruleset>") do names[#names+1]=name end
-assert(table.concat(names,",")=="3.5E,PFRPG")
+assert(table.concat(names,",")=="3.5E,PFRPG,CoreRPG,5E")
 local expected={charsheet_combat=2,npc=1,char_weapon=1,char_weapon_editor_main=1,imagewindow_toolbar=1}
 for path in manifest:gmatch('<includefile source="(.-)"') do
     local xml=read(path)
@@ -70,7 +70,7 @@ local function check(system,host,late,network,chain)
     w.ActionsManager={getModHandler=function(key) assert(key=="attack"); return handler end,
         registerModHandler=function(key,f) assert(key=="attack"); handler=f end,actionRoll=original}
     w.OptionsManager={registerOptionData=function(o)
-        assert(not opts[o.sKey] and o.bLocal==false and o.tCustom.default=="all")
+        assert(not opts[o.sKey] and o.bLocal==false and o.tCustom.default==(system=="5E" and "none" or "all"))
         opts[o.sKey]=true
     end,registerCallback=record(events),getOption=function() return "none" end}
     w.Comm={registerSlashHandler=record(cmd),deliverOOBMessage=noop,addChatMessage=noop}
@@ -89,7 +89,7 @@ local function check(system,host,late,network,chain)
     end
     for _,env in ipairs(scripts) do if env.onInit then env.onInit() end end
     local supported=system=="PFRPG" or system=="3.5E"
-    assert((next(opts)~=nil)==(supported and not late))
+    assert((next(opts)~=nil)==((supported or system=="5E") and not late))
     w.Session.RulesetName=system
     for _,env in ipairs(scripts) do if env.onTabletopInit then env.onTabletopInit() end end
     w.MGAttack.onTabletopInit()
@@ -112,6 +112,18 @@ local function check(system,host,late,network,chain)
                 and oob["pf1mg.range.result"] and oob["pf1mg.teleport.result"]) end
         end
         if not network then assert(not next(oob)) end
+    elseif system=="CoreRPG" or system=="5E" then
+        assert(not opts.PF1MG_COVER and not opts.PF1MG_RANGE and not opts.PF1MG_FIREARM)
+        assert(not cmd.mgcombat and not cmd.mgcharge and not ct.initresult and not db["charsheet.*.mg_profile"])
+        assert(properties==0 and not oob["pf1mg.range.request"] and not oob["pf1mg.teleport.result"])
+        assert(w.TokenManager.getReachUnderlayGridUnits==original)
+        assert((cmd.mgrefresh~=nil)==host and (events.onMove~=nil)==host and (ct.reach~=nil)==host)
+        if host then assert(cmd.mgroute and cmd.mgmove and cmd.mgteleport and cmd.mgreach and ct.mg_mapreach) end
+        if system=="5E" then
+            assert(opts.MG5_COVER and opts.MG5_FLANK and handler~=original)
+            assert(handler(nil,nil,{},"pass")=="pass" and calls==1)
+            assert((w.ActionsManager.actionRoll~=original)==(not host and network))
+        else assert(not next(opts) and not next(oob) and handler==original) end
     else
         w.MGAttackClient.install()
         assert(handler==original and w.ActionsManager.actionRoll==original and properties==0)
@@ -125,13 +137,11 @@ local function check(system,host,late,network,chain)
     assert(handler==restored and w.ActionsManager.actionRoll==restored and w.TokenManager.getReachUnderlayGridUnits==restored)
 end
 for _,host in ipairs({true,false}) do
-    for _,system in ipairs({"PFRPG","3.5E"}) do
+    for _,system in ipairs({"PFRPG","3.5E","CoreRPG","5E"}) do
         check(system,host,false,true,false)
         check(system,host,true,true,true)
         check(system,host,false,false,false)
     end
-    check("CoreRPG",host,false,true,false)
-    check("5E",host,false,true,false)
     check(nil,host,false,true,false)
 end
-print("Passed 18 simulated host/client startups, native handler restoration and XML isolation")
+print("Passed 26 simulated host/client startups, native handler restoration and XML isolation")

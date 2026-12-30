@@ -22,7 +22,7 @@ local function reportMove(e)
     say(MGRegistry.actors[e.id].name.." "..coords(e.previous).." to "..coords(e.position)
         ..(e.exact and "" or " (endpoints only)").." | Left "..points(e.departed)
         .." | Entered "..points(e.entered).." | Potential reactions "..(e.freshness=="valid" and names(e.exposure) or e.freshness)
-        .." | Departure height "..e.fromHeight.." | Movement AoO "..(e.freshness=="valid" and names(e.movementExposure) or e.freshness))
+        .." | Departure height "..e.fromHeight..(MGStartup.portable() and " | Registered exits " or " | Movement AoO ")..(e.freshness=="valid" and names(e.movementExposure) or e.freshness))
 end
 local pairCommands={cover=true,distance=true,los=true,loe=true,spread=true}
 local function selectedActors(strict)
@@ -88,6 +88,7 @@ local function movementPreview(a,words,path)
     MGOverlay.show(nil)
     local m=MGRegistry.maps[a.map]
     local safe=words[path and 1 or 2]=="safe"
+    if safe and m.portable then say("Only registered reach exits are checked.") end
     local budget=tonumber(words[path and 4 or 1] or (path and "300" or "30"))
     if not budget or budget<0 or budget==math.huge then return say("Use a nonnegative movement budget.") end
     if path and words[1] and words[1]~="shortest" and words[1]~="safe" then
@@ -140,11 +141,14 @@ local function movementPreview(a,words,path)
     if not result then return say(err) end
     MGOverlay.show(nil,a.map,result.path,true,warning)
     local label=other and (a.name.." toward "..other.name.." | ") or ""
-    local risk=warning and "unverified" or ("movement AoO "..names(result.movementExposure).." | "..result.freshness)
+    local risk=warning and "unverified" or ((m.portable and "registered exits " or "movement AoO ")..names(result.movementExposure).." | "..result.freshness)
     say(label..coords(result.destination).." | cost "..result.cost.." | distance "..result.distance.." | "..risk)
 end
 local function coverText(r)
     if r.kind=="total" then return "total cover | no line of effect" end
+    if r.obstruction then
+        return r.kind.." | "..r.clearSamples.."/"..r.sampleCount.." clear"
+    end
     local soft=""
     if r.softAlly then soft=r.ignoreAllies and " | ally ignored" or " | ally soft cover" end
     if r.softOther then soft=soft.." | other creature soft cover" end
@@ -283,6 +287,11 @@ function run(cmd,args)
     if cmd=="teleport" then return teleport(words) end
     if cmd=="help" then
         teleportHelp()
+        if MGStartup.portable() then
+            say("/mgrefresh, /mgstatus, /mgbarriers, /mgdistance, /mglos, /mgloe, /mgcover, /mgspread")
+            say("/mgreach [number|reset], /mgoverlay hover|selected|all|off, /mgreachable budget")
+            return say("/mgroute X Y [budget], /mgvalidate, /mgmove speed 100|0, /mgmove, /mgcancelmove")
+        end
         say("/mgcoverdebug on|off|1-16 for adjacent melee. Select attacker and target.")
         say("/mgstep, /mgcharge, /mgprofiles, /mgpositions, /mgflank, /mgvalidate, /mgmove speed 100|0, /mgmove, /mgcancelmove")
         say("/mgstatus, /mgrefresh, /mgwatch on|off|probe|check, /mgdebug on|off, /mgstats [reset], /mgmovementdebug on|off")
@@ -362,6 +371,16 @@ function run(cmd,args)
     local m=MGRegistry.maps[a.map]
     local saved=MGNative.savedMap(m)
     if cmd=="barriers" then return barriers(m,a,saved) end
+    if cmd=="reach" and m.portable then
+        if arg then
+            local n=arg=="reset" and -1 or tonumber(arg)
+            if not n or (n<0 and arg~="reset") or not (n<=64*m.units) then return say("/mgreach number|reset") end
+            DB.setValue(DB.findNode(a.id),"mg_mapreach","number",n)
+            -- Native CT handlers refresh the index.
+            return say(arg=="reset" and "Using native reach." or "Map reach set to "..n)
+        end
+        return say(a.name.." | reach "..a.effective.." | "..a.status)
+    end
     if cmd=="reach" then
         local p=a.config[a.config.active]
         local mode=p.mode=="add" and "base + value" or p.mode=="static" and "static" or "default (value unused)"
@@ -433,10 +452,10 @@ function run(cmd,args)
         if r and opt.trace then MGRays.draw(a,opt.trace,r,say) end
         if not r then return say(err) end
         local point=r.origin and (" | from "..coords(r.origin)) or ""
-        local rule=r.adjacent and "adjacent melee" or opt.ranged and "ranged" or "reach"
+        local rule=m.portable and "obstruction" or r.adjacent and "adjacent melee" or opt.ranged and "ranged" or "reach"
         return say(a.name.." to "..b.name.." | "..rule..(saved and " (saved wall estimate)" or "")
             ..point.." | "..r.visible.."/"..r.rays.." wall-clear rays | "..coverText(r)
-            ..(r.kind~="none" and " | No AoO through cover" or ""))
+            ..(not m.portable and r.kind~="none" and " | No AoO through cover" or ""))
     end
     local kind=({los="sight",loe="effect"})[cmd] or cmd
     local value,why
@@ -464,7 +483,9 @@ function install()
     MGRegistry.listeners["mg.debug"]=reportMove
     for _,key in ipairs(commands) do
         local cmd=key
-        Comm.registerSlashHandler("mg"..cmd,function(_,args) run(cmd,args) end)
+        if MGStartup.usesD20Bindings() or (cmd~="combat" and cmd~="show" and cmd~="coverdebug" and cmd~="watch") then
+            Comm.registerSlashHandler("mg"..cmd,function(_,args) run(cmd,args) end)
+        end
     end
 end
 function logging() return movement end

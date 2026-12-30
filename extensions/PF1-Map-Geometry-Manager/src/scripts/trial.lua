@@ -86,7 +86,7 @@ local function run(cmd,args)
     end
     local a,why=MGDebug.selection(false)
     if not a then return say(why) end
-    local o=setup(a)
+    local o=cmd~="route" and setup(a)
     if cmd=="flank" then
         if not o.targets then return say("Target one actor.") end
         if first~="" then o.position={x=tonumber(first),y=tonumber(second)} end
@@ -98,9 +98,15 @@ local function run(cmd,args)
     end
     staged=nil
     if cmd=="route" then
-        local path,err=api.path(a.id,{x=tonumber(first),y=tonumber(second)},60)
+        local budget=60
+        if MGStartup.portable() then
+            local supplied=(args or ""):match("^%s*%S+%s+%S+%s+(%S+)")
+            budget=supplied and tonumber(supplied) or a.speed or budget
+            if supplied and not tonumber(supplied) then return say("/mgroute X Y [budget]") end
+        end
+        local path,err=api.path(a.id,{x=tonumber(first),y=tonumber(second)},budget)
         if not path then return say(err) end
-        return stage(a,path.path,{type="normal",budget=60})
+        return stage(a,path.path,{type="normal",budget=budget})
     end
     local fn=cmd=="step" and api.fiveFootSteps or cmd=="charge" and api.chargeOptions or api.evaluateProfiles
     o.steps,o.charges=nil,nil
@@ -133,8 +139,11 @@ local function run(cmd,args)
     end
 end
 function install()
-    for _,name in ipairs({"step","charge","profiles","positions","flank","route","validate","move",
-        "movestatus","cancelmove","resume"}) do
+    local commands={"route","validate","move","movestatus","cancelmove","resume"}
+    if MGStartup.usesD20Bindings() then
+        for _,cmd in ipairs({"step","charge","profiles","positions","flank"}) do commands[#commands+1]=cmd end
+    end
+    for _,name in ipairs(commands) do
         local cmd=name
         Comm.registerSlashHandler("mg"..cmd,function(_,args) run(cmd,args) end)
     end

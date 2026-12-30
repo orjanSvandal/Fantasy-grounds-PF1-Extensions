@@ -1,18 +1,28 @@
 # Map & Geometry Manager
 
-Current version: 0.11.0
+Current version: 0.12.0
 
 [Native layout and compatibility checks](../../docs/native-layout.md)
 
-A standalone **PFRPG and 3.5E** extension for Fantasy Grounds Unity. Test candidate for square-grid play. It provides a host geometry service, PC reach settings, local map highlights and movement previews. The GM can explicitly execute a previewed route. Host extensions can also supply a route. The controller handles actions, attack rolls and reaction eligibility.
+A standalone square-grid extension for Fantasy Grounds Unity. **PFRPG and 3.5E** remain the primary systems. **CoreRPG and 5E** are experimental pending tabletop testing. It provides a host geometry service, PC reach settings, local map highlights and movement previews. The GM can explicitly execute a previewed route. Host extensions can also supply a route. The controller handles actions, attack rolls and reaction eligibility.
 
 [Public API](API.md) · [Teleportation](TELEPORT.md) · [Design and measurements](DESIGN.md) · [Tabletop test plan](TESTING.md) · [Changes](CHANGELOG.md)
 
-### Testing 0.11.0
+### Testing 0.12.0 on CoreRPG and 5E
+
+[Migration report and capability matrix](Geo-CoreRPG-5E-Migration-Report.md) · [Integration examples](API.md#ruleset-support)
+
+Open a bounded square map with CT-linked tokens as GM. Select a token and use `/mgreach 10` to set its Geo radius in map units, `/mgreach reset` to restore the native input and `/mgoverlay hover` to inspect reach. Use `/mgstatus` and **Refresh Map Geometry** after editing walls or doors. Target a second actor and try `/mgdistance`, `/mgloe`, `/mglos` and `/mgcover`. A geometric sight check cannot establish what a particular player can see.
+
+Preview with `/mgreachable 30`. Use `/mgroute 12 8 30` for a path to cell (12,8) with budget 30, then `/mgvalidate` and `/mgmove`. Route preview alone never moves a token. A safe route avoids registered exits only. Teleportation and map diagnostics are GM-only in these modes. Generic CoreRPG displays obstruction counts and installs no attack modifier.
+
+5E offers two independent GM options, **Automatic Cover** and **Automatic Flanking**. Both default to None. All, Enemy Only and Ally Only refer to the attacker. Cover uses native half and superior cover. Total cover warns the GM. Flanking grants native advantage for the optional geometric convention. Check special senses, incapacitation, feat exceptions and visibility at the table. Native 5E handles normal and long range, nearby enemies and effects on recognized rolls. Geo does not issue opportunity attacks.
+
+### PFRPG and 3.5E
 
 A Medium creature at 10 feet occupies 10–15 feet. A Huge creature at the same elevation occupies 10–25 feet. Melee, flanking and movement reactions now use the nearest occupied layers. Shots can clear intervening creatures above or below the line. Walls retain their full height. See the [combat geometry contract](API.md#combat-elevation-and-point-blank-shot) and [test plan](TESTING.md).
 
-In PFRPG, **Automatic Range Penalties** also enables **Point-Blank Shot**. A qualifying ranged weapon roll within 30 feet shows **[Point-Blank Shot +1]**. Direct targeted damage uses the current distance. Automatic delayed damage requires the originating roll. The Auto Damage handoff is pending, so check that bonus manually when using its linked damage. Existing campaign options and the Clear shot editor are unchanged.
+In PFRPG, **Automatic Range Penalties** also enables **Point-Blank Shot**. A qualifying ranged weapon roll within 30 feet shows **[Point-Blank Shot +1]**. Direct targeted damage uses the current distance. Automatic delayed damage requires the originating roll. Auto Damage 1.8.10 passes the matched opening to Geo for primary damage. Existing campaign options and the Clear shot editor are unchanged.
 
 ## Spatial State reactions
 

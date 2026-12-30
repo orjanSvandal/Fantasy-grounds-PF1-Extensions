@@ -2,12 +2,16 @@
 
 Run the entire checklist separately in disposable **PFRPG** and **3.5E** campaigns. Capture application build, ruleset announcements, extension versions and load order, map source, scale, HRDD, host OS, client OS, console errors and screenshots. Record actual and expected results for both host and owner. These checks are **outstanding**. Lua simulation does not verify the tabletop.
 
-## 0.11.0 tabletop checks still required
+## 0.12.0 CoreRPG and 5E
+
+Run `portable.lua`, `portable_perf.lua`, `volume.lua` and `volume_perf.lua` with Lua 5.1 from the repository root using paths under extensions/PF1-Map-Geometry-Manager/tests. Repeat volume_perf.lua with argument `3.5E`. Pass the private reference root to `five.lua` and `load_boundaries.lua`. See the [migration report](Geo-CoreRPG-5E-Migration-Report.md) for the live matrix. The remaining d20 sections cover PFRPG and 3.5E only.
+
+## 0.12.0 tabletop checks still required
 
 - On both peers, place a Huge actor at +10 feet next to a Medium actor at +25. Verify 5-foot melee, the flank with an opposite partner and a leave reaction. Raise either partner beyond reach and check the overlay, State history and safe route. Repeat with a mounted rider, a minimum 10-foot weapon, stacked tokens and a suppressed or five-foot departure.
 - Raise a shooter and target above a Medium screen. Raise the screen through the shot, then above it. Repeat across a wall. Check ally exclusions, partial shading, saved route expiry and map refresh.
 - With PFRPG Point-Blank Shot, target actors at 25, 30 and 35 feet using a PC and NPC. Compare the arrow and chat on level and elevated shots. Repeat with a full attack, critical confirmation, separate damage rolls, a named effect, a reaction pause and a player client. Check native critical multiplication and per-target dice. Repeat without the feat, with range automation off and under 3.5E.
-- Confirm unlinked Auto Damage tickets stay unmodified. After that extension adopts the API handoff, recheck a delayed hit after the target moves, reverse the order of two hits and check multiple damage components. Check Clear shot and Max. (ft) at both UI scales.
+- Confirm unlinked Auto Damage tickets stay unmodified. With Auto Damage 1.8.10 recheck a delayed hit after the target moves, reverse the order of two hits and check multiple damage components. Check Clear shot and Max. (ft) at both UI scales.
 
 ## Startup isolation
 
@@ -19,9 +23,9 @@ lua5.1 "$pkg/tests/baseline.lua"
 lua5.1 "$pkg/tests/load_boundaries.lua"
 ```
 
-The startup test simulates both peers with normal and late session identity, missing transports, existing attack handlers and later overrides. CoreRPG, 5E and unknown sessions are negative controls. The XML assertions check declarations only. Pass a private ruleset reference directory to `load_boundaries.lua` to also check native target classes and anchors.
+The startup test simulates both peers with normal and late session identity, missing transports, existing attack handlers and later overrides. CoreRPG and 5E have distinct positive startup checks. An unknown session remains a negative control. The XML assertions check declarations only. Pass a private ruleset reference directory to `load_boundaries.lua` to also check native target classes and anchors.
 
-Live checks for both supported rulesets, using a disposable campaign and an existing campaign copy
+Live checks for both d20 rulesets, using a disposable campaign and an existing campaign copy
 
 1. Start the GM then join as a player. Verify one chat announcement and all four automatic options with saved values intact. On a fresh campaign they default to All.
 2. Check PC Reach, profile and Mount, NPC Mount, weapon Clear shot and its distance fields. Verify the GM alone sees Refresh Map Geometry. Check the log for missing classes, templates and anchors.
@@ -34,7 +38,7 @@ Run `lua5.1 extensions/PF1-Map-Geometry-Manager/tests/actor_data.lua` from the r
 
 ## Setup and first ten minutes
 
-1. Enable only **PF1 Map & Geometry Manager**. Check that `PF1 Map & Geometry Manager v0.11.0 loaded.` appears once and there is no MGGrid initialization error. Repeat with all eight PF1 extensions selected. Open a 30 by 30 square grid, five feet per square. Make a second map with a different offset. Put two friendly PCs and one hostile NPC on the first from the CT. Check /mgstatus and /mghelp.
+1. Enable only **PF1 Map & Geometry Manager**. Check that `PF1 Map & Geometry Manager v0.12.0 loaded.` appears once and there is no MGGrid initialization error. Repeat with all eight PF1 extensions selected. Open a 30 by 30 square grid, five feet per square. Make a second map with a different offset. Put two friendly PCs and one hostile NPC on the first from the CT. Check /mgstatus and /mghelp.
 2. Give a player ownership of one PC. Connect a second observer without ownership. Compare the Combat tab with an unmodified sheet, looking for clipping, overlap or broken attack fields. Try narrow and expanded windows, alternate themes and UI scaling. Check the Reach editor opens and closes, Enable Reach starts checked, and profile 1 defaults to CT reach.
 3. Hover a Medium PC on open ground before selecting an overlay. Expect eight mint squares at 5 feet and no second native reach ring. Drag one square and check immediate geometry. With 20 feet of reach or a Large PC, a timer host should show gold until one second after the last move. Repeat moves less than a second apart. Expect immediate geometry on timerless hosts. Without live walls expect cyan for saved walls or gold if neither source works. Check independent updates with /mgoverlay all.
 4. Set profile 2 to Base + value, value 5, minimum 10. Toggle on the sheet and check a 10-foot band without adjacent cells. Try Static 15, then minimum 20 for a valid empty result. Change native CT reach and space. Check default and modified profiles follow CT reach while static stays fixed. Disable reach and verify /mgdistance still works. Save, restart and reconnect to verify persistence and synchronization.
@@ -223,7 +227,7 @@ Run `lua5.1 extensions/PF1-Map-Geometry-Manager/tests/exposure.lua` and `lua5.1 
 
 Live, place an indexed opposing guard at (5,4) with five-foot reach. Move from (4,5) through (5,5) and (6,5) to (7,5). Reset the opportunity pool between runs. Compare normal, Withdraw with initial suppression, a single legal step and successful or failed Acrobatics. Log the execution key, type, transition index, actor, registration and AoO cost at validation and before departure. Check the next ordinary move after cleanup. Separately test a zero-cost leave trigger and a reach State trigger.
 
-## 0.11.0 automation fixtures
+## 0.12.0 automation fixtures
 
 Run from the repository root with Lua 5.1. The attack fixture uses a private native reference directory. No native sources are bundled.
 
@@ -236,4 +240,4 @@ lua5.1 "$pkg/tests/area.lua" bench
 lua5.1 tests/map_geometry_perf.lua
 ```
 
-The attack fixture exercises host and simulated owner decisions, the Auto Damage roll builder and the CoreRPG critical function. The fixture itself calls MGAttack.linkDamage to test the proposed future handoff. The shipping Auto Damage extension does not yet make that call.
+The attack fixture exercises host and simulated owner decisions, the Auto Damage roll builder and the CoreRPG critical function. The fixture calls MGAttack.linkDamage directly. The repository tests/auto_damage.lua fixture also exercises the calling integration.

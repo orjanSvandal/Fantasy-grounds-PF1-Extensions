@@ -8,25 +8,33 @@ local previousTargets,targetsInstalled
 local optionsRegistered
 local function registerOptions()
     if optionsRegistered then return end
-    for key,label in pairs({[coverOption]="Automatic Cover",[flankOption]="Automatic Flanking",
-        [rangeOption]="Automatic Range Penalties",[touchOption]="Automatic Firearm Touch Attacks"}) do
+    local five=Session.RulesetName=="5E"
+    if five then coverOption,flankOption="MG5_COVER","MG5_FLANK" end
+    local choices={[coverOption]="Automatic Cover",[flankOption]="Automatic Flanking"}
+    if not five then
+        choices[rangeOption],choices[touchOption]="Automatic Range Penalties","Automatic Firearm Touch Attacks"
+    end
+    for key,label in pairs(choices) do
         OptionsManager.registerOptionData({sKey=key,sGroup="Map & Geometry Manager",sLabel=label,
             bLocal=false,sType="option_entry_cycler",
-            tCustom={labels="None|All|Enemy Only|Ally Only",values="none|all|foe|friend",default="all"}})
+            tCustom={labels="None|All|Enemy Only|Ally Only",values="none|all|foe|friend",default=five and "none" or "all"}})
     end
     optionsRegistered=true
 end
 function onInit()
-    if MGStartup.usesD20Bindings() then registerOptions() end
+    if MGStartup.usesD20Bindings() or (Session and Session.RulesetName=="5E") then registerOptions() end
 end
 local function enabled(key,faction)
     local v=OptionsManager.getOption(key)
     return v=="all" or ((v=="foe" or v=="friend") and (not faction or v==faction))
 end
-function active() return enabled(coverOption) or enabled(flankOption) or enabled(rangeOption)
-    or (enabled(touchOption) and DataCommon.isPFRPG()) end
+function active()
+    if enabled(coverOption) or enabled(flankOption) then return true end
+    return MGStartup.usesD20Bindings() and (enabled(rangeOption) or (enabled(touchOption) and DataCommon.isPFRPG()))
+end
 
 function describe(r)
+    if Session.RulesetName=="5E" then return MGFive.describe(r) end
     if r and r.sType=="damage" and r.sRange=="R" and not r.bSpell and not r.bOngoing
         and not r.sPF1ADTicketId and not r.sMGPBSLink and not r.sMGPBSApplied and enabled(rangeOption) and Session.RulesetName=="PFRPG" then
         return {type="ranged",properties={damage=true}}
@@ -76,6 +84,7 @@ function decision(source,target,attack)
     local damage=attack.properties and attack.properties.damage
     local cover=not damage and enabled(coverOption,a.faction)
     local flank=attack.type=="melee" and enabled(flankOption,a.faction)
+    if Session.RulesetName=="5E" then return MGFive.decision(a,t,attack,cover,flank) end
     local d,eligibility={}
     if cover or flank then
         local result=MGEligibility.evaluate(source,target,attack)
@@ -134,7 +143,7 @@ local function apply(s,t,r,...)
         r.sMGPBSSource,r.sMGPBSTarget=ActorManager.getCTNodeName(s),ActorManager.getCTNodeName(t)
         r.sMGPBSLink=d.pbsDamage and "yes" or "no"
     end
-    if not ok or not d or not (d.pbs or d.key or d.flank or d.touch or d.penalty or d.outside) then
+    if not ok or not d or not (d.advantage or d.pbs or d.key or d.flank or d.touch or d.penalty or d.outside) then
         return previous(s,t,r,...)
     end
     -- Do not displace a different manual selection in the native exclusion
@@ -156,10 +165,12 @@ local function apply(s,t,r,...)
     if d.touch and not r.sDesc:find("[TOUCH]",1,true) then
         r.sDesc=r.sDesc.." [TOUCH]"
     end
+    if d.advantage then r.bADV=true end
     local success,value=pcall(previous,s,t,r,...)
     if added then mm.setKey(key,false) end
     if not success then error(value) end
     if added then r.sDesc=r.sDesc.." [Auto Cover]" end
+    if d.advantage then r.sDesc=r.sDesc.." [Flanking ADV]" end
     if d.flank then
         DiceRollManager.addRollEffectDiceMod(s,r,{},2)
         r.sDesc=r.sDesc.." [Flanke +2]"
@@ -262,7 +273,7 @@ local function damageTargets(s,groups,rolls)
 end
 
 function onTabletopInit()
-    if wrapped or not MGStartup.usesD20Bindings() then return end
+    if wrapped or not (MGStartup.usesD20Bindings() or (Session and Session.RulesetName=="5E")) then return end
     registerOptions() -- Session may have been unavailable during onInit.
     if not ActionsManager or not ActionsManager.getModHandler or not ActionsManager.registerModHandler then return end
     previous=ActionsManager.getModHandler("attack")

@@ -1,6 +1,7 @@
 -- Read-only PFRPG / 3.5E inputs. No DB lookups during named-script load.
 -- Keep token sampling, map transforms and relationship writes in their owners.
 function excluded(ct)
+    if MGStartup and MGStartup.portable() then return false end
     return DB.getValue(ct,"pf1at_marker",0)==1 or DB.getValue(ct,"pf1wd_wall","")~=""
 end
 
@@ -25,6 +26,20 @@ end
 -- Native calcTokenSpace uses system units. Preserve map-unit rounding
 -- on images whose scale differs from the game system.
 function tokenSize(m,ct)
+    if m.portable then
+        -- CoreRPG updateSizeHelper sizes the token in system grid units.
+        -- Convert its space to this image's units only after sizing it.
+        local unit=GameSystem.getDistanceUnitsPerGrid()
+        if not unit or unit<=0 then unit=m.units end
+        local space=DB.getValue(ct,"space",0)
+        if space<=0 then
+            local native=m.five and ActorCommonManager and ActorCommonManager.getSpaceReach
+            space=native and native(ct) or unit
+        end
+        local ratio=space/unit
+        local n=TokenManager.calcTokenSpace and TokenManager.calcTokenSpace(space) or ratio
+        return ratio*m.units,math.max(1,math.ceil(n)),m.units/unit
+    end
     local space=DB.getValue(ct,"space",m.units)
     local size=math.max(1,math.ceil(space/m.units))
     if GameSystem.getDistanceUnitsPerGrid()==m.units and TokenManager.calcTokenSpace then
@@ -69,8 +84,19 @@ function read(m,ct)
     local actor=ActorManager.resolveActor(ct)
     local pc=ActorManager.getRecordType(actor)=="charsheet"
     local record=pc and ActorManager.getCreatureNode(actor) or ct
-    local space,size=tokenSize(m,ct)
+    local space,size,scale=tokenSize(m,ct)
     if size>32 then return end
+    if m.portable then
+        -- A private CT override cannot change the ruleset's native reach.
+        local default=m.five and m.units/scale or 0
+        local reach=tonumber(DB.getValue(ct,"mg_mapreach",-1)) or -1
+        if reach<0 then reach=(tonumber(DB.getValue(ct,"reach",default)) or default)*scale end
+        local row={config={enabled=true,active=1,{},{}},bodyHeight=space>0 and space or size*m.units,space=space,size=size,
+            record=record,pc=pc,name=DB.getValue(ct,"name",""),base=math.max(0,reach),
+            faction=DB.getValue(ct,"friendfoe","neutral"),owner=ActorManager.getOwner(actor) or ""}
+        if m.five then row.speed=MGFive.speed(record,pc) end
+        return row
+    end
     return {bodyHeight=creatureHeight(ct,space,record,actor),space=space,size=size,record=record,pc=pc,name=DB.getValue(ct,"name",""),
         owner=ActorManager.getOwner(actor) or "",faction=DB.getValue(ct,"friendfoe","neutral"),
         base=DB.getValue(ct,"reach",m.units),config=config(record)}

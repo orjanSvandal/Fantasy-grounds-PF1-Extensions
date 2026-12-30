@@ -1,5 +1,13 @@
 # Map & Geometry Manager changelog
 
+## 0.12.0
+
+- Enable experimental CoreRPG and 5E square-grid maps with host movement, obstruction samples, explicit reach, terrain, previews, diagnostics and teleportation.
+- Add `MGStartup.capabilities()`, spatial and occupied distance queries, plus entered and exited reach sets. Keep the 62 facade signatures, d20 settings, sheets and movement contracts.
+- Add 5E range and weapon queries and optional native cover and flanking advantage. Native 5E retains control of long range, close enemies, effects and feat handling. Both new settings default to None.
+- Correct the projected mount body in hypothetical rider moves. Document the Auto Damage 1.8.10 and Trigger Manager 0.1.18 integrations.
+- Extend Lua 5.1, private native and performance tests. See [migration report](Geo-CoreRPG-5E-Migration-Report.md) for limitations and outstanding live checks.
+
 ## 0.11.0
 
 - Measure melee range and both sides of a flank between occupied layers. Use the same reach bands in projections, overlays, State reach and movement exposure.

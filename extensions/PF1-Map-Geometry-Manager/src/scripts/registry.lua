@@ -21,6 +21,7 @@ end
 
 local function template(m,a)
     local key = table.concat({m.units,m.diagonal,a.size,a.minimum,a.effective},"/")
+    if m.portable then key="spatial/"..key end
     if templates[key] then MGGrid.count("templateHits"); return templates[key] end
     local offsets, body = {}, MGGrid.point(0,0,a.size)
     local n = math.floor(a.effective/m.units)
@@ -67,11 +68,15 @@ local function origins(m,a)
         end
     end
     for _,p in ipairs(points) do
-        local rays=MGCover.lanesFor(m,a,p)
+        local rays
+        if m.portable then
+            -- Spatial reach needs an opening, not d20's four clear threat rays.
+            rays=MGCover.test(m,a,p,{any=true})
+        else rays=MGCover.lanesFor(m,a,p) end
         if rays then
             candidates[#candidates+1]=p
             lanes[MGGrid.key(p.x,p.y)]=rays
-        elseif (not a.verticalOnly[MGGrid.key(p.x,p.y)] or m.raised) and MGCover.test(m,a,p,{any=true,limit=a.effective}) then
+        elseif not m.portable and (not a.verticalOnly[MGGrid.key(p.x,p.y)] or m.raised) and MGCover.test(m,a,p,{any=true,limit=a.effective}) then
             wallCover[#wallCover+1]=p
         end
     end
@@ -208,12 +213,12 @@ local function rebuild(m,a,moving,now)
     m.allies = m.allies or {}
     m.allies[a.id] = nil
     if not a.config.enabled then a.status = "disabled"; return end
-    a.spatialOnly=a.faction~="friend" and not a.riderID and not a.mountID and not next(a.indexed or {})
+    a.spatialOnly=not m.portable and a.faction~="friend" and not a.riderID and not a.mountID and not next(a.indexed or {})
     if a.spatialOnly and not m.stateReach then a.status = "untracked"; return end
     if a.effective/m.units>64 or a.size>32 then a.status = "unsupported"; return end
     m.allies[a.id] = a
     a.raw=rawCells(m,a)
-    if moving and not m.stateReach then
+    if moving and not m.portable and not m.stateReach then
         a.status,a.due = "pending",now+1
     else finish(m,a) end
 end
@@ -412,7 +417,7 @@ function lookup(m,points,active,mover,predicate,execution,index,departureHeight)
                 local relevant=not mover or (id~=mover.id and id~=mover.mountID and id~=mover.riderID and (predicate or other.faction~=mover.faction))
                 local target=(not departureHeight and (p.elevation or p.z) and p) or body
                 local exact=relevant and not (active and other.spatialOnly) and threatens(m,other,p,key,mover,target)
-                local planar=not exact and m.raised and departureHeight and relevant and not other.spatialOnly
+                local planar=not exact and m.raised and departureHeight and not m.portable and relevant and not other.spatialOnly
                     and not other.verticalOnly[key] and (other.uncovered[key] or MGCover.uncovered(m,other,p,other.lanes[key]))
                 if exact or planar then
                     if departureHeight and not exact and not risk and not out[id] then
@@ -440,8 +445,22 @@ function elevation(m,a)
     return MGGrid.bottom(m,a)
 end
 
-local function individual(m,left,a,predicate,height,opt,index)
-    local exposure,risk=lookup(m,left,true,a,predicate,opt and opt.execution,index,height)
+local function individual(m,left,a,predicate,height,opt,index,from,to)
+    local exposure,risk
+    if m.portable then
+        -- Only explicit registrations can report an exit. Test the whole
+        -- footprint on both sides, including the cells that did not move.
+        if not from or not to or (opt and opt.type=="teleport") then return {},{},{} end
+        local execution=opt and opt.execution
+        local before=lookup(m,MGGrid.cells(from),true,a,predicate,execution,index,height)
+        if not next(before) then return {},{},{} end
+        -- Compare geometry alone at the destination. A registration or
+        -- external predicate can filter a departure once, never create one.
+        local after=lookup(m,MGGrid.cells(to),false,a,predicate,execution,index,to.elevation or height)
+        for id in pairs(after) do before[id]=nil end
+        exposure,risk=before,before
+        if opt and (opt.disengage or opt.type=="forced") then return exposure,{},{} end
+    else exposure,risk=lookup(m,left,true,a,predicate,opt and opt.execution,index,height) end
     if opt and (opt.type=="step" or opt.type=="teleport") then return exposure,{},{} end
     if opt and opt.conditional and next(risk) then
         local pending,remaining={},{}
@@ -465,8 +484,8 @@ function merge(to,from)
 end
 
 -- Merge for route safety. Preserve each actor's eligibility for reactions.
-function departure(m,left,a,predicate,height,opt,index)
-    local all,risk,pending=individual(m,left,a,predicate,height,opt,index)
+function departure(m,left,a,predicate,height,opt,index,from,to)
+    local all,risk,pending=individual(m,left,a,predicate,height,opt,index,from,to)
     local b=(a.mountID or a.riderID) and m.actors[a.mountID or a.riderID]
     if not b then return all,risk,pending end
     local other,danger,conditional=individual(m,left,b,predicate,elevation(m,b),opt,index)
@@ -481,6 +500,18 @@ function departure(m,left,a,predicate,height,opt,index)
          [b.id]={exposure=other,movementExposure=danger,conditionalExposure=conditional}}
 end
 
+-- Pure incoming spatial edges for committed/explicit traces only. No
+-- faction, reaction registration, suppression or action-economy decision.
+local function anySide() return true end
+local function crossings(m,a,t)
+    local before=lookup(m,MGGrid.cells(t.from),false,a,anySide,nil,nil,t.fromHeight)
+    local after=lookup(m,MGGrid.cells(t.to),false,a,anySide,nil,nil,t.toHeight)
+    for id in pairs(before) do
+        if after[id] then before[id],after[id]=nil,nil end
+    end
+    t.reachExited,t.reachEntered=before,after
+end
+
 function movement(m,a,old,steps,opt)
     local event = {id=a.id, token=a.token, map=m.id, size=a.size, before=old.cells,
         after=a.cells, previous=a.previous, position=MGGrid.point(a.x,a.y,a.size),
@@ -493,7 +524,8 @@ function movement(m,a,old,steps,opt)
         if p.x==prev.x and p.y==prev.y then return end
         local q = MGGrid.point(p.x,p.y,a.size)
         local left,joined = MGGrid.difference(prev,q),MGGrid.difference(q,prev)
-        local exposure,risk,conditional,members = departure(m,left,a,opt and opt.relevant,event.fromHeight,opt,#event.transitions+1)
+        if m.portable then q.elevation=event.toHeight end
+        local exposure,risk,conditional,members = departure(m,left,a,opt and opt.relevant,event.fromHeight,opt,#event.transitions+1,prev,q)
         event.members=members
         merge(event.conditionalExposure,conditional)
         merge(event.exposure,exposure)
@@ -503,6 +535,9 @@ function movement(m,a,old,steps,opt)
         prev.elevation,q.elevation=event.fromHeight,event.toHeight
         event.transitions[#event.transitions+1] = {from=prev,to=q,members=members,departed=left,entered=joined,
             exposure=exposure,movementExposure=risk,conditionalExposure=conditional,fromHeight=event.fromHeight,toHeight=event.toHeight}
+        if m.portable and event.exact and event.freshness=="valid" then
+            crossings(m,a,event.transitions[#event.transitions])
+        end
         event.path[#event.path+1],prev = q,q
     end
     for _,p in ipairs(steps or {}) do advance(p) end

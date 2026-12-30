@@ -64,7 +64,7 @@ local function transition(m,a,p,q,opt,parity,index,last)
     local left=MGGrid.difference(p,q)
     local height=MGRegistry.elevation(m,a)
     local exposure,risk,conditional,members={},{},{}
-    if mode~="teleport" then exposure,risk,conditional,members=MGRegistry.departure(m,left,a,opt.relevant,height,opt,index) end
+    if mode~="teleport" then exposure,risk,conditional,members=MGRegistry.departure(m,left,a,opt.relevant,height,opt,index,p,q) end
     if opt.safe and mode~="step" and mode~="teleport" and (MGRegistry.freshness(m)~="valid" or next(risk)) then
         return nil,"threatened or pending"
     end
@@ -89,6 +89,9 @@ function validate(a,path,opt)
     if type(path)~="table" or #path<1 or type(opt)~="table" or not types[opt.type or "normal"]
         or (opt.budget~=nil and not number(opt.budget)) or (opt.minimum~=nil and not number(opt.minimum))
         or (opt.conditional and type(opt.conditional)~="function") or (opt.relevant and type(opt.relevant)~="function") then return nil,"invalid path options" end
+    if m.portable and (opt.type=="step" or opt.type=="charge" or opt.type=="withdraw") then
+        return nil,"unsupported movement type"
+    end
     if opt.snapshot and not opt._internal and not PF1MapGeometry.isCurrent(opt.snapshot) then return nil,"stale recommendation" end
     if opt.type=="teleport" and (a.riderID or a.mountID) and valid(path[2]) then
         local b=m.actors[a.riderID or a.mountID]
@@ -215,6 +218,9 @@ function decorate(e)
     e.exposure,e.fullPath=v.exposure,j.path
     e.conditionalExposure,e.execution=v.conditionalExposure,v.execution
     e.members=v.members
+    if e.transitions[1].reachExited then
+        v.reachExited,v.reachEntered=e.transitions[1].reachExited,e.transitions[1].reachEntered
+    end
     e.transitions[1]=v
     j.committed=e
 end

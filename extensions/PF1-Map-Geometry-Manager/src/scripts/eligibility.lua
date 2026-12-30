@@ -1,5 +1,6 @@
 -- Policy is independent of the options and the native roll adapter.
 local handlers={}
+local fiveCategories={none=true,half=true,threeQuarters=true,total=true}
 local categories={none=true,partial=true,cover=true,soft=true,total=true}
 local function copy(t)
     if type(t)~="table" then return t end
@@ -48,6 +49,19 @@ function evaluate(source,target,opt)
             properties[k]=v
         end
     end
+    local weapon
+    if m.five and opt.weapon then
+        local why
+        weapon,why=MGFive.weapon(a,opt.weapon)
+        if not weapon then return nil,why end
+        if weapon.type~=opt.type then return nil,"attack type mismatch" end
+        if weapon.reach and not opt.max then
+            local q={}
+            for k,v in pairs(opt) do q[k]=v end
+            q.max=weapon.reach
+            opt=q
+        end
+    end
     local raw,why=MGPlans.attackGeometry(a,b,opt,from,to)
     if not raw then return nil,why end
     local cover=raw.cover.kind
@@ -55,7 +69,11 @@ function evaluate(source,target,opt)
     local ctx={attacker=a.id,target=b.id,map=m.id,position=from,targetPosition=to,type=opt.type,
         hypothetical=not not (opt.position or opt.targetPosition),properties=properties,
         geometry=raw,effective={cover=cover,flanking=raw.flanking.flanking},errors={}}
-    if opt.type=="ranged" and MGWeapons then
+    if weapon and weapon.type=="ranged" then
+        ctx.range=MGFive.bands(a,weapon,raw.distance,raw.distanceSource)
+    end
+    local allowed=m.five and fiveCategories or categories
+    if not m.portable and opt.type=="ranged" and MGWeapons then
         MGWeapons.bonuses(ctx.effective,not properties.spell and MGWeapons.hasPointBlank(a),raw.distance)
     end
     local list={}
@@ -68,7 +86,7 @@ function evaluate(source,target,opt)
         local ok,c,f=pcall(function()
             local patch=h.fn(copy(ctx))
             if patch==nil then return end
-            if type(patch)~="table" or (patch.cover~=nil and not categories[patch.cover])
+            if type(patch)~="table" or (patch.cover~=nil and not allowed[patch.cover])
                 or (patch.flanking~=nil and type(patch.flanking)~="boolean") then error("invalid patch") end
             return patch.cover,patch.flanking
         end)

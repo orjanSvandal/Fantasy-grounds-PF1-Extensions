@@ -6,6 +6,9 @@ local function host()
     if MGNative and MGNative.ready then MGNative.pump() end
     return true
 end
+local function portable()
+    return MGStartup and MGStartup.portable()
+end
 local function number(n)
     return type(n)=="number" and n>=0 and n<math.huge
 end
@@ -90,6 +93,8 @@ end
 
 local function query(m,a,b,kind,limit)
     MGGrid.count("queries")
+    if kind=="spatial" then return MGGrid.rangedDistance(m,a,b) end
+    if kind=="occupied" then return (MGGrid.meleeDistance(m,a,b)) end
     if kind=="native" then return MGGrid.nativeDistance(a,b) end
     if kind=="distance" or kind=="direct" then return MGGrid.distance(m,a,b,kind) end
     if m.problem then return nil,m.problem end
@@ -205,6 +210,7 @@ function threats(map,points,active,opt)
     return MGRegistry.lookup(m,points,active,m.actors[opt.mover],opt.relevant,opt.execution,opt.index),MGRegistry.freshness(m)
 end
 function switchProfile(actor,index)
+    if portable() then return nil,"unsupported ruleset capability" end
     local a,err=getActor(actor)
     if not a then return nil,err end
     if index~=1 and index~=2 then return nil,"invalid profile" end
@@ -269,6 +275,7 @@ function reconstruct(search,p)
     return MGPath.reconstruct(search.positions[MGGrid.key(p.x,p.y)])
 end
 function evaluate(actor,input)
+    if portable() then return nil,"unsupported ruleset capability" end
     local a,err=getActor(actor)
     if not a then return nil,err end
     if not options(input) or not number(input.speed) then return nil,"invalid combat options" end
@@ -359,6 +366,7 @@ function setTerrainProvider(map,provider)
     return true
 end
 local function plan(actor,opt,kind)
+    if portable() then return nil,"unsupported ruleset capability" end
     local a,err=getActor(actor)
     if not a then return nil,err end
     return MGPlans.evaluate(a,opt or {},kind)
@@ -371,9 +379,18 @@ function hypothetical(actor,p,opt)
     local a,err=getActor(actor)
     if not a then return nil,err end
     if not valid(p) or (p.map and p.map~=a.map) then return nil,"invalid position" end
+    if portable() then
+        if opt and (type(opt)~="table" or opt.profiles or opt.combinations or opt.min) then return nil,"unsupported combat profiles" end
+        if opt and opt.max and (not number(opt.max) or opt.max>64*MGRegistry.maps[a.map].units) then return nil,"invalid reach" end
+        local settings={targets={},partners={},max=opt and opt.max,requireTerrain=opt and opt.requireTerrain}
+        local r,reason=MGPlans.hypothetical(a,p,settings)
+        if r then r.attackExposure=nil end
+        return r,reason
+    end
     return MGPlans.hypothetical(a,p,opt or {})
 end
 function flanking(actor,target,opt)
+    if portable() and Session.RulesetName~="5E" then return nil,"unsupported ruleset capability" end
     local a,err=getActor(actor)
     if not a then return nil,err end
     local b,why=getActor(target)
@@ -442,16 +459,19 @@ function subscribeMovement(key,fn)
 end
 
 function tacticalSearch(actor,options)
+    if portable() then return nil,"unsupported ruleset capability" end
     local a,err=getActor(actor)
     if not a then return nil,err end
     return MGTactical.search(a,options)
 end
 function continueTactical(context,maxUniqueResults)
+    if portable() then return nil,"unsupported ruleset capability" end
     if not host() then return nil,"host only" end
     return MGTactical.resume(context,maxUniqueResults)
 end
 
 function calculateTeleport(request)
+    if portable() and not Session.IsHost then return nil,"host only" end
     host()
     local q,err=MGTeleport.normalize(request)
     if not q then return nil,err end
@@ -473,6 +493,7 @@ function executeTeleport(request)
 end
 
 function requestTeleport(request,callback)
+    if portable() and not Session.IsHost then return nil,"host only" end
     return MGTeleportRequest.request(request,callback)
 end
 
@@ -482,40 +503,50 @@ local function rangeActor(ref)
     return MGRegistry.actors[id]
 end
 function rangedWeapon(weapon,source)
+    if portable() and Session.RulesetName~="5E" then return nil,"unsupported ruleset capability" end
     if not Session.IsHost then return nil,"host only" end
     local a=source and rangeActor(source)
     if source and not a then return nil,"unknown actor" end
+    if portable() then return MGFive.weapon(a,weapon) end
     return MGWeapons.identify(a,weapon)
 end
 function rangedAttack(source,target,weapon,opt)
+    if portable() and Session.RulesetName~="5E" then return nil,"unsupported ruleset capability" end
     if not Session.IsHost then return nil,"host only" end
+    if portable() then return MGFive.range(rangeActor(source),rangeActor(target),weapon,opt or {}) end
     return MGWeapons.evaluate(rangeActor(source),rangeActor(target),weapon,opt or {})
 end
 
 function attackEligibility(source,target,opt)
+    if portable() and Session.RulesetName~="5E" then return nil,"unsupported ruleset capability" end
     return MGEligibility.evaluate(source,target,opt)
 end
 function registerAttackEligibility(key,fn,priority)
+    if portable() and Session.RulesetName~="5E" then return nil,"unsupported ruleset capability" end
     if not Session.IsHost then return nil,"host only" end
     if type(fn)~="function" then return nil,"expected function" end
     return MGEligibility.register(key,priority or 0,fn)
 end
 function unregisterAttackEligibility(key)
+    if portable() and Session.RulesetName~="5E" then return nil,"unsupported ruleset capability" end
     if not Session.IsHost then return nil,"host only" end
     return MGEligibility.register(key)
 end
 
 -- Mounted operations resolve registered CT identities on the host.
 function mountedStatus(ref)
+    if portable() then return nil,"unsupported ruleset capability" end
     local a,err=getActor(ref)
     if not a then return nil,err end
     return MGMounted.status(a)
 end
 function shareMount(first,second)
+    if portable() then return nil,"unsupported ruleset capability" end
     local a,b=getActor(first),getActor(second)
     return a and b and MGMounted.partner(a)==b.id or false
 end
 function setMount(ref,action,mount)
+    if portable() then return nil,"unsupported ruleset capability" end
     local a,err=getActor(ref)
     if not a then return nil,err end
     local h
@@ -526,22 +557,26 @@ function setMount(ref,action,mount)
     return MGMounted.change(a,action,h)
 end
 function mountedMovement(ref)
+    if portable() then return nil,"unsupported ruleset capability" end
     local a,err=getActor(ref)
     if not a then return nil,err end
     return MGMounted.budget(a)
 end
 function resetMountedMovement(ref,limit,mode)
+    if portable() then return nil,"unsupported ruleset capability" end
     local a,err=getActor(ref)
     if not a then return nil,err end
     if limit~=nil and not number(limit) then return nil,"invalid allowance" end
     return MGMounted.reset(a,limit,mode)
 end
 function setMountedMode(ref,mode)
+    if portable() then return nil,"unsupported ruleset capability" end
     local a,err=getActor(ref)
     if not a then return nil,err end
     return MGMounted.mode(a,mode)
 end
 function mountedTurn(ref)
+    if portable() then return nil,"unsupported ruleset capability" end
     local a,err=getActor(ref)
     if not a then return nil,err end
     return MGMounted.turn(a)

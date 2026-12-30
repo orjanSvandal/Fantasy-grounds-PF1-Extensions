@@ -104,7 +104,7 @@ end
 
 -- A 10-foot reach includes the second diagonal on a standard d20 grid.
 function melee(m,d,limit)
-    return d <= limit or (limit == 10 and m.units == 5 and d == 15 and m.diagonal == 1.5)
+    return d <= limit or (not m.portable and limit == 10 and m.units == 5 and d == 15 and m.diagonal == 1.5)
 end
 function inRange(m,a,b,lo,hi)
     local d = distance(m,a,b)
@@ -144,7 +144,10 @@ function meleeRange(m,a,b,lo,hi,from,to)
 end
 
 function new(info)
-    info.units, info.diagonal = info.units or 5, info.diagonal or 1.5
+    if MGStartup and MGStartup.portable() then
+        info.portable,info.five=true,Session.RulesetName=="5E"
+    end
+    info.units, info.diagonal = info.units or 5, info.diagonal or (info.portable and 1 or 1.5)
     info.walls, info.index, info.terrain = {}, {}, info.terrain or {}
     info.actors, info.occupied, info.reverse = {}, {}, {}
     info.revision, info.lines, info.lineCount = 0, {}, 0
@@ -405,7 +408,9 @@ function placement(m,a,x,y,spread,origin,departingIDs)
                 for id,other in pairs(m.occupied[k]) do
                     if (departingIDs and not departingIDs[id]) or (not departingIDs and id~=a.id and id~=a.mountID) then
                         local mover=a.mountID and m.actors[a.mountID] or a
-                        if other.faction~=mover.faction or other.faction=="neutral" then return false,false,nil,nil,"occupied footprint" end
+                        if (m.portable and not m.five) or other.faction~=mover.faction or other.faction=="neutral" then
+                            return false,false,nil,nil,"occupied footprint"
+                        end
                         canEnd = false
                     end
                 end

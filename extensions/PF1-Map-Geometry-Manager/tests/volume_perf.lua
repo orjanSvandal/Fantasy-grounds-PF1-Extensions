@@ -3,9 +3,10 @@ local dir="extensions/PF1-Map-Geometry-Manager/src/"
 for name,file in assert(io.open(dir.."extension.xml")):read("*a"):gmatch('<script name="(.-)" file="(.-)"') do
  local env=setmetatable({},{__index=_G}); _G[name]=env; setfenv(assert(loadfile(dir..file)),env)()
 end
-Session={IsHost=true,RulesetName="PFRPG"}
-DataCommon={isPFRPG=function() return true end}
+Session={IsHost=true,RulesetName=arg[1]=="3.5E" and "3.5E" or "PFRPG"}
+DataCommon={isPFRPG=function() return Session.RulesetName=="PFRPG" end}
 local G,R,A=MGGrid,MGRegistry,PF1MapGeometry
+local weapon=DataCommon.isPFRPG() and "Longbow" or {name="Longbow",increment=100,kind="projectile"}
 local profiles={{id="blade",type="melee",max=10},{id="bow",type="ranged",increment=30,increments=5}}
 for _,mixed in ipairs({false,true}) do
  local m=R.register({id=tostring(mixed),grid=50,units=5,bounds={left=0,top=0,right=24,bottom=24}})
@@ -27,7 +28,7 @@ for _,mixed in ipairs({false,true}) do
     for i=1,200 do
         assert(A.attackEligibility("a","b",{type="melee"}))
         assert(A.attackEligibility("a","d",{type="ranged",position={x=4+i%3,y=5}}))
-        assert(A.rangedAttack("a","d","Longbow"))
+        assert(A.rangedAttack("a","d",weapon))
         assert(A.threats(m.id,path,true,{mover="a"}))
         assert(A.validatePath("a",path).valid)
     end

@@ -45,7 +45,7 @@
             <frame name="pf1mg_input" offset="3,1,3,1" />
         </numberfield>
     </template>
-    <windowclass name="pf1mg_reach">
+    <windowclass name="pf1mg_reach" ruleset="PFRPG|3.5E">
         <frame>pf1mg_panel</frame>
         <placement><size width="476" height="323" /></placement>
         <sizelimits><minimum width="476" height="323" /></sizelimits>

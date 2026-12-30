@@ -76,7 +76,7 @@ local function neighbors(ctx,pos,depth)
             local edge = {to=dest,diagonal=i>4}
             if threatened then
                 local exposure,risk,pending = MGRegistry.departure(m,MGGrid.difference(pos,dest),a,
-                    ctx.options.relevant,MGRegistry.elevation(m,a),ctx.options,depth+1)
+                    ctx.options.relevant,MGRegistry.elevation(m,a),ctx.options,depth+1,pos,dest)
                 if next(pending) then edge.conditionalExposure=pending end
                 if next(exposure) then edge.exposure = exposure end
                 if next(risk) then edge.movementExposure = risk end
