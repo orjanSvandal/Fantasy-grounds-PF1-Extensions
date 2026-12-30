@@ -1,5 +1,9 @@
 # Spell Targeting changelog
 
+## 1.32.0
+
+- Support player wall previews, host validation and deferred native Cast after Wall Draw confirms creation.
+
 ## 1.31.4
 
 - Start Area Targets from a zero-width left anchor in the Cast editor. Apply the same correction to the map height and spacing fields.

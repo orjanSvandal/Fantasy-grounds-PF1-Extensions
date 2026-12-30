@@ -580,32 +580,7 @@ local function canPaintWalls()
     return Image and Image.addLayer and Image.addLayerPaintStroke and Image.deleteLayer
 end
 
-local function openSetup(name, casterLevel, fields, preset, begin, save, manual)
-    stopPicking()
-    local previous = Interface.findWindow("pf1wd_setup", "")
-    if previous and previous.close then previous.close() end
-    local dialog = Interface.openWindow("pf1wd_setup", "")
-    if not dialog then return nil, "Could not open wall placement." end
-    dialog.beginSetup(name, casterLevel, fields, preset, function(profile)
-        local title = profile.name or name
-        local geometry = { shape = profile.form == "Circle" and "circle" or "line",
-            multiple = profile.form == "Shapable", elevation = profile.form ~= "Circle", partialHeight = true,
-            size = profile.radius or profile.length,
-            trace = function(area, side) return PF1WallDrawGeometry.trace(profile, area, side) end }
-        local function finish(layout) return createWall(layout, profile, title, manual) end
-        if manual then return begin(profile.size, profile.height, profile.count, finish, geometry, title) end
-        return begin(profile.size, profile.height, profile.count, finish, geometry)
-    end, save, manual)
-    return true
-end
-
-local function offerPlacement(action, begin)
-    if not Session.IsHost then return nil, "The GM places walls on the map." end
-    if not canPaintWalls() or not CombatManager or not CombatManager.createCombatantNode or not CombatManager.addTokenFromCT
-        or not UtilityManager or not UtilityManager.resolveDisplayToken
-        or not EffectManager or not EffectManager.addEffectByTable or not TokenManager or not TokenManager.linkToken then
-        return nil, "This Fantasy Grounds build is missing the wall paint or Combat Tracker API."
-    end
+local function spellSetup(action)
     local spell = DB.getChild(action, "...")
     local name = spell and DB.getValue(spell, "name", "Wall") or "Wall"
     name = name:gsub("%s*%b[]", ""):match("^%s*(.-)%s*$")
@@ -617,6 +592,49 @@ local function offerPlacement(action, begin)
     local profiles = PF1WallDrawProfiles
     local preset = profiles.presetFor(name, info.effect or info.area or info.targets, description)
     local fields = profiles.readSettings(spell, preset, casterLevel)
+    return name, casterLevel, fields, preset, spell
+end
+
+local function wallGeometry(profile)
+    return { shape = profile.form == "Circle" and "circle" or "line",
+            multiple = profile.form == "Shapable", elevation = profile.form ~= "Circle", partialHeight = true,
+            size = profile.radius or profile.length,
+            trace = function(area, side) return PF1WallDrawGeometry.trace(profile, area, side) end }
+end
+
+local function openSetup(name, casterLevel, fields, preset, begin, save, manual, action)
+    stopPicking()
+    local previous = Interface.findWindow("pf1wd_setup", "")
+    if previous and previous.close then previous.close() end
+    local dialog = Interface.openWindow("pf1wd_setup", "")
+    if not dialog then return nil, "Could not open wall placement." end
+    dialog.beginSetup(name, casterLevel, fields, preset, function(profile, choices)
+        local title = profile.name or name
+        local geometry = wallGeometry(profile)
+        local function finish(layout, completed)
+            if not Session.IsHost then
+                return PF1WallRequests.send(action, choices, profile, layout, completed)
+            end
+            return createWall(layout, profile, title, manual)
+        end
+        if manual then return begin(profile.size, profile.height, profile.count, finish, geometry, title) end
+        return begin(profile.size, profile.height, profile.count, finish, geometry)
+    end, save, manual)
+    return true
+end
+
+local function offerPlacement(action, begin)
+    local name, casterLevel, fields, preset, spell = spellSetup(action)
+    if not Session.IsHost then
+        if not PF1SpellTargeting.validatePlayerWall then return nil, "Update Spell Targeting for player walls." end
+        return openSetup(name, casterLevel, fields, preset, begin, nil, nil, action)
+    end
+    local profiles = PF1WallDrawProfiles
+    if not canPaintWalls() or not CombatManager or not CombatManager.createCombatantNode or not CombatManager.addTokenFromCT
+        or not UtilityManager or not UtilityManager.resolveDisplayToken
+        or not EffectManager or not EffectManager.addEffectByTable or not TokenManager or not TokenManager.linkToken then
+        return nil, "This Fantasy Grounds build is missing the wall paint or Combat Tracker API."
+    end
     local path = spell and DB.getPath(spell)
     local function save(fieldsToSave)
         local node = path and DB.findNode(path)
@@ -735,6 +753,7 @@ function onTabletopInit()
         return
     end
     ready = PF1SpellTargeting.registerWallPlacementProvider(offerPlacement, PF1WallDrawProfiles.matchesSpell)
+    if ready and PF1WallRequests then PF1WallRequests.install(spellSetup, wallGeometry, createWall) end
     if ready and Session.IsHost then
         if Token and Token.addEventHandler then
             Token.addEventHandler("onDoubleClick", onDoubleClick)

@@ -1,6 +1,6 @@
 # Spell Targeting
 
-Current version: 1.31.4
+Current version: 1.32.0
 
 [Native layout and compatibility checks](../../docs/native-layout.md)
 
@@ -89,3 +89,5 @@ Repeat with PFRPG and 3.5E, recording the engine build and extension versions.
 3. **P0 — Placement.** Test the 40/60 ft example by pointer and compass, including all cardinal bearings and an oblique angle. Include the caster, a 2×2 token, elevation and separated group members. Compare the outline and final cells. Hide an NPC and mask terrain. Confirm no disclosure. Test GM conflict choices and cancellation after delayed resolution.
 4. **P1 — Lifecycle.** Undo, cancel during each stage, close and reopen the map, change settings, delete a CT participant, move the caster to another map and disconnect the owner. Check stale callbacks, resource use and marker cleanup. Disable Geo and reopen saved spells. Repeat ordinary targeting without optional extensions.
 5. **P1 — Integration.** Compare ordinary Chain Lightning, circles, burst, cone, line, cubes, marker durations and automatic save removal. Repeat with Auto Damage linked rows, Trigger reactions and Power Words ONCAST, PASSSAVE, FAILSAVE and ROLLVAR. Verify exempt actors cause no save events and check the Power Words limitation in the API notes.
+
+With Wall Draw 1.9.0, players can preview walls from owned PFRPG and 3.5E Cast actions. Reset or cancel locally. Confirm sends the route to the host. Native Cast waits for creation and optional GM approval.

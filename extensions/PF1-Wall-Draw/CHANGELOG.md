@@ -1,5 +1,9 @@
 # Wall Draw changelog
 
+## 1.9.0
+
+- Players can draw walls from their own Cast actions. The host validates and creates each wall, with optional GM approval disabled by default.
+
 ## 1.8.10
 
 - Deleting a linked marker or Combat Tracker entry removes its managed wall. Prevent wound resets from restoring panels during deletion. Retain 1.8.7 LoS handling.

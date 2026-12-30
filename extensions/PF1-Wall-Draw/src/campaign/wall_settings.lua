@@ -129,7 +129,10 @@ function update()
     local editThickness = thicknessModify.getValue() == 1
     setFormulaEditable(controls.length, editLength)
     setFormulaEditable(controls.radius, editLength)
-    setFormulaEditable(controls.height, heightModify.getValue() == 1)
+    local customHeight = Session.IsHost or (scalesWithHeight and not measureRadius)
+    heightModify.setVisible(customHeight)
+    heightModifyLabel.setVisible(customHeight)
+    setFormulaEditable(controls.height, customHeight and heightModify.getValue() == 1)
     setFormulaEditable(controls.thickness, editThickness)
     setFormulaEditable(dcControls(), breakDCModify.getValue() == 1)
     for _, mode in ipairs({ lengthMode, radiusMode }) do
@@ -192,7 +195,19 @@ function beginSetup(name, level, defaults, profile, begin, save, mapSetup)
     scalesWithHeight = allowance ~= nil and defaults.lengthMode ~= "Formula"
     title.setValue(manual and "Draw Wall" or name)
     caster.setValue(string.format("Caster level %g", level))
-    choices(wallForm, { "Straight", "Shapable", "Circle" }, defaults.form)
+    local forms = { "Straight", "Shapable", "Circle" }
+    if not Session.IsHost then
+        forms = { defaults.form }
+        if defaults.form == "Shapable" then forms[#forms+1] = "Straight" end
+        if defaults.form ~= "Circle" and (defaults.form == "Shapable" or preset.radius) then
+            forms[#forms+1] = "Circle"
+        end
+        for _, control in ipairs({edge, panelHP, hardness, breakDCPerInch}) do control.setReadOnly(true) end
+        for _, control in ipairs({hpMode, hpScope, sightMode}) do control.setComboBoxReadOnly(true) end
+        for _, control in ipairs({lengthModify, thicknessModify, breakDCModify, lengthModifyLabel,
+            thicknessModifyLabel, breakDCModifyLabel}) do control.setVisible(false) end
+    end
+    choices(wallForm, forms, defaults.form)
     choices(lengthMode, allowance and { useHeight, customLength } or { customLength }, scalesWithHeight and useHeight or customLength)
     choices(radiusMode, { "From length", "Formula" }, manual and "Formula" or defaults.radiusMode)
     choices(sightMode, { "Off", "Wall", "Sight only", "Transparent barrier" }, defaults.sight)
@@ -212,6 +227,7 @@ function beginSetup(name, level, defaults, profile, begin, save, mapSetup)
         breakDCBaseLabel, breakDCRateLabel, breakDCEveryLabel, breakDCMinLabel,
         breakDCPerInchLabel, breakDCResultLabel, breakDCBase, breakDCRate, breakDCEvery, breakDCMin, breakDCPerInch,
         breakDCResult, breakDCHint }) do control.setVisible(showDC) end
+    if not Session.IsHost then breakDCModify.setVisible(false); breakDCModifyLabel.setVisible(false) end
     saveButton.setVisible(save ~= nil)
     if manual then
         local unit = manual.unit
@@ -251,8 +267,8 @@ end
 
 function place()
     if not submit then return end
-    local profile, reason = settings()
+    local profile, reason, choices = settings()
     if not profile then return summary.setValue(reason) end
-    local opened, message = submit(profile)
+    local opened, message = submit(profile, choices)
     if opened then close() else summary.setValue(message or "Could not start wall placement.") end
 end

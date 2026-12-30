@@ -2,7 +2,7 @@
 <root version="3.0">
     <properties>
         <name>Feature: PF1 Wall Draw</name>
-        <version>1.8.10</version>
+        <version>1.9.0</version>
         <description>Draw and manage walls from the map or from a Pathfinder or 3.5E Cast action.</description>
         <loadorder>1209</loadorder>
         <dependency><name>PF1-Spell-Targeting</name></dependency>
@@ -13,6 +13,8 @@
         <script name="PF1WallDrawGeometry" file="scripts/wall_geometry.lua" />
         <script name="PF1WallDrawSight" file="scripts/wall_sight.lua" />
         <script name="PF1WallDrawRender" file="scripts/wall_render.lua" />
+        <string name="option_label_pf1wd_approval">Wall Draw – Require GM approval for player walls</string>
+        <script name="PF1WallRequests" file="scripts/wall_requests.lua" />
         <script name="PF1WallDraw" file="scripts/manager_wall_draw.lua" />
         <script name="PF1WallDrawToolbar" file="scripts/map_toolbar.lua" />
         <includefile source="campaign/wall_windows.xml" />

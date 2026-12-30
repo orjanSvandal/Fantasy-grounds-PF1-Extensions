@@ -76,7 +76,7 @@ function readSettings(action, details)
     for key, value in pairs(suggested) do
         if not useOrdinary or not key:match("^range") then config[key] = value end
     end
-    if not saved and hasNativeCasting() and wallPlacementProvider and Session.IsHost and wallTitle(details.name) then
+    if not saved and hasNativeCasting() and wallPlacementProvider and wallTitle(details.name) then
         config.shape = "wall"
         return config
     end
@@ -149,7 +149,7 @@ end
 local function isWallPlacement(action)
     if not hasNativeCasting() or not wallPlacementProvider or not isConfigured(action) then return false end
     if PF1SpellTargetRules.hasSavedSettings(action) then return savedWall(action) end
-    local spell = Session.IsHost and DB.getChild(action, "...")
+    local spell = DB.getChild(action, "...")
     return spell and wallTitle(DB.getValue(spell, "name", ""))
 end
 
@@ -1421,6 +1421,47 @@ function startManualWall(window, name, size, height, count, commit, geometry)
     return beginPreview(context, nil, nil, placement)
 end
 
+-- Rebuild from clicks, never from client-provided blocks or map scale.
+function validatePlayerWall(action, sheet, request, profile, geometry)
+    if not Session.IsHost or not isWallPlacement(action) then return end
+    local root = casterNode(action)
+    if not root or not sheet or DB.getPath(root) ~= DB.getPath(sheet) then return end
+    local placement = wallPlacement(profile.size, profile.height, profile.count, function() end, geometry)
+    if not placement or placement.count > 4096 then return end
+    local ctx, reason = mapContext(action, true, placement)
+    if not ctx then return nil, reason end
+    if DB.getPath(ctx.container) ~= request.map or ctx.grid ~= request.grid
+        or type(request.scale) ~= "number" or math.abs(ctx.scale-request.scale) > 0.000001 then return end
+    local points = request.points
+    local circle = placement.shape == "circle"
+    if type(points) ~= "table" or #points > 512 or (circle and #points ~= 1)
+        or (not circle and (#points < 2 or (not placement.multiple and #points ~= 2))) then return end
+    local x, y = ctx.image.getGridOffset()
+    local clean = {}
+    for i = 1, #points do
+        local point = points[i]
+        if type(point) ~= "table" then return end
+        for _, key in ipairs({"x","y","z"}) do
+            if type(point[key]) ~= "number" or not (math.abs(point[key]) < 10000000) then return end
+        end
+        local corner = PF1SpellTargetRules.snapCorner(point, ctx.grid, x or 0, y or 0)
+        if math.abs(corner.x-point.x) > 0.00001 or math.abs(corner.y-point.y) > 0.00001 then return end
+        if i > 1 and corner.x == clean[i-1].x and corner.y == clean[i-1].y then return end
+        clean[i] = corner
+    end
+    ctx.source = tokenRow(ctx, ctx.token, ctx.ct)
+    if not ctx.source then return end
+    ctx.step, ctx.wallPlacement = ctx.grid, placement
+    if ctx.settings.range then ctx.settings.range = ctx.settings.range*ctx.scale end
+    if not inCubeRange(ctx, clean[1]) then return nil, "Wall origin out of range." end
+    captureWalls(ctx, ctx.container)
+    local path, problem = wallLayout(ctx, { shape = placement.shape, origin = clean[1],
+        size = placement.shapeSize*ctx.scale, points = not circle and clean or nil })
+    if not path then return nil, problem end
+    return { map = request.map, grid = ctx.grid, blockSize = placement.size*ctx.scale,
+        caster = ctx.source, blocks = PF1SpellTargetCubes.stack(path, placement.layers) }
+end
+
 local function requestWallPlacement(action, resume)
     local path = DB.getPath(action)
     local function begin(size, height, count, commit, geometry)
@@ -2225,8 +2266,15 @@ local function confirmWallPlacement(state)
     end
     local layout = { map = state.map, blockSize = placement.size*state.scale, grid = state.grid,
         blocks = PF1SpellTargetCubes.stack(path, placement.layers) }
+    local function completed(success, message)
+        if success then castNative(state.actionPath, nil, { source = state.source.path, actors = {} }, state.resume)
+        else notify(message or "Wall placement declined.") end
+    end
+    if not Session.IsHost and not state.manual and placement.trace then
+        layout.points, layout.scale = state.wallPoints or { state.area.origin }, state.scale
+    end
     state.committing = true
-    local ok, accepted, reason = pcall(state.wallPlacement.commit, layout)
+    local ok, accepted, reason = pcall(state.wallPlacement.commit, layout, completed)
     state.committing = nil
     if not ok or not accepted then
         if not ok and Debug and Debug.console then Debug.console("Spell Targeting", accepted) end
@@ -2235,6 +2283,7 @@ local function confirmWallPlacement(state)
         return
     end
     if current == state then stop(state.input) end
+    if accepted == "pending" then return notify("Wall submitted to the GM host.") end
     if not state.manual then castNative(state.actionPath, nil, { source = state.source.path, actors = {} }, state.resume) end
 end
 

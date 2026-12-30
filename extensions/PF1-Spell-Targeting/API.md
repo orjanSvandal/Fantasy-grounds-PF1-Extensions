@@ -1,4 +1,4 @@
-# Spell Targeting 1.31.4 integration
+# Spell Targeting 1.32.0 integration
 
 ## Public save eligibility API v1
 
@@ -25,3 +25,9 @@ Requires PF1MapGeometry.version 1 and teleportVersion 2. calculateTeleport uses 
 Players send ordered choices via the temporary owner-writable PC field pf1at_teleport_cast. The host clears it, checks owner, action, map, original anchor, count, participants, target range and visibility, and rebuilds each snapped destination. The player's reply contains only status. The host rechecks placement from the frozen caster after resolution. No remaining targets means no request. One requestTeleport with anchor, tokens and a destinations table keyed by CT path submits the surviving batch. Its completion callback is guarded against inline and duplicate delivery. Geo controls movement, geometry, conflicts and GM review. The search radius for alternatives stays inside the placement limit for the reviewed sizes and elevations.
 
 Swaps retain original pairs and require unchanged XY anchors and sizes. mountedStatus, when available, rejects a split that could restore a larger rider footprint. Geo owns dismount behavior and retained shared anchors. validateTeleport with radius zero must accept the whole surviving swap batch before submission. This provides all-or-none eligibility and preflight. Geo currently writes individual tokens and attempts rollback. Only Geo or the engine can guarantee observer-level simultaneous movement, eliminate transient overlapping writes or guarantee recovery from an engine write failure. See [Geo teleportation](../PF1-Map-Geometry-Manager/TELEPORT.md). No other package is changed.
+
+## Player wall placement
+
+The version 7 provider call remains compatible. Detect player support by checking for PF1SpellTargeting.validatePlayerWall. Client geometric commits receive layout.points (ordered map pixel XYZ corners or one center), layout.scale and a completion function as the second argument. Return "pending" to close the preview and invoke completed(success, message) once when the private host result arrives. Immediate successful GM commits still return true.
+
+Host-only validatePlayerWall(action, sheet, request, profile, geometry) takes live DB nodes, the requested map path, grid, scale and points, and host-derived profile and geometry. It returns a transient layout with stacked blocks and caster coordinates or nil and an optional reason. Wall Draw checks ownership on the transient charsheet.*.pf1wd_request field and rechecks on approval. Only the host creates records. The pf1wd.result OOB response correlates a sheet and request ID with a result and message. Pending callbacks and duplicate protection are session-local.

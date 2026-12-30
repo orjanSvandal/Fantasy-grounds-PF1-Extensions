@@ -1,6 +1,6 @@
 # Wall Draw
 
-Current version: 1.8.10
+Current version: 1.9.0
 
 Deleting a linked wall marker or its Combat Tracker entry also removes the managed wall.
 
@@ -11,6 +11,16 @@ Enable **Feature: PF1 Wall Draw** alongside **PF1 Spell Targeting** with wall pl
 Wall settings and spell profiles include dimensions, panel and hardness controls. Wall records live under `pf1walldraw.walls`; per-spell settings use `pf1wd`. Managed wall combatants use `pf1wd_*` links and state. Line-of-sight editing and rendering depend on the map APIs available at runtime.
 
 Wall Draw registers a provider with Spell Targeting, uses its placement and marker helpers, and attaches to the map toolbar and token double-click events. In the primary rulesets it observes Combat Tracker wound updates for managed wall panels. Other extensions that capture the map, edit layers/occluders, or target managed wall combatants should be tested alongside it.
+
+## Player placement
+
+Use Spell Targeting 1.32.0 or later in PFRPG or 3.5E. Put your owned PC on a shared square-grid map through the Combat Tracker. Use Cast on a recognized wall spell or choose **From Wall Draw** in Area Targets. The GM can save custom spell formulas. Choose an allowed form, adjust height for area budgets or halve thickness where offered, then place corners or a circle center on the map. Use Reset to redraw or Cancel to discard the preview. Cast submits the placement and clears the preview.
+
+**Wall Draw – Require GM approval for player walls** defaults to Off in campaign options. When enabled, the GM reviews the caster, dimensions and route relative to the caster in a text dialog. OK accepts. Cancel or closing declines. The host rechecks the proposal before creating the wall. The original Cast resumes only on success. One request may be outstanding per sheet.
+
+The host uses the current sheet, token, scale, range, section budget and the same available barrier data as GM placement. Requests are limited to 512 points, 4096 panels and 64 KiB. Manual map drawing and managed wall editing remain GM functions.
+
+Simulated PFRPG and 3.5E tests cover player placement. Live two-client testing, native dialog scaling and artwork checks remain outstanding. Try an owned Wall of Stone, a ring and an out-of-range route with approval both off and on. Verify only accepted walls appear once with artwork, LoS, panels and a tracker entry.
 
 ## Automatic line of sight
 

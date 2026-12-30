@@ -1,4 +1,4 @@
-PF1 Spell Targeting 1.31.4
+PF1 Spell Targeting 1.32.0
 
 Open Area Targets on a PFRPG or 3.5E Cast. Creatures selects eligible
 targets. Saving throws independently selects Normal, Enemies only,
@@ -27,3 +27,5 @@ See the extension README and API.md in the repository for integration limits.
 Map targeting follows the local UI scale. For alignment troubleshooting
 use /pf1atscale on, click the caster centre away from the map centre and
 compare clickUI with sourceUI in /console. Use /pf1atscale off to stop.
+
+With Wall Draw 1.9.0, players can preview walls from owned PFRPG and 3.5E Cast actions. Reset or cancel locally. Confirm sends the route to the host. Native Cast waits for creation and optional GM approval.
