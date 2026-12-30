@@ -1,5 +1,11 @@
 # Map & Geometry Manager changelog
 
+## 0.12.3
+
+- Show private reach and cover shades when players hover their own PCs.
+- PFRPG and 3.5E Clear shot now shows owners all tied nearest legal firing footprints and intermediate route cells using the GM search. Hidden occupants affect these results.
+- Keep movement, GM previews, weapon limits and public APIs unchanged.
+
 ## 0.12.2
 
 - Replace the 150 ms overlay loop with host selection events and per-map selected token IDs for FGU 5.1.20. Repaint changed sets immediately and discard selection state on removal or map close.

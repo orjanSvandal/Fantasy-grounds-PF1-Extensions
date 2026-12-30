@@ -707,8 +707,8 @@ end
 function onTabletopInit()
     local d20=MGStartup.usesD20Bindings()
     if not d20 and not MGStartup.portable() then return end
+    MGPlayerRange.install()
     if d20 then
-        MGPlayerRange.install()
         MGTeleportRequest.install()
     end
     if not Session.IsHost or ready then return end

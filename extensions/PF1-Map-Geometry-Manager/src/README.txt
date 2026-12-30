@@ -1,4 +1,4 @@
-PF1 Map & Geometry Manager 0.12.2
+PF1 Map & Geometry Manager 0.12.3
 Selected reach requires FGU 5.1.20. Use /mgoverlay selected as GM.
 Square-grid tabletop test build for PFRPG and 3.5E.
 Experimental CoreRPG and 5E modes use CT-linked tokens on bounded square images.
@@ -54,7 +54,9 @@ Enable Clear shot per ranged weapon (default off). Max. (ft) starts at 30.
 Double-click to clear the distance cap. Zero remains a distinct limit.
 Target one creature and hover Actions for nearest uncovered firing positions.
 GM sees tied destinations within one normal move. Routes may provoke.
-Owners see only a clear current position against a visible target.
+Players hover their own PC for private reach colors on a map open on the GM.
+PFRPG and 3.5E owners see green Clear shot positions and purple route cells.
+Hidden obstacles can affect both previews. Leave and re-hover after changes.
 Actions previews stop at 110 feet. Saved increment overrides still apply.
 Use Refresh Map Geometry on the GM map toolbar for one map.
 Use /mgcoverdebug on, 1-16 or off for adjacent melee rays.

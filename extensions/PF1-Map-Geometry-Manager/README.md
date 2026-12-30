@@ -1,6 +1,6 @@
 # Map & Geometry Manager
 
-Current version: 0.12.2
+Current version: 0.12.3
 
 [Native layout and compatibility checks](../../docs/native-layout.md)
 
@@ -10,7 +10,7 @@ A standalone square-grid extension for Fantasy Grounds Unity. **PFRPG and 3.5E**
 
 Use `/mgoverlay selected` as GM to follow the selection on each map. Selecting, deselecting and changing groups do not require a timer or a geometry refresh. Hover, targets and selection are independent.
 
-### Testing 0.12.2 on CoreRPG and 5E
+### Testing 0.12.3 on CoreRPG and 5E
 
 [Migration report and capability matrix](Geo-CoreRPG-5E-Migration-Report.md) · [Integration examples](API.md#ruleset-support)
 
@@ -72,7 +72,11 @@ In a ranged weapon editor enable **Clear shot** (off by default). **Max. (ft)** 
 
 The GM sees the current footprint if the shot is clear. Otherwise the display marks every tied lowest-cost firing position reachable in one normal move. Movement costs include the map distance rule and any supplied terrain. The preview reads the PC sheet speed and needs live geometry. A shorter optional distance can bring positions closer. A legal shot must be in range and have line of effect with no cover. **The route may provoke reactions.** No token moves.
 
-The owner can confirm a clear shot from their own footprint against a visible target. Empty squares cannot be verified as visible on a player client. No alternative positions or paths are sent to players. Hidden creatures are omitted from the player estimate. The GM checks the final shot. Leave the row and hover again after changes.
+Players can hover their own PC tokens to see the same Geo reach colors as the GM. Move off the token to clear. The host must have the same map open. Native hover underlays can remain visible underneath.
+
+In PFRPG and 3.5E, hover an enabled **Clear shot** weapon on your own friendly PC with one visible target. Green marks the current clear footprint or all tied nearest firing positions. Purple marks intermediate cells on their routes. Routes can overlap and may provoke. The preview never moves a token. Leave the row to clear it or hover again after a map change.
+
+The host sends only the resulting highlights to the character owner. Hidden obstacles and creatures affect the result, so colors and routes can indirectly reveal their presence, including in unexplored areas.
 
 **Actions previews stop at 110 feet** on both GM and player machines. A composite longbow therefore shows one full range increment. The GM computer calculates cover automatically for both views. No manual sharing is needed. Weapon ranges used by combat queries and attack rolls are unchanged.
 
@@ -174,6 +178,6 @@ Only a numbered route preview or `/mgroute` prepares a test move. Replacing or c
 
 ## Scope before deployment
 
-Full overlays and routes are GM-only. Players receive only confirmation of a clear shot from their own visible token. Players can edit their owned PC settings. Geometry is planar, uses complete square cells and assumes the image starts at pixel (0,0). Irregular maps, masks, lighting, invisibility, vertical combat, terrain inferred from artwork, squeezing, special movement, cover and reaction eligibility need GM judgement. The host uses a temporary private campaign record to export module images and removes it immediately. When only saved walls are available, door state may be stale. Save the campaign and run `/mgrefresh` to reread it. Check a known closed door with `/mgloe` and compare after opening it. Verify it against native movement on each map. Exact intermediate positions cannot be inferred from a single drag jump. See [known limitations](DESIGN.md) before use.
+GM controls and execution remain host-only. Owners receive private reach and Clear shot previews. Players can edit their owned PC settings. Geometry is planar, uses complete square cells and assumes the image starts at pixel (0,0). Irregular maps, masks, lighting, invisibility, vertical combat, terrain inferred from artwork, squeezing, special movement, cover and reaction eligibility need GM judgement. The host uses a temporary private campaign record to export module images and removes it immediately. When only saved walls are available, door state may be stale. Save the campaign and run `/mgrefresh` to reread it. Check a known closed door with `/mgloe` and compare after opening it. Verify it against native movement on each map. Exact intermediate positions cannot be inferred from a single drag jump. See [known limitations](DESIGN.md) before use.
 
 Run `lua5.1 tests/smoke.lua`, `lua5.1 tests/map_geometry_perf.lua`, `python3 tools/build.py build PF1-Map-Geometry-Manager` and `python3 tools/build.py verify PF1-Map-Geometry-Manager` from the repository root with Lua 5.1 on PATH.

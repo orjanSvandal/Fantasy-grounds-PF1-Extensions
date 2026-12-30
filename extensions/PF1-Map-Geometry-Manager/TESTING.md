@@ -8,13 +8,13 @@ Run `lua5.1 extensions/PF1-Map-Geometry-Manager/tests/selection.lua` and `lua5.1
 
 In each supported ruleset open two square maps as GM. Enable reach for two allied tokens and run `/mgoverlay selected`. Select, extend, deselect, clear, select via CT, double click and delete. Check both maps with the pointer stationary. Reopen and reload. Check selection while hovering a weapon and a route. Compare the results with image-control selection, including event scope and timing after deselection. Confirm no GM widgets appear on players. Verify zoom and pan separately for token and image widgets. Check movement with reactions paused and resumed.
 
-A Lua 5.1 simulation using the native map fixture and one open map advanced 60 seconds of virtual idle time. Geo 0.12.1 scheduled 400 overlay ticks and read selection 400 times. Geo 0.12.2 did neither. With 100 alternating clear/select changes immediately after ticks, 0 versus 100 updated before the next tick. Neither exported geometry. These are operation counts, not measured tabletop latency.
+A Lua 5.1 simulation using the native map fixture and one open map advanced 60 seconds of virtual idle time. Geo 0.12.1 scheduled 400 overlay ticks and read selection 400 times. Geo 0.12.3 did neither. With 100 alternating clear/select changes immediately after ticks, 0 versus 100 updated before the next tick. Neither exported geometry. These are operation counts, not measured tabletop latency.
 
-## 0.12.2 CoreRPG and 5E
+## 0.12.3 CoreRPG and 5E
 
 Run `portable.lua`, `portable_perf.lua`, `volume.lua` and `volume_perf.lua` with Lua 5.1 from the repository root using paths under extensions/PF1-Map-Geometry-Manager/tests. Repeat volume_perf.lua with argument `3.5E`. Pass the private reference root to `five.lua` and `load_boundaries.lua`. See the [migration report](Geo-CoreRPG-5E-Migration-Report.md) for the live matrix. The remaining d20 sections cover PFRPG and 3.5E only.
 
-## 0.12.2 tabletop checks still required
+## 0.12.3 tabletop checks still required
 
 - On both peers, place a Huge actor at +10 feet next to a Medium actor at +25. Verify 5-foot melee, the flank with an opposite partner and a leave reaction. Raise either partner beyond reach and check the overlay, State history and safe route. Repeat with a mounted rider, a minimum 10-foot weapon, stacked tokens and a suppressed or five-foot departure.
 - Raise a shooter and target above a Medium screen. Raise the screen through the shot, then above it. Repeat across a wall. Check ally exclusions, partial shading, saved route expiry and map refresh.
@@ -46,7 +46,7 @@ Run `lua5.1 extensions/PF1-Map-Geometry-Manager/tests/actor_data.lua` from the r
 
 ## Setup and first ten minutes
 
-1. Enable only **PF1 Map & Geometry Manager**. Check that `PF1 Map & Geometry Manager v0.12.2 loaded.` appears once and there is no MGGrid initialization error. Repeat with all eight PF1 extensions selected. Open a 30 by 30 square grid, five feet per square. Make a second map with a different offset. Put two friendly PCs and one hostile NPC on the first from the CT. Check /mgstatus and /mghelp.
+1. Enable only **PF1 Map & Geometry Manager**. Check that `PF1 Map & Geometry Manager v0.12.3 loaded.` appears once and there is no MGGrid initialization error. Repeat with all eight PF1 extensions selected. Open a 30 by 30 square grid, five feet per square. Make a second map with a different offset. Put two friendly PCs and one hostile NPC on the first from the CT. Check /mgstatus and /mghelp.
 2. Give a player ownership of one PC. Connect a second observer without ownership. Compare the Combat tab with an unmodified sheet, looking for clipping, overlap or broken attack fields. Try narrow and expanded windows, alternate themes and UI scaling. Check the Reach editor opens and closes, Enable Reach starts checked, and profile 1 defaults to CT reach.
 3. Hover a Medium PC on open ground before selecting an overlay. Expect eight mint squares at 5 feet and no second native reach ring. Drag one square and check immediate geometry. With 20 feet of reach or a Large PC, a timer host should show gold until one second after the last move. Repeat moves less than a second apart. Expect immediate geometry on timerless hosts. Without live walls expect cyan for saved walls or gold if neither source works. Check independent updates with /mgoverlay all.
 4. Set profile 2 to Base + value, value 5, minimum 10. Toggle on the sheet and check a 10-foot band without adjacent cells. Try Static 15, then minimum 20 for a valid empty result. Change native CT reach and space. Check default and modified profiles follow CT reach while static stays fixed. Disable reach and verify /mgdistance still works. Save, restart and reconnect to verify persistence and synchronization.
@@ -55,7 +55,8 @@ Run `lua5.1 extensions/PF1-Map-Geometry-Manager/tests/actor_data.lua` from the r
 
 - Open two maps. With no selection use Refresh Map Geometry as GM. Only the current map should export. Old tactical results for it must fail isCurrent. Run /mgrefresh for both. Confirm the toolbar action is absent on clients.
 - Set a friendly PC to speed 30. Check that Clear shot is off and Max. (ft) displays 30 on a new weapon. Check 1234, zero and double-click to clear. Reopen an old weapon and verify saved limits and hidden increment overrides. Enable it on one ranged row and restart. Target one creature, check the current square first, then arrange two tied positions behind a screen. Compare with /mgcover ranged and /mgroute. Try a shorter optional limit, an empty field, 110 feet, terrain and a movement threat. Add a second target, change weapon values, leave the row and close the sheet. Verify highlights disappear and native rolls still work.
-- Connect an owner and observer. The owner should see a clear current footprint only, no path, hidden creatures or empty-cell hints. Test a hidden target and a delayed response after retargeting.
+- Run `lua5.1 tests/map_geometry_ranged.lua`. Live, connect an owner and observer. Check reach on owned and foreign PCs with partial and regular cover, then move away, move the PC, change owner and close the map. Check zoom, native hover underlays and large footprints. Repeat token hover on CoreRPG and 5E with configured reach.
+- In PFRPG and 3.5E compare GM Clear shot destinations with the owner's private view. Check the current square, tied destinations, obstacles, route colors, speed, range, mounted budget, a hidden intervening token, invisible target and late reply after retargeting. Only the owner should see the player's preview. Check that GM selection, movement and staged paths are unchanged.
 - Use /mgcoverdebug on for adjacent one-square creatures. Check the 16 labels and colors, amber source markers, individual rays, zoom, movement cleanup and /mgcoverdebug off. Compare the result with ordinary melee cover. Test with Skill Checks, Auto Damage, Wall Draw and Spell Targeting enabled.
 - Toggle a door. Expect no automatic refresh. Refresh manually and check the new cover, threats, hover and route validation.
 - Run lua5.1 tests/map_geometry_tactical.lua and lua5.1 tests/map_geometry_perf.lua from the repository root for the objective matrix, suppression and shared search checks.
@@ -100,7 +101,7 @@ Run `lua5.1 extensions/PF1-Map-Geometry-Manager/tests/actor_data.lua` from the r
 6. Switch between /mgoverlay raw, geometric and active. Close a door within the minimum-reach gap and run /mgrefresh. Verify cells behind it drop from geometric reach. Use /mgstats reset and compare reachBuilds after opening, relocating and deleting a long wall with both endpoints outside reach. A distant ally must remain unchanged. Try /mgwatch on while editing, then /mgwatch off and /mgrefresh. Record any discrepancy between live export, forced refresh and the native map.
 7. Test Medium, Large, Huge, Gargantuan and Colossal CT spaces of 5, 10, 15, 20 and 30. Expect 1, 4, 9, 16 and 36 occupied cells. Use adjacent tokens, map boundaries, nonzero offsets and a large token partially exposed around a corner. Compare native distance and closest occupied squares. Check that visual token rescaling does not resize the CT footprint. Record height behavior separately.
 8. Open both maps. Transfer a token, hide it, remove its CT entry, reopen maps, resize the grid and switch HRDD. Check old highlights and links disappear. Try a module map, a map with translated and rotated layers, a gridless map and a hex grid. Verify unsupported maps report a problem. On a disposable copy with an unrelated nonempty snapshot filename, confirm export is refused and that the unrelated content is unchanged.
-9. Mask the door and hide an enemy from the owner. Pan and zoom, change selection, resize and switch between image window and panel. Ensure host widgets track cells without intercepting clicks. Neither connected player should receive host widgets, hidden names, wall details, paths, debug chat or GM commands. Try editing another player's profile. Native ownership must prevent unauthorized writes. Confirm edits by the owner update the host.
+9. Mask the door and hide an enemy from the owner. Pan and zoom, change selection, resize and switch between image window and panel. Ensure host widgets track cells without intercepting clicks. Neither connected player should receive host widgets, hidden names, wall details, GM-staged paths, debug chat or GM commands. Try editing another player's profile. Native ownership must prevent unauthorized writes. Confirm edits by the owner update the host.
 
 ## Movement, integration and scale
 
@@ -235,7 +236,7 @@ Run `lua5.1 extensions/PF1-Map-Geometry-Manager/tests/exposure.lua` and `lua5.1 
 
 Live, place an indexed opposing guard at (5,4) with five-foot reach. Move from (4,5) through (5,5) and (6,5) to (7,5). Reset the opportunity pool between runs. Compare normal, Withdraw with initial suppression, a single legal step and successful or failed Acrobatics. Log the execution key, type, transition index, actor, registration and AoO cost at validation and before departure. Check the next ordinary move after cleanup. Separately test a zero-cost leave trigger and a reach State trigger.
 
-## 0.12.2 automation fixtures
+## 0.12.3 automation fixtures
 
 Run from the repository root with Lua 5.1. The attack fixture uses a private native reference directory. No native sources are bundled.
 

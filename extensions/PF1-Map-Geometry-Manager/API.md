@@ -1,10 +1,10 @@
 # PF1MapGeometry API v1
 
-Check `PF1MapGeometry and PF1MapGeometry.version == 1` at tabletop initialization or later. Call functions with a dot. The namespace and version can be checked on either side. **Host only**, except in PFRPG and 3.5E for the two client entry points in the [teleportation API](TELEPORT.md). Host-only calls return `nil, "host only"` on clients. Keep spatial records and debug output private. Owner ranged previews and teleport results use private OOB messages.
+Check `PF1MapGeometry and PF1MapGeometry.version == 1` at tabletop initialization or later. Call functions with a dot. The namespace and version can be checked on either side. **Host only**, except in PFRPG and 3.5E for the two client entry points in the [teleportation API](TELEPORT.md). Host-only calls return `nil, "host only"` on clients. Keep spatial records and debug output private. Owned PC reach previews use private OOB messages on all four rulesets. Clear shot routes and teleport results remain specific to PFRPG and 3.5E. Overlay replies contain token-relative cell offsets grouped by shade. They expose no new public calls or movement authority. The host includes hidden occupancy in geometry, which can indirectly affect the displayed result.
 
 ## Ruleset support
 
-Version 0.12.2 retains the 62 v1 function declarations. Check the public `MGStartup.capabilities()` on either peer at tabletop initialization or later. It returns a new table describing the ruleset policy, independent of campaign option values or current map readiness. The function is separate from the frozen facade. Earlier builds do not export it. Use `freshness` and `isCurrent` for live data.
+Version 0.12.3 retains the 62 v1 function declarations. Check the public `MGStartup.capabilities()` on either peer at tabletop initialization or later. It returns a new table describing the ruleset policy, independent of campaign option values or current map readiness. The function is separate from the frozen facade. Earlier builds do not export it. Use `freshness` and `isCurrent` for live data.
 
 ```lua
 local geo = PF1MapGeometry

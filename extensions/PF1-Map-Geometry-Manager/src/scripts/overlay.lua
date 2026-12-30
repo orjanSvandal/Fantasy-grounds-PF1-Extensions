@@ -56,6 +56,48 @@ function forgetToken(id,key,instance)
     end
 end
 
+-- Both peers use the GM's reach grades. The private preview passes its
+-- own shade table and collector, independent of the GM's current view.
+function reachCells(m,a,mode,saved,shades,add)
+    local kind=mode
+    local reach=a
+    if mode=="hover" and a.status=="untracked" then
+        reach=MGRegistry.reachAt(saved or m,a) or {}
+    end
+    if mode=="all" or mode=="selected" or mode=="hover" or mode=="geometric" then
+        kind=(a.status=="pending" or m.problem) and "raw" or "geometric"
+    end
+    local cells=kind=="raw" and reach.raw or reach.geometric
+    local covered=reach.covered
+    if saved and mode~="raw" and mode~="active" then
+        if reach==a then
+            local clear,_,screened=MGRegistry.filterReach(saved,a)
+            cells,covered=clear,screened
+        else cells=reach.geometric end
+        kind="saved"
+    end
+    if kind=="active" and not MGRegistry.active(m,a) then cells=nil end
+    if kind=="geometric" or kind=="saved" then
+        -- Grade only displayed covered cells. Reuse shades during zoom and pan.
+        local map=saved or m
+        local cache=shades[a.id]
+        if not cache or cache.cells~=covered or cache.map~=map then
+            cache={cells=covered,map=map}
+            shades[a.id]=cache
+            for i,p in ipairs(covered or {}) do
+                local result=MGCover.test(map,a,p,{limit=a.effective,shadeOnly=true})
+                cache[i]=result and result.kind=="partial" and "partial" or "covered"
+            end
+        end
+        for i,p in ipairs(covered or {}) do add(p,cache[i],false,a) end
+    end
+    for _,p in ipairs(cells or {}) do add(p,kind,false,a) end
+end
+
+function cellColor(kind)
+    return kind=="nearest" and MGRanged.color() or colors[kind]
+end
+
 local function paint(id,m,image)
     local v=views[id] or {pool={}}
     views[id]=v
@@ -102,39 +144,7 @@ local function paint(id,m,image)
         for _,a in pairs(list or {}) do
             if (mode~="hover" or hovered[id]==a.token) and (mode~="selected" or selected[a.token])
                 and a.config.enabled then
-                local kind=mode
-                local reach=a
-                if mode=="hover" and a.status=="untracked" then
-                    reach=MGRegistry.reachAt(saved or m,a) or {}
-                end
-                if mode=="all" or mode=="selected" or mode=="hover" or mode=="geometric" then
-                    kind=(a.status=="pending" or m.problem) and "raw" or "geometric"
-                end
-                local cells=kind=="raw" and reach.raw or reach.geometric
-                local covered=reach.covered
-                if saved and mode~="raw" and mode~="active" then
-                    if reach==a then
-                        local clear,_,screened=MGRegistry.filterReach(saved,a)
-                        cells,covered=clear,screened
-                    else cells=reach.geometric end
-                    kind="saved"
-                end
-                if kind=="active" and not MGRegistry.active(m,a) then cells=nil end
-                if kind=="geometric" or kind=="saved" then
-                    -- Grade only displayed covered cells. Reuse shades during zoom and pan.
-                    local map=saved or m
-                    local cache=v.shades[a.id]
-                    if not cache or cache.cells~=covered or cache.map~=map then
-                        cache={cells=covered,map=map}
-                        v.shades[a.id]=cache
-                        for i,p in ipairs(covered or {}) do
-                            local result=MGCover.test(map,a,p,{limit=a.effective,shadeOnly=true})
-                            cache[i]=result and result.kind=="partial" and "partial" or "covered"
-                        end
-                    end
-                    for i,p in ipairs(covered or {}) do add(p,cache[i],false,a) end
-                end
-                for _,p in ipairs(cells or {}) do add(p,kind,false,a) end
+                reachCells(m,a,mode,saved,v.shades,add)
             end
         end
     end
@@ -179,7 +189,7 @@ local function paint(id,m,image)
                 w.setPosition("topleft",x,y)
                 w.setSize(span,span)
             end
-            w.setColor(p.color=="nearest" and MGRanged.color() or colors[p.color])
+            w.setColor(cellColor(p.color))
             w.setVisible(true)
         end
     end

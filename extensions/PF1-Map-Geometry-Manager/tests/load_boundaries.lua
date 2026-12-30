@@ -119,15 +119,20 @@ local function check(system,host,late,network,chain)
     elseif system=="CoreRPG" or system=="5E" then
         assert(not opts.PF1MG_COVER and not opts.PF1MG_RANGE and not opts.PF1MG_FIREARM)
         assert(not cmd.mgcombat and not cmd.mgcharge and not ct.initresult and not db["charsheet.*.mg_profile"])
-        assert(properties==0 and not oob["pf1mg.range.request"] and not oob["pf1mg.teleport.result"])
+        assert(properties==0 and not oob["pf1mg.teleport.result"])
+        assert((oob[host and "pf1mg.range.request" or "pf1mg.range.result"]~=nil)==network)
+        assert((events.onHover~=nil)==(host or network))
         assert(w.TokenManager.getReachUnderlayGridUnits==original)
-        assert((cmd.mgrefresh~=nil)==host and (events.onMove~=nil)==host and (ct.reach~=nil)==host)
+        assert((cmd.mgrefresh~=nil)==host and (events.onMove~=nil)==(host or network) and (ct.reach~=nil)==host)
         if host then assert(cmd.mgroute and cmd.mgmove and cmd.mgteleport and cmd.mgreach and ct.mg_mapreach) end
         if system=="5E" then
             assert(opts.MG5_COVER and opts.MG5_FLANK and handler~=original)
             assert(handler(nil,nil,{},"pass")=="pass" and calls==1)
             assert((w.ActionsManager.actionRoll~=original)==(not host and network))
-        else assert(not next(opts) and not next(oob) and handler==original) end
+        else
+            assert(not next(opts) and handler==original)
+            for k in pairs(oob) do assert(k==(host and "pf1mg.range.request" or "pf1mg.range.result")) end
+        end
     else
         w.MGAttackClient.install()
         assert(handler==original and w.ActionsManager.actionRoll==original and properties==0)

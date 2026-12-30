@@ -41,7 +41,7 @@ function target(a)
     return found
 end
 
-function nearest(a,t,node,view)
+function nearest(a,t,node)
     local cap=enabled(node)
     if not cap or not t or t.map~=a.map then return end
     local text=DB.getValue(node,"mg_target_distance","")
@@ -54,15 +54,15 @@ function nearest(a,t,node,view)
         return {id=mode,movement=mode,profile="weapon",target=t.id,cover="none",maxDistance=max,allOptimal=true}
     end
     local objectives={obj("stationary")}
-    if not view and speed>0 then objectives[2]=obj("normal") end
+    if speed>0 then objectives[2]=obj("normal") end
     local report=MGTactical.search(a,{speed=speed,targets={t.id},partners={},
         profiles={{id="weapon",type="ranged",increment=increment,increments=math.ceil(cap/increment),maxRange=cap}},
-        objectives=objectives,maxUniqueResults=1},view)
+        objectives=objectives,maxUniqueResults=1})
     if not report or report.status~="feasible" then return end
     if report.results[1].cost>0 then report=MGTactical.resume(report.context) end
     local points={}
     for _,r in ipairs(report.results) do points[#points+1]=r.destination end
-    return points
+    return points,report.results
 end
 
 function showing(id) return active and active.map==id end

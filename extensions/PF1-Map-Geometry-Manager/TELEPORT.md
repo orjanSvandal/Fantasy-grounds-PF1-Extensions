@@ -1,4 +1,4 @@
-# Generic teleportation in PF1 Map & Geometry Manager 0.12.2
+# Generic teleportation in PF1 Map & Geometry Manager 0.12.3
 
 In CoreRPG and 5E all four teleport functions require the host. The same request formats, placement checks and GM dialog apply. Client projection, player requests and mounted reconciliation below are specific to PFRPG and 3.5E. Check `MGStartup.capabilities().clientTeleport` before offering player actions.
 

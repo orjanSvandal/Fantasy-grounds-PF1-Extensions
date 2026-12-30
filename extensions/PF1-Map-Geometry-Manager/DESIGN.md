@@ -1,6 +1,6 @@
 # Implementation and verification report
 
-PF1 Map & Geometry Manager 0.12.2 is a standalone host service with an owner-editable PC configuration. It leaves native callback chains, movement approval, targeting and CT action resolution intact. No native source or reference archives ship with the extension. The single-color widget texture was generated for this package. Dialog frames, controls and Open Sans fonts are local copies from Spell Targeting with the included font license.
+PF1 Map & Geometry Manager 0.12.3 is a standalone host service with an owner-editable PC configuration. It leaves native callback chains, movement approval, targeting and CT action resolution intact. No native source or reference archives ship with the extension. The single-color widget texture was generated for this package. Dialog frames, controls and Open Sans fonts are local copies from Spell Targeting with the included font license.
 
 ## Integration evidence
 
@@ -73,7 +73,9 @@ Trigger & Reaction Manager 0.1.3 uses the [pre-transition contract](API.md#react
 
 The supplied 3.5E record_char_weapon.xml and char_weapon.lua define the Actions rows inherited by PFRPG. The extension chains the row callbacks. Clear shot starts off. The numeric editor displays 30 feet for a fresh weapon and writes the existing mg_target_distance string on edit or first activation. Saved blanks and enabled weapons without a distance keep the uncapped setting. The display uses -1 internally for blank and preserves zero. A positive rangeincrement and type 1 are required. The original increment override mg_range_steps and 110-foot preview ceiling still apply. Speed comes from speed.final with speed.total as the alternate field. Missing speed allows only stationary checks.
 
-The host checks one outgoing CT target and evaluates stationary first. A successful square requires no path search. Otherwise a single normal tree settles all ties at the first successful cost. The owner client supplies a visible token list. The host verifies token positions, visibility settings, CT links, target and weapon, derives the recipient from the PC owner and returns only the size of a confirmed current footprint. It uses only visible actors for soft cover. The client rechecks visibility, targeting and ownership. No empty-square hints or routes are sent. The protocol relies on client visibility because the host cannot reconstruct per-client fog.
+The host checks one outgoing CT target and evaluates stationary first. A successful square requires no path search. Otherwise a single normal tree settles all ties at the first successful cost. The client sends the source and one visible target. The host checks their live positions and the owned sheet, resolves the weapon, then uses the same search as GM hover with full occupancy. All tied destinations take precedence over shared route cells. PC token hover uses the same reach collector and shades as the GM. Requests do not change the GM overlay or stage a move.
+
+The host routes replies to DB.getOwner on the linked sheet. OOB has no authenticated sender argument. Clients check local ownership, serial, position and visibility again before drawing token-local widgets. Results can indirectly reveal hidden obstructions. Only relative offsets grouped by color are sent, subject to a 65536-byte message limit. Oversized previews are omitted. Leave, movement, invalidation, map close and ownership loss clear the preview. Re-hover after a change. No polling or per-cell requests.
 
 ## Manual refresh
 
