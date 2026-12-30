@@ -599,11 +599,17 @@ function onButtonPress() PF1AutoDamageUI.multiplier(window.getDatabaseNode(),"pf
                 <script>function onButtonPress() PF1AutoDamageUI.multiplier(window.getDatabaseNode(),"offmult",self,true) end</script>
             </pf1ad_dialog_button>
             <pf1ad_dialog_button name="extra">
-                <bounds>484,4,146,25</bounds>
+                <bounds>484,4,119,25</bounds>
                 <text>None</text>
                 <tooltip text="None" />
                 <script>function onButtonPress() window.pick("extra") end</script>
             </pf1ad_dialog_button>
+            <buttoncontrol name="extra_options">
+                <anchored to="extra" position="righthigh" offset="2,0" width="25" height="25" />
+                <state icon="action_option" />
+                <tooltip text="Extra Damage links, application and critical multiplication" />
+                <script>function onButtonPress() Interface.openWindow("pf1ad_extra",window.getDatabaseNode()) end</script>
+            </buttoncontrol>
             <pf1ad_dialog_button name="haste">
                 <bounds>635,4,45,25</bounds>
                 <text>[ ]</text>
@@ -627,6 +633,81 @@ function onButtonPress() PF1AutoDamageUI.multiplier(window.getDatabaseNode(),"pf
                 <text>X</text>
                 <tooltip text="Delete attack" />
                 <script>function onButtonPress() PF1AutoDamageUI.move(window.getDatabaseNode(),0) end</script>
+            </pf1ad_dialog_button>
+        </sheetdata>
+    </windowclass>
+    <windowclass name="pf1ad_extra">
+        <frame>pf1ad_dialog_panel_frame</frame>
+        <placement><size width="696" height="280" /><nosave /></placement>
+        <script file="campaign/extra.lua" />
+        <sheetdata>
+            <pf1ad_dialog_close name="exit" />
+            <stringcontrol name="title">
+                <bounds>10,12,450,25</bounds>
+                <readonly /><font>pf1ad_dialog_label</font>
+                <static text="Extra Damage — linked native weapon actions" />
+            </stringcontrol>
+            <pf1ad_dialog_button name="link">
+                <bounds>6,45,168,25</bounds>
+                <text>None</text>
+                <script>function onButtonPress() window.pick() end</script>
+            </pf1ad_dialog_button>
+            <pf1ad_dialog_button name="application">
+                <anchored to="link" position="righthigh" offset="6,0" width="185" height="25" />
+                <text>Separate damage roll</text>
+                <script>function onButtonPress() window.toggle() end</script>
+            </pf1ad_dialog_button>
+            <button_checkbox name="extracritical" source="extracritical">
+                <anchored to="application" position="righthigh" offset="7,2" width="20" height="20" />
+                <tooltip text="Multiply on critical hit" />
+            </button_checkbox>
+            <stringcontrol name="critlabel">
+                <anchored to="extracritical" position="righthigh" offset="3,-2" width="195" height="25" />
+                <readonly /><font>pf1ad_dialog_label</font>
+                <static text="Multiply on critical hit" />
+            </stringcontrol>
+            <windowlist name="extras">
+                <bounds>0,80,662,148</bounds>
+                <class>pf1ad_extra_row</class>
+                <datasource>.extradamage</datasource>
+            </windowlist>
+            <scrollbar_list name="extras_scroll">
+                <anchored to="extras" /><target>extras</target>
+            </scrollbar_list>
+            <pf1ad_dialog_button name="add">
+                <bounds>10,236,160,25</bounds>
+                <text>+ Extra Damage</text>
+                <script>function onButtonPress() window.extras.createWindow() end</script>
+            </pf1ad_dialog_button>
+        </sheetdata>
+    </windowclass>
+    <windowclass name="pf1ad_extra_row">
+        <sizelimits><minimum height="34" /></sizelimits>
+        <script file="campaign/extra.lua" />
+        <sheetdata>
+            <pf1ad_dialog_button name="link">
+                <bounds>6,4,168,25</bounds>
+                <text>None</text>
+                <script>function onButtonPress() window.pick() end</script>
+            </pf1ad_dialog_button>
+            <pf1ad_dialog_button name="application">
+                <anchored to="link" position="righthigh" offset="6,0" width="185" height="25" />
+                <text>Separate damage roll</text>
+                <script>function onButtonPress() window.toggle() end</script>
+            </pf1ad_dialog_button>
+            <button_checkbox name="extracritical" source="extracritical">
+                <anchored to="application" position="righthigh" offset="7,2" width="20" height="20" />
+                <tooltip text="Multiply on critical hit" />
+            </button_checkbox>
+            <stringcontrol name="critlabel">
+                <anchored to="extracritical" position="righthigh" offset="3,-2" width="195" height="25" />
+                <readonly /><font>pf1ad_dialog_label</font>
+                <static text="Multiply on critical hit" />
+            </stringcontrol>
+            <pf1ad_dialog_button name="remove">
+                <anchored to="critlabel" position="righthigh" offset="3,0" width="59" height="25" />
+                <text>Delete</text>
+                <script>function onButtonPress() DB.deleteNode(window.getDatabaseNode()) end</script>
             </pf1ad_dialog_button>
         </sheetdata>
     </windowclass>

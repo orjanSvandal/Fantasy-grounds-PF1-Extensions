@@ -168,7 +168,8 @@ function adjustDamage(ticket,damage)
     local spec=overlay(input and input.settings or ticket.step and ticket.step.settings or {},row.settings)
     if input and input.attack.mode=="melee" and row.settings and row.settings.pamult then spec.offmult=row.settings.pamult end
     local clauses=damage.clauses
-    local base=clauses[baseIndex(clauses,spec)]
+    local index=baseIndex(clauses,spec)
+    local base=clauses[index]
     if not base then error("Missing base damage clause") end
     local bonus,mult,ability=row.modifier or 0,tonumber(spec.ability)
     if mult and mult~=(base.statmult or 1) then
@@ -187,7 +188,17 @@ function adjustDamage(ticket,damage)
         end
         local result=evaluate(overlay(input,{facts=facts}),spec,clauses,ability)
         bonus=bonus+(spec.included=="yes" and (result.damage.abilityAdjustment or 0) or result.damage.modifier)
-        local text=report(input,result,bonus-(row.modifier or 0)-(result.damage.abilityAdjustment or 0))
+        if ticket.combined then
+            local item=result.mechanics[input.attack.mode=="melee" and "powerAttack" or "deadlyAim"]
+            if item.active and spec.included~="yes" then bonus=bonus+item.representedDamage end
+        end
+        local amount=bonus-(row.modifier or 0)-(result.damage.abilityAdjustment or 0)
+        local text=report(input,result,amount)
+        if ticket.summary and text~="" then
+            ticket.summary.amount=(ticket.summary.amount or 0)+amount
+            ticket.summary.label=input.attack.mode=="melee" and "PA" or "DA"
+            text=""
+        end
         if result.damage.precision and not input.precisionSpent then
             clauses[#clauses+1]=result.damage.precision
             input.precisionSpent=true
@@ -202,6 +213,7 @@ function adjustDamage(ticket,damage)
     end
     if mult then base.statmult=mult end
     base.modifier=(base.modifier or 0)+bonus
+    return index
 end
 
 -- Native CT effects are the sole activation state. Remove only a standalone

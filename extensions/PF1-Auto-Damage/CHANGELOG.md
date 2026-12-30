@@ -1,5 +1,11 @@
 # Auto Damage changelog
 
+## 1.9.0
+
+- Add multiple native Extra Damage links with independent combined/separate application and critical multiplication. Existing links remain separate with multiplication off.
+- Preserve the paired native NPC damage reference through profile storage and pass target-specific openings to Geo for additional weapon hits. Use Geo 0.12.1 for combined weapon bonuses.
+- Add detached damage application plans and optional NPC component links. Resolve the attack once and wait for every damage receipt and reaction before reporting the final verdict.
+
 ## 1.8.11
 
 - Expose final NPC hit and critical verdicts to the existing component completion callback.

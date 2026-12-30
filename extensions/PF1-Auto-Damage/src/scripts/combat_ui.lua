@@ -93,3 +93,17 @@ function multiplier(node,key,button,cycle)
     end
     text(button,(weapon and title.."   " or "")..(value=="" and "Inherit" or value),title)
 end
+
+function pickWeapon(sheet,node,key,refresh)
+    local items={}
+    if key=="extra" then items[1]={label="None",value=""} end
+    for _,item in PF1AutoDamageRecords.ordered(PF1AutoDamageRecords.listActions(ActorManager.resolveActor(sheet))) do
+        if item.kind=="weapon" and (item.value:match("^attack:")~=nil)==(key=="action") then
+            table.insert(items,item)
+        end
+    end
+    PF1AutoDamage.chooseLink(items,function(item)
+        DB.setValue(node,key,"string",item.value)
+        refresh()
+    end)
+end

@@ -25,15 +25,5 @@ function onClose()
     DB.removeHandler(DB.getPath(node),"onChildUpdate",refresh)
 end
 function pick(key)
-    local items={}
-    if key=="extra" then items[1]={label="None",value=""} end
-    for _,item in PF1AutoDamageRecords.ordered(PF1AutoDamageRecords.listActions(ActorManager.resolveActor(sheet))) do
-        if item.kind=="weapon" and (item.value:match("^attack:")~=nil)==(key=="action") then
-            table.insert(items,item)
-        end
-    end
-    PF1AutoDamage.chooseLink(items,function(item)
-        DB.setValue(node,key,"string",item.value)
-        refresh()
-    end)
+    PF1AutoDamageUI.pickWeapon(sheet,node,key,refresh)
 end

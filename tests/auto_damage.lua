@@ -322,9 +322,9 @@ do
         crit=setmetatable({UtilityManager={copyDeep=PF1AutoDamageRecords.copy},DiceRollManager={addDamageDice=noop}},{__index=_G})
         setfenv(assert(loadfile(native.."/CoreRPG/scripts/manager_action_damage_d20.lua")),crit)()
     end
-    geo.linkDamage=function(s,t,r,dmg)
+    geo.linkDamage=function(s,t,r,dmg,bases)
         links[#links+1]={s,t,r,dmg}
-        return link(s,t,r,dmg)
+        return link(s,t,r,dmg,bases)
     end
     ActionsManager.applyModifiers=function(s,t,r,...)
         if r.sType=="attack" then
@@ -373,6 +373,72 @@ do
     checkArrow(3,b,1)
     checkArrow(4,b,0)
     assert(ad.npcReady() and not next(packets))
+    -- Manual sheet and tracker use the native parser/getRoll pairing. The
+    -- drag decoder transports only the marker, never the Lua action table.
+    local function manual()
+        local lines,damage=CombatManager2.parseAttackLine(a,"pair")
+        local shot=lines[2]
+        shot.modifier=9
+        damage[2].clauses=arrow(9).damage.clauses
+        return ActionAttack.getRoll(a,shot)
+    end
+    local oldDecode=ActionsManager.decodeActionFromDrag
+    for _,drag in ipairs({false,true}) do
+        for size=1,2 do
+            reset()
+            local group={manual()}
+            if size==2 then group[2]=manual() end
+            local first=#links
+            if drag then
+                ActionsManager.decodeActionFromDrag=function() return c,group end
+                assert(ActionsManager.actionDrop({getType=function() return "attack" end},b))
+            else
+                ActionsManager.actionDirect(a,"attack",group,{{b}})
+            end
+            for i=1,size do checkArrow(first+i,b,1) end
+        end
+    end
+    ActionsManager.decodeActionFromDrag=oldDecode
+    reset()
+    local shot=arrow(9)
+    shot.damage.clauses[1].modifier=10
+    shot.damage.clauses[2]={modifier=2,dice={},mult=1,dmgtype="piercing,precision"}
+    shot.offense={deadlyAim={active=true,damage=6,attack=-3,representedDamage=0}}
+    shot.extraDamage={{application="separate",critical=false}}
+    local apps=assert(PF1AutoDamageMechanics.damageApplications(shot))
+    assert(#apps==2 and #apps[1].damage.clauses==2 and #apps[2].damage.clauses==1)
+    apps[2].damage.clauses[1].modifier=99
+    local done,verdict,start=0,nil,#attacks
+    local function finish(_,why,v)
+        assert(not why,why)
+        done,verdict=done+1,v
+    end
+    b.threat,b.dr=true,3
+    assert(ad.executeNPCStep(a,b,shot,true,finish))
+    local primary=receive().roll
+    assert(primary.bCritical and primary.clauses[1].modifier==11 and primary.sDesc:find("[DA: +6]",1,true))
+    assert(primary.clauses[#primary.clauses].dmgtype:find("precision") and done==0)
+    local follow=receive().roll
+    assert(#follow.clauses==1 and follow.clauses[1].modifier==11 and not follow.bCritical)
+    assert(follow.sDesc:find("[DA: +6]",1,true) and #attacks==start+1 and #packets==0)
+    assert(done==1 and verdict.hit and verdict.critical and verdict.damageApplied and b.wounds==31)
+    b.threat,b.miss=nil,true
+    assert(ad.executeNPCStep(a,b,shot,true,finish))
+    assert(done==2 and not verdict.hit and not next(packets))
+    b.miss=nil
+    reset()
+    shot.extraDamage={{application="combined"},{application="combined",critical=true},
+        {damage={label="Poison",range="R",clauses={{modifier=3,dmgtype="poison",mult=1}}}}}
+    b.threat=true
+    assert(ad.executeNPCStep(a,b,shot,true,finish))
+    local multi=receive().roll
+    assert(multi.sDesc:find("[Point-Blank Shot +3]",1,true) and multi.sDesc:find("[DA: +18]",1,true))
+    assert(multi.clauses[1].modifier==11 and multi.clauses[#multi.clauses-1].modifier==11)
+    assert(#multi.clauses==(crit and 6 or 4) and done==2)
+    local rider=receive().roll
+    assert(not rider.sMGPBSApplied and rider.clauses[1].modifier==3 and done==3)
+    b.threat=nil
+    print("Manual NPC native profile, drop, multi-attack, two arrows, independent DR, combined clauses and rider passed")
     attacks,Session.RulesetName,ActionsManager.applyModifiers=prior,rules,modify
     MGAttack,GeoWeapons,c.wounds,c.hptemp,c.nonlethal=nil,nil,nil,nil,nil
     print("Geo delayed target-specific Point-Blank Shot, confirmed critical and iterative attacks passed")
@@ -891,6 +957,29 @@ for _,t in ipairs({c,b}) do
     decline()
     assert(not ids[t])
 end
+do
+    reset()
+    local part=step("Volley","R")
+    part.extraDamage={{application="separate"}}
+    local done,first,start=0,nil,#attacks
+    local id=assert(ad.executeNPCStep(a,b,part,true,function(_,why,v)
+        assert(not why and v.hit and v.damageApplied)
+        done=done+1
+    end))
+    for i=1,2 do
+        receive()
+        current("damage","apply")
+        assert(not next(packets) and done==0)
+        decline()
+        local h=st.history(current("state","after")).context
+        assert(h.damageIndex==i and h.autoDamage==id and done==0 and not next(packets))
+        if first then assert(first.attackRoll==h.attackRoll and first.damageRoll~=h.damageRoll) end
+        first=h
+        decline()
+    end
+    assert(done==1 and #attacks==start+1 and not d.isActive(id))
+    print("NPC extra damage waits for both reaction barriers and reports one verdict")
+end
 api.remove("apply")
 api.remove("health")
 reset()
@@ -1345,7 +1434,7 @@ do
         haste=true
         assert(#plan==2)
         local links={}
-        MGAttack={linkDamage=function(s,t,r,dmg) links[#links+1]={s,t,r,dmg} end}
+        MGAttack={linkDamage=function(s,t,r,dmg,bases) links[#links+1]={s,t,r,dmg,bases} end}
         local function launch()
             local before=#links
             reset()
@@ -1366,7 +1455,7 @@ do
             assert(#packets[1].roll.clauses==1 and packets[1].roll.clauses[1].modifier==6)
             receive()
             local h2=st.history(current("state","after"))
-            assert(#links==before+1) -- same weapon, second arrow
+            assert(#links==before+2 and links[#links][3]==l[3]) -- same weapon, second arrow
             assert(h2.context.damageIndex==2 and h2.context.attackRoll==h.context.attackRoll)
             assert(h2.context.damageRoll~=h.context.damageRoll and h2.key~=h.key and not next(packets))
         end
@@ -1427,11 +1516,31 @@ do
             ActorManager35E,CharManager.getWeaponDamageRollStructures=ability,damageBuilder
             print("Single iterative with live weapon, ability, DA, Haste modifier and two ordered damage rolls passed")
         end
+        do
+            reset()
+            one.extracombined,one.extracritical=1,1
+            local key=builder.bonuses(a,routine)[1].selection
+            b.threat=true
+            local before=#links
+            assert(ad.runBuilder(a,routine,nil,key))
+            local r=receive().roll
+            assert(r.bCritical and #r.clauses==3 and r.clauses[3].modifier==6 and r.clauses[3].mult~=1)
+            assert(#links==before+1 and links[#links][5][2]==3)
+            decline()
+            assert(not next(packets) and ad.npcReady())
+            one.extracombined=nil
+            assert(ad.runBuilder(a,routine,nil,key))
+            receive()
+            decline()
+            assert(receive().roll.bCritical)
+            decline()
+            one.extracritical,b.threat=nil,nil
+        end
         crossbow.pf1ad_damage_link="off"
         reset()
         local before=#links
         assert(ad.runBuilder(a,routine,nil,builder.bonuses(a,routine)[1].selection))
-        assert(#links==before and #packets==1) -- extra alone never becomes base
+        assert(#links==before+1 and #packets==1) -- explicit weapon even without the primary
         receive()
         decline()
         MGAttack=nil

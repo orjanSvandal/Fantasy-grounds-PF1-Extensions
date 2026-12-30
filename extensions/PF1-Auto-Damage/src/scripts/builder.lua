@@ -55,6 +55,7 @@ local function describe(source,step,route,row)
     assert(action and action.clauses and action.clauses[1],"Missing damage for "..route.label)
     local damage=PF1AutoDamageRecords.copy(action)
     local settings={ability=step.settings.ability,base=step.settings.base}
+    if row and row.extra and not row.weapon then return route.label end
     if PF1AutoDamagePlayer.pf() and not settings.base then
         settings.base=DB.getValue(DB.findNode(step.weaponPath),"pf1ad_offense.base","")
     end
@@ -142,8 +143,7 @@ local function compileSteps(source,record,selection)
             for _,child in ordered(rows(node,"damageactions")) do
                 local route=resolve(sheet,child,"damage")
                 assert(not PF1AutoDamageRecords.loopAction(route),"Circular damage link")
-                -- Keep the base role stable if Haste later omits original-only rows.
-                local row={route=route,primary=#step.damageRows==0 and route.path==path,
+                local row={route=route,weapon=route.path==path,
                     settings=options(child),modifier=number(child,"modifier",0),
                     critical=DB.getValue(child,"critical","on")~="off",original=DB.getValue(child,"original","off")=="on"}
                 local times=number(child,"count",1)
@@ -161,14 +161,31 @@ local function compileSteps(source,record,selection)
                 assert(not PF1AutoDamageRecords.loopAction(route),"Circular On Hit link")
             end
             desc=desc.."\n    "..describe(source,step,route)
-            if step.common and DB.getValue(node,"extra","")~="" then
-                local extra=resolve(sheet,node,"damage","extra")
-                assert(PF1AutoDamageRecords.recordKind(DB.findNode(extra.path))=="weapon" and not PF1AutoDamageRecords.loopAction(extra),"Invalid extra damage")
-                step.damageRows={}
-                if route then step.damageRows[1]={route=route,primary=route.path==path,settings={},critical=true,modifier=0} end
-                local row={route=extra,settings={precision="off"},critical=false,original=true,modifier=0}
-                table.insert(step.damageRows,row)
-                desc=desc.." + "..describe(source,step,extra,row)
+            if step.common then
+                local links=rows(node,"extradamage")
+                if DB.getValue(node,"extra","")~="" then table.insert(links,1,node) end
+                assert(#links<40,"Too many extra damage links")
+                for _,link in ordered(links) do
+                    local extra=resolve(sheet,link,"damage","extra")
+                    local weapon=DB.findNode(extra.path)
+                    assert(PF1AutoDamageRecords.recordKind(weapon)=="weapon" and not PF1AutoDamageRecords.loopAction(extra),"Invalid extra damage")
+                    if not step.damageRows then
+                        step.damageRows={}
+                        if route then step.damageRows[1]={route=route,weapon=route.path==path,settings={},critical=true,modifier=0} end
+                    end
+                    local combined=DB.getValue(link,"extracombined",0)==1
+                    local row={route=extra,weapon=extra.path==path,extra=true,settings={precision="off"},
+                        critical=DB.getValue(link,"extracritical",0)==1,original=true,modifier=0}
+                    if combined then
+                        local first=step.damageRows[1]
+                        assert(first and first.weapon and not first.extra,"Combined damage requires the original weapon damage")
+                        first.combined=first.combined or {}
+                        table.insert(first.combined,row)
+                    else
+                        table.insert(step.damageRows,row)
+                    end
+                    desc=desc.." + "..describe(source,step,extra,row)..(combined and " [combined]" or " [separate]")..(row.critical and "" or " [no crit]")
+                end
             end
         end
         local haste=DB.getValue(node,"haste","auto")
@@ -294,7 +311,13 @@ function grant(source,steps)
     if template.damageRows then
         extra.damageRows={}
         for _,row in ordered(template.damageRows) do
-            if not row.original then table.insert(extra.damageRows,row) end
+            if not row.original then
+                if row.combined then
+                    row=PF1AutoDamageRecords.copy(row)
+                    row.combined=nil
+                end
+                table.insert(extra.damageRows,row)
+            end
         end
     end
     table.insert(steps,steps.template+1,extra)

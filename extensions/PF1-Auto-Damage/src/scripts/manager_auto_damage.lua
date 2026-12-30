@@ -157,7 +157,11 @@ local function rememberProfile(actor, route, label)
     local expired = tProfileSlots[nProfileSlot]
     if expired then tProfiles[expired] = nil end
     tProfileSlots[nProfileSlot] = id
-    tProfiles[id] = { sourceKey = PF1AutoDamageRecords.sourceKey(actor), route = PF1AutoDamageRecords.copy(route), label = label }
+    -- A deep copy splits the parser's shared damage table into two objects.
+    -- Retain the explicit pairing across the drag/hotkey boundary.
+    local saved = PF1AutoDamageRecords.copy(route)
+    if route.component and route.component.damage == route.damage then saved.component.damage = saved.damage end
+    tProfiles[id] = { sourceKey = PF1AutoDamageRecords.sourceKey(actor), route = saved, label = label }
     return id
 end
 
@@ -469,7 +473,7 @@ local function playLinkedAction(ticket)
     -- Native multi-target attack results may give the original target an nOrder.
     roll.bSecret, roll.bTower = ticket.bSecret, ticket.bTower
     roll.bCritical = ticket.critical
-    if route.damage then annotateNPC(roll, route.offense) end
+    if route.damage then annotateNPC(roll, route.offense, ticket.weaponBases and #ticket.weaponBases) end
     if bTracksDamage then
         -- A player keeps the queue, but only the host knows the result of
         -- applying damage. Ask for a receipt with the usual damage notice.
@@ -492,11 +496,11 @@ local function playLinkedAction(ticket)
     local opening = ticket.openingRoll
     if MGAttack and MGAttack.linkDamage and opening and opening.sType == "attack"
             and opening.sRange ~= "M" and not opening.bSpell then
-        local primary = ticket.row and ticket.row.primary
+        local weapon = ticket.row and (ticket.weaponBases or ticket.row.weapon)
             or (route.path and route.path == ticket.producer and PF1AutoDamageRecords.attackPhase(route.path) == "attack")
             or (route.damage and ticket.component and route.damage == ticket.component.damage)
-        if primary then
-            local ok, err = pcall(MGAttack.linkDamage, ticket.source, target, opening, roll)
+        if weapon then
+            local ok, err = pcall(MGAttack.linkDamage, ticket.source, target, opening, roll, ticket.weaponBases)
             if not ok and Debug and Debug.console then Debug.console("Auto Damage: Geo damage link", err) end
         end
     end
@@ -513,15 +517,24 @@ local function playLinkedAction(ticket)
 end
 
 local function nextDamage(parent,index)
-    if parent.completed or rSequence~=parent.sequence then return end
+    if parent.completed or (parent.sequence and rSequence~=parent.sequence) then return end
     local row=parent.step.damageRows[index]
     if not row or not enabled() then return complete(parent,"applied") end
-    if not DB.findNode(parent.targetKey) then return complete(parent,"gone") end
+    if not DB.findNode(parent.targetKey) then
+        if parent.externalNPC then parent.problem="Target removed before damage" end
+        return complete(parent,"gone")
+    end
     local child=newAttempt(parent.source,parent.target,row.route,row.route.label,nil,parent.context)
     child.chain,child.bSecret,child.bTower=parent.chain,parent.bSecret,parent.bTower
     child.critical=parent.critical and row.critical
     child.row,child.offense=row,parent.offense
-    if index==1 and row.primary then child.openingRoll=parent.openingRoll end
+    child.sequence,child.targetKey=parent.sequence,parent.targetKey
+    child.verdict=parent.verdict
+    child.attackOpening=parent.openingRoll
+    if row.weapon then
+        child.openingRoll=parent.openingRoll
+        child.weaponBases=row.weaponBases
+    end
     if parent.cause then
         child.cause=PF1AutoDamageRecords.copy(parent.cause)
         child.cause.damageIndex=index
@@ -1295,7 +1308,7 @@ end
 
 -- Presentation only. The caller already applied the unrepresented delta.
 -- The active item's aggregate includes any contribution on the CT effect.
-function annotateNPC(roll, offense)
+function annotateNPC(roll, offense, weapons)
     if not roll or not offense then return end
     local damage = roll.sType == "damage"
     if not damage and roll.sType ~= "attack" and roll.sType ~= "grapple" then return end
@@ -1306,6 +1319,7 @@ function annotateNPC(roll, offense)
     end
     if not (item and item.active) then return end
     local value = item[damage and "damage" or "attack"]
+    if damage and weapons and weapons>1 and type(value)=="number" then value=value*weapons end
     local desc = roll.sDesc or ""
     if type(value) == "number" and not desc:find("["..label..":", 1, true) then
         roll.sDesc = desc .. PF1AutoDamagePlayer.note(label, value)
@@ -1327,9 +1341,24 @@ local function dispatchNPC(source, target, step, full, callback, options)
     if CombatManager.isCTHidden(ActorManager.getCTNode(source)) then roll.bSecret = true end
     local route
     if step.damage and step.damage.clauses and #step.damage.clauses > 0 then route = { damage = step.damage, offense = step.offense } end
+    local rows
+    if step.extraDamage then
+        local apps,why=PF1AutoDamageMechanics.damageApplications(step)
+        if not apps then return nil,why end
+        rows={}
+        for i,app in ipairs(apps) do
+            rows[i]={route=app,weapon=#app.weaponBases>0,weaponBases=app.weaponBases,critical=app.critical}
+        end
+    end
     local id, root = Data.acquire(nil, "NPC dispatch")
     local ticket = newAttempt(source, target, route, step.label, nil, id)
     ticket.externalNPC, ticket.component = true, step
+    if rows then
+        ticket.targetKey=PF1AutoDamageRecords.actorKey(target)
+        ticket.step={damageRows=rows}
+        -- Replaying the weapon does not authorize another extra attack benefit.
+        ticket.component={attack=step.attack,damage=step.damage,offense=step.offense,label=step.label}
+    end
     ticket.replay = options and options.replay
     if options and options.secret then roll.bSecret = true end
     if options and options.begin then

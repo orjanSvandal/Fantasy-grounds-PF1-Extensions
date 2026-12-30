@@ -1,4 +1,4 @@
-PF1 and 3.5E Auto Damage 1.8.11
+PF1 and 3.5E Auto Damage 1.9.0
 ===============================
 
 Replace the earlier Auto Damage .ext in the Fantasy Grounds Unity
@@ -18,6 +18,9 @@ A single attack keeps its links and never grants a Haste attack.
 The gear edits the routine. Hit Bonus adjusts the first weapon
 bonus. Custom multipliers offer Apply or Next. PFRPG Combat Maneuver
 weapons use CMB against CMD and require explicit links for damage.
+Use the Extra Damage gear for multiple weapon links, combined or separate
+applications and optional critical multiplication. For Manyshot, repeat the
+bow separately with multiplication off. Use Geo 0.12.1 for combined PBS.
 The host handles rolls and prompts. Old routines retain advanced editing.
 
 See Combat-Settings.md for examples, supported overrides and a live test

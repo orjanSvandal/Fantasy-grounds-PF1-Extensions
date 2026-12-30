@@ -409,6 +409,41 @@ function attackManager()
     if ActionAttackD20 and type(ActionAttackD20.getRoll) == "function" then return ActionAttackD20 end
 end
 
+-- A repeated weapon record is explicit evidence. For a different record
+-- require matching mode and native physical weapon damage. Never use names.
+local function weaponExtra(ticket,row,damage)
+    local opening=ticket.attackOpening
+    if not opening or opening.sType~="attack" or damage.bSpell or damage.bOngoing then return false end
+    local mode=opening.sRange or opening.sPF1ADRange
+    if mode~=damage.range then return false end
+    local kind=(damage.clauses[1].dmgtype or ""):lower()
+    if kind:find("precision") or kind:find("poison") or kind:find("critical") then return false end
+    if row.weapon then return true end
+    for word in kind:gmatch("%a+") do
+        if word=="piercing" or word=="bludgeoning" or word=="slashing" then return true end
+    end
+    return false
+end
+
+local function extraAction(actor,ticket,row,action,combined)
+    if weaponExtra(ticket,row,action) then
+        local index=PF1AutoDamagePlayer.adjustDamage({source=actor,target=ticket.target,offense=ticket.offense,
+            row=row,combined=combined,summary=ticket.summary,step=ticket.step},action)
+        return index
+    end
+    -- A separate rider may still receive the actor's known native feat
+    -- effect. Neutralize only that represented amount.
+    if not combined and ticket.offense then
+        local mode=ticket.offense.attack.mode
+        local facts=PF1AutoDamageMechanics.snapshot(actor,ticket.target,{mode=mode,tags=action.tActionTags})
+        local item=facts and facts.represented and facts.represented[mode=="melee" and "powerAttack" or "deadlyAim"]
+        if item and not item.ambiguous and item.damage then
+            local base=action.clauses[1]
+            base.modifier=(base.modifier or 0)-item.damage
+        end
+    end
+end
+
 function damageRoll(actor, route, ticket)
     local manager = damageManager()
     if not manager then return end
@@ -420,7 +455,33 @@ function damageRoll(actor, route, ticket)
         if not damage or not damage.clauses or #damage.clauses == 0 then return end
         if ticket and (ticket.offense or ticket.row or ticket.step) then
             damage=copy(damage)
-            PF1AutoDamagePlayer.adjustDamage(ticket,damage)
+            local row=ticket.row
+            local base
+            if row and row.combined then ticket.summary={} end
+            if row and row.extra then
+                base=extraAction(actor,ticket,row,damage,false)
+                ticket.openingRoll=base and ticket.attackOpening or nil
+            else
+                base=PF1AutoDamagePlayer.adjustDamage(ticket,damage)
+            end
+            if base then ticket.weaponBases={base} end
+            for _,link in ordered(row and row.combined or {}) do
+                local node=assert(DB.findNode(link.route.path),"Missing extra weapon")
+                local _,native=CharManager.getWeaponDamageRollStructures(node)
+                assert(native and native.clauses and native.clauses[1],"Missing extra damage")
+                local action=copy(native)
+                local index=extraAction(actor,ticket,link,action,true)
+                if index then table.insert(ticket.weaponBases,#damage.clauses+index) end
+                PF1AutoDamageMechanics.appendDamage(damage,action,link.critical)
+                for _,text in ordered(action.tAddText or {}) do
+                    damage.tAddText=damage.tAddText or {}
+                    table.insert(damage.tAddText,text)
+                end
+            end
+            if ticket.summary and ticket.summary.label then
+                damage.tAddText=damage.tAddText or {}
+                table.insert(damage.tAddText,PF1AutoDamagePlayer.note(ticket.summary.label,ticket.summary.amount))
+            end
         end
         return manager.getRoll(actor, damage)
     end

@@ -215,5 +215,81 @@ function evaluate(input)
         result.damage.abilityAdjustment=delta
         result.damage.modifier=result.damage.modifier+delta
     end
+    if input.extraDamage then
+        local action=PF1AutoDamageRecords.copy(damage)
+        local base=action.clauses and action.clauses[damage.base or 1]
+        if not base or (damage.base or 1)~=1 then return nil,"missing_weapon_base" end
+        base.modifier=(base.modifier or 0)+result.damage.modifier
+        if result.damage.precision then table.insert(action.clauses,result.damage.precision) end
+        local apps,why=damageApplications({damage=action,offense=m,extraDamage=input.extraDamage})
+        if not apps then return nil,why end
+        result.damage.applications=apps
+    end
     return result
+end
+
+-- Detached expansion of an already adjusted NPC component. A repeat uses
+-- the same weapon, never the first arrow's once-per-hit precision.
+extraDamageVersion=1
+
+function appendDamage(base,extra,critical)
+    for _,clause in ordered(extra.clauses) do
+        if not critical then clause.mult=1 end
+        table.insert(base.clauses,clause)
+    end
+end
+
+function damageApplications(step)
+    local copy=PF1AutoDamageRecords.copy
+    if type(step)~="table" then return nil,"invalid_damage" end
+    local primary=step.damage
+    local extras=step.extraDamage or {}
+    if not (type(primary)=="table" and type(primary.clauses)=="table" and type(primary.clauses[1])=="table") or type(extras)~="table" or #extras>39 then
+        return nil,"invalid_damage"
+    end
+    for k in pairs(extras) do
+        if type(k)~="number" or k%1~=0 or k<1 or k>#extras then return nil,"invalid_damage_link" end
+    end
+    local first={damage=copy(primary),weaponBases={1},critical=true,offense=copy(step.offense)}
+    local list={first}
+    for i=1,#extras do
+        local link=extras[i]
+        if type(link)~="table" or (link.application and link.application~="combined" and link.application~="separate")
+            or (link.critical~=nil and type(link.critical)~="boolean") then return nil,"invalid_damage_link" end
+        local weapon=link.damage==nil
+        if link.damage~=nil and link.weaponDamage~=nil then return nil,"ambiguous_damage_link" end
+        local action=copy(link.damage or link.weaponDamage or primary)
+        if type(action)~="table" or type(action.clauses)~="table" or type(action.clauses[1])~="table" then return nil,"invalid_damage_link" end
+        if weapon then
+            if action.bSpell or action.bOngoing or (action.range and primary.range and action.range~=primary.range) then
+                return nil,"incompatible_weapon_damage"
+            end
+            local keep={}
+            for _,clause in ordered(action.clauses) do
+                if not (clause.dmgtype or ""):lower():find("precision",1,true) then table.insert(keep,clause) end
+            end
+            if not keep[1] then return nil,"missing_weapon_damage" end
+            action.clauses=keep
+        end
+        local combined=link.application=="combined"
+        -- Native numerical feat effects fire once per application. Repeat
+        -- their represented share only for weapons inside the same roll.
+        if (combined and weapon) or (not combined and not weapon) then
+            for _,key in ordered({"deadlyAim","powerAttack"}) do
+                local item=step.offense and step.offense[key]
+                if item and item.active then
+                    local base=action.clauses[1]
+                    base.modifier=(base.modifier or 0)+(weapon and 1 or -1)*(item.representedDamage or 0)
+                end
+            end
+        end
+        if combined then
+            if weapon then table.insert(first.weaponBases,#first.damage.clauses+1) end
+            appendDamage(first.damage,action,link.critical)
+        else
+            list[#list+1]={damage=action,critical=link.critical==true,weaponBases=weapon and {1} or {},
+                offense=weapon and copy(step.offense) or nil}
+        end
+    end
+    return list
 end

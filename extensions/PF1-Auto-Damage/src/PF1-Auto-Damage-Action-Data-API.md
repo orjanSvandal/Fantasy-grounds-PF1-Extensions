@@ -105,7 +105,7 @@ After tabletop initialization, use these on the host. Keep returned tables local
 
 ## State Change in 1.6.0
 
-Use Auto Damage 1.8.11 and Trigger & Reaction Manager (TRM) 0.1.16 together on the host. Power Words 2.3.0 is optional. TRM 0.1.7 has State v1 but lacks the observer handoff, deferred final notification and discarded-roll callback. Upgrade both packages for the blocking After path. TRM now includes a State picker and saves conditions on the actor.
+Use Auto Damage 1.9.0 and Trigger & Reaction Manager (TRM) 0.1.16 together on the host. Power Words 2.3.0 is optional. TRM 0.1.7 has State v1 but lacks the observer handoff, deferred final notification and discarded-roll callback. Upgrade both packages for the blocking After path. TRM now includes a State picker and saves conditions on the actor.
 
 ### Producer timing and lifetime
 
@@ -206,7 +206,7 @@ The third argument of the State continuation carries the approved ID or nil. Onl
 
 ## Shared combat mechanics v1
 
-Auto Damage 1.8.11 exports `PF1AutoDamageMechanics.version == 1`. Test for the package and version before use. There is no dependency on Minion. The PC adapter and external callers use the same functions. The provider does not read NPC attack lines, select hands, construct NPC routines or predict tactical outcomes.
+Auto Damage 1.9.0 exports `PF1AutoDamageMechanics.version == 1`. Test for the package and version before use. There is no dependency on Minion. The PC adapter and external callers use the same functions. The provider does not read NPC attack lines, select hands, construct NPC routines or predict tactical outcomes.
 
 | Call | Result |
 | --- | --- |
@@ -270,11 +270,26 @@ The public mechanics and action data signatures are unchanged. The private sheet
 - `PF1AutoDamageData.onContextClosed(id, fn)` returns an idempotent unsubscribe function or nil for an unknown context or invalid callback. Register while live, e.g. inside onResolved. On this peer fn(id, problem) fires once after last release or explicit cancellation. Capture data before closure. It holds no lease and cannot extend lifetime. A nil problem is not proof of a hit. Do not wait through shutdown. Use executeNPCStep completion for its dispatch errors.
 
 
-### Optional Point-Blank Shot handoff (1.8.10)
+### NPC additional damage v1 (1.9.0)
 
-On the rolling peer (host or client), after building the primary weapon damage roll and before native dispatch, Auto Damage calls `MGAttack.linkDamage(source, target, opening, roll)` when available. The first two arguments are actors. The third is the original attack roll for that target, retained by the ticket through confirmation and delayed acceptance. The last is the outgoing damage roll. Geo 0.11.0 stamps this roll and handles the bonus before critical multiplication. A false result never cancels damage or triggers a fallback search.
+Feature-test `PF1AutoDamageMechanics.extraDamageVersion == 1`. On the host pass a fresh component to the existing executor. For [PF1 Manyshot](https://aonprd.com/FeatDisplay.aspx?ItemName=Manyshot), Minion validates the first bow attack of a Full Attack and adds the following field to that component only. Keep the existing Minion modifier isolation wrapper around the dispatch.
 
-Only the corresponding weapon or paired NPC damage qualifies. For ordered damage, put the attacking weapon's base damage first. Extra Damage, repeated rows, replacement weapons and subsequent links receive no handoff. No Geo installation or new saved settings are required.
+```lua
+step.extraDamage = { { application="separate", critical=false } }
+local applications, why = PF1AutoDamageMechanics.damageApplications(step)
+if not applications then return nil, why end
+return PF1AutoDamage.executeNPCStep(source, target, step, true, callback)
+```
+
+- `source` and `target` are actor objects. `step.attack`, `step.damage`, `step.offense`, the Full Attack flag, context ID return and callback retain their existing meanings. Supply the prepared native component with ordinary offensive deltas applied once and represented contributions left to native effects. Do not pre-add Geo bonuses. Use a fresh step for Haste or another shot.
+- `extraDamage` is an ordered array of up to 39 links. Each accepts optional `application="separate"|"combined"` and boolean `critical`, defaulting to separate and false. An empty link repeats the adjusted weapon without precision-tagged clauses. If adding hit-only riders or counters to the primary, supply `link.weaponDamage` as a clean, already adjusted native weapon damage action captured before those additions. Use `link.damage` instead for an explicit independent rider with its own clauses and no automatic weapon bonus. Never supply both. Explicit rider clauses retain their own precision. Keep the first clause as the weapon base.
+- `PF1AutoDamageMechanics.damageApplications(step)` returns detached applications or `nil, reason`. For hypothetical evaluation, supply `input.extraDamage` and **unadjusted** `input.damage.clauses` to `PF1AutoDamageMechanics.evaluate(input)`. Read `result.damage.applications`. This second path adds the evaluated damage delta and automatic precision to a copy. Do not apply those values again. Neither query rolls, consumes or dispatches anything.
+- Each output contains `damage.clauses` (native dice, types, modifiers and multipliers), `critical` (boolean eligibility), `weaponBases` (1-based weapon clause indexes, empty for riders), and optional `offense`. Apply Geo’s predicted PBS damage to each eligible base once before multiplication. Include represented native effects once per application. Combined clauses are already in application one, with ineligible multipliers set to 1. Condition all applications on the same hit and confirmation, then resolve mitigation independently per application and convolve the resulting distributions. Advance hit-dependent counters once, including on a hit reduced to zero.
+- The context stays live through separate ordered damage applications and reaction barriers. They share one attack identity with distinct damage keys and `damageIndex` values. The final callback runs once. A combined application has one native roll and the primary After Damage link. Separate native PC links retain their own After Damage processing. No new campaign data is needed by NPCs.
+
+### Optional Point-Blank Shot handoff (1.9.0)
+
+On the rolling peer Auto Damage calls `MGAttack.linkDamage(source, target, opening, roll, bases)` after damage construction and before native dispatch. Geo 0.12.1 accepts optional weapon base indexes. The original target-specific attack stays on the ticket across confirmation and delayed acceptance. Geo checks both CT IDs and owns the modifier. A false return never cancels damage or triggers a fallback lookup. Earlier Geo versions support the first clause only. Unlinked independent damage still uses current geometry.
 
 ### NPC verdict (1.8.11)
 

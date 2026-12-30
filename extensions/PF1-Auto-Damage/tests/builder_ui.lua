@@ -150,6 +150,27 @@ assert(first.haste=="exclude" and second.haste=="template")
 local plan=assert(PF1AutoDamageBuilder.compile(sheet,routine))
 assert(plan.template==2 and plan[2].modifier==-2 and plan[2].offset==-5)
 assert(#plan[2].damageRows==2 and not plan[2].damageRows[2].critical)
+do
+    assert(second.extracombined==nil and second.extracritical==nil)
+    local extra=DB.createChild(DB.createChild(second,"extradamage"))
+    extra.extra=second.extra
+    extra.extracritical=1
+    local mode
+    DB.addHandler,DB.removeHandler=function() end,function() end
+    local button={setText=function(v) mode=v end,setTooltipText=function() end}
+    local editor=script("campaign/extra",{getDatabaseNode=function() return second end,link=button,application=button})
+    editor.onInit()
+    assert(mode=="Separate damage roll")
+    editor.toggle()
+    editor.refresh()
+    assert(mode=="Combined damage")
+    local row=assert(PF1AutoDamageBuilder.compile(sheet,routine))[2]
+    assert(#row.damageRows==2 and not row.damageRows[1].combined[1].critical and row.damageRows[2].critical)
+    editor.toggle()
+    editor.onClose()
+    DB.deleteNode(extra)
+    print("Existing link defaults, editor cycle and multiple independent links passed")
+end
 ui.selectHaste(second)
 assert(not PF1AutoDamageBuilder.compile(sheet,routine).template)
 ui.move(second,-1)
