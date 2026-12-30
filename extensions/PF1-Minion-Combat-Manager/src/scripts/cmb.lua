@@ -45,7 +45,8 @@ local function weapon(n,r,i)
 end
 
 local function specific(text,tag,name)
-    local note=(text or ""):match("%f[%a]"..tag.."%s*[+-]?%d+%s*(%b())")
+    text=(text or ""):lower():gsub("−","-"):gsub("%s+"," ")
+    local note=text:match("%f[%a]"..tag.."%s*:?%s*[+-]?%d+%s*(%b())")
     if note then
         return tonumber(note:match("([+-]?%d+)%s+"..name.."%f[%A]") or
             note:match("([+-]?%d+)%s+vs%.?%s+"..name.."%f[%A]") or
@@ -79,14 +80,14 @@ function base(n,r,m,rules)
     local printed=specific(n.maneuverText,"cmb",name)
     local value=printed or n.cmb
     local stat=n.cmbStat or "strength"
-    if rules.replace then
+    if rules.replace and not printed then
         value,stat=houseBase(n)
-        -- A printed maneuver total already includes specific bonuses.
-        if printed then value=value+printed-(n.recordedCMB or n.cmb) end
     end
     for _,prefix in ipairs({"improved ","greater "}) do
         if not printed and feat(n,prefix..name) then value=value+2 end
     end
+    if name=="grapple" and m.kind~="Escape" and not printed and
+        (m.grab or n.hasGrab or n.abilities and n.abilities.grab) then value=value+4 end
     if m.cost=="replace" then
         local i=m.slot
         local w,d=weapon(n,r,i)
@@ -96,7 +97,7 @@ function base(n,r,m,rules)
         local penalty=tonumber(slot.iterativePenalty) or math.min(0,
             slot.modifier-r.steps[1].attack.modifier-(w+d-first-fd))
         value=value+penalty
-        if name=="trip" and not rules.replace and not r.onlySlot then
+        if not printed and name=="trip" and not rules.replace and not r.onlySlot then
             value=value+w
             if stat=="strength" and d>0 then value=value+d; stat="dexterity" end
         end
@@ -107,7 +108,7 @@ end
 function modifiers(plan,t,stat)
     local n=plan.npc
     local fx=MCMEffects.snapshot(plan.cache,n,t,{type="melee"})
-    local bonus,dc=fx.atk+(n.state.bound and 2 or 0),fx.cmdAC or 0
+    local bonus,dc=fx.atk+(fx.boundPenalty or 0),fx.cmdAC or 0
     local dice={}
     for _,die in ipairs(fx.attackDice) do dice[#dice+1]=die end
     local q=EffectManager

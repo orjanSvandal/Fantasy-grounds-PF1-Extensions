@@ -166,6 +166,135 @@ local function choose(kind,slot,full)
     assert(wait or advances==old+1)
     return a
 end
+-- Resolved hit continuations must not request a new action. Hold native
+-- context closure explicitly and replay both duplicate attack receipts.
+do
+    local parse,execute,roll,close=CombatManager2.parseAttackLine,PF1AutoDamage.executeNPCStep,
+        ActionAttack.getGrappleRoll,PF1AutoDamageData.onContextClosed
+    local old,stats,traits=n.attacks,n.babgrp,n.specialattacks
+    local count,checks,gate=0,{}
+    local function routine(tag)
+        n.attacks={{id="a1",value="dagger"},{id="a2",value="bite (1d6 plus "..tag..") and claw (1d4)"}}
+    end
+    n.babgrp="Base Atk +4; CMB +9 (+13 grapple); CMD 18"
+    n.specialattacks=""
+    t.babgrp="CMB +9; CMD 18 (22 vs. trip)"
+    CombatManager2.parseAttackLine=function(actor,text)
+        local a,d,c=parse(actor,text)
+        if text:find("^bite") then
+            a[1].label,a[2].label="bite","claw"
+            d[1].startpos,d[1].endpos=6,text:find(")")
+            d[2]={clauses=d[1].clauses,startpos=text:find("claw"),endpos=#text}
+        end
+        return a,d,c
+    end
+    PF1AutoDamage.npcVerdictVersion=function() return 1 end
+    PF1AutoDamage.executeNPCStep=function(_,_,step,full,cb)
+        count=count+1
+        assert(full and (count%2==1 or not step.grab and not step.trip))
+        cb(count,nil,{hit=true}); cb(count,nil,{hit=true})
+        return count
+    end
+    ActionAttack.getGrappleRoll=function(actor,args)
+        checks[#checks+1]=args
+        return roll(actor,args)
+    end
+    local function full()
+        MCMAbilities.clear()
+        start()
+        for i,a in ipairs(selected.plan.actions) do
+            if not a.special and a.attack and a.attack.full then MCMRun.choose(selected.id,i); break end
+        end
+        assert(#errors==0,errors[1])
+    end
+    routine("trip")
+    PF1AutoDamageData.onContextClosed=function(id,fn) gate=function() fn(id); fn(id) end; return function() end end
+    full()
+    assert(count==1 and #checks==1 and #t.effects==0)
+    gate()
+    assert(count==2 and #t.effects==1 and checks[1].modifier==9+2-4)
+    PF1AutoDamageData.onContextClosed=close
+    full()
+    assert(#checks==1 and count==4)
+    t.effects={}
+    miss=true
+    full()
+    assert(count==6 and #checks==2 and #n.effects==0 and #t.effects==0)
+    routine("improved grab")
+    full()
+    assert(count==8 and #checks==3 and #n.effects==0 and #t.effects==0)
+    miss=false
+    routine("grab")
+    full()
+    assert(count==10 and #checks==4 and checks[4].modifier==13 and n["mcm.holding"]=="x")
+    local function relationship(kind)
+        start()
+        for i,v in ipairs(selected.plan.actions) do
+            if v.kind==kind then MCMRun.choose(selected.id,i); assert(not MCMRun.running(),errors[1]); return end
+        end
+        error(kind.." missing")
+    end
+    start()
+    local _,hold=find("Maintain")
+    assert(hold.special.bonus==18)
+    choose("Damage")
+    relationship("Release")
+    assert(#n.effects==0 and #t.effects==0)
+    local function bind()
+        local a,b=MCMActor.target("x"),MCMActor.read("a")
+        MCMResolve.apply({action={}},a,b,{kind="Grapple"},{success=true},function() end)
+        MCMResolve.apply({action={}},a,MCMActor.read("a"),{kind="Pin"},{success=true},function() end)
+    end
+    bind()
+    miss=true
+    relationship("Escape")
+    assert(#n.effects==2)
+    miss=false
+    relationship("Escape")
+    assert(#n.effects==0 and #t.effects==0)
+    n.effects={{id="victim1",label="Grappled",source_name="x"}}
+    t.effects={{id="owner1",label="Grappled",source_name="x"}}
+    db.victim1,db.owner1=n.effects[1],t.effects[1]
+    relationship("Escape")
+    assert(#n.effects==0 and #t.effects==0)
+    local actor=MCMActor.read("a")
+    local target=MCMActor.target("x",actor)
+    actor.sizeCategory,target.sizeCategory=0,1
+    assert(not MCMSpecial.onHitGrab(actor,actor.attacks[2],1,target,{}))
+    target.sizeCategory,target.traits=0,"freedom of movement"
+    assert(not MCMSpecial.onHitGrab(actor,actor.attacks[2],1,target,{}))
+    local oldCT,oldT=ActorManager.getCTNode,TargetingManager
+    ActorManager.getCTNode=function(v) return v end
+    TargetingManager={getFullTargets=function() return {t} end}
+    MCMAbilities.clear()
+    assert(MCMManual.intercept(n,n.attacks[2],n.attacks[2].value,{1,2}))
+    assert(count==12 and not MCMManual.busy() and #n.effects==1,errors[1])
+    MCMResolve.release(MCMActor.read("a"))
+    ActorManager.getCTNode,TargetingManager=oldCT,oldT
+    MCMAbilities.clear()
+    MCMRun.start("a",true,f.get("Mindless"))
+    assert(count==14 and #n.effects==1 and not MCMRun.running(),errors[1] or count)
+    MCMResolve.release(MCMActor.read("a"))
+    local r=actor.attacks[2]
+    assert(MCMEconomy.usableBound(r,2))
+    r.steps[2].attack.twohanded=true
+    assert(not MCMEconomy.usableBound(r,2))
+    local x={cmb=11,recordedCMB=11,hasGrab=true,feats="",maneuverText=""}
+    assert(MCMCMB.base(x,nil,{kind="Grapple"},{})==15)
+    x.maneuverText="base atk +4; cmb +11 (+15 grapple); cmd 23 (27 vs. trip)"
+    x.feats="improved grapple, greater grapple, weapon finesse"
+    x.bab,x.dex=4,18
+    assert(MCMCMB.base(x,nil,{kind="Grapple"},{replace=true})==15)
+    assert(MCMCMB.base(x,nil,{kind="Maintain",maintain=true},{})==20)
+    assert(MCMCMB.defense(x,"trip",4)==27)
+    PF1AutoDamage.npcVerdictVersion=nil
+    CombatManager2.parseAttackLine,PF1AutoDamage.executeNPCStep,ActionAttack.getGrappleRoll=parse,execute,roll
+    n.attacks,n.babgrp,n.specialattacks,t.babgrp=old,stats,traits,"+5"
+    advances,miss=0,nil
+    MCMAbilities.clear()
+    MCMUtility.clearHistory()
+    print("Full-slot Trip/Grab, delayed barrier, manual Grab, specific totals, release and pinned escape passed")
+end
 do
     local parse,execute=CombatManager2.parseAttackLine,PF1AutoDamage.executeNPCStep
     local line="bite +8 melee (1d6+3 plus trip)"
@@ -432,7 +561,7 @@ do
     print("PC race, explicit type, animal and mindless Feint, full and standard replacements and one-strike scope passed")
 end
 start()
-assert(not find("Grapple") and not find("Blind",2,true))
+assert(find("Grapple") and not find("Blind",2,true))
 local _,first=find("Trip",1,true)
 local _,second=find("Trip",2,true)
 assert(first.special.bonus-second.special.bonus==5 and first.outcome.expected>0)

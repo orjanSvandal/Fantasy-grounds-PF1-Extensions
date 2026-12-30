@@ -295,16 +295,23 @@ local function provoke(e,phase,source,target,fn,risks)
 end
 
 local attack
-local function maneuver(e,n,index,m)
+local function maneuver(e,n,index,m,continueHit)
     local a=e.action
-    local _,t=MCMPlan.recheck(n,a,m.afterHit and m.slot or nil)
+    local t
+    if m.kind=="Escape" then t=MCMActor.target(a.target,n)
+    else
+        local ignored
+        ignored,t=MCMPlan.recheck(n,a,m.afterHit and m.slot or nil)
+    end
     assert(not MCMSpecial.redundant(m,t),"Condition already active")
     if m.provokes and not e.provoked and t.state.react and MCMDanger.available(t.id)
         and MCMDanger.threats({},n,n)[t.id] then
         e.provoked=true
         return provoke(e,"maneuver",n.id,a.target,function() attack(e,index) end)
     end
-    assert(MCMEconomy.cost(MCMEconomy.state(n,e.spent),m.cost) or
+    -- The resolved hit already paid for its rider, even on the last
+    -- committed Full Attack slot. Never reopen the ordinary action ledger.
+    assert(m.afterHit or m.kind=="Escape" and n.state.conditions.Pinned or MCMEconomy.cost(MCMEconomy.state(n,e.spent),m.cost) or
         m.cost=="replace" and e.spent.full,"Maneuver no longer available")
     if m.cost=="replace" then MCMEconomy.spend(e.spent,a.attack.full and "full" or "standard")
     else MCMEconomy.spend(e.spent,m.cost) end
@@ -336,6 +343,7 @@ local function maneuver(e,n,index,m)
                                 end
                             end
                             local function advance()
+                                if continueHit then return continueHit() end
                                 if m.alone then return finish(e) end
                                 attack(e,index)
                             end
@@ -364,7 +372,9 @@ attack=function(e,index)
     end
     assert(MCMActor.opponent(a.target,npc.map),"Target removed or ineligible")
     if a.movement=="charge" then
-        assert(e.charge and e.spent.charging and npc.state.charge and (not a.pounce or npc.abilities.pounce)
+        -- Grab can restrict movement after a completed Pounce approach.
+        local landed=a.pounce and e.spent.slot and npc.state.bound
+        assert(e.charge and e.spent.charging and (npc.state.charge or landed) and (not a.pounce or npc.abilities.pounce)
             and npc.state.chargeBudget>=a.cost,"Charge interrupted")
     end
     if a.attack.haste and not e.spent.haste then
@@ -372,6 +382,9 @@ attack=function(e,index)
     end
     if index==a.attack.haste and e.spent.haste then return finish(e) end
     local paid=a.special and a.special.cost=="replace" and a.special.slot
+    if e.spent.full and npc.state.bound and not MCMEconomy.usableBound(a.attack,index) then
+        return attack(e,index+1)
+    end
     if not MCMEconomy.remaining(npc,e.spent,a.attack,index,paid) then
         MCMTurn.log(e,"Remaining action restricted",index)
         if not e.spent.standard and not e.replanned and not e.specialDone and not a.path and not e.provoked and not e.rangedIndex and npc.state.standard then
@@ -417,14 +430,10 @@ attack=function(e,index)
             if target and target.hp and e.startHP and target.hp<e.startHP then e.succeeded=true end
             MCMTurn.log(e,"Auto Damage complete",id)
             boundary(e,function()
-                if pending and verdict.hit and step.trip and MCMActor.opponent(a.target,npc.map) then
-                    local now=fresh(e)
-                    local r,t,sc=MCMPlan.recheck(now,a,index)
-                    local trip=MCMSpecial.onHitTrip(now,r,index,t,sc[index],nil)
-                    if trip then
-                        trip.afterHit=true
-                        return maneuver(e,now,index+1,trip)
-                    end
+                if pending and verdict.hit and (step.trip or step.grab) and MCMActor.opponent(a.target,npc.map) then
+                    return MCMSpecial.followHits(a,index,function() return fresh(e) end,
+                        function(now,target,m,resume) maneuver(e,now,index+1,m,resume) end,
+                        function() attack(e,index+1) end)
                 end
                 attack(e,index+1)
             end)
@@ -593,6 +602,12 @@ local function execute(e,a)
         if a.kind~="stand" then
             assert(MCMActor.opponent(a.target,npc.map),"Invalid target")
             e.startHP=e.plan.byID[a.target].hp
+        end
+        if a.kind=="Escape" then return maneuver(e,npc,1,a.special) end
+        if a.kind=="Release" then
+            assert(MCMResolve.held(npc,MCMActor.target(a.target,npc)),"Grapple ended")
+            MCMResolve.release(npc)
+            return finish(e)
         end
         MCMResolve.start(npc,a)
         local function proceed()

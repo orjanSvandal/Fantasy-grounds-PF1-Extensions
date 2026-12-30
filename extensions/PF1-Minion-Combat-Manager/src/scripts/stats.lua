@@ -210,7 +210,7 @@ function evaluate(ctx,n,ref,t,scenarios,without,feat)
     local cap=t.hp and t.hp+1 or math.huge
     local out={components={},distribution={[0]=1},expected=0,partial=ref.uncertainHaste or t.partial or not t.hp or (n.effects or "")~=""}
     local states
-    if n.track and (ref.trip or n.abilities.rend or n.abilities.tw or ref.full and n.abilities.gap) then states={{state=MCMAbilities.initial(n,t.id),dist={[0]=1}}} end
+    if n.track and (ref.grab or ref.trip or n.abilities.rend or n.abilities.tw or ref.full and n.abilities.gap) then states={{state=MCMAbilities.initial(n,t.id),dist={[0]=1}}} end
     for i=1,#ref.steps do
         local s=scenarios[i] or scenarios
         local c,bonus,ambiguous
@@ -237,40 +237,52 @@ function evaluate(ctx,n,ref,t,scenarios,without,feat)
                     nextStates[k]=row
                 end
                 c={damage={},mean=0,hit=0,critical=0,adjust=0,sneak=not not bonus}
+                local trip=not s.prone and ref.trip and MCMSpecial.onHitTrip(n,ref,i,t,s,feat,ctx)
+                local grab=ref.grab and MCMSpecial.onHitGrab(n,ref,i,t,s,feat,ctx)
                 for _,row in pairs(states) do
-                    local h,rider,gap=MCMAbilities.transition(n,ref,i,row.state,true)
-                    local pos=s
-                    if h.prone and not s.prone then
-                        pos={}
-                        for k,v in pairs(s) do pos[k]=v end
-                        pos.penalty=(s.penalty or 0)+(ref.profiles[i].type=="melee" and 4 or -4)
+                    if row.state.grip and not MCMEconomy.usableBound(ref,i) then
+                        merge(row.state,row.dist)
+                    else
+                        local h,rider,gap=MCMAbilities.transition(n,ref,i,row.state,true)
+                        local pos=s
+                        if h.prone and not s.prone then
+                            pos={}
+                            for k,v in pairs(s) do pos[k]=v end
+                            pos.penalty=(s.penalty or 0)+(ref.profiles[i].type=="melee" and 4 or -4)
+                        end
+                        if h.grip then
+                            if pos==s then pos={}; for k,v in pairs(s) do pos[k]=v end end
+                            pos.penalty=(pos.penalty or 0)-2
+                        end
+                        local part=component(ctx,n,ref,t,i,pos,bonus,fx,result,tier,rider,gap)
+                        if not part then out.unknown=true; out.partial=true; return out end
+                        local weight=0
+                        for _,q in pairs(row.dist) do weight=weight+q end
+                        c.hit,c.critical=c.hit+weight*part.hit,c.critical+weight*part.critical
+                        c.adjust=c.adjust+weight*part.adjust
+                        c.mean=c.mean+weight*part.mean
+                        add(c.damage,part.damage,weight)
+                        local hit={}
+                        add(hit,part.damage,1)
+                        hit[0]=math.max(0,hit[0]-(1-part.hit))
+                        local landed=combine(row.dist,hit,cap)
+                        local function fork(state,dist,key,m,emit)
+                            if not m or state[key] or i==#ref.steps then return emit(state,dist) end
+                            local success,failure,changed={},{},{}
+                            add(success,dist,m.chance)
+                            add(failure,dist,1-m.chance)
+                            for k,v in pairs(state) do changed[k]=v end
+                            changed[key]=true
+                            emit(changed,success)
+                            emit(state,failure)
+                        end
+                        fork(h,landed,"prone",trip,function(state,dist)
+                            fork(state,dist,"grip",grab,merge)
+                        end)
+                        local miss={}
+                        add(miss,row.dist,1-part.hit)
+                        merge(MCMAbilities.transition(n,ref,i,row.state,false),miss)
                     end
-                    local part=component(ctx,n,ref,t,i,pos,bonus,fx,result,tier,rider,gap)
-                    if not part then out.unknown=true; out.partial=true; return out end
-                    local weight=0
-                    for _,q in pairs(row.dist) do weight=weight+q end
-                    c.hit,c.critical=c.hit+weight*part.hit,c.critical+weight*part.critical
-                    c.adjust=c.adjust+weight*part.adjust
-                    c.mean=c.mean+weight*part.mean
-                    add(c.damage,part.damage,weight)
-                    local hit={}
-                    add(hit,part.damage,1)
-                    hit[0]=math.max(0,hit[0]-(1-part.hit))
-                    local landed=combine(row.dist,hit,cap)
-                    local trip=not s.prone and not h.prone and ref.trip and MCMSpecial.onHitTrip(n,ref,i,t,s,feat,ctx)
-                    if trip and i<#ref.steps then
-                        local success,failure={},{}
-                        add(success,landed,trip.chance)
-                        add(failure,landed,1-trip.chance)
-                        merge(h,failure)
-                        local down={}
-                        for k,v in pairs(h) do down[k]=v end
-                        down.prone=true
-                        merge(down,success)
-                    else merge(h,landed) end
-                    local miss={}
-                    add(miss,row.dist,1-part.hit)
-                    merge(MCMAbilities.transition(n,ref,i,row.state,false),miss)
                 end
                 states=nextStates
                 c.perHit=c.hit>0 and c.mean/c.hit or 0

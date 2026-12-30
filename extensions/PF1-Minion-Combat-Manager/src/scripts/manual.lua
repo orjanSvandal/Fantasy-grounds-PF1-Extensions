@@ -55,6 +55,7 @@ local function dispatch(job,index)
     assert(not n.missingVerdict,"NPC verdict API unavailable")
     local r=MCMPlan.routine(n,a)
     if index==a.attack.haste and r.haste~=index then return discard() end
+    if index>1 and n.state.bound and not MCMEconomy.usableBound(r,index) then return dispatch(job,index+1) end
     assert(MCMEconomy.weapon(n.state,r,false,index),"Attack restricted")
     local _,t,scenarios=MCMPlan.recheck(n,a,index)
     local fx=MCMEffects.snapshot({},n,t,r.profiles[index])
@@ -67,22 +68,18 @@ local function dispatch(job,index)
         protect(job,function()
             assert(not problem,problem)
             assert(MCMAbilities.record(p,id,verdict),"Unknown attack outcome")
-            if p and verdict.hit and r.steps[index].trip and MCMActor.opponent(a.target,n.map) then
-                local now=MCMActor.read(a.actor)
-                local live,target,sc=MCMPlan.recheck(now,a,index)
-                local trip=MCMSpecial.onHitTrip(now,live,index,target,sc[index],nil)
-                if trip then
-                    job.manual,job.npc,job.id,trip.afterHit=true,now,id,true
-                    return MCMResolve.dispatch(job,now,target,trip,function(result)
-                        protect(job,function()
-                            job.cancelCheck=nil
-                            assert(result.status=="resolved","Trip unresolved")
-                            MCMResolve.apply(job,now,MCMActor.target(a.target,now),trip,result,function()
-                                dispatch(job,index+1)
+            if p and verdict.hit and (r.steps[index].trip or r.steps[index].grab) and MCMActor.opponent(a.target,n.map) then
+                return MCMSpecial.followHits(a,index,function() return MCMActor.read(a.actor) end,
+                    function(now,target,m,resume)
+                        job.manual,job.npc,job.id=true,now,id
+                        MCMResolve.dispatch(job,now,target,m,function(result)
+                            protect(job,function()
+                                job.cancelCheck=nil
+                                assert(result.status=="resolved",m.kind.." unresolved")
+                                MCMResolve.apply(job,MCMActor.read(a.actor),MCMActor.target(a.target,now),m,result,resume)
                             end)
                         end)
-                    end)
-                end
+                    end,function() dispatch(job,index+1) end)
             end
             dispatch(job,index+1)
         end)
@@ -149,7 +146,7 @@ local function offer(node,row,line,combo,kind,explicit)
         return false
     end
     local choices=MCMAbilities.choices(n,r,MCMFeats.alternatives(n,r))
-    local relevant=r.trip or n.abilities.rend or n.abilities.tw or (r.full and n.abilities.gap)
+    local relevant=r.grab or r.trip or n.abilities.rend or n.abilities.tw or (r.full and n.abilities.gap)
     if #choices==1 and not (n.track and relevant) and not r.haste and not r.manyshot and not n.sneak then return false end
     local t=MCMActor.target(id,n)
     local scenarios=MCMPlan.details(n,r,t,n,MCMPlan.partners(n))

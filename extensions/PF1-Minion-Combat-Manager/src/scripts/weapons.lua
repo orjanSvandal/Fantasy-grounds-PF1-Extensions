@@ -145,8 +145,27 @@ function sequence(n,ref)
     end
 end
 
--- Geometry accepts one search profile per objective. Intersect the bands
--- here, then check every distinct native component at the returned footprint.
+local sizes={fine=-4,diminutive=-3,tiny=-2,small=-1,medium=0,large=1,huge=2,gargantuan=3,colossal=4}
+local function riders(n,ref,i,p,text)
+    local step=ref.steps[i]
+    local name=p.name:gsub("s$","")
+    local function grants(kind)
+        if text:find("%f[%a]"..kind.."%f[%A]") then return true end
+        for clause in (n.grabText or ""):gmatch("[^;]+") do
+            if clause:match("%f[%a]"..kind.."%s*%([^)]-%f[%a]"..name.."s?%f[%A]") then return true end
+        end
+    end
+    if grants("trip") then step.trip,ref.trip=true,true end
+    if grants("grab") then
+        step.grab,ref.grab=true,true
+        local rules=text.." "..(n.grabText or "")
+        local limit=rules:match("%f[%a]grab%s*%([^)]-(%a+)%s+or smaller")
+        step.grabLimit=sizes[limit]
+        step.grabLarger=rules:find("grab%s*%([^)]-one size larger")~=nil
+    end
+end
+
+-- Intersect the component bands for the single Geo objective.
 function routine(npc,choice,line,key)
     local ref={key=key,line=line,label=choice.label,steps={},profiles={},melee=true}
     local lo,hi=0,math.huge
@@ -158,9 +177,9 @@ function routine(npc,choice,line,key)
         ref.steps[i]=copy(step)
         ref.steps[i].original=i
         local d=step.damage
-        if d and d.startpos and d.endpos and p.category=="natural" then
-            local text=line:sub(d.startpos,d.endpos):lower()
-            if text:find("%f[%a]plus%s+trip%f[%A]") then ref.steps[i].trip=true; ref.trip=true end
+        if p.category=="natural" then
+            local text=d and d.startpos and d.endpos and line:sub(d.startpos,d.endpos) or ""
+            riders(npc,ref,i,p,text:lower())
         end
         ref.profiles[i]=p
         if p.type=="ranged" then

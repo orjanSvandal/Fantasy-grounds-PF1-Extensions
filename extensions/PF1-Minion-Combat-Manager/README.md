@@ -1,6 +1,6 @@
 # PF1 Minion Combat Manager
 
-Current version: 0.8.0
+Current version: 0.8.1
 
 Host automation for hostile PFRPG NPCs. This is a test build. Back up the campaign and run the [live checks](TESTING.md) before using it in play.
 
@@ -54,7 +54,7 @@ Legacy snapshots and custom templates are converted in memory. Check the route p
 
 ## Combat actions
 
-The planner considers replacing a melee attack with Trip, using Dirty Trick to inflict Blinded, initiating Grapple against identified spellcasters, maintaining its own grapples, dealing grapple damage, pinning and using Bluff to Feint. These appear only with relevant statistics and supported native routines. Inspect the action cost and slot before selecting a recommendation. See the [provider notes](DEPENDENCIES.md) for reactions and the [acceptance checks](TESTING.md) before unattended play.
+The planner considers replacing a melee attack with Trip, using Dirty Trick to inflict Blinded, initiating Grapple against eligible opponents, maintaining its own grapples, dealing grapple damage, pinning and using Bluff to Feint. These appear only with relevant statistics and supported native routines. Inspect the action cost and slot before selecting a recommendation. See the [provider notes](DEPENDENCIES.md) for reactions and the [acceptance checks](TESTING.md) before unattended play.
 
 Use the campaign options under **Minion Combat Manager - Homebrew**. Existing saved values take precedence over defaults.
 
@@ -100,7 +100,7 @@ Cover reduces hit probability. For each category enabled for this attacker, Geo 
 * Land movement assumes ordinary terrain when Geometry has no terrain data. Acrobatics excludes known difficult or unavailable terrain, observed movement restrictions and enemy-occupied spaces. Explicitly check armor, load, special terrain and conditions that the stat block omits. A missing skill, provider or verifiable AoO registration excludes that conditional option. Missing CMD gives a conservative 0% estimate. The provider still decides a selected check.
 * Bounded Geometry searches can be inconclusive. Stale routes, failed checks at the API level, interrupted actions, removed targets or NPC death return control to the GM. No partial attack retry. Missing door updates require a manual Geometry refresh.
 * Technical watchdogs need an asynchronous `Timer.start`. Movement allows 60 ticks without progress, other technical waits 120. Pauses and recognized prompts suspend accounting. Without timers, use `/mcm stop` for missing callbacks. Elapsed time never acknowledges an action.
-* Maneuvers require a native melee routine. CMB checks require usable CMB/CMD. Feint uses Bluff and its own DC. The −4 penalty requires a known nonhumanoid type. INT 1–2 uses −8 instead. Confirmed mindless targets cannot be feinted. The planner considers one intervention per routine. It can substitute Trip, Quick Dirty Trick at the first full-attack slot, Two-Weapon Feint or a permitted house-rule replacement. Improved Feint and Greater Grapple can use a move, Rapid Grappler can chain a swift damage attempt, and dropping an owned grapple is free. Direct attacks can use other native offensive feats. Arbitrary third-party action grants and simultaneous combinations of multiple optional feats are outside the supported data.
+* Voluntary offensive maneuvers require a native melee routine. CMB checks require usable CMB/CMD. Feint uses Bluff and its own DC. The −4 penalty requires a known nonhumanoid type. INT 1–2 uses −8 instead. Confirmed mindless targets cannot be feinted. The planner considers one intervention per routine. It can substitute Trip, Quick Dirty Trick at the first full-attack slot, Two-Weapon Feint or a permitted house-rule replacement. Improved Feint and Greater Grapple can use a move, Rapid Grappler can chain a swift damage attempt, and dropping an owned grapple is free. Direct attacks can use other native offensive feats. Arbitrary third-party action grants and simultaneous combinations of multiple optional feats are outside the supported data.
 * Grapples are tracked for pairs initiated here. Damage uses a recognized light, dagger, natural or unarmed attack. Check hand availability, size categories sharing a footprint, additional legs, airborne or unusual bodies, spell levels, special senses and printed maneuver-specific bonuses. Remove a Dirty Trick condition manually if the target spends an action removing it. The planner estimates this choice. Ordinary external inputs cannot establish all these facts.
 * Configure the matching TRM opportunity presets for movement, ranged attacks and standing up. Provoking maneuvers and Greater Trip still need explicit registrations. Review [missing contracts](DEPENDENCIES.md#missing-public-contracts) before using these mechanics. Verify any interrupted native action before continuing manually.
 
@@ -141,3 +141,11 @@ Combat Rewind 1.6.1 is optional. Opening a host offer requests a pause. Finish p
 After successful restoration, check the restored active NPC, initiative and its actual unused actions. **Only for a completely unspent turn**, after all dice and prompts have settled, open the active NPC’s **M** control and press **Re-evaluate Turn (unspent only)** or type `/mcm fresh` to start the saved mode with a new evaluation. Otherwise continue manually. Restoring does not prove a full action budget. The command is single-use for that checkpoint and actor, and expires on a turn change.
 
 Minion checks active maneuver conditions relative to the attacker and waits for native delayed effect batches. An unconfirmed immediate effect write still interrupts the action. Verify the tracker before manually continuing.
+
+### Natural Trip, Grab and grapple ownership
+
+A supported hit with a printed natural attack such as bite (1d6 plus trip) or claw (1d4 plus improved grab) triggers a native check after damage. The special attack can also name the component, for example Grab (bite). An unqualified Grab entry alone never assigns a limb. Keep duplicate on-hit triggers disabled. These checks cost no slot, require no prompt, cannot provoke and do not reverse Trip on failure. A miss, invalid target for the ability or failed check leaves later legal attacks available. Grab normally requires a target no larger than the attacker. Explicit size caps such as Grab (Large or smaller) and one-size-larger exceptions require reliable size data. Unusual wording needs GM review.
+
+The controller can maintain, damage, pin or release. Selecting an ordinary attack instead releases a Minion-owned hold first. Standalone Release ends the selected sequence. The victim can escape by CMB even when pinned. Manual pairs require separate active Grappled effects with the controller as source on both actors and the same source on any Pin. Unlinked or ambiguous conditions need manual adjudication.
+
+Maintenance uses the existing single melee routine and eligible damage profile. Rapid Grappler chains the supported damage check after successful move-action maintenance. No Escape Artist choice, multiple simultaneous holds, −20 hold, Constrict, grapple relocation or new movement plan after release. Verify nonstandard statblocks and externally managed grapples manually.

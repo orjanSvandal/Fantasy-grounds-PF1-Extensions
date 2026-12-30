@@ -91,6 +91,8 @@ end
 function describe(a)
     if a.kind=="end" then return "End turn" end
     if a.kind=="stand" then return "Stand up" end
+    if a.kind=="Release" then return "Release "..name(a.target).." and end turn" end
+    if a.kind=="Escape" then return "Escape grapple vs "..name(a.target) end
     local text=a.stand and "Stand up and " or ""
     if a.movement=="step" then text=text..(a.attack.full and "5 ft step and full attack " or "5 ft step and attack ")
     elseif a.movement=="charge" then text=(a.pounce and "Pounce " or "Charge ")..a.cost.." ft (+2 attack, -2 AC) "
@@ -116,6 +118,7 @@ function describe(a)
     if a.attack and a.attack.haste then
         text=text..(a.attack.uncertainHaste and " | Haste (check printed repeats)" or " | Haste")
     end
+    if a.release then text="Release grapple and "..text end
     if a.feat and a.feat.key~="" then text=text.." | "..a.feat.key end
     if a.unknownRisk then text=text.." | Incomplete threats" end
     if not a.checks and a.movementRisk and next(a.movementRisk) then text=text.." | Unsafe - movement AoO" end

@@ -1,5 +1,11 @@
 # Minion Combat Manager changelog
 
+## 0.8.1
+
+- Resolve printed Trip and Grab (including Improved Grab) after a qualifying hit even when a Full Attack has already committed the action budget. Separate manual and automated native result markers.
+- Respect maneuver-specific CMB and CMD totals in forecasts and rolls. Account for Grab once, restrict later attacks while grappled and retain the original reaction and damage barriers.
+- Consider noncasters for Grapple, track both sides by effect identity and offer release or CMB escape, including from a pin.
+
 ## 0.8.0
 
 - Separate ordinary and double approaches from attack generation, retain legal routes alongside Charge and recover unvisited targets after a bounded search stops. Show Charge and Pounce paths through Geo's normal preview.

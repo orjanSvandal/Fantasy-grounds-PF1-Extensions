@@ -1,4 +1,4 @@
-# Tactical scoring in 0.8.0
+# Tactical scoring in 0.8.1
 
 ## Decision order
 
@@ -79,7 +79,7 @@ Perform the maneuver first, charging the selected slot's iterative modifier. Ski
 
 ## PF1 maneuver inputs
 
-With MCM_REPLACE on (default), use recorded CT or printed CMB. Without a recorded total, omit the CMB candidate. With Weapon Finesse use the better of that total and BAB + DEX modifier + special size, independent of weapon. Compare with live ability deltas. Apply a printed maneuver-specific difference or applicable feats once, then the slot penalty. Do not add the ordinary weapon bonus. For example BAB 6, DEX +5, Large and recorded 9 yield 12. Improved and Greater Trip raise it to 16, or 11 for the second iterative. Native grapple processing applies temporary effects once. Feint may instead spend one melee slot. It always uses Bluff without attack or iterative adjustments and normally enables only the next melee strike. Improved Feint retains its move alternative.
+With MCM_REPLACE on (default), use recorded CT or printed CMB. Without a recorded total, omit the CMB candidate. With Weapon Finesse use the better of that total and BAB + DEX modifier + special size, independent of weapon. Compare with live ability deltas. A printed maneuver total overrides that comparison and static bonuses. Otherwise apply applicable feats once, then the slot penalty. For example CMB +11 (+15 grapple) yields +15, including Grab. Without a grapple total Grab adds 4 for initiation and maintenance. CMD 23 (27 vs. trip) raises the effective Trip difficulty by 4. Both modes still use live native effects. Do not add the ordinary weapon bonus. For example BAB 6, DEX +5, Large and recorded 9 yield 12. Improved and Greater Trip raise it to 16, or 11 for the second iterative. Native grapple processing applies temporary effects once. Feint may instead spend one melee slot. It always uses Bluff without attack or iterative adjustments and normally enables only the next melee strike. Improved Feint retains its move alternative.
 
 With MCM_REPLACE off, use generic native CT CMB or printed CMB. When absent, derive BAB + ability modifier + special size (Fine through Colossal = −8, −4, −2, −1, 0, 1, 2, 4, 8). Tiny and smaller use Dexterity. Agile Maneuvers can substitute higher Dexterity. Do not add BAB or size again to a native total. An explicit parenthesized maneuver total replaces the generic total and maneuver feat adjustments. Otherwise Improved and Greater each add 2. Maintaining an owned grapple adds 5.
 

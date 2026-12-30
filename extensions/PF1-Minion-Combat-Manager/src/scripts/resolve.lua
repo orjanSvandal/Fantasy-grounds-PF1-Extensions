@@ -20,15 +20,52 @@ local function set(id,key,value)
     DB.setValue(DB.findNode(id),"mcm."..key,"string",value or "")
 end
 
+-- Require live effect identities, not just a pair of Grappled flags.
+local function record(actor,label,source,path)
+    local found
+    for _,node in ipairs(DB.getChildList(DB.findNode(actor.id),"effects")) do
+        local owner=DB.getValue(node,"source_name","")
+        if (not path or DB.getPath(node)==path) and DB.getValue(node,"label","")==label
+            and DB.getValue(node,"isactive",1)==1
+            and (owner==source or path and owner=="") then
+            if found then return nil end
+            found=DB.getPath(node)
+        end
+    end
+    return found
+end
+
 function held(n,t)
-    return field(n.id,"holding")==t.id and n.state.bound and t.state.bound and
-        DB.findNode(field(n.id,"grip")) and DB.findNode(field(n.id,"held"))
+    return n.state.bound and t.state.bound and field(n.id,"holding")==t.id
+        and record(n,"Grappled",n.id,field(n.id,"grip"))
+        and record(t,"Grappled",n.id,field(n.id,"held"))
+end
+
+function controller(t,n)
+    if held(t,n) then
+        return {owned=true,grip=field(t.id,"grip"),victim=field(t.id,"held"),pin=field(t.id,"pin")}
+    end
+    -- A manually linked pair can identify an opposing controller. Never
+    -- guess from proximity, a lone label, or ambiguous sources.
+    if not (t.state.bound and n.state.bound) or field(t.id,"holding")~="" then return end
+    local grip=record(t,"Grappled",t.id)
+    local victim=record(n,"Grappled",t.id)
+    local pin=record(n,"Pinned",t.id)
+    if grip and victim and (not n.state.conditions.Pinned or pin) then
+        return {grip=grip,victim=victim,pin=pin}
+    end
+end
+
+local function samePair(pair,prior)
+    return pair and prior and pair.owned==prior.owned and pair.grip==prior.grip
+        and pair.victim==prior.victim and pair.pin==prior.pin
 end
 
 local function remove(actor,path,source,label)
     local node=path~="" and DB.findNode(path)
     if not node or DB.getValue(node,"label","")~=label then return end
-    if DB.getValue(node,"source_name",source)~=source then return end
+    local owner=DB.getValue(node,"source_name","")
+    if owner~="" and owner~=source then return end
     for _,record in ipairs(DB.getChildList(DB.findNode(actor.id),"effects")) do
         if DB.getPath(record)==path then return EffectManager.removeEffectByNode(actor.native,node) end
     end
@@ -69,7 +106,7 @@ local function native(e,n,t,roll,callback)
     local d=PF1AutoDamageData
     local source,target=d.actorId(n.native),d.actorId(t.native)
     e.nativeSequence=(e.nativeSequence or 0)+1
-    local marker="[MCM "..e.id.."."..e.nativeSequence.."."..roll.sType.."]"
+    local marker="[MCM "..(e.manual and "manual-" or "")..e.id.."."..e.nativeSequence.."."..roll.sType.."]"
     roll.sDesc=roll.sDesc.." "..marker
     local listening=true
     local receive
@@ -124,8 +161,14 @@ function dispatch(e,n,t,m,callback)
     end
     assert(available() and t.cmd and n.cmb==e.npc.cmb,"Maneuver data changed")
     if m.maintain then assert(held(n,t),"Grapple ended") end
-    if m.kind=="Grapple" then assert(t.caster and not t.state.bound and not n.state.bound,"Invalid grapple") end
-    local ref,_,s=MCMPlan.recheck(n,e.action,m.afterHit and m.slot or nil)
+    if m.kind=="Grapple" then assert(not t.state.bound and not n.state.bound,"Invalid grapple") end
+    local ref,s
+    if m.kind=="Escape" then
+        assert(samePair(controller(t,n),m.pair),"Grapple ended")
+    else
+        local ignored
+        ref,ignored,s=MCMPlan.recheck(n,e.action,m.afterHit and m.slot or nil)
+    end
     local base,stat=MCMCMB.base(n,ref,m,MCMEconomy.options())
     MCMTurn.log(e,"Native CMB",m.kind.." base="..base.." stat="..stat.." planned="..m.bonus)
     local fx=MCMEffects.snapshot({},n,t,{type="melee"})
@@ -133,9 +176,11 @@ function dispatch(e,n,t,m,callback)
     -- "attack" only. Native CMB uses "grapple".
     MCMFeats.activate(n,e.action)
     local delta,offense=MCMFeats.maneuver(n,t,fx,e.action.feat,e.action.activated)
-    local mod=base+delta+(s[m.slot].flank and not fx.noFlank and 2 or 0)-math.max(0,s[m.slot].cover-fx.cover)
+    local mod=base+delta
+    if s then mod=mod+(s[m.slot].flank and not fx.noFlank and 2 or 0)-math.max(0,s[m.slot].cover-fx.cover) end
     -- The ruleset reads the generic CT/sheet CMD, not printed exceptions.
-    mod=mod+(t.nativeCMD or t.cmd)-m.baseDC
+    local name=m.kind=="Trip" and "trip" or m.kind=="Blind" and "dirty trick" or "grapple"
+    mod=mod+(t.nativeCMD or t.cmd)-MCMCMB.defense(t,name,m.legs or 0)
     local roll=ActionAttack.getGrappleRoll(n.native,{modifier=mod,stat=stat,range="M",label=m.kind})
     if PF1AutoDamage and PF1AutoDamage.annotateNPC then PF1AutoDamage.annotateNPC(roll,offense) end
     native(e,n,t,roll,callback)
@@ -150,7 +195,15 @@ function apply(e,n,t,m,result,callback)
     end
     if not result.success then
         if m.backfire and margin and margin<=-10 and not n.state.prone then add(n,"Prone",n) end
-        if m.maintain then release(n) end
+        if m.maintain and m.cost~="swift" then release(n) end
+    elseif m.kind=="Escape" then
+        local pair=controller(t,n)
+        if samePair(pair,m.pair) and pair.owned then release(t)
+        elseif samePair(pair,m.pair) then
+            if pair.pin then remove(n,pair.pin,t.id,"Pinned") end
+            remove(n,pair.victim,t.id,"Grappled")
+            remove(t,pair.grip,t.id,"Grappled")
+        end
     elseif m.kind=="Trip" then
         add(t,"Prone",n)
     elseif m.kind=="Blind" then

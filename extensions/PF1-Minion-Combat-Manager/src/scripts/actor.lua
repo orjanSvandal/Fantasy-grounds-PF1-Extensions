@@ -221,6 +221,7 @@ function target(id,actor)
         or not t.intelligence and (intText=="-" or intText=="—" or intText=="–")
     t.concentration=tonumber(spells:match("concentration%s*([+-]%d+)"))
     t.cmb=number(n,"grapple") or number(sheet,"attackbonus.grapple.total")
+    if not t.cmb or t.cmb==0 then t.cmb=tonumber(t.maneuverText:match("cmb%s*([+%-]?%d+)")) or t.cmb end
     t.init=number(n,"initresult")
     t.body=PF1MapGeometry.getActor(id)
     if ActorCommonManager and ActorCommonManager.getSize then
@@ -354,7 +355,7 @@ function read(id)
     local block=field(node,"babgrp"):upper()
     local printed=tonumber(block:match("CMB%s*([+%-]?%d+)"))
     npc.maneuverText=block:lower()
-    npc.bab=number(node,"bab") or tonumber(block:match("^%s*([+-]?%d+)") or block:match("BAB%s*([+-]?%d+)"))
+    npc.bab=number(node,"bab") or tonumber(block:match("^%s*([+-]?%d+)") or block:match("BAB%s*([+-]?%d+)") or block:match("BASE%s+ATK%s*([+-]?%d+)"))
     npc.cmb=number(node,"grapple") or number(node,"cmb")
     if not npc.cmb or npc.cmb==0 then npc.cmb=printed or npc.cmb end
     npc.strength,npc.dexterity=tonumber(field(node,"strength")),tonumber(field(node,"dexterity"))
@@ -365,6 +366,7 @@ function read(id)
         npc.sizeCategory,npc.baseSize=ActorCommonManager.getSize(npc.native,{bIgnoreExpire=true})
         npc.baseSize=npc.baseSize or npc.sizeCategory
     end
+    npc.grabText=(field(node,"specialattacks").." "..field(node,"specialqualities")):lower()
     npc.init=number(node,"initresult")
     npc.temporary=number(node,"hptemp") or 0
     npc.restricted=restriction(npc.native,fx,speed,traits)
@@ -381,8 +383,9 @@ function read(id)
     entries(npc,node)
     MCMAbilities.bind(npc)
     for _,r in ipairs(npc.attacks) do
-        if r.trip and MCMAbilities.supportsResults() then npc.track=true end
-        if (r.trip or npc.abilities.rend or npc.abilities.tw or npc.abilities.gap) and not npc.track then
+        if r.grab then npc.hasGrab=true end
+        if (r.grab or r.trip) and MCMAbilities.supportsResults() then npc.track=true end
+        if (r.trip or r.grab or npc.abilities.rend or npc.abilities.tw or npc.abilities.gap) and not npc.track then
             npc.missingVerdict=true
         end
     end

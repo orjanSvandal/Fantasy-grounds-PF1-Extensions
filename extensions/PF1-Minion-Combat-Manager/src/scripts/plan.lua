@@ -246,6 +246,7 @@ end
 
 local function admit(plan,a)
     if not MCMEconomy.legal(plan.npc.state,a) then return end
+    if plan.holding and a.attack and not (a.special and a.special.maintain) then a.release=true end
     MCMDanger.estimate(plan,a)
     local id=a.target
     if a.routeCost and a.kind~="away" then
@@ -277,6 +278,16 @@ local function price(plan,a)
         if not ref.onlySlot then
             local item=clone(a)
             item.order,item.feat,item.outcome,item.bab=i,v.feat,v.outcome,n.bab
+            if plan.holding then
+                -- Choosing an ordinary routine releases the hold first.
+                local released={}
+                for j,sc in ipairs(a.scenarios) do
+                    local fx=MCMEffects.snapshot(plan.cache,n,t,ref.profiles[j])
+                    released[j]=clone(sc)
+                    released[j].penalty=(sc.penalty or 0)+(fx.boundPenalty or 0)
+                end
+                item.outcome=MCMStats.compare(plan.cache,n,ref,t,released,v.feat)
+            end
             if v.outcome.unknown and a.movement=="step" then item.rank=6 end
             admit(plan,item)
         end
@@ -432,6 +443,15 @@ function generate(n,e,template)
     end
     plan.base=MCMStats.reference(n)
     MCMObjectives.build(plan)
+    if n.state.bound then
+        for _,t in ipairs(plan.targets) do
+            local action=MCMSpecial.grappleOptions(plan,t)
+            if action then
+                if action.kind=="Release" then plan.holding=t.id end
+                admit(plan,action)
+            end
+        end
+    end
     if n.state.stand and EffectManager and EffectManager.removeCondition then
         admit(plan,{actor=n.id,stand=true,kind="stand",movement="stationary",
             rank=9,cost=0,defense=0})

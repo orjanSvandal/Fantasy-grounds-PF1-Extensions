@@ -65,7 +65,7 @@ local function read(cache,n,t,range)
     if condition(src,"Dazzled",a) then v.atk=v.atk-1 end
     if condition(src,"Slowed",a) then v.atk=v.atk-1 end
     if condition(src,"Entangled",a) then v.atk=v.atk-2 end
-    if condition(src,"Pinned",a) or condition(src,"Grappled",a) then v.atk=v.atk-2 end
+    if condition(src,"Pinned",a) or condition(src,"Grappled",a) then v.atk=v.atk-2; v.boundPenalty=2 end
     if condition(src,"Shaken",a) or condition(src,"Frightened",a) or condition(src,"Panicked",a) then v.atk=v.atk-2 end
     if condition(src,"Sickened",a) then
         v.atk=v.atk-2

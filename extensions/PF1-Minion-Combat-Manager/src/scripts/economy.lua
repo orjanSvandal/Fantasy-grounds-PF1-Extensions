@@ -23,7 +23,7 @@ end
 function state(a,spent)
     spent=spent or {}
     local c={}
-    for _,name in ipairs({"Prone","Staggered","Slowed","Stunned","Dazed","Paralyzed","Unconscious",
+    for _,name in ipairs({"Flying","Prone","Staggered","Slowed","Stunned","Dazed","Paralyzed","Unconscious",
         "Dead","Exhausted","Fatigued","Pinned","Grappled","Blinded","Helpless","Cowering","Entangled","Disabled","Nauseated","Squeezing","Flat-footed"}) do
         c[name]=condition(a,name)
     end
@@ -59,7 +59,7 @@ function weapon(st,ref,stand,first,paid)
         local p=ref.profiles[i]
         if i~=paid then
             if st.prone and not stand and p.type=="ranged" and not p.name:find("crossbow") then return false end
-            if i~=ref.onlySlot and st.bound and not usableBound(ref,i) then return false end
+            if i~=ref.onlySlot and st.bound and not usableBound(ref,i) and (not first or first==i) then return false end
         end
     end
     return not ref.full or st.full and not stand

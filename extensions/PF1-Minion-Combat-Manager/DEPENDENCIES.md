@@ -1,4 +1,4 @@
-# Host integration contracts for 0.8.0
+# Host integration contracts for 0.8.1
 
 Auto Damage 1.8.7 adds optional roll annotations. At dispatch Minion passes the active evaluated item under `step.offense.powerAttack` or `step.offense.deadlyAim`. Its signed attack and damage totals include native effects. Only the existing deltas enter numerical execution. For CMB the host calls `PF1AutoDamage.annotateNPC(roll, mechanics)` when available. Older providers ignore these fields and keep the previous chat output.
 
@@ -99,7 +99,7 @@ A target-specific CMB verdict or grapple damage receipt can precede other linked
 
 These guarantees cover the inspected CoreRPG/PFRPG paths. Third-party modifiers read before targeting, direct stack reads outside the native handler, replacement handlers, remote rolls and unassociated child rolls require independent verification. A missing required API, changed entry point at preflight or missing owned roll context stops automation. A runtime preventing the Shift override while Shift is down requires Manual control. No per-turn modifier reset is used.
 
-## 0.8.0 host ability integration
+## 0.8.1 host ability integration
 
 Minion consumes PF1AutoDamage.npcVerdictVersion() == 1 and the optional third argument to executeNPCStep's existing callback. Missing verdict support blocks automation for affected hit-dependent NPCs and leaves manual CT clicks native. The existing mechanics API remains v1. Auto Damage 1.9.0 is the tested build. Use Geo's automatic range option for the attacker. The query reports entitlement independently of whether automatic live bonuses are enabled. Geo 0.12.1 keeps the PFRPG hooks. No Geo, TRM, Skill Checks or Rewind modifications are required.
 
@@ -114,3 +114,7 @@ CombatRecordManager's single NPC post-add callback is chained after CombatManage
 Require PF1AutoDamageMechanics.extraDamageVersion == 1 and damageApplications(step) for Manyshot. Append one {application="separate", critical=false} weapon repeat to step.extraDamage. Capture weaponDamage before hit-only riders if needed. PF1AutoDamage.executeNPCStep(source,target,step,true,callback) returns one final receipt. Geo and Auto Damage retain ownership of linked Point-Blank Shot via MGAttack.linkDamage, including delayed rolls. Minion does not call that handoff itself.
 
 Geo previewPath accepts normal, double and step. Use normal display for the exact points of a Charge or Pounce. Only execution uses the original charge profile, target and budget. No new public API, persisted attack records, resource integration or changes to other packages.
+
+### Hit-triggered checks
+
+MCMSpecial.followHits uses the final Auto Damage verdict for one native slot. MCMResolve uses ActionAttack.getGrappleRoll, PF1AutoDamageData.onResolved and onContextClosed. Manual and automated receipts have separate marker namespaces. Minion retains the existing CT fields mcm.holding, grip, held and pin. Escape rechecks live effect identities before removing the pair. No provider changes or new trigger registrations are required.

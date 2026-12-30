@@ -1,4 +1,4 @@
-PF1 Minion Combat Manager 0.8.0
+PF1 Minion Combat Manager 0.8.1
 Host test build for PFRPG. Enable Map & Geometry Manager 0.12.1, Auto Damage
 1.9.0 and Trigger & Reaction Manager 0.1.18. Add Skill Checks 1.6.3 for
 Acrobatics and Feint. Use Auto Damage Always for unattended turns. Open a square-grid
@@ -59,7 +59,7 @@ or drop it on a CT entry or token. Multi-target attacks remain native.
 Ctrl + double-click reviews remembered choices. Vital Strike requires an Attack
 action. Use Auto Damage 1.9.0 for Manyshot and resolved hit
 history. Enable Geo automatic range for Point-Blank Shot. Do not duplicate
-Rend or plus Trip with custom triggers. Charge and Pounce require Geo.
+Rend, Grab or plus Trip with custom triggers. Charge and Pounce require Geo.
 Review partially restored rounds manually after Rewind.
 
 Manyshot is automatic on the first qualifying bow attack of a Full Attack.

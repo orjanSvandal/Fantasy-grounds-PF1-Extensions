@@ -182,3 +182,11 @@ Run tactics.lua and redesign.lua from this package with Lua 5.1 and FG_NATIVE as
 ## 0.8.0 live corrections
 
 Run `lua5.1 extensions/PF1-Minion-Combat-Manager/tests/tactics.lua "$FG_NATIVE"` from the repository root. The included fixtures/live.lua uses private native parser scripts when the argument points to the authorized references. The fallback uses simulated parser rows. The suite exercises the XML functions, simulated drops, real Geo planning and detached Auto Damage mechanics. Run Auto Damage tests/damage_applications.lua and Geo tests/attack.lua for the linked damage contract. See the [release checklist](Live-Corrections-Report.md) for in-client checks.
+
+## 0.8.1 live checks
+
+1. Run a wolf bite as a single, Full Attack and first slot before a claw in all three modes. Force miss, hit, failed check by ten and success. Expect one Trip per eligible hit, no prompt, reverse Trip or provoking event. Repeat against Prone, flying and oversized targets.
+2. Pounce with Grab on one claw only. Verify legal subsequent bites and omission of prohibited two-handed attacks. Repeat with Improved Grab, a larger opponent, an explicit size exception and Freedom of Movement.
+3. Compare +11 (+15 grapple) and CMD 23 (27 vs. trip) in debug and chat, with effects and both replacement settings. Expect +15 before live modifiers and +20 on eligible maintenance. Check native generic CMD compensation.
+4. On the next turn compare maintain, damage, pin, release and ordinary attacks. Test Greater Grapple and Rapid Grappler success and failure. Escape from the other side, including a pin and a source-linked external pair. Preserve unrelated conditions.
+5. Delay a reaction, pause, abort and rewind across the check. Confirm no duplicate checks, damage or initiative changes and verify restored CT ownership before re-evaluation.

@@ -4,6 +4,9 @@ local function register(key,scope,read)
     rules[#rules+1]={key=key,scope=scope,read=read}
 end
 local vitalNames={"Vital Strike","Improved Vital Strike","Greater Vital Strike"}
+register("grab","natural hit",function(n,f,text)
+    return text:match("%f[%a]grab%f[%A]")~=nil or f["improved grab"]
+end)
 register("pounce","charge",function(n,f,text)
     return text:find("%f[%a]pounce%f[%A]")~=nil
 end)
@@ -127,13 +130,13 @@ function initial(n,target)
 end
 
 function stateKey(h)
-    return table.concat({h.hits,h.hand,h.streak,h.rend and 1 or 0,h.tw and 1 or 0,h.prone and 1 or 0},".")
+    return table.concat({h.hits,h.hand,h.streak,h.rend and 1 or 0,h.tw and 1 or 0,h.prone and 1 or 0,h.grip and 1 or 0},".")
 end
 
 function transition(n,r,i,h,hit)
     local a=n.abilities
     local p,step=r.profiles[i],r.steps[i]
-    local nextState={prone=h.prone,hits=h.hits,hand=h.hand,streak=0,rend=h.rend,tw=h.tw}
+    local nextState={grip=h.grip,prone=h.prone,hits=h.hits,hand=h.hand,streak=0,rend=h.rend,tw=h.tw}
     if not hit then return nextState end
     local rider
     if a.gap and r.full then nextState.streak=h.streak+1 end

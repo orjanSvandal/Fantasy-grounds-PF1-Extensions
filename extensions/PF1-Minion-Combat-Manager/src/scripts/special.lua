@@ -155,19 +155,57 @@ function feintDC(t)
     return 10+math.max(base or -100,t.sense or -100)
 end
 
-local function proposals(plan,a,t,feat,follow)
+-- Escape and release are relationship actions. Neither requires an
+-- available weapon slot (a pinned creature may still attempt escape).
+function grappleOptions(plan,t)
+    local n=plan.npc
+    if not n.state.bound or not t.state.bound or n.state.blocked then return end
+    local owns=MCMResolve.held(n,t)
+    local escape=not owns and MCMResolve.controller(t,n)
+    if not owns and not escape then return end
+    local m={kind=owns and "Release" or "Escape",cost=owns and "free" or "standard",alone=true,chance=1}
+    if escape then
+        m.pair=escape
+        if not n.cmb or not t.cmd or not MCMResolve.available() or n.state.conditions.Nauseated then return end
+        m.bonus,m.stat=MCMCMB.base(n,nil,m,plan.rules)
+        local fx=MCMCMB.modifiers(plan,t,m.stat)
+        m.baseDC=MCMCMB.defense(t,"grapple",0)
+        m.dc=m.baseDC+fx.defense
+        m.modifier=fx.attack+MCMFeats.maneuver(n,t,MCMEffects.snapshot(plan.cache,n,t,{type="melee"}))
+        m.chance=MCMStats.maneuverChance(plan.cache,m.bonus+m.modifier,m.dc,fx.dice)
+    end
+    local a={actor=n.id,target=t.id,movement="stationary",kind=m.kind,special=m,
+        family=m.kind,rank=8,cost=0,routeCost=0,destination=n}
+    if escape then
+        -- Value recovering a turn when pinned, or the output sacrificed
+        -- by remaining restricted to one-handed attacks.
+        local bound=0
+        if not n.state.conditions.Pinned then
+            for _,r in ipairs(n.attacks) do
+                if MCMEconomy.weapon(n.state,r) then
+                    local sc=MCMPlan.details(n,r,t,n,plan.partners,plan.cache)
+                    if sc then bound=math.max(bound,MCMStats.compare(plan.cache,n,r,t,sc).effective or 0) end
+                end
+            end
+        end
+        a.control=m.chance*math.max(0,plan.base-bound)
+    end
+    return a
+end
+
+local function proposals(plan,a,t,feat,follow,grabHit)
     local n,r=plan.npc,a.attack
     local list={}
     local c=t.applied or t.state.conditions
     local traits=t.traits or ""
     local function offer(kind,cost,slot)
-        if r.onlySlot and not (cost=="replace" and slot==r.onlySlot or cost=="standard" and not r.full) then return end
+        if not follow and r.onlySlot and not (cost=="replace" and slot==r.onlySlot or cost=="standard" and not r.full) then return end
         if kind=="Feint" and feat and feat.key~="" and (cost=="standard" or cost=="replace" and #r.steps==1) then return end
         if not follow and slot and r.steps[slot].grant then return end
-        if not MCMEconomy.cost(n.state,cost) then return end
+        if not follow and not MCMEconomy.cost(n.state,cost) then return end
         if cost=="move" and (r.full or a.stand or a.movement=="normal" or not n.state.full) then return end
         if cost=="standard" and r.full then return end
-        local m={kind=kind,cost=cost,slot=slot or 1,alone=cost=="standard"}
+        local m={kind=kind,cost=cost,slot=slot or 1,alone=cost=="standard",afterHit=follow~=nil,grab=grabHit}
         if kind=="Feint" then
             m.dc=feintDC(t)
             if not m.dc then return end
@@ -224,7 +262,7 @@ local function proposals(plan,a,t,feat,follow)
         end
     end
     if not n.cmb or plan.rules.replace and n.recordedCMB==nil or not t.cmd or not MCMResolve.available() or traits:find("incorporeal") or traits:find("swarm") then return list end
-    local snapshot=MCMEffects.snapshot(plan.cache,n,t,r.profiles[1])
+    local snapshot=MCMEffects.snapshot(plan.cache,n,t,r.profiles[follow or 1])
     if not follow and snapshot.conceal>0 or snapshot.immune.all then return list end
     local held=MCMResolve.held(n,t)
     if not follow and held and r.melee and not r.onlySlot then
@@ -243,8 +281,18 @@ local function proposals(plan,a,t,feat,follow)
     end
     local trip=not snapshot.immune.trip and not c.Prone and not traits:find("cannot be tripped") and not traits:find("immune to trip")
         and not traits:find("legless") and not traits:find("ooze") and sizeOK
+    local canGrip=not snapshot.immune.grapple and not snapshot.immune.grappled and not c.Pinned and not c.Grappled
+        and not t.state.bound and not n.state.bound and not traits:find("freedom of movement")
+        and not MCMEconomy.condition(t,"Freedom of Movement",n) and not traits:find("immune to grapple") and not traits:find("cannot be grappled")
     if follow then
-        if trip and not c.Flying and not traits:find("cannot be knocked prone") then
+        if grabHit then
+            local step=r.steps[follow]
+            local fits=(t.body.size or 1)<=(n.size or 1)
+            if t.sizeCategory and n.sizeCategory then
+                fits=t.sizeCategory<=(step.grabLimit or n.sizeCategory+(step.grabLarger and 1 or 0))
+            elseif step.grabLimit then fits=false end
+            if canGrip and fits then offer("Grapple","free",follow) end
+        elseif trip and not c.Flying and not t.state.conditions.Flying and not snapshot.immune.prone and not traits:find("cannot be knocked prone") then
             offer("Trip","free",follow)
             if list[1] then list[1].backfire=false end
         end
@@ -252,7 +300,7 @@ local function proposals(plan,a,t,feat,follow)
     end
     local blind=not snapshot.immune.blinded and not snapshot.immune.blind and not c.Blinded and not traits:find("blindsight") and not traits:find("sightless")
         and not traits:find("immune to blind")
-    local grab=not snapshot.immune.grapple and not snapshot.immune.grappled and t.caster and not c.Pinned and not c.Grappled and not t.state.bound and not n.state.bound and not traits:find("freedom of movement")
+    local grab=canGrip
         and a.scenarios[1].distance<=(n.baseReach or n.reach or 0)
     if r.melee then
         if blind then offer("Blind","standard") end
@@ -287,9 +335,8 @@ local function branch(plan,a,t,m,feat)
     if m.kind=="Grapple" then
         for i,v in ipairs(after) do
             if not v.skip and not MCMEconomy.usableBound(r,i) then
-                -- The executor stops when the remaining routine needs two hands.
-                for j,x in ipairs(after) do after[j]=copy(x); after[j].skip=true end
-                break
+                after[i]=copy(v)
+                after[i].skip=true
             end
         end
     end
@@ -346,9 +393,15 @@ local function branch(plan,a,t,m,feat)
             follow=nextHit.effective-base.effective
         end
     else
-        local dc=10+(plan.npc.cmb or 0)+(t.spellLevel or 0)
+        -- The maintenance circumstance bonus does not raise the
+        -- concentration DC or become part of the controller's CMD.
+        local dc=10+m.bonus-(m.maintain and 5 or 0)+(t.spellLevel or 0)
         local fail=t.concentration and 1-prob(t.concentration,dc,true) or .5
-        local escape=t.cmb and plan.self.cmd and prob(t.cmb,plan.self.cmd) or .5
+        local escape=.5
+        if t.cmb and plan.self.cmd then
+            local bonus=MCMCMB.base(t,nil,{kind="Escape"},{})
+            escape=prob(bonus,MCMCMB.defense(plan.self,"grapple",0))
+        end
         local spell=t.caster and math.max(output,plan.base) or 0
         local after=math.max(single,spell*(1-fail))
         if m.kind=="Pin" or t.state.conditions.Pinned then after=0 end
@@ -373,11 +426,51 @@ function onHitTrip(n,r,i,t,pos,feat,cache)
     return proposals(plan,{attack=r,scenarios={[i]=pos}},t,feat,i)[1]
 end
 
+function onHitGrab(n,r,i,t,pos,feat,cache)
+    if not r.steps[i].grab or not n.track or not t.body or not n.state or not t.state then return end
+    local plan={npc=n,rules=MCMEconomy.options(),cache=cache or {},self=n}
+    return proposals(plan,{attack=r,scenarios={[i]=pos}},t,feat,i,true)[1]
+end
+
+-- Each hit owns its continuation. A second rider, if printed, sees
+-- conditions and ownership after the first check and all its reactions.
+function followHits(a,index,read,dispatch,done)
+    local step=a.attack.steps[index]
+    local cursor=0
+    local function advance()
+        while cursor<2 do
+            cursor=cursor+1
+            local check=cursor==1 and step.trip and onHitTrip or cursor==2 and step.grab and onHitGrab
+            if check then
+                local n=read()
+                if not MCMActor.opponent(a.target,n.map) then break end
+                local r=MCMPlan.routine(n,a)
+                local t=MCMActor.target(a.target,n)
+                local view={key=r.key,full=r.full,steps={r.steps[index]},profiles={r.profiles[index]}}
+                local sc=MCMPlan.details(n,view,t,n,MCMPlan.partners(n))
+                if not sc then break end
+                local m=check(n,r,index,t,sc[1])
+                if m then
+                    local resumed=false
+                    return dispatch(n,t,m,function()
+                        if resumed then return end
+                        resumed=true
+                        advance()
+                    end)
+                end
+            end
+        end
+        done()
+    end
+    advance()
+end
+
 function generate(plan,a,t,feat)
     local items={}
-    if plan.template.rule~=0 or not a.attack.hasMelee then return items end
+    local maintenanceOnly=plan.template.rule~=0
+    if not a.attack.hasMelee or maintenanceOnly and not (plan.npc.state.bound and MCMResolve.held(plan.npc,t)) then return items end
     for _,m in ipairs(proposals(plan,a,t,feat)) do
-        local item=branch(plan,a,t,m,feat)
+        local item=(not maintenanceOnly or m.maintain) and branch(plan,a,t,m,feat)
         if item then
             item.feat,item.bab=feat,plan.npc.bab
             items[#items+1]=item
