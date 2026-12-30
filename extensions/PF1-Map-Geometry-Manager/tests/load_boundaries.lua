@@ -75,7 +75,10 @@ local function check(system,host,late,network,chain)
     end,registerCallback=record(events),getOption=function() return "none" end}
     w.Comm={registerSlashHandler=record(cmd),deliverOOBMessage=noop,addChatMessage=noop}
     w.TokenManager={getReachUnderlayGridUnits=original}
-    w.Token={addEventHandler=record(events)}
+    w.Token={addEventHandler=record(events),removeEventHandler=function(k,fn)
+        assert(events[k]==fn)
+        events[k]=nil
+    end}
     w.DB={addHandler=record(db)}
     w.GameManager={addEventFunction=record(events)}
     w.ImageManager={getActiveImages=function() return {} end}
@@ -94,6 +97,7 @@ local function check(system,host,late,network,chain)
     for _,env in ipairs(scripts) do if env.onTabletopInit then env.onTabletopInit() end end
     w.MGAttack.onTabletopInit()
     w.MGNative.onTabletopInit()
+    assert((events.onSelectionChanged~=nil)==(host and system~=nil))
     assert((buttons.pf1mg_refresh~=nil)==host)
     if supported then
         assert(opts.PF1MG_COVER and opts.PF1MG_FLANK and opts.PF1MG_RANGE and opts.PF1MG_FIREARM)
@@ -134,6 +138,7 @@ local function check(system,host,late,network,chain)
     if chain then handler,w.ActionsManager.actionRoll,w.TokenManager.getReachUnderlayGridUnits=noop,noop,noop end
     for i=#scripts,1,-1 do if scripts[i].onClose then scripts[i].onClose() end end
     local restored=chain and noop or original
+    assert(not events.onSelectionChanged)
     assert(handler==restored and w.ActionsManager.actionRoll==restored and w.TokenManager.getReachUnderlayGridUnits==restored)
 end
 for _,host in ipairs({true,false}) do

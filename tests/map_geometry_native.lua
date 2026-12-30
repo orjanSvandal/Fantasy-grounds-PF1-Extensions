@@ -52,7 +52,9 @@ ActorManager={resolveActor=function(ct) return ct end,getOwner=function(ct) retu
     getCTNode=function(n) return n==pc and unit or n.ct end,
     getCreatureNode=function(ct) return ct.record end,
     getRecordType=function(ct) return ct.record and "charsheet" or "npc" end}
-Token={addEventHandler=function(k,f) events[k]=f end}
+Token={addEventHandler=function(k,f) events[k]=f end,
+    removeEventHandler=function(k,f) assert(events[k]==f);events[k]=nil end,
+    getSelectedTokens=function(node) assert(node==img);return image.getSelectedTokens() end}
 local function radius(ct) return ct.reach/5 end
 TokenManager={calcTokenSpace=function(space) return space/5 end,getReachUnderlayGridUnits=radius,
     updateSizeHelper=function(tok,ct) tok.radius=TokenManager.getReachUnderlayGridUnits(ct) end}
@@ -118,10 +120,21 @@ assert(a.owner=="Alice" and a.x==1 and a.y==1 and a.z==12 and #a.cells==4 and co
 assert(api.switchProfile(t,2) and api.reach(t).effective==15)
 commands.mgoverlay("mgoverlay","selected")
 assert(#widgets>0 and widgets[1].visible and widgets[1].size==44)
-local wx=widgets[1].x
+local selectedEvent=assert(events.onSelectionChanged)
+chosen=nil
+selectedEvent(img)
+assert(not widgets[1].visible)
+events.onImageClose(image)
+assert(widgets[1].dead)
+chosen=t
+events.onImageInit(image)
+assert(events.onSelectionChanged==selectedEvent and widgets[#widgets].visible)
+local current=widgets[#widgets]
+local wx=current.x
 camera=510
-timers[.15][1]()
-assert(widgets[1].x==wx-10)
+assert(not timers[.15])
+MGOverlay.draw() -- an explicit redraw still projects image widgets after pan
+assert(current.x==wx-10)
 commands.mgactive("","on")
 commands.mgmovementdebug("","on")
 t.move(160,120)
@@ -666,5 +679,6 @@ assert(not api.getMap(img.path) and MGNative.problems()[img.path])
 events.onImageClose(image)
 assert(not next(MGNative.controls()))
 MGNative.onClose()
+assert(not events.onSelectionChanged)
 assert(TokenManager.getReachUnderlayGridUnits==radius)
 print("Passed simulated client, host, timers, image events, widgets and slash commands")

@@ -1,6 +1,6 @@
 # Map & Geometry Manager
 
-Current version: 0.12.1
+Current version: 0.12.2
 
 [Native layout and compatibility checks](../../docs/native-layout.md)
 
@@ -8,7 +8,9 @@ A standalone square-grid extension for Fantasy Grounds Unity. **PFRPG and 3.5E**
 
 [Public API](API.md) · [Teleportation](TELEPORT.md) · [Design and measurements](DESIGN.md) · [Tabletop test plan](TESTING.md) · [Changes](CHANGELOG.md)
 
-### Testing 0.12.1 on CoreRPG and 5E
+Use `/mgoverlay selected` as GM to follow the selection on each map. Selecting, deselecting and changing groups do not require a timer or a geometry refresh. Hover, targets and selection are independent.
+
+### Testing 0.12.2 on CoreRPG and 5E
 
 [Migration report and capability matrix](Geo-CoreRPG-5E-Migration-Report.md) · [Integration examples](API.md#ruleset-support)
 
@@ -168,7 +170,7 @@ Only a numbered route preview or `/mgroute` prepares a test move. Replacing or c
 2. Try a friendly PC with **Enable Reach**, **Default** and minimum **0**. Run `/mgreach` and `/mgoverlay selected`. Raw-only gold cells ignore walls. Cyan uses saved walls for geometric reach. Active mode needs current walls. A test registration alone cannot create reach.
 3. Enable `/mgmovementdebug on` and move the token one square. Try `/mgreachable 30` or `/mgpath shortest` with a target arrow. Movement can go around a corner where direct reach fails. Amber previews use saved walls when present or just grid and occupants. Chat labels those estimates. These commands never execute movement.
 4. Select a hostile CT token and run `/mgcombat 50 5 5 40 5`. Preview a listed option with `/mgshow 1 1` for melee or `/mgshow 1 3` for ranged. With saved walls only, the GM gets normal options 1, 3, 5, 7, 9 and 11. Safe options and reactions require live geometry. Without any readable walls, combat stays unavailable.
-5. Without timer support, manual drag reach updates are immediate. Reach uses token-relative 2D widgets for zoom and pan. Image-only previews and selection changes can still require a redraw on hosts without timers. Force a reread with `/mgrefresh` after changing doors.
+5. Without timer support, manual drag reach updates are immediate. Reach uses token-relative 2D widgets for zoom and pan. Selected reach requires FGU 5.1.20 and updates on selection events. Image-only previews can require another draw after camera changes. Force a reread with `/mgrefresh` after changing doors.
 
 ## Scope before deployment
 

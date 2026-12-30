@@ -1,5 +1,10 @@
 # Map & Geometry Manager changelog
 
+## 0.12.2
+
+- Replace the 150 ms overlay loop with host selection events and per-map selected token IDs for FGU 5.1.20. Repaint changed sets immediately and discard selection state on removal or map close.
+- Preserve movement timing, targeting, previews and public interfaces. Image-space previews may need another draw after camera changes. Native selection arguments and timing still need tabletop verification.
+
 ## 0.12.1
 
 - Accept optional weapon base clause indexes in MGAttack.linkDamage. Apply Point-Blank Shot once per eligible weapon in a combined native application before critical expansion. Existing four-argument calls still use the first clause.

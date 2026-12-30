@@ -4,7 +4,7 @@ Check `PF1MapGeometry and PF1MapGeometry.version == 1` at tabletop initializatio
 
 ## Ruleset support
 
-Version 0.12.1 retains the 62 v1 function declarations. Check the public `MGStartup.capabilities()` on either peer at tabletop initialization or later. It returns a new table describing the ruleset policy, independent of campaign option values or current map readiness. The function is separate from the frozen facade. Earlier builds do not export it. Use `freshness` and `isCurrent` for live data.
+Version 0.12.2 retains the 62 v1 function declarations. Check the public `MGStartup.capabilities()` on either peer at tabletop initialization or later. It returns a new table describing the ruleset policy, independent of campaign option values or current map readiness. The function is separate from the frozen facade. Earlier builds do not export it. Use `freshness` and `isCurrent` for live data.
 
 ```lua
 local geo = PF1MapGeometry

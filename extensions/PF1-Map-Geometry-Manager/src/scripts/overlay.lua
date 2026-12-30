@@ -1,16 +1,17 @@
 -- Private host widgets in token space, with a screen-space preview fallback.
-local mode,views,preview,scheduled="hover",{},nil,false
+local mode,views,preview="hover",{},nil
 local hovered={}
 local route
 function hover(id,key,over)
     if not id then return end
     if over then hovered[id]=key elseif hovered[id]==key then hovered[id]=nil end
-    if mode=="hover" then changed(id) else draw() end
+    if mode=="hover" then changed(id) end
 end
 function enabled() return mode~="off" end
 local colors={partial="8563D8FF",covered="8297ACFF",raw="86FFBB39",geometric="7549F1BC",active="8BD39BFF",
     overlap="808CC6FF",path="9073BCFF",goal="BEFFDE63",range="775AA7FF",estimate="85FFA642",saved="9324D8FF"}
 function clear(id)
+    hovered[id]=nil
     MGRays.clear(id)
     MGPlayerRange.invalidate(id)
     if route and route.map==id then route=nil end
@@ -22,25 +23,55 @@ function clear(id)
     end
     if preview and preview.map==id then preview=nil; MGTrial.clearPreview() end
 end
+-- Keep only map-local scalar keys. Never retain selected token instances.
+local function readSelection(id,image)
+    local selected,keys={},{}
+    for _,t in pairs(Token.getSelectedTokens(image.getDatabaseNode()) or {}) do
+        local key=id.."#"..tostring(t.getId())
+        if not selected[key] then
+            selected[key]=true
+            keys[#keys+1]=key
+        end
+    end
+    table.sort(keys)
+    return selected,table.concat(keys,"/")
+end
+
+function forgetToken(id,key,instance)
+    if hovered[id]==key then hovered[id]=nil end
+    local v=views[id]
+    if not v then return end
+    if v.selected and v.selected[key] then
+        v.selected[key]=nil
+        local remaining={}
+        for k in pairs(v.selected) do remaining[#remaining+1]=k end
+        table.sort(remaining)
+        v.selection=table.concat(remaining,"/")
+    end
+    for i=#v.pool,1,-1 do
+        if v.pool[i].parent==instance then
+            pcall(v.pool[i].destroy)
+            table.remove(v.pool,i)
+        end
+    end
+end
+
 local function paint(id,m,image)
     local v=views[id] or {pool={}}
     views[id]=v
     local cx,cy,z=image.getViewpoint()
     local width,height=image.getSize()
     if not z or z<=0 then return end
-    local selected,keys={},{}
-    if mode=="selected" then
-        for _,t in ipairs(image.getSelectedTokens()) do
-            keys[#keys+1]=t.getId()
-            selected[id.."#"..tostring(t.getId())]=true
-        end
+    if mode=="selected" and not v.selected then
+        v.selected,v.selection=readSelection(id,image)
     end
-    if mode=="hover" then keys[1]=hovered[id] or "" end
+    local selected=v.selected
+    local key=mode=="selected" and v.selection or mode=="hover" and hovered[id] or ""
     if route and route.map==id and (route.epoch~=m.epoch or m.problem) then
         route=nil
         v.signature=nil
     end
-    local sig=table.concat({cx,cy,z,width,height,mode,table.concat(keys,"/")},":")
+    local sig=table.concat({cx,cy,z,width,height,mode,key},":")
     if v.signature==sig then return end
     v.signature=sig
     local layer={}
@@ -154,29 +185,47 @@ local function paint(id,m,image)
     end
     for i=index+1,#v.pool do pcall(v.pool[i].widget.setVisible,false) end
 end
-function draw()
-    if not Session.IsHost then return end
-    for id,image in pairs(MGNative.controls()) do
-        local m=MGRegistry.maps[id]
-        if m and (mode~="off" or preview or views[id]) then
-            local ok,err=pcall(paint,id,m,image)
-            if not ok then
-                clear(id)
-                MGNative.problems()[id]="overlay "..tostring(err)
-            end
+local function drawMap(id,image)
+    local m=MGRegistry.maps[id]
+    if image and m and (mode~="off" or preview or views[id]) then
+        local ok,err=pcall(paint,id,m,image)
+        if not ok then
+            clear(id)
+            MGNative.problems()[id]="overlay "..tostring(err)
         end
     end
 end
-local function tick()
-    scheduled=false
-    if not MGNative.ready or (mode=="off" and not preview) then return end
-    draw()
-    if mode~="hover" or preview then scheduled=MGNative.later(.15,tick) end
+function draw()
+    if not Session.IsHost then return end
+    for id,image in pairs(MGNative.controls()) do drawMap(id,image) end
 end
 function changed(id)
     if views[id] then views[id].signature=nil end
-    if scheduled then draw()
-    elseif mode~="off" or preview then tick() end
+    if not Session.IsHost or not MGNative.ready then return end
+    if mode~="off" or preview then drawMap(id,MGNative.controls()[id]) end
+end
+local function updateSelection(id,image)
+    local v=views[id]
+    if not v then return drawMap(id,image) end
+    local selected,key=readSelection(id,image)
+    if v.selection==key then return end
+    v.selected,v.selection=selected,key
+    -- The staged path and weapon preview own their widgets until released.
+    if not (route and route.map==id) and not MGRanged.showing(id) then drawMap(id,image) end
+end
+function selectionChanged(node)
+    if not Session.IsHost or not MGNative.ready or mode~="selected" then return end
+    local images=MGNative.controls()
+    -- Only a map identity can narrow the scope. A notification without
+    -- one still repaints only views whose selected IDs have changed.
+    if node then
+        local ok,id=pcall(DB.getPath,node)
+        if ok and id then
+            if images[id] then updateSelection(id,images[id]) end
+            return
+        end
+    end
+    for id,image in pairs(images) do updateSelection(id,image) end
 end
 -- A release closure owns only its own hover. Preserve the GM's staged
 -- command route and restore the previous overlay on mouse leave.
@@ -211,11 +260,10 @@ function show(value,map,points,path,estimate)
     if value then mode=value end
     preview=points and {map=map,points=points,path=path,estimate=estimate}
     for id,v in pairs(views) do
-        v.signature=nil
+        v.signature,v.selected,v.selection=nil,nil,nil
         if mode=="off" and not preview then clear(id) end
     end
     draw()
-    if not scheduled then tick() end
 end
 function reactions(id)
     if mode=="active" or (route and route.map==id) or MGRanged.showing(id) then changed(id) end

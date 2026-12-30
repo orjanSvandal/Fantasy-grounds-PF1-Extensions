@@ -1,4 +1,5 @@
-PF1 Map & Geometry Manager 0.12.1
+PF1 Map & Geometry Manager 0.12.2
+Selected reach requires FGU 5.1.20. Use /mgoverlay selected as GM.
 Square-grid tabletop test build for PFRPG and 3.5E.
 Experimental CoreRPG and 5E modes use CT-linked tokens on bounded square images.
 

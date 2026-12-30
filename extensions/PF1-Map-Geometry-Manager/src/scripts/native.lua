@@ -20,8 +20,7 @@ function hasTimer()
     if not Timer or type(Timer.start)~="function" then return false,"Timer.start unavailable" end
     return true
 end
--- Optional host capability. A synchronous callback cannot pace steps and
--- would also recurse into scheduled overlay redraws. Ignore stale callbacks.
+-- A synchronous callback cannot pace steps. Ignore stale callbacks.
 function later(seconds,fn)
     local available,why=hasTimer()
     if not available then return false,why end
@@ -45,6 +44,7 @@ local function forget(id)
     local a=MGRegistry.actors[id]
     if a then
         byToken[a.token]=nil
+        MGOverlay.forgetToken(a.map,a.token,a.instance)
         MGRegistry.remove(id)
         MGTeleportRequest.removed(id)
         invalidate(a.map)
@@ -95,6 +95,7 @@ local function sync(ct)
     local old=MGRegistry.actors[id]
     if old and old.token~=token then
         byToken[old.token]=nil
+        MGOverlay.forgetToken(old.map,old.token,old.instance)
         MGOverlay.changed(old.map)
         MGTeleportRequest.removed(id)
     end
@@ -650,7 +651,12 @@ function refreshUnderlays()
         if ct then pcall(TokenManager.updateSizeHelper,a.instance,ct) end
     end
 end
+local selectionHandler
 local function installMapHandlers()
+    if not selectionHandler then
+        selectionHandler=MGOverlay.selectionChanged
+        Token.addEventHandler("onSelectionChanged",selectionHandler)
+    end
     GameManager.addEventFunction("onImageInit",opened)
     GameManager.addEventFunction("onImageClose",closed)
     Token.addEventHandler("onMove",moved)
@@ -721,6 +727,11 @@ end
 function onClose()
     stopProbe()
     ready=false
+    if selectionHandler and Token.removeEventHandler then
+        Token.removeEventHandler("onSelectionChanged",selectionHandler)
+        selectionHandler=nil
+    end
+    for id in pairs(images) do MGOverlay.clear(id) end
     if originalReach and TokenManager.getReachUnderlayGridUnits==hoverRadius then
         TokenManager.getReachUnderlayGridUnits=originalReach
     end
