@@ -395,6 +395,7 @@ local function updateEstimate(m,problem)
             local segments=convert(m,data)
             if #segments>0 then
                 local map=old or estimateMap(m)
+                map.bounds=m.bounds
                 local changed=MGGrid.replace(map,segments)
                 estimates[m.id]=map
                 return #changed>0
@@ -414,9 +415,30 @@ function previewMap(m)
     return estimateMap(m),"Grid estimate only. Walls and doors ignored."
 end
 
+-- The grid origin stays in native token space. Only clipping moves.
+-- Never substitute viewport, token or occluder extents for the map.
+local function resolveBounds(m,data)
+    local quad,source=MGWalls.imageQuad(data,m.width,m.height)
+    local bounds,key,warning
+    if quad then bounds,key=MGGrid.imageBounds(m,quad) end
+    if not bounds then
+        warning=quad and "invalid or oversized transform" or source
+        bounds,key=m.defaultBounds,"default"
+        source="zero-origin estimate"
+        if m.boundsWarning~=warning and Comm and Comm.addChatMessage then
+            Comm.addChatMessage({font="systemfont",text="[MG] Estimated map bounds from (0,0) for "..m.id..
+                " ("..warning.."). Check /mgstatus before movement."})
+        end
+    end
+    local changed=m.boundsKey~=nil and m.boundsKey~=key
+    m.bounds,m.boundsKey,m.boundsSource,m.boundsWarning=bounds,key,source,warning
+    return changed
+end
+
 local function snapshot(m)
     local stamp=MGGrid.clock()
-    local data,problem,trace=MGWalls.capture(m.node)
+    local data,problem,trace,layout=MGWalls.capture(m.node)
+    local boundsChanged=resolveBounds(m,data or layout)
     local segments,invalid=convert(m,data)
     problem=problem or invalid
     m.trace=trace
@@ -425,7 +447,7 @@ local function snapshot(m)
     m.source=data and (data.disabled and "LoS off" or (data.empty and "no occluders" or "live")) or "failed"
     m.checked=os.time()
     local changed=updateEstimate(m,problem)
-    if MGRegistry.geometry(m,segments,problem) or changed then invalidate(m.id) end
+    if MGRegistry.geometry(m,segments,problem,boundsChanged) or changed then invalidate(m.id) end
     MGGrid.count("exports")
     MGGrid.timed("export",stamp)
 end
@@ -465,15 +487,16 @@ local function gridInfo(id,image)
     local diag=Interface.getDistanceDiagMult()
     diag=diag=="*" and "*" or tonumber(diag) or (MGStartup.portable() and 1 or 1.5)
     if MGStartup.portable() and diag~=1 and diag~=1.5 and diag~="*" then return end
-    if image.getGridType()~="square" or not grid or grid<=0 or (height and height~=grid)
-        or not units or units<=0 or not w or not h or w<=0 or h<=0 then
+    if image.getGridType()~="square" or not (grid and grid>0 and grid<math.huge) or (height and height~=grid)
+        or not (units and units>0 and units<math.huge and w and h and w>0 and h>0 and w<math.huge and h<math.huge)
+        or not (math.abs(ox)<math.huge and math.abs(oy)<math.huge) then
         return
     end
     local spec=table.concat({grid,units,ox,oy,w,h,diag},"/")
+    local fallback=MGGrid.estimatedBounds(grid,ox,oy,w,h)
     return {id=id,node=node,grid=grid,gridType="square",units=units,
             suffix=Image.getDistanceSuffix(node),ox=ox,oy=oy,diagonal=diag,spec=spec,
-            bounds={left=math.ceil(-ox/grid),top=math.ceil(-oy/grid),
-                right=math.floor((w-ox)/grid),bottom=math.floor((h-oy)/grid)}}
+            width=w,height=h,defaultBounds=fallback,bounds=fallback}
 end
 
 -- Clients only project tokens already rendered on their own open image.

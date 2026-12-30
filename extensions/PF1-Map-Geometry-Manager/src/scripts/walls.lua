@@ -89,6 +89,8 @@ local function layerInfo(xml)
     local fields=directFields(xml)
     local matrix,problem=layerMatrix(fields)
     return { id = tonumber(fields.id), parent = tonumber(fields.parentid),
+        image = fields.type=="image", name = fields.name, asset = fields.asset or fields.bitmap,
+        badParent = fields.parentid and fields.parentid~="" and not tonumber(fields.parentid),
         wallsOff = boolean(fields.disablewalls) or boolean(fields.disable_walls) or boolean(fields.usewalls) == false,
         matrix = matrix, problem = problem, geometry = fields.occluders or element(xml,"occluders") }
 end
@@ -169,6 +171,11 @@ local function classify(xml,attrs)
     return f
 end
 
+local function transform(x,y,matrices)
+    for _,m in ipairs(matrices) do x,y=m.a*x+m.b*y+m.x,m.c*x+m.d*y+m.y end
+    return x,y
+end
+
 local function addOccluder(map, xml, matrices, attrs)
     local flags=classify(xml,attrs)
     if flags.door then
@@ -181,9 +188,7 @@ local function addOccluder(map, xml, matrices, attrs)
     if not data or #data < 4 or #data % 2 ~= 0 then return false end
     if matrices then
         for i = 1, #data, 2 do
-            local x, y = data[i], data[i + 1]
-            for _, m in ipairs(matrices) do x, y = m.a*x + m.b*y + m.x, m.c*x + m.d*y + m.y end
-            data[i], data[i + 1] = x, y
+            data[i],data[i+1]=transform(data[i],data[i+1],matrices)
         end
     end
     local start = #map.segments
@@ -229,8 +234,64 @@ local function matricesFor(layer, byId, localCoordinates)
     return matrices
 end
 
+-- Bounds and walls use the same exported coordinate space. A folder's
+-- wall switch has no effect on its image transform. Never union decorations.
+local function frameFor(layers,byId)
+    local base,priority,count,tied=nil,0,0,false
+    for _,layer in ipairs(layers) do
+        if layer.image then
+            count=count+1
+            local rank=layer.name=="Geo Base" and 3 or layer.name=="Base" and 2 or 1
+            if rank>priority then base,priority,tied=layer,rank,false
+            elseif rank==priority then tied=true end
+        end
+    end
+    if not base then return nil,"no image layer" end
+    if tied then return nil,"ambiguous image layers" end
+    local layer,chain,seen=base,{},{}
+    while layer do
+        if seen[layer] or layer.problem or layer.badParent or layer.duplicate then
+            return nil,"invalid image transform or hierarchy"
+        end
+        seen[layer]=true
+        if layer.matrix then chain[#chain+1]=layer.matrix end
+        if not layer.parent or layer.parent==-1 then break end
+        layer=byId[layer.parent]
+        if not layer then return nil,"missing parent layer" end
+    end
+    if #chain==0 then return nil,"missing image transform" end
+    return {asset=base.asset,chain=chain,sole=count==1}
+end
+
+-- Image.getSize supplies dimensions only. A scaled or rotated layer
+-- needs the original asset dimensions, never a second scaling of the map.
+function imageQuad(data,width,height)
+    local frame=data and data.frame
+    if not frame then return nil,data and data.frameError or "no live layer data" end
+    local w,h,source
+    if frame.asset and Interface and Interface.getAssetSize then
+        local asset=frame.asset:gsub("&amp;","&")
+        local ok,x,y=pcall(Interface.getAssetSize,asset)
+        if ok and type(x)=="number" and type(y)=="number" and x>0 and y>0 and x<math.huge and y<math.huge then
+            w,h,source=x,y,"layer asset"
+        end
+    end
+    if not w then
+        if not frame.sole then return nil,"unknown base asset size" end
+        for _,v in ipairs(frame.chain) do
+            if v.a~=1 or v.b~=0 or v.c~=0 or v.d~=1 then return nil,"unknown transformed asset size" end
+        end
+        w,h,source=width,height,"layer + image size"
+    end
+    local quad={{-w/2,h/2},{w/2,h/2},{w/2,-h/2},{-w/2,-h/2}}
+    for _,p in ipairs(quad) do
+        local x,y=transform(p[1],p[2],frame.chain)
+        p[1],p[2]=x,-y
+    end
+    return quad,source
+end
+
 local function readImage(image, xml)
-    if flag(image, "uselos") == false then return { segments = {}, disabled = true } end
     -- Current Fantasy Grounds stores occluders relative to their layers.
     -- A record saved before 4.6 already uses world coordinates.
     local major, minor = (xml:match("<root%f[%s>][^>]*>") or ""):match("%f[%w]version%s*=%s*['\"](%d+)%.(%d+)")
@@ -241,8 +302,13 @@ local function readImage(image, xml)
     for layer in layerData:gmatch("<layer%f[%s>][^>]*>(.-)</layer%s*>") do
         local info = layerInfo(layer)
         layers[#layers + 1] = info
-        if info.id then byId[info.id] = info end
+        if info.id then
+            if byId[info.id] then info.duplicate,byId[info.id].duplicate=true,true end
+            byId[info.id]=info
+        end
     end
+    map.frame,map.frameError=frameFor(layers,byId)
+    if flag(image,"uselos")==false then map.disabled=true; return map end
     local hasGeometry = false
     local loose = element(image:gsub("<layers[^>]*>.-</layers%s*>", ""), "occluders")
     if loose then
@@ -364,7 +430,7 @@ local function moduleCopy(path,record,field)
         if DB.copyNode(record,temp)==false then return nil,"DB.copyNode declined record" end
         local map,err=attempt(path,key,field,true)
         if map and not map.disabled and #map.segments==0 then
-            return nil,"copy has no wall segments"
+            return map,"copy has no wall segments"
         end
         return map,err
     end)
@@ -394,15 +460,17 @@ function capture(node)
     if module and DB.findNode and DB.createNode and DB.copyNode and DB.deleteNode then
         local ok,data,reason=pcall(moduleCopy,path,record,field)
         if not ok then reason,data=tostring(data):sub(1,160),nil end
+        if data and reason then return nil,"Live walls unavailable","module copy: "..reason,data end
         if data then return data,nil,"module copy ok" end
         return nil,"Live walls unavailable","module copy: "..tostring(reason)
     end
     local parent=DB.getPath(record)
-    local trace={}
+    local trace,layout={}
     for _,variant in ipairs({{"path",parent,true},{"node",record,true},{"plain",parent,false},{"plain node",record,false}}) do
         if variant[2] then
             local data,reason,stop=attempt(path,variant[2],field,variant[3])
             if data and data.empty and module then
+                layout=layout or data
                 data,reason=nil,"module export omitted occluders"
             end
             trace[#trace+1]=variant[1].." "..(reason or "ok")
@@ -411,5 +479,5 @@ function capture(node)
             if module and reason and reason:find("Only non-module",1,true) then break end
         end
     end
-    return nil,"Live walls unavailable",table.concat(trace," | ")
+    return nil,"Live walls unavailable",table.concat(trace," | "),layout
 end

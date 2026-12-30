@@ -257,8 +257,8 @@ function registrationChanged(m,a)
     touch(m)
 end
 
-function geometry(m,segments,problem)
-    local changed,all = MGGrid.replace(m,segments,problem)
+function geometry(m,segments,problem,boundsChanged)
+    local changed,all = MGGrid.replace(m,segments,problem,boundsChanged)
     if not all and #changed==0 then return false end
     touch(m)
     for _,a in pairs(m.allies or {}) do
@@ -271,6 +271,7 @@ function geometry(m,segments,problem)
                 break
             end
         end
+        if boundsChanged then a.raw=rawCells(m,a) end
         if affected and not a.due then finish(m,a) end
     end
     return true

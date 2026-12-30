@@ -185,7 +185,10 @@ local function status()
         local saved=MGNative.savedMap(m)
         say(id.." | "..m.units.." "..(m.suffix or "").." | "..count(m.actors).." actors | "
             ..(saved and count(saved.walls).." saved segments" or m.problem and "wall count unknown" or count(m.walls).." segments").." | "
-            ..(m.problem or m.source).." | "..MGRegistry.freshness(m))
+            ..(m.problem or m.source).." | "..MGRegistry.freshness(m)
+            ..(m.boundsSource and (" | "..m.boundsSource.." ["..m.bounds.left..","..m.bounds.right..
+                ") x ["..m.bounds.top..","..m.bounds.bottom..")"..(m.bounds.spans and " rotated" or "")) or "")
+            ..(m.boundsWarning and " ("..m.boundsWarning..")" or ""))
         if m.trace and (debugOn or m.problem) then say("Image export | "..m.trace) end
         if saved then say("Saved walls only. Reach and combat are estimates. Safe routes and reactions unavailable.")
         elseif m.problem then say("Raw reach only. Normal movement previews are grid estimates. Try /mgrefresh.") end

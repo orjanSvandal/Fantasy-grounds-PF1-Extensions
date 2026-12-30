@@ -2,6 +2,12 @@
 
 Run the entire checklist separately in disposable **PFRPG** and **3.5E** campaigns. Capture application build, ruleset announcements, extension versions and load order, map source, scale, HRDD, host OS, client OS, console errors and screenshots. Record actual and expected results for both host and owner. These checks are **outstanding**. Lua simulation does not verify the tabletop.
 
+## Shifted boundaries
+
+Run `lua5.1 extensions/PF1-Map-Geometry-Manager/tests/map_bounds.lua` from the root. The synthetic exports cover translated and negative origins, partial cells, scaled and parented images, arbitrary rotation, ambiguous layers, private reach replies, route execution, mounted movement, Clear shot, tactical freshness, teleport alternatives and wall queries.
+
+Live checks are still required. Compare a Quick Map, an existing campaign map and a module map. Check `/mgstatus` against all four edges with nonzero grid offsets. Hover the same PC as GM and owner. Verify eight open neighbours at the centre and clipped footprints at the edges. Move the ground layer without resizing it, refresh and confirm old routes expire. Repeat with a rotated image in a scaled folder, disabled LoS, an oversized decoration and a named Geo Base. Check an actual door, Clear shot, mounted movement, Minion turns and teleport alternatives near a negative edge. Verify the fallback warning for an ambiguous map and recovery after naming the base.
+
 ## Selection on FGU 5.1.20
 
 Run `lua5.1 extensions/PF1-Map-Geometry-Manager/tests/selection.lua` and `lua5.1 tests/map_geometry_native.lua` from the repository root. The private reference 9edd83b uses image-control selection in CoreRPG. The simulated node callback and Token query still need live confirmation.
@@ -10,11 +16,11 @@ In each supported ruleset open two square maps as GM. Enable reach for two allie
 
 A Lua 5.1 simulation using the native map fixture and one open map advanced 60 seconds of virtual idle time. Geo 0.12.1 scheduled 400 overlay ticks and read selection 400 times. Geo 0.12.3 did neither. With 100 alternating clear/select changes immediately after ticks, 0 versus 100 updated before the next tick. Neither exported geometry. These are operation counts, not measured tabletop latency.
 
-## 0.12.3 CoreRPG and 5E
+## 0.12.4 CoreRPG and 5E
 
 Run `portable.lua`, `portable_perf.lua`, `volume.lua` and `volume_perf.lua` with Lua 5.1 from the repository root using paths under extensions/PF1-Map-Geometry-Manager/tests. Repeat volume_perf.lua with argument `3.5E`. Pass the private reference root to `five.lua` and `load_boundaries.lua`. See the [migration report](Geo-CoreRPG-5E-Migration-Report.md) for the live matrix. The remaining d20 sections cover PFRPG and 3.5E only.
 
-## 0.12.3 tabletop checks still required
+## 0.12.4 tabletop checks still required
 
 - On both peers, place a Huge actor at +10 feet next to a Medium actor at +25. Verify 5-foot melee, the flank with an opposite partner and a leave reaction. Raise either partner beyond reach and check the overlay, State history and safe route. Repeat with a mounted rider, a minimum 10-foot weapon, stacked tokens and a suppressed or five-foot departure.
 - Raise a shooter and target above a Medium screen. Raise the screen through the shot, then above it. Repeat across a wall. Check ally exclusions, partial shading, saved route expiry and map refresh.
@@ -46,7 +52,7 @@ Run `lua5.1 extensions/PF1-Map-Geometry-Manager/tests/actor_data.lua` from the r
 
 ## Setup and first ten minutes
 
-1. Enable only **PF1 Map & Geometry Manager**. Check that `PF1 Map & Geometry Manager v0.12.3 loaded.` appears once and there is no MGGrid initialization error. Repeat with all eight PF1 extensions selected. Open a 30 by 30 square grid, five feet per square. Make a second map with a different offset. Put two friendly PCs and one hostile NPC on the first from the CT. Check /mgstatus and /mghelp.
+1. Enable only **PF1 Map & Geometry Manager**. Check that `PF1 Map & Geometry Manager v0.12.4 loaded.` appears once and there is no MGGrid initialization error. Repeat with all eight PF1 extensions selected. Open a 30 by 30 square grid, five feet per square. Make a second map with a different offset. Put two friendly PCs and one hostile NPC on the first from the CT. Check /mgstatus and /mghelp.
 2. Give a player ownership of one PC. Connect a second observer without ownership. Compare the Combat tab with an unmodified sheet, looking for clipping, overlap or broken attack fields. Try narrow and expanded windows, alternate themes and UI scaling. Check the Reach editor opens and closes, Enable Reach starts checked, and profile 1 defaults to CT reach.
 3. Hover a Medium PC on open ground before selecting an overlay. Expect eight mint squares at 5 feet and no second native reach ring. Drag one square and check immediate geometry. With 20 feet of reach or a Large PC, a timer host should show gold until one second after the last move. Repeat moves less than a second apart. Expect immediate geometry on timerless hosts. Without live walls expect cyan for saved walls or gold if neither source works. Check independent updates with /mgoverlay all.
 4. Set profile 2 to Base + value, value 5, minimum 10. Toggle on the sheet and check a 10-foot band without adjacent cells. Try Static 15, then minimum 20 for a valid empty result. Change native CT reach and space. Check default and modified profiles follow CT reach while static stays fixed. Disable reach and verify /mgdistance still works. Save, restart and reconnect to verify persistence and synchronization.
@@ -236,7 +242,7 @@ Run `lua5.1 extensions/PF1-Map-Geometry-Manager/tests/exposure.lua` and `lua5.1 
 
 Live, place an indexed opposing guard at (5,4) with five-foot reach. Move from (4,5) through (5,5) and (6,5) to (7,5). Reset the opportunity pool between runs. Compare normal, Withdraw with initial suppression, a single legal step and successful or failed Acrobatics. Log the execution key, type, transition index, actor, registration and AoO cost at validation and before departure. Check the next ordinary move after cleanup. Separately test a zero-cost leave trigger and a reach State trigger.
 
-## 0.12.3 automation fixtures
+## 0.12.4 automation fixtures
 
 Run from the repository root with Lua 5.1. The attack fixture uses a private native reference directory. No native sources are bundled.
 

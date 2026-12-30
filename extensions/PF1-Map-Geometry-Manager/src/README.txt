@@ -1,4 +1,6 @@
-PF1 Map & Geometry Manager 0.12.3
+PF1 Map & Geometry Manager 0.12.4
+Use /mgstatus to check map edges. A zero-origin estimate can be wrong on
+shifted maps. Name a single ground image Geo Base and use /mgrefresh.
 Selected reach requires FGU 5.1.20. Use /mgoverlay selected as GM.
 Square-grid tabletop test build for PFRPG and 3.5E.
 Experimental CoreRPG and 5E modes use CT-linked tokens on bounded square images.
@@ -6,7 +8,7 @@ Experimental CoreRPG and 5E modes use CT-linked tokens on bounded square images.
 CoreRPG and 5E
 GM commands include /mghelp, /mgrefresh, /mgreach 10, /mgreach reset,
  /mgcover, /mgroute X Y 30, /mgvalidate and /mgmove. Use map units.
-Refresh Map Geometry after door and wall edits. Teleport is host-only here.
+Refresh Map Geometry after door, wall or image layer edits. Teleport is host-only here.
 CoreRPG shows geometric samples. 5E offers optional Automatic Cover and
 Automatic Flanking, both off by default. Native 5E handles range and effects.
 Registered reach exits do not spend reactions. Check visibility and eligibility.

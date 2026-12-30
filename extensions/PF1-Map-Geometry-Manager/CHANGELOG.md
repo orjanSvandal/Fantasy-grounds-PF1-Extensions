@@ -1,5 +1,11 @@
 # Map & Geometry Manager changelog
 
+## 0.12.4
+
+- Resolve complete playable squares from the transformed base image, including negative coordinates, grid offsets, scale, rotation and parent transforms. Ignore decorative layers when a unique base is identified.
+- Share the cached boundary across host and private reach, threats, routes, Clear shot, tactical planning and teleport placement. Refresh invalidates stale results even when only the image moved.
+- Report the bounds source in `/mgstatus` and warn the GM when only a bounded zero-origin estimate is available.
+
 ## 0.12.3
 
 - Show private reach and cover shades when players hover their own PCs.

@@ -1,6 +1,6 @@
 # Implementation and verification report
 
-PF1 Map & Geometry Manager 0.12.3 is a standalone host service with an owner-editable PC configuration. It leaves native callback chains, movement approval, targeting and CT action resolution intact. No native source or reference archives ship with the extension. The single-color widget texture was generated for this package. Dialog frames, controls and Open Sans fonts are local copies from Spell Targeting with the included font license.
+PF1 Map & Geometry Manager 0.12.4 is a standalone host service with an owner-editable PC configuration. It leaves native callback chains, movement approval, targeting and CT action resolution intact. No native source or reference archives ship with the extension. The single-color widget texture was generated for this package. Dialog frames, controls and Open Sans fonts are local copies from Spell Targeting with the included font license.
 
 ## Integration evidence
 
@@ -226,3 +226,14 @@ Additional isolation measurements during development, using three processes per 
 | 105 actors and 100 barriers, combat median | 135.21 / 121.09 / 141.06 | 153.22 / 124.82 / 116.05 |
 
 The distinct-position area fixture includes two screens and a partial wall. Cache hits were 999, 900 and 0 respectively, with 15, 2,404 and 7,616 wall checks. The cold run's median rose about 13%. The unlimited search still returned 26 actions across 80 objectives with two trees, 410 states, 1,044 cover checks and eight flank checks. Use the frozen baseline and counters as deterministic guards. Repeat timings on the intended FGU host before drawing frame-rate conclusions.
+
+## Playable image bounds
+
+The inspected 5.20 reference (9edd83b) uses `Image.getSize(node)` for dimensions. No callable world-rectangle API was verified in those ruleset scripts. CoreRPG's `manager_quickmap.lua` reads `Interface.getAssetSize` and places a full image named Base at half its width and height. Geo uses this centre convention with the exported layer matrix. Verify the export and asset lookup in live campaigns and modules.
+
+1. At snapshot time `walls.lua` reads direct fields of flat image layers in the existing host export, including when LoS is off. The sole image, a unique Base, or a unique higher-priority Geo Base defines the playable rectangle. Image names are case-sensitive. Nested stamps, wall extents, token positions and the camera do not define its edges. Wall switches affect occluders only. Missing module walls remain unavailable even if the exported layout is usable.
+2. Read the untransformed asset dimensions from `Interface.getAssetSize` using the layer's asset or bitmap field. For a single translation-only image Geo can also use `Image.getSize`. Apply the layer and then each parent matrix to the four local corners at plus or minus half the asset dimensions. Negate Y once after transformation, exactly as for local occluders. Token positions and the native grid offset remain unchanged.
+3. `MGGrid.imageBounds` subtracts the grid offset and divides by cell size. Round minimum edges up and maximum edges down with a 1e-7 cell tolerance. Axis-aligned maps retain rectangle checks. For oblique maps cache the span of the convex quadrilateral at each horizontal grid line. A complete square footprint fits if both its top and bottom edges fit. No transforms run in the cell or attack loops.
+4. The ordered grid corners encode the resolved extent and orientation alongside the existing grid signature. At a changed snapshot Geo advances the map revision and epoch, refreshes raw and reverse reach indexes, clears stale previews and rejects old searches. Ordinary token notifications do not trigger extra layer exports. Use manual refresh after edits.
+
+The global fallback is the original bounded image-size rectangle at (0,0), identified in GM chat and map status. It may clip the wrong area. Examples include missing exports or transforms, ambiguous tiled images, paint-only layouts, invalid hierarchies, singular matrices, unavailable scaled asset dimensions, corners outside the supported grid domain (absolute coordinate below one million required) or oblique spans over 65,536 rows. A map still needs a valid square grid and positive finite native dimensions. Masks, transparent margins and irregular terrain are not inferred from pixels. Native exports with other field formats need live samples.

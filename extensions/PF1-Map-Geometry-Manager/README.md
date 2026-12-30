@@ -1,6 +1,6 @@
 # Map & Geometry Manager
 
-Current version: 0.12.3
+Current version: 0.12.4
 
 [Native layout and compatibility checks](../../docs/native-layout.md)
 
@@ -10,7 +10,13 @@ A standalone square-grid extension for Fantasy Grounds Unity. **PFRPG and 3.5E**
 
 Use `/mgoverlay selected` as GM to follow the selection on each map. Selecting, deselecting and changing groups do not require a timer or a geometry refresh. Hover, targets and selection are independent.
 
-### Testing 0.12.3 on CoreRPG and 5E
+### Map edges and shifted images
+
+Geo uses complete squares inside the transformed ground image. Negative grid coordinates are valid. On a multi-image map, name the playable image layer **Geo Base** or use a unique **Base** layer. Geo Base takes priority. Paint, folders and decorative images do not extend this boundary. The image must represent the whole play area.
+
+After moving, scaling, rotating or renaming layers, use **Refresh Map Geometry** or `/mgrefresh`. Check `/mgstatus` for the grid limits and their source. A **zero-origin estimate** warning means Geo can only use the traditional rectangle starting at pixel (0,0). On a shifted map this may exclude valid squares or include empty canvas. Verify edges before guided movement or placement. See [bounds and limitations](DESIGN.md#playable-image-bounds).
+
+### Testing 0.12.4 on CoreRPG and 5E
 
 [Migration report and capability matrix](Geo-CoreRPG-5E-Migration-Report.md) · [Integration examples](API.md#ruleset-support)
 
@@ -178,6 +184,6 @@ Only a numbered route preview or `/mgroute` prepares a test move. Replacing or c
 
 ## Scope before deployment
 
-GM controls and execution remain host-only. Owners receive private reach and Clear shot previews. Players can edit their owned PC settings. Geometry is planar, uses complete square cells and assumes the image starts at pixel (0,0). Irregular maps, masks, lighting, invisibility, vertical combat, terrain inferred from artwork, squeezing, special movement, cover and reaction eligibility need GM judgement. The host uses a temporary private campaign record to export module images and removes it immediately. When only saved walls are available, door state may be stale. Save the campaign and run `/mgrefresh` to reread it. Check a known closed door with `/mgloe` and compare after opening it. Verify it against native movement on each map. Exact intermediate positions cannot be inferred from a single drag jump. See [known limitations](DESIGN.md) before use.
+GM controls and execution remain host-only. Owners receive private reach and Clear shot previews. Players can edit their owned PC settings. Movement uses complete square cells inside the resolved map boundary. Irregular maps, masks, lighting, invisibility, vertical combat, terrain inferred from artwork, squeezing, special movement, cover and reaction eligibility need GM judgement. The host uses a temporary private campaign record to export module images and removes it immediately. When only saved walls are available, door state may be stale. Save the campaign and run `/mgrefresh` to reread it. Check a known closed door with `/mgloe` and compare after opening it. Verify it against native movement on each map. Exact intermediate positions cannot be inferred from a single drag jump. See [known limitations](DESIGN.md) before use.
 
 Run `lua5.1 tests/smoke.lua`, `lua5.1 tests/map_geometry_perf.lua`, `python3 tools/build.py build PF1-Map-Geometry-Manager` and `python3 tools/build.py verify PF1-Map-Geometry-Manager` from the repository root with Lua 5.1 on PATH.

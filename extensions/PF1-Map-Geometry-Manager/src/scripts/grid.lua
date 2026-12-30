@@ -20,9 +20,62 @@ function cells(p)
     end
     return list
 end
+local function fullCells(left,top,right,bottom,tolerance)
+    return {left=math.ceil(left-tolerance),top=math.ceil(top-tolerance),
+        right=math.floor(right+tolerance),bottom=math.floor(bottom+tolerance)}
+end
+
+-- Keep the original zero-origin rounding only for the bounded fallback.
+function estimatedBounds(grid,ox,oy,w,h)
+    return fullCells(-ox/grid,-oy/grid,(w-ox)/grid,(h-oy)/grid,0)
+end
+
+-- Convert one transformed, convex image to complete grid footprints once
+-- per snapshot. Ordered vertices distinguish rotations with identical extents.
+function imageBounds(m,quad)
+    local left,top,right,bottom=math.huge,math.huge,-math.huge,-math.huge
+    local signature={}
+    for i,p in ipairs(quad) do
+        local x,y=(p[1]-m.ox)/m.grid,(p[2]-m.oy)/m.grid
+        if not (math.abs(x)<1000000 and math.abs(y)<1000000) then return end
+        p[1],p[2]=x,y
+        left,top=math.min(left,x),math.min(top,y)
+        right,bottom=math.max(right,x),math.max(bottom,y)
+        signature[i]=string.format("%.17g,%.17g",x,y)
+    end
+    local a,b,c=quad[1],quad[2],quad[4]
+    local dx,dy,ux,uy=b[1]-a[1],b[2]-a[2],c[1]-a[1],c[2]-a[2]
+    if math.abs(dx*uy-dy*ux)<epsilon then return end
+    local bounds=fullCells(left,top,right,bottom,epsilon)
+    if not ((dx==0 and uy==0) or (dy==0 and ux==0)) then
+        -- Cache the horizontal span at each grid line. Convexity means
+        -- containment of the top and bottom edges suffices even for Large+.
+        if bounds.bottom-bounds.top>65536 then return end
+        local spans={}
+        for y=bounds.top,bounds.bottom do
+            local lo,hi=math.huge,-math.huge
+            for i,p in ipairs(quad) do
+                local q=quad[i%4+1]
+                if p[2]~=q[2] and y>=math.min(p[2],q[2])-epsilon and y<=math.max(p[2],q[2])+epsilon then
+                    local t=math.max(0,math.min(1,(y-p[2])/(q[2]-p[2])))
+                    local x=p[1]+t*(q[1]-p[1])
+                    lo,hi=math.min(lo,x),math.max(hi,x)
+                end
+            end
+            spans[y]={math.ceil(lo-epsilon),math.floor(hi+epsilon)}
+        end
+        bounds.spans=spans
+    end
+    return bounds,table.concat(signature,"/")
+end
+
 function inside(m,x,y,n)
     local b = m.bounds
-    return not b or (x >= b.left and y >= b.top and x+n <= b.right and y+n <= b.bottom)
+    if not b then return true end
+    if not (x>=b.left and y>=b.top and x+n<=b.right and y+n<=b.bottom) then return false end
+    if not b.spans then return true end
+    local first,last=b.spans[y],b.spans[y+n]
+    return first~=nil and last~=nil and x>=first[1] and x+n<=first[2] and x>=last[1] and x+n<=last[2]
 end
 function covers(p,x,y)
     return x >= p.x and x < p.x+p.size and y >= p.y and y < p.y+p.size
@@ -161,7 +214,7 @@ local function signature(s)
 end
 
 -- Multisegment doors and reordered exports compare by geometry, not row index.
-function replace(m,segments,problem)
+function replace(m,segments,problem,boundsChanged)
     local changed, nextWalls = {}, {}
     for _,s in ipairs(segments) do
         local id = signature(s)
@@ -174,7 +227,7 @@ function replace(m,segments,problem)
     for id,s in pairs(m.walls) do
         if not nextWalls[id] then changed[#changed+1] = s end
     end
-    local all = m.problem ~= problem
+    local all = boundsChanged or m.problem ~= problem
     if all or #changed > 0 then
         m.problem, m.walls, m.index = problem, nextWalls, {}
         m.lines, m.lineCount, m.revision = {}, 0, m.revision+1
