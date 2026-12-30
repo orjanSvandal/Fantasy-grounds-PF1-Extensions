@@ -344,6 +344,115 @@ manager.discard()
 receipt(true)
 assert(#sent==count+1 and not manager.busy())
 MCMTemplates.attackPreference(mover,"full","",false)
+-- Reported SA, with real parser and Auto Damage application expansion.
+local function claws(line)
+    mover.feats,mover.specialattacks="","rend (2 claws, 1d6+7)"
+    mover.atk="claw +8 melee (1d4+5)"
+    mover.fullatk=line or "2 claws +8 melee (1d4+5)"
+    mover.attacks={{id="a",value=mover.atk},{id="b",value=mover.fullatk}}
+    put("victim",6,5)
+    MCMAbilities.clear()
+end
+local function verifyClaw(extra)
+    assert(#queue==1)
+    local step=sent[#sent].step
+    local apps=assert(ad.damageApplications(step))
+    local c=apps[1].damage.clauses
+    assert(#apps==1 and #c==(extra and 2 or 1),step.damage.label)
+    if extra then
+        assert(c[2].mult==1 and c[2].modifier==7 and #c[2].dice==1 and c[2].dice[1]=="d6")
+    end
+end
+if private then
+    local prior=copy(mover)
+    claws()
+    local src=MCMActor.read("m")
+    local dst=MCMActor.target("victim",src)
+    dst.hp=18
+    local r=src.attacks[2]
+    local model=MCMStats.compare({},src,r,dst,{})
+    mover.specialattacks=""
+    local plain=MCMStats.compare({},MCMActor.read("m"),r,dst,{})
+    check(model.expected-plain.expected,10.5*model.components[1].hit*model.components[2].hit)
+    assert(model.kill>plain.kill and model.effective>plain.effective)
+    assert(not MCMWeapons.naturalKind("claw blade"))
+    mover.specialattacks="Rend (Ex) (2 claws, 1d6 + 7)"
+    assert(MCMActor.read("m").abilities.rend.mod==7)
+    for _,line in ipairs({mover.fullatk,"2 front claws +8 (1d4+5)","2 claws +8 (1d4+5), bite +8 (1d6+5)"}) do
+        claws(line)
+        request(true,true,"click")
+        verifyClaw(false)
+        receipt(true)
+        verifyClaw(true)
+        receipt(true)
+        if line:find("bite") then
+            verifyClaw(false)
+            assert(sent[#sent].step.damage.label:lower()=="bite")
+            receipt(true)
+        end
+        assert(#queue==0 and MCMAbilities.initial(src,dst.id).rend)
+        request(false,false,"ct")
+        verifyClaw(false)
+        receipt(true)
+    end
+    claws("bite +8 (1d6+5), 2 claws +8 (1d4+5)")
+    request(false,true,"ct")
+    for i=1,3 do
+        verifyClaw(i==3)
+        receipt(true)
+    end
+    local stale=MCMAbilities.prepare(src,dst.id,src.attacks[1],1)
+    claws()
+    assert(not MCMAbilities.record(stale,"pre-rewind",{hit=true}))
+    request(false,true,"ct")
+    verifyClaw(false)
+    receipt(false)
+    verifyClaw(false)
+    receipt(true)
+    local other=MCMActor.read("m").attacks[1]
+    local pending=MCMAbilities.prepare(src,"guard1",other,1)
+    assert(#other.steps[1].damage.clauses==1 and not other.steps[1].extraDamage)
+    assert(MCMAbilities.record(pending,"other",{hit=true}))
+    request(true,false,"click")
+    verifyClaw(true)
+    receipt(false)
+    assert(not MCMAbilities.initial(src,dst.id).rend)
+    request(true,false,"click")
+    verifyClaw(true)
+    receipt(true)
+    assert(MCMAbilities.initial(src,"guard1").rend and #queue==0)
+    local get=DB.getValue
+    DB.getValue=function(path,...)
+        if path=="combattracker.round" then return 999 end
+        return get(path,...)
+    end
+    assert(not MCMAbilities.initial(src,dst.id).rend and MCMAbilities.initial(src,dst.id).hits==0)
+    DB.getValue=get
+
+    -- Native roll construction and critical expansion, with no dice thrown.
+    local oldDamage=ActionDamageD20
+    loadScript("ActionDamageD20",private.."/CoreRPG/scripts/manager_action_damage_d20.lua")
+    local nativeDamage=ActionDamageD20
+    ActionDamageD20=oldDamage
+    nativeDamage.GameManager={hasOption=function() return false end,callMultiKeyFunctionPostLayered=noop}
+    nativeDamage.ActionDamageCore={encodeActionText=function(a) return a.label end}
+    nativeDamage.ActionCore={encodeRollClauses=noop}
+    nativeDamage.UtilityManager={copyDeep=PF1AutoDamageRecords.copy}
+    nativeDamage.DiceRollManager={addDamageDice=function(pool,dice)
+        for _,die in ipairs(dice) do pool[#pool+1]=die end
+    end}
+    local final=sent[#sent].step
+    assert(#final.damage.clauses==1 and #final.extraDamage==1 and final.extraDamage[1].critical==false)
+    local roll=nativeDamage.getRoll(mover,assert(ad.damageApplications(final))[1].damage)
+    assert(roll.nMod==12 and #roll.aDice==2)
+    roll.bCritical=true
+    nativeDamage.applyModCritical35E(mover,target,roll)
+    assert(roll.nMod==17 and #roll.aDice==3 and roll.aDice[3]=="d4")
+    MCMAbilities.clear()
+    for k,v in pairs(prior) do mover[k]=v end
+    put("victim",11,5)
+end
+
 -- Compound CT full attack has one decision and two distinct hand roles.
 if private then
     local archer=copy(mover)
@@ -473,6 +582,24 @@ for _,auto in ipairs({false,true}) do
     assert(#queue==0 and not MCMRun.running())
 end
 assert(advanced==2)
+if private then
+    for _,auto in ipairs({false,true}) do
+        claws()
+        MCMRun.start("m",auto,MCMTemplates.get("Mindless"))
+        if not auto then
+            assert(selection.plan.actions[1].kind=="full")
+            MCMRun.choose(selection.id,1)
+        end
+        verifyClaw(false)
+        receipt(true)
+        verifyClaw(true)
+        receipt(true)
+        assert(#queue==0 and not MCMRun.running())
+    end
+    assert(advanced==4)
+    MCMAbilities.clear()
+    print("Reported natural Rend, native Full Attack, manual and both tactical modes passed")
+end
 MCMUI.select,MCMUI.status,MCMUI.closeExecution,Comm=unpack(saved)
 Session.RulesetName=ruleset
 MCMUtility.clearHistory()

@@ -1,5 +1,11 @@
 # Minion Combat Manager changelog
 
+## 0.9.2
+
+- Match natural Rend from Special Attacks against qualified claw names and comma-separated natural Full Attack components. Preserve the original CT text.
+- Attach the printed damage as a non-critical, combined Auto Damage link on the qualifying attempt. A replay of the weapon does not inherit the rider. Keep the same target and round limits in planning and execution.
+- Log resolved Rend counts under /mcm debug on. Add native parser and damage regressions for manual and both tactical modes.
+
 ## 0.9.1
 
 - Always offer an unchecked Charge (Pounce) box for eligible manual melee Full Attacks, including CT and NPC sheet clicks and targeted drops. Remember stores only the ordinary feat choice.

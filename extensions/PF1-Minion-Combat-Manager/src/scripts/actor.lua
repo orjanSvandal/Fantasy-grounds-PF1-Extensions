@@ -253,12 +253,24 @@ local function entries(npc,node)
         local full=i==2 or (i==1 and single=="" and fullLine~="")
         if single~=fullLine and (line==single or line==fullLine) then full=line==fullLine end
         if line~="" and (i<=2 or line==single or line==fullLine) then
-            for k,choice in ipairs(PF1AutoDamageRecords.npcChoices(npc.native,line)) do
+            -- Native parsing can fold "claws +8 (1d4), bite +8" into
+            -- one label. Separate complete attack spans on the parser copy
+            -- only. Preserve the original CT text for manual dispatch.
+            local parsed=line
+            if full and npc.abilities and npc.abilities.rend then
+                parsed=line:gsub("(%b())%s*,%s*()",function(previous,pos)
+                    local label=line:match("^%d*%s*([%a ]+)%s+[+-]%d+[%d/+-]*%s*%a*%s*%(",pos)
+                    if label and previous:lower():find("d%d") and MCMWeapons.naturalKind(MCMWeapons.normalize(label)) then
+                        return previous.." and "
+                    end
+                end)
+            end
+            for k,choice in ipairs(PF1AutoDamageRecords.npcChoices(npc.native,parsed)) do
                 local key=DB.getPath(row).."/"..k
-                local ref,why=MCMWeapons.routine(npc,choice,line,key)
+                local ref,why=MCMWeapons.routine(npc,choice,parsed,key)
                 npc.entries[#npc.entries+1]={line=line,key=key,problem=why}
                 if ref and (full or #choice.steps==1) then
-                    ref.full,ref.row,ref.combo=full,DB.getPath(row),k
+                    ref.line,ref.full,ref.row,ref.combo=line,full,DB.getPath(row),k
                     MCMWeapons.sequence(npc,ref)
                     if ref.hasMelee then npc.melee=true end
                     if not ref.melee then npc.ranged=true end

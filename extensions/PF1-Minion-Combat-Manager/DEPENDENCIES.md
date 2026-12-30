@@ -1,4 +1,4 @@
-# Host integration contracts for 0.9.1
+# Host integration contracts for 0.9.2
 
 Auto Damage 1.8.7 adds optional roll annotations. At dispatch Minion passes the active evaluated item under `step.offense.powerAttack` or `step.offense.deadlyAim`. Its signed attack and damage totals include native effects. Only the existing deltas enter numerical execution. For CMB the host calls `PF1AutoDamage.annotateNPC(roll, mechanics)` when available. Older providers ignore these fields and keep the previous chat output.
 
@@ -124,3 +124,5 @@ MCMSpecial.followHits uses the final Auto Damage verdict for one native slot. MC
 Host-only PFRPG. No new provider or campaign setting. Escape Artist requires the optional PF1SkillChecks API v1 with rollScopeVersion 1. Minion supplies the native actors, skill name, CMD defense and the printed CMD difference via defenseModifier. The callback verdict is authoritative. Missing support leaves CMB available. EffectManager.setEffectSource changes the two existing CT records in place for Reverse. Without that function Reverse is unavailable.
 
 Printed Constrict uses ActionDamageD20.getRoll and the existing native dispatch and PF1AutoDamageData resolution and closure barriers. Rake uses PF1AutoDamageRecords.npcChoices and PF1AutoDamage.executeNPCStep, with Geo validation and the usual native attack completion callback. No polling, resource hooks or extra trigger registrations. No changes to public APIs. The turn-start pair is host-local, invalidated on combatant removal, next activation, shutdown and Rewind commitment.
+
+Natural Rend uses the Auto Damage v1 NPC verdict to commit hit history only after completion. With `extraDamageVersion == 1`, Minion supplies a combined, non-critical explicit damage link to `executeNPCStep`. The printed weapon stays separate from the bonus for reaction replays. Older verdict-capable builds retain the embedded non-critical clause fallback.

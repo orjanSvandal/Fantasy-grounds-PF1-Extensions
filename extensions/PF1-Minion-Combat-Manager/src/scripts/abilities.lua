@@ -59,10 +59,12 @@ register("tw","round",function(n,f)
     end
 end)
 register("rend","round",function(n,f,text)
-    local need,kind,count,sides,mod=text:gsub("−","-"):match("%f[%a]rend%s*%(%s*(%d+)%s+([%a ]-)%s*[,;]%s*(%d*)d(%d+)%s*([+-]?%d*)%s*%)")
+    if not text:find("rend",1,true) then return end
+    text=text:gsub("−","-"):gsub("\194\160"," "):gsub("%s+"," "):gsub("rend %(ex%)","rend"):gsub("([+-]) (%d)","%1%2")
+    local need,kind,count,sides,mod=text:match("%f[%a]rend%s*%(%s*(%d+)%s+([%a ]-)%s*[,;]%s*(%d*)d(%d+)%s*([+-]?%d*)%s*%)")
     if need and tonumber(need)>=2 and tonumber(need)<=8 and tonumber(sides)>=2 and tonumber(sides)<=100
         and (tonumber(count) or 1)<=30 then
-        return {name="Rend",kind=kind:gsub("s$",""),need=tonumber(need),count=tonumber(count) or 1,sides=tonumber(sides),mod=tonumber(mod) or 0}
+        return {name="Rend",kind=MCMWeapons.naturalKind(kind) or kind:gsub("s$",""),need=tonumber(need),count=tonumber(count) or 1,sides=tonumber(sides),mod=tonumber(mod) or 0}
     end
 end)
 
@@ -199,7 +201,7 @@ function transition(n,r,i,h,hit)
     if not hit then return nextState end
     local rider
     if a.gap and r.full then nextState.streak=h.streak+1 end
-    if p.category=="natural" and a.rend and not h.rend and p.name:gsub("s$","")==a.rend.kind then
+    if p.category=="natural" and a.rend and not h.rend and MCMWeapons.naturalKind(p.name)==a.rend.kind then
         nextState.hits=h.hits+1
         if nextState.hits>=a.rend.need then
             nextState.rend,rider=true,a.rend
@@ -279,12 +281,21 @@ function prepare(n,target,r,i,choice)
     local h=initial(n,target)
     local success,rider,gap=transition(n,r,i,h,true)
     if rider then
-        clauses[#clauses+1]=clause(clauses[1],nil,rider)
+        local bonus=clause(clauses[1],nil,rider)
+        if rider==n.abilities.rend and PF1AutoDamageMechanics.extraDamageVersion==1 then
+            -- Hit-only damage belongs to this attempt, not to the underlying
+            -- weapon (which a reaction can replay). Keep one DR application.
+            step.extraDamage=step.extraDamage or {}
+            table.insert(step.extraDamage,{application="combined",critical=false,
+                damage={label=rider.name,clauses={bonus}}})
+        else
+            clauses[#clauses+1]=bonus
+        end
         step.damage.label=(step.damage.label or step.label or "").." + "..rider.name
     end
     if gap>0 then clauses[1].modifier=(clauses[1].modifier or 0)+gap end
     return {actor=n.id,target=target,slot=i,role=step.role,weapon=r.profiles[i].name,round=round(),
-        epoch=epoch,revision=revision[n.id],success=success,miss=transition(n,r,i,h,false)}
+        rend=n.abilities.rend,epoch=epoch,revision=revision[n.id],success=success,miss=transition(n,r,i,h,false)}
 end
 
 function record(p,id,result)
@@ -295,6 +306,10 @@ function record(p,id,result)
     if h.contexts[id] then return false end
     p.used=true
     local state=result.hit and p.success or p.miss
+    if p.rend and MCMTurn and MCMTurn.debugEnabled and MCMTurn.debugEnabled() then
+        Debug.console("MCM Rend",id,p.actor,p.target,p.round,p.weapon,result.hit,p.rend.kind,
+            state.hits,p.rend.need,state.rend and "spent" or "pending",result.damageApplied)
+    end
     h.contexts[id]={target=p.target,weapon=p.weapon,role=p.role,slot=p.slot,hit=result.hit,critical=result.critical,damageApplied=result.damageApplied}
     h.targets[p.target]=state
     h.last,h.streak,h.rend,h.tw=p.target,state.streak,state.rend,state.tw

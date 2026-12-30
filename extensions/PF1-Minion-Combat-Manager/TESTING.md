@@ -202,3 +202,11 @@ Run `lua5.1 extensions/PF1-Minion-Combat-Manager/tests/tactics.lua "$FG_NATIVE"`
 ## 0.9.1 manual Pounce
 
 With one active hostile Pounce NPC and no optional feats, double-click Full Attack from the CT and linked NPC sheet. Repeat by dragging each onto a token and CT entry with no preselection. Verify one dialog each time and Charge (Pounce) off. Cancel, then repeat with Remember, Share and Power Attack. Check +2 on each selected charge attack, one AC −2 effect lasting one round, and just the eligible printed Rake pair. Try adjacent and distant targets without moving. Reopen and confirm no charge or extra claws on unchecked execution. Single attacks and ranged routines should have no box. Verify semi-automatic and automatic Pounce still require Geo charge paths.
+
+## 0.9.2 natural Rend
+
+In PFRPG, set SA to `rend (2 claws, 1d6+7)` and Full Attack to `2 claws +8 melee (1d4+5)`. Use a healthy target, no other damage bonuses or DR, and Auto Damage enabled. Test a CT click, sheet drop, semi-automatic and automatic turns in fresh rounds. Also try `bite +8 (1d6+5), 2 front claws +8 (1d4+5)`.
+
+- Verify the second successful claw on one target includes 1d6+7. On a confirmed critical expect 2d4+10 plus 1d6+7. Verify one damage application, no extra attack and no advance before reactions resolve.
+- Miss, switch targets, then return using individual claws. Only successful same-target claws count. Repeat after spending Rend, then advance a round and verify it becomes available again.
+- Rewind with a pending receipt. Confirm no delayed damage or stale count. Check `/mcm debug on` for the component names and final verdicts if the live statblock differs.

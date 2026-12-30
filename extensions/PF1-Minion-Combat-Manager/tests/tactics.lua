@@ -224,11 +224,11 @@ do
     local p2=A.prepare(n,"guard1",r,1)
     assert(#r.steps[1].damage.clauses==1 and A.record(p2,2,{hit=true}))
     local follow=A.prepare(n,t.id,r,2)
-    assert(r.steps[2].damage.clauses[2].mult==1)
+    assert(assert(PF1AutoDamageMechanics.damageApplications(r.steps[2]))[1].damage.clauses[2].mult==1)
     assert(A.record(follow,3,{hit=false}))
     local nextRef=MCMActor.read("m").attacks[2]
     assert(A.record(A.prepare(n,t.id,nextRef,1),4,{hit=true}))
-    assert(#nextRef.steps[1].damage.clauses==2)
+    assert(#assert(PF1AutoDamageMechanics.damageApplications(nextRef.steps[1]))[1].damage.clauses==2)
     assert(A.record(A.prepare(n,"guard1",nextRef,2),5,{hit=true}))
     assert(#nextRef.steps[2].damage.clauses==1)
     A.clear()
@@ -243,7 +243,7 @@ do
     local fury=setup("Rend (2 claws, 1d8+9)","Rending Fury, Improved Rending Fury")
     local fr=fury.attacks[2]
     A.prepare(fury,t.id,fr,1)
-    local bonus=fr.steps[1].damage.clauses[2]
+    local bonus=assert(PF1AutoDamageMechanics.damageApplications(fr.steps[1]))[1].damage.clauses[2]
     assert(bonus.mult==1 and bonus.dice[2]=="d6" and bonus.modifier==9)
     local dev=setup("","Vital Strike, Improved Vital Strike, Devastating Strike")
     local dr=dev.attacks[1]
@@ -344,7 +344,7 @@ do
     MCMManual.pick(1)
     assert(#dispatched==1 and dispatched[1].damage.clauses[2].mult==1 and not MCMManual.busy(),issues[1])
     assert(MCMManual.intercept(mover,mover.attacks[2],"claws",{1}))
-    assert(#dispatched==3 and #dispatched[3].damage.clauses==2 and advanced==0,issues[1])
+    assert(#dispatched==3 and #assert(PF1AutoDamageMechanics.damageApplications(dispatched[3]))[1].damage.clauses==2 and advanced==0,issues[1])
     MCMTemplates.attackPreference(mover,"full","use:Power Attack",true)
     assert(MCMTemplates.attackPreference(db.second,"full")=="use:Power Attack")
     MCMTemplates.attackPreference(mover,"full","",true)

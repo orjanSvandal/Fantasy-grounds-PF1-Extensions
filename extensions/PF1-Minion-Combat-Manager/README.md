@@ -1,6 +1,6 @@
 # PF1 Minion Combat Manager
 
-Current version: 0.9.1
+Current version: 0.9.2
 
 Host automation for hostile PFRPG NPCs. This is a test build. Back up the campaign and run the [live checks](TESTING.md) before using it in play.
 
@@ -161,3 +161,7 @@ A printed **Constrict (1d8+9)** supplies separate, noncritical bludgeoning damag
 **Rake (2 claws +8, 1d4+2)** uses the two printed claws before the selected eligible stationary action against the same grapple opponent. The host must observe both grapple effects at the start of the turn. No ordinary Rake on the initial Grab turn. The Pounce exception is separate. A printed no-penalty exception immediately following the Rake clause offsets the native Grappled attack penalty. Unusual Rake counts, ambiguous repeated claws and unlinked grapples require manual review.
 
 Manual support applies to Minion's intercepted single-target NPC routines and their hit-triggered checks. It does not intercept arbitrary third-party damage or CMB rolls. Use Semi-automatic for explicit grapple choices. Rewind clears opening eligibility and never infers a new Rake grant from a restored mid-turn position.
+
+## Natural Rend
+
+Use the NPC Special Attacks field, for example `rend (2 claws, 1d6+7)`. Two successful claws against the same target in one CT round add 1d6+7 to the second hit, once per attacker per round. This appears in the linked damage roll. It costs no attack and never multiplies on a critical. A missed claw leaves the count unchanged. Manual attacks must pass through the Minion NPC attack handler with a resolved target. Use `/mcm debug on` to inspect the actor, target, round, component, hit result, count and spent status in the console.

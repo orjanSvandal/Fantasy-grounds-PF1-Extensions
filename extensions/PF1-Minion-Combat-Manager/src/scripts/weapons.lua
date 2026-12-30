@@ -80,6 +80,17 @@ function usable(shot)
     return shot.inRange==true or (shot.inRange==nil and shot.band==1)
 end
 
+-- Match complete natural names only. "Left claw" is a claw, "claw blade" is not.
+local anatomical={left=true,right=true,front=true,rear=true,fore=true,hind=true,primary=true,secondary=true}
+function naturalKind(name)
+    if not initialized then initializeCatalog() end
+    name=name:gsub(" attacks?$","")
+    while anatomical[name:match("^%a+")] do name=name:gsub("^%a+%s*","") end
+    local singular=name=="hooves" and "hoof" or name:gsub("s$","")
+    if catalog[singular] and catalog[singular].natural then return singular end
+    if catalog[name] and catalog[name].natural then return name end
+end
+
 function classify(npc,attack,line)
     local label=(attack.label or ""):lower()
     if attack.range=="M" and label:find("%f[%a]ranged%f[%A]") then return nil,"ambiguous native bonus" end
@@ -87,6 +98,8 @@ function classify(npc,attack,line)
         return ranged(npc,attack,line)
     end
     local name=normalize(label)
+    local rend=npc.abilities and npc.abilities.rend
+    if rend and naturalKind(name)==rend.kind and not catalog[name] then name=rend.kind end
     local w=catalog[name] or {}
     local base=npc.baseReach or npc.reach
     local reach=tonumber(attack.reach)
