@@ -1,6 +1,8 @@
 # Auto Damage
 
-Current version: 1.9.0
+Current version: 1.10.0
+
+NPC verdicts can carry a host-verified injury receipt after native mitigation. Existing verdict fields and callbacks are unchanged.
 
 [Native layout and compatibility checks](../../docs/native-layout.md)
 

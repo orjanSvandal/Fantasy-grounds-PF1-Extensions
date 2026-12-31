@@ -1,10 +1,10 @@
-# PF1ResourceManager API v1
+# PF1ResourceManager API v2
 
 Load the package optionally. After scripts have initialized, use dot calls from a host script.
 
 ```lua
 local rm = PF1ResourceManager
-if not rm or rm.API_VERSION ~= 1 or not rm.hasCapability("transactions") then return end
+if not rm or rm.API_VERSION ~= 2 or not rm.hasCapability("transactions") then return end
 local owner = ActorManager.getCreatureNodeName(actor)
 ```
 
@@ -53,7 +53,7 @@ A request has `owner`, `operations` and optional `actionId`, `phase`, `context`,
 
 All requirements see pre-transaction balances. Aggregate debits must fit before any credits. Restore, set and reset then run in array order within a transaction. Formulas see pre-transaction values. Only beginAction interprets timing and scope. Formula context accepts actor, casterLevel, spellLevel and a variables table with lower-case keys. Validation can sample dice. Reservations keep their own dice results across commit while rereading live statistics.
 
-Use the same unique actionId and phase for retries. A new phase under the same actionId allows an intentional additional charge or reward. Reserve the `native:` phase prefix for beginAction. IDs, receipts and holds are session-local. Timeout is 180 seconds by default when Timer.start works. Always cancel declined offers explicitly. The native fields and external ability dispatch cannot participate in a database transaction. See [failure boundaries](HOOKS.md).
+Use the same unique actionId and phase for retries. A new phase under the same actionId allows an intentional additional charge or reward. Reserve the `native:` phase prefix for beginAction. Ordinary receipts and holds are session-local. Managed payments and delivery receipts persist. Set durable=true to retain a committed transaction receipt across reloads. Timeout is 180 seconds by default when Timer.start works. Always cancel declined offers explicitly. The native fields and external ability dispatch cannot participate in a database transaction. See [failure boundaries](HOOKS.md).
 
 ## Trigger Manager
 
@@ -160,4 +160,115 @@ if not restored then rm.endRewind(); error(err) end
 local result = rm.restoreSnapshot(saved) -- leaves rewind mode even on invalid state
 ```
 
-Snapshots include definitions, balances, recovery stamps, persistent and temporary pools. Only restore trusted snapshots from this API. Action links belong to sheet records. Native Swift/Immediate, AoO and combat state belong to the tracker. Combat Rewind already captures immediate and aoo, but the caller should also retain aoomax when needed. Begin cancels pending reservations and action batches, suppresses recovery and blocks writes. Restore replaces the ledger and refreshes sheet mirrors silently. Use endRewind on abort. No automatic attachment to an existing rewind stack is installed.
+Snapshots include definitions, balances, recovery stamps, persistent and temporary pools. Only restore trusted snapshots from this API. Action links belong to sheet records. Native Swift/Immediate, AoO and combat state belong to the tracker. Combat Rewind already captures immediate and aoo, but the caller should also retain aoomax when needed. Begin cancels pending reservations and action batches, suppresses recovery and blocks writes. Restore replaces the ledger and refreshes sheet mirrors silently. Use endRewind on abort. Combat Rewind 1.7.0 and later can attach automatically through participant v1. See below.
+
+## Host API v2 for managed abilities
+
+Feature-detect `rm.API_VERSION == 2` and `rm.hasCapability("registeredResources")`, `"recharge"`, `"afflictions"` or `"stateEvents"`. All examples use dot calls. Call after initialization. All mutation, event and participant code runs on the host. A CT argument is the full path returned by `ActorManager.getCTNodeName(actor)`. A linked PC returns its sheet as `owner`. Keep the returned owner and id for ordinary reads. Actors missing a matching CT incarnation need GM review. Replacing a token alone does not replace the combatant.
+
+### Minion Combat Manager registration and payment
+
+```lua
+local rm = PF1ResourceManager
+if not rm or rm.API_VERSION ~= 2 then return end
+local ct = ActorManager.getCTNodeName(actor)
+local breath = rm.registerResource(ct, "mcm:breath", {
+    name="Breath Weapon", maximum=1, cost=1, spendAt="declare",
+    recharge={amount="1d4",unit="round",restore="reset"}
+})
+if not breath.ok then return breath end
+local availability = rm.getAvailability(breath.owner, breath.id, {actor=ct})
+if not availability.ok or not availability.ready then return availability end
+local id = rm.newActionId() -- keep this id for all targets and retries
+local request = {actor=ct, actionId=id, source=actionPath,
+    uses={{owner=breath.owner,id=breath.id}}}
+local check = rm.validateUse(request)
+if not check.ok then return check end
+local hold = rm.reserveUse(request)
+if not hold.reserved or hold.duplicate then return hold end
+if declined then return rm.cancelUse(hold.ticket) end
+local paid = rm.commitUse(hold.ticket,"declare")
+if not paid.committed or paid.duplicate then return paid end
+-- Dispatch one unbound ability here. For a bound spell use dispatchPaid below.
+```
+
+The key belongs to the provider and stays stable across rescans. A duplicate returns the same id, revision and resource without writing. A conflicting spec returns `ok=false, conflict=true` with the stored row. Call `updateResource(owner,id,patch,expectedRevision)` for an intentional shallow merge. Replace entire rules or recharge tables. Use false to disable an optional recharge. Active deadlines keep the original sample and restore policy. `adjustRecharge(owner,id,{amount=2,unit="round"},revision)` replaces the remaining interval. Use `{clear=true,reset=true}` to clear and refill together. The revision counts definition edits. Read `resource.deadline.sample` in rounds. Availability adds cost, ready, blockedUntil and remaining to getResource. A zero remaining timer can still be waiting for the owner's turn.
+
+A use request takes one or more registered references plus optional ordinary `operations`, `timeout` and formula `context`. Each configured price is a positive deterministic formula. The whole ticket has one phase, returned as `hold.phase`. Choose declare, dispatch, hit, miss, success or complete. Commit at that point only. Cancel unmet conditions. Different payment phases use separate tickets with distinct IDs or a single `beginAction` batch. Ordinary consume operations always specify exact units. A successful declaration stays spent after a miss. Only the committed RM phase is atomic. Native writes have best-effort compensation. A dispatch error after payment requires review.
+
+```lua
+local focus = rm.registerResource(ct,"mcm:focus",{name="Martial Focus",boxes=true,maximum=1})
+local smite = rm.registerResource(ct,"mcm:smite",{name="Smite Evil",maximum=3,rules={{event="long"}}})
+local ki = rm.registerResource("shared:order","mcm:ki",{
+    name="Ki",maximum=8,cost=2,members={ct,otherCT},rules={{event="long"}}})
+local q = {actor=ct,actionId=rm.newActionId(),uses={{owner=ki.owner,id=ki.id}},
+    operations={{op="require",owner=focus.owner,id=focus.id,amount=1}}}
+local offer = rm.reserveUse(q)
+if offer.reserved and not offer.duplicate then rm.commitUse(offer.ticket,offer.phase) end
+```
+
+Use the same limited-use pattern for Stunning Fist. For Rage, submit one transaction per active owner turn using an ID tied to that turn. Shared members must be live CT paths and are checked on reserve and commit. External code selects and sorts targets. For spell instance allocations use the pool example above.
+
+### Binding, targeting and reactions
+
+`rm.bindAction(ct,actionPath,resource.owner,resource.id)` binds one registered price to a native spell action or weapon under that actor. Rebind after changing the definition or copying the managed action. Normal manual use goes through the gate. For a previously paid single-price binding, call `rm.dispatchPaid(hold.ticket,actionPath,function(id) SpellManager.onSpellAction(nil,DB.findNode(actionPath)) end)` once. This requires synchronous entry to the gate, a matching source path and no additional links. Never use it to launch a preview. Native rolls carry `sRMExecution`. A duplicate or missing entry needs review. No NPC recognition or spell generation is included.
+
+Spell Targeting 1.33.0 opens ordinary previews before the gate, so opening and cancelling cost nothing. On a host native area preview, optionally call `rm.reserveTargeting(actionPath)` for one registered declaration or dispatch price. It uses `PF1SpellTargeting.attachExecution(path,id,onCancel,managed)` to release on cancellation and redeem the matching hold on submission. Walls, teleport, manual placement and separate client previews are outside this optional hook. Suppressed castsave slots come from the frozen native targeting groups. An external batch may pass `context.suppressed={[targetPath]=true}`.
+
+Trigger & Reaction Manager 0.2.0 accepts `resourceUse={uses={{owner=ki.owner,id=ki.id}},operations={{op="require",owner=focus.owner,id=focus.id}}}` on a trusted host `PF1TR.api.register` definition. It validates before offering, reserves, commits at the reaction's begin step and releases on decline. Use declare or dispatch. Keep the triggered action unbound when paying in TRM. Separate TRM counters and other providers do not share an atomic store. Saves use native final results after overrides. Discard paths call `rm.cancelNativeRequest(requestId)` for review. `rm.listReservations().holds` lists outstanding host transactions for manual cancellation.
+
+### Affliction profiles and delivery
+
+```lua
+local result = rm.defineAffliction({
+    key="table:fever", name="Cold Fever", kind="disease", method="injury",
+    baseDC=14, save="fortitude", tags={"cold"},
+    onset={amount="1d3",unit="day"}, frequency={amount=1,unit="day"},
+    cure={successes=2,consecutive=true},
+    effects={failure={{kind="abilityDamage",ability="DEX",amount="1d3"},
+                      {kind="abilityDamage",ability="CON",amount=1}}}
+})
+local function settled(receipt)
+    -- Queue further actions only after checking receipt.ok and receipt.status.
+    reportDelivery(receipt)
+end
+-- GM or host provider has independently verified delivery.
+local queued = rm.exposeAffliction({actionId=deliveryId,target=victimCT,source=ct,
+    key="table:fever",verified=true,overrides={baseDC=16}},settled)
+```
+
+Use `listDefinitions().definitions[key]` for an editable copy. Catalog keys beginning with rm: are original examples. Active profiles are frozen. Top-level overrides replace fields for this delivery. Kinds are poison, disease, curse and custom. Saves are fortitude, reflex and will. Intervals take a positive whole number or dice formula and a singular unit of round, minute, hour or day. Frequency defaults to one round. Optional `checks` limits periodic checks. Without cure there is no automatic save cure. Without checks a case persists until cured or removed. Use `family` for aliases, `stacking="independent"`, `"unique"` or `"refresh"` to override grouping. Pathfinder poison defaults to dose stacking. Optional extraChecks and keepStreak override the defaults. Pass count only for one simultaneous ingested or inhaled group.
+
+Effects map initial, failure, secondary, success, cure, expire and remove to ordered arrays. Initial replaces the first failed consequence, secondary replaces subsequent failures, and failure is the fallback. Components are abilityDamage, abilityDrain or abilityPenalty with ability STR/DEX/CON/INT/WIS/CHA and positive amount, condition with native name, or damage with amount and optional damageType. Temporary penalties and conditions can include duration as an interval. Damage waits for native health completion. An applied health receipt confirms resolution and can represent zero final injury.
+
+```lua
+-- One automatic attack and exposure, with no extra targeting or attack dispatch.
+local started = rm.executeInjuryStep(sourceActor,targetActor,npcStep,false,"rm:rustthorn",settled)
+-- Alternatively, inside an existing PF1AutoDamage.executeNPCStep callback:
+local function finished(context,problem,verdict)
+    if problem or not verdict or not verdict.hit then return end
+    local proof = verdict.injury
+    if proof and proof.status=="injury" then
+        return rm.exposeInjury(proof,"table:fever",nil,settled)
+    end
+end
+```
+
+These alternatives require Auto Damage 1.10.0. Proofs are host-only and valid during the callback. Blocked, unrelated, ambiguous and unknown results never authorize delivery. The automatic wrapper returns a contextId on accepted launch. Its callback reports a miss, blocked or unrelated delivery, a failure requiring review, or the exposure outcome. Never retry a native attack to recover a missing receipt.
+
+`exposeAffliction` returns acceptance, not a save verdict. The completion callback can run inline and fires once for the original submission when exposure and immediate consequences finish. Outcomes include resisted, immune, contracted and cancelled. A duplicate returns duplicate=true and any stored result. The callback is session-local. `getAfflictions()` returns detached cases, pending and queue. Use `controlAffliction(id,op,value)` with now, pause, resume, rebind (CT path), dc, remaining, successes, streak, cure, expire or remove. `adjudicate(pending.id,decision)` accepts success, failure, applied, prevented, waived, cancel (unsettled exposure), source (drop missing source) or remove. Check the component index before deciding.
+
+### Notifications and rewind
+
+```lua
+rm.subscribeState("mcm",function(e)
+    if e.kind=="balance" or e.kind=="recharge" or e.kind=="released" then
+        invalidateAvailability(e.owner,e.id) -- consumer cache only
+    end
+end)
+-- rm.unsubscribeState("mcm")
+```
+
+Callbacks receive detached host records with kind and eventId. Balance fields match the original transaction event. Registered and updated include the row. Recharge carries deadline when set. Exposure, contracted, progress, review, suspended, cure, expire and remove identify the target and current case where available. An exposure event may precede assignment of the case ID. Release identifies the transaction. Always revalidate at execution. Do not mutate RM synchronously from a listener.
+
+The RM adapter calls `PF1CombatRewind.registerParticipant("pf1rm",provider)` at tabletop initialization. Checkpoints include temporary pools, managed bindings, deadlines, samples, definitions, active cases, queue, cure progress, clock and durable receipts. Native health and effects belong to Combat Rewind. Unresolved external work blocks restore. Rollback uses the captured recovery copy. No action or effect is submitted during restore. Old v1 standalone snapshots replace only records and combat. Keep the campaign backup and avoid downgrading the ledger.

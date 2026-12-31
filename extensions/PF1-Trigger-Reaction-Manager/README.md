@@ -1,6 +1,8 @@
 # PF1 Trigger & Reaction Manager
 
-Current version: 0.1.19
+Current version: 0.2.0
+
+Host reactions can reserve and commit Resource Manager v2 costs. Discarded managed saves and damage requests enter GM review.
 
 [Native layout and compatibility checks](../../docs/native-layout.md)
 
@@ -8,7 +10,7 @@ Preview for Fantasy Grounds Unity with PFRPG and 3.5E. The automated checks use 
 
 ## Install and try it
 
-Build with `python3 tools/build.py build PF1-Trigger-Reaction-Manager` or use the matching release asset. Put the single .ext in the Fantasy Grounds data folder under extensions. Remove older copies. Enable **PF1 Trigger & Reaction Manager** when loading the campaign. Check for the 0.1.19 announcement.
+Build with `python3 tools/build.py build PF1-Trigger-Reaction-Manager` or use the matching release asset. Put the single .ext in the Fantasy Grounds data folder under extensions. Remove older copies. Enable **PF1 Trigger & Reaction Manager** when loading the campaign. Check for the 0.2.0 announcement.
 
 1. Put the character in the Combat Tracker (CT). Open the character sheet's **Combat → Reactions** window. The GM can also activate an NPC and use `/trmanage`. NPC entries belong to that CT instance. PC definitions persist on the character.
 2. Add a reaction, name it and leave Automatic unchecked for Ask. Choose **manual / test**, **All** for both relationships and no link. Set a round limit of one. Choose Conditional, success → miss, failure → unchanged. Enable it.

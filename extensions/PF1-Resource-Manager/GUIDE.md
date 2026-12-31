@@ -63,3 +63,29 @@ The comparison applies only to Require. Native actions support Require and Consu
 - Restore 1 point on Hit once per attack to reward each successful iterative attack once across targets.
 
 Copying a native record with its child fields retains links. On another PC, reselect the destination resources. A copied ID never selects a similarly named resource automatically. Rebuild old hotkeys after changing links. Read [native limitations](HOOKS.md) before using third-party dispatchers.
+
+## GM panel
+
+Type `/pf1rm` in chat. Select a combatant first. The selected actor stays at the top as you switch tabs. Tracker entries distinguish identical NPC names. PC resources live on the linked sheet. NPC resources stay on the host and have no automatic character sheet.
+
+* **Combatants** loads a starting resource definition. Edit its key, name, capacity and rules and press **Register**. Keys should be stable across scans. Registering the same definition twice leaves the current amount and recharge unchanged. A different definition with that key requires an explicit edit.
+* **Resources** lists balances and timers. Select a row. **Use** acknowledges a real use now, including a conditional use you have adjudicated. **Set value** and **Set rounds** read the Value field. Reset restores the initial amount. Clear timer only ends the cooldown. For a managed definition, edit its JSON and choose **Save edits**. Use the sheet editor for ordinary PC definitions.
+* **Catalog** loads a sample or saved profile. **Expose** confirms that the selected target has actually been exposed. Value overrides the DC for this delivery. Verify contact, ingestion or injury first. Change the key in the JSON and press **Save profile** to create your own version. Select the new entry to use it. Existing infections retain their original rules.
+* **Afflictions** shows dose count, DC, remaining checks, successful saves, streak and rounds until the next check. Select a case to resolve now, pause, resume, change its DC or remaining checks, cure or remove. A paused case can be rebound to the selected combatant. Pausing preserves its due round. Expect catch-up checks on resume.
+* **Pending** shows unresolved requests, queued exposures and reservations. Wait for a real roll before moving on. If a client disconnected or a reaction discarded the roll, check chat and the native effects first. Select the pending row and record Passed or Failed, or acknowledge an Applied or waived consequence. Drop source confirms the original source is gone and its modifiers no longer apply. Remove abandons the pending case. Release cancels an unpaid hold. **Resume** continues outstanding work without advancing time. Avoid manually adjudicating dice still in flight.
+
+Example resource JSON for a breath weapon
+
+```json
+{"key":"gm:breath","name":"Breath Weapon","maximum":1,"cost":1,"spendAt":"declare","recharge":{"amount":"1d4","unit":"round","restore":"reset"}}
+```
+
+Use on round 10 with a sample of 3 becomes available at the owner's turn in round 13. A sample of 1 means next round. A timer without `restore` blocks use until ready and leaves the balance alone. Daily uses can instead use `"rules":[{"event":"long"}]`. Re-registering or changing maximum never refills the ability. For manual slash operations use `/pf1rm list`, `/pf1rm set OWNER ID NUMBER`, `/pf1rm reset OWNER ID` and `/pf1rm add OWNER KEY JSON`.
+
+## Progression and effects
+
+Only the native tracker round advances elapsed time. A minute is 10 rounds, an hour 600 and a day 14,400. A calendar edit alone has no effect. An external clock must advance the tracker. Fast turns are ignored and the final positive round delta is applied once. A backward edit establishes a new baseline without undoing events. Use Combat Rewind for a real rollback. A turn-based check normally runs at the affected creature's turn. A jump of several rounds catches up through the final boundary. Each roll and all its consequences finish before the next one. A cure ends all future checks for that instance. Ordinary round recovery fires once per native round callback, even when that callback represents a jump.
+
+The Pathfinder policy uses the original base DC plus 2 per prior accepted identical dose for a new exposure. Resistance negates only the new dose. Failure adds half the original finite checks, rounded down, for each extra dose. The next due round stays fixed. A failed exposure breaks a consecutive streak. The exposure itself spends no scheduled check. A grouped inhaled or ingested delivery uses one save and one immediate consequence. An onset postpones the first effect until a further failed save. Diseases, curses and 3.5E use a single identical case by default without the Pathfinder dose increase. Use custom independent or refresh profiles for exceptions.
+
+Effects remain native. For example the manager may send `STACK; Glassfang Venom; Ability Damage; STR: -3`. It samples the configured dice once and sends a number. Each affected ability gets a separate effect. Persistent damage and drain survive cure. Temporary penalties and conditions use native durations. Adjust or remove these effects manually for healing or restoration. This approximation does not change base scores, distinguish damage from drain mechanically, apply ability loss thresholds or track natural healing by source. Check conditions and effect expiry after large clock adjustments. Never add a second recurring native save or damage schedule for a managed case.

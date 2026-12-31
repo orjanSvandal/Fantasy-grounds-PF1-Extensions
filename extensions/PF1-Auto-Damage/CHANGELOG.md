@@ -1,5 +1,9 @@
 # Auto Damage changelog
 
+## 1.10.0
+
+NPC verdicts can carry a host-verified injury receipt after native mitigation. Existing verdict fields and callbacks are unchanged.
+
 ## 1.9.0
 
 - Add multiple native Extra Damage links with independent combined/separate application and critical multiplication. Existing links remain separate with multiplication off.

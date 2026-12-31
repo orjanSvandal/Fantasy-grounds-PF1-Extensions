@@ -4,7 +4,7 @@ The reported load orders come from the packaged manifests. Actual execution orde
 
 | Extension | Declared load order | Interaction |
 | --- | ---: | --- |
-| [Resource Manager](../extensions/PF1-Resource-Manager/API.md) | 1080 | Standalone host transactions, PC action costs, native economy and rewind snapshots. |
+| [Resource Manager](../extensions/PF1-Resource-Manager/API.md) | 1080 | Host transactions, managed abilities, native action costs, afflictions and Combat Rewind participation. |
 | Map & Geometry Manager | 1090 | Standalone host geometry service and PC Combat tab controls. [API and examples](../extensions/PF1-Map-Geometry-Manager/API.md). |
 | Skill Checks | 1100 | Attaches check data to native attacks. If Auto Damage is available, Stored Roll reads the active action context. |
 | Auto Damage | 1150 | Observes attack/check outcomes and damage application. Can use Skill Checks results to start links. Exposes transient action data for other extensions. |

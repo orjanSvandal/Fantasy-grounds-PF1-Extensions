@@ -30,3 +30,18 @@ Use disposable campaigns in **both** PFRPG and 3.5E. Record Unity build, ruleset
 - [ ] Use API examples to create a shared HD budget and individual allocations. Race two reservations, remove a pool, save, reload and check only persistent pools survive. Check definitions, balances, action links and recovery stamps.
 - [ ] Take an API snapshot, modify resources, advance the tracker and restore using the documented rewind sequence. Verify silent restoration including temporary pools and no recovery, event or stale callback.
 - [ ] Enable Power Words, Trigger & Reaction Manager, Auto Damage, Spell Targeting, Combat Rewind, Geometry and Skill Checks. Recheck editor placement, previews, delayed attacks and hidden rolls. Confirm no duplicate costs from follow-ups. External integrations in API.md require callers and are not automatically attached.
+
+## Alpha release gate
+
+Use disposable campaigns for PFRPG and 3.5E. Record Unity and ruleset builds, enabled versions, host/owner identities and chat output. No Unity session is claimed by the source tests.
+
+- [ ] Load a prototype campaign backup. Check pf1rm.backup1, existing links and PC values. Verify an unowned player cannot use GM controls or see NPC pools. Try an ownership transfer while a command waits.
+- [ ] At 80%, 100% and 150% UI scale test /pf1rm tabs, long JSON, scrolling, duplicate names, close and reopen. Register Smite Evil and a 0/1 focus on two identical NPCs. Spend, scan again, replace a token, restart and compare. Delete an NPC and check quarantine.
+- [ ] Offer the last shared use concurrently to two members. Decline, re-offer and accept. Check rejected nonmember, changed definition and mixed native costs. Launch a paid three-target action twice. Check one charge and one dispatch.
+- [ ] Exercise a fixed timer and a d4 timer at 1 and 4. Save and reload mid-recharge. Move initiative, reset combat, skip turns and advance with the external clock. Confirm the native tracker actually advances, samples persist and no calendar edit adds extra checks.
+- [ ] Test Rustthorn at DC 13, resisted and failed second exposure at 15, then another attacker at 17. Check four, six and eight total checks minus elapsed checks. Change base DC for a distinct case. Compare 3.5E. Test simultaneous inhalation and interrupted consecutive saves.
+- [ ] On a PC and an NPC apply native SAVE bonuses conditional on poison, disease and curse tags and explicit IMMUNE effects. Override a final save in TRM. Cancel, disconnect and adjudicate. Verify late callbacks cannot affect another case.
+- [ ] Advance Marsh Chills several days via tracker rounds. Wait at every prompt. Cure early and confirm no later checks. Force failure of a second component, reload and acknowledge only that component. Check native STACK effects twice, timed penalty expiry and persistent damage after cure.
+- [ ] Try an Auto Damage miss, full DR, temp HP absorption, a fire rider with blocked piercing, ambiguous multi-channel damage and a verified piercing injury. Only a fresh receipt may expose. Test Spell Targeting cancellation, target exemptions and timeout.
+- [ ] Take paired checkpoints before and after a dose and recharge. Reject rewind during native work. Restore health, effects, receipt, cure progress and deadline together. Inject a participant restore failure and verify rollback. Check no duplicate saves, chat, triggers or effects.
+- [ ] Run standalone, with each partner, then together. Check Power Words references when present and absent. Test all managed operations before distributing the Forge alpha.

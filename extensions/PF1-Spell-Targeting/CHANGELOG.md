@@ -1,5 +1,9 @@
 # Spell Targeting changelog
 
+## 1.33.0
+
+Active native area previews can carry a shared execution identifier and release an optional hold on cancellation. Preview dispatch resumes at most once.
+
 ## 1.32.0
 
 - Support player wall previews, host validation and deferred native Cast after Wall Draw confirms creation.

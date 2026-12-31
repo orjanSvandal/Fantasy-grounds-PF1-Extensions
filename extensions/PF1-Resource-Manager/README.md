@@ -1,12 +1,16 @@
 # PF1 Resource Manager
 
-Current version: 1.0.1
+Current version: 2.0.0
+
+First Forge alpha candidate. Adds host registrations, phase tickets, recharge, a GM panel, serial afflictions with tagged saves and native effects, partner receipts and coordinated rewind. API v2 supersedes the unpublished prototype.
 
 [Native layout and compatibility checks](../../docs/native-layout.md)
 
 Standalone Fantasy Grounds Unity extension for PFRPG and 3.5E. The GM and character owner can track pools on a PC, gate native rolls and automate recovery. NPCs have no added resource sheet. Extensions can use the host API for arbitrary pools and delayed action costs.
 
-Copy `PF1-Resource-Manager-v1.0.1.ext` from `dist/` to the Fantasy Grounds data folder under `extensions/`. Enable **PF1 Resource Manager** when loading the campaign. No other extension is required. Back up the campaign before the first tabletop test.
+Copy `PF1-Resource-Manager-v2.0.0.ext` from `dist/` to the Fantasy Grounds data folder under `extensions/`. Enable **PF1 Resource Manager** when loading the campaign. No other extension is required. Back up the campaign before the first tabletop test.
+
+Use `/pf1rm` as GM for the combatant, resource, affliction and pending-work panel. This alpha uses native round progression and requires no calendar extension. The five sample profiles are original examples. The design report in ARCHITECTURE.md records earlier proposals. The guide and API describe the shipped behavior.
 
 ## Quick start
 
@@ -15,7 +19,7 @@ Copy `PF1-Resource-Manager-v1.0.1.ext` from `dist/` to the Fantasy Grounds data 
 3. Open a weapon editor and select **Resources**. Add an operation, choose Combat Focus, select Require, choose >= and enter 1. Save. An attack with zero focus now stops before dice dispatch.
 4. Add a separate Cast row on an ability to Consume Swift and Restore 1 Combat Focus. Both operations use Before. Place the PC on the combat tracker and try the ability during its turn.
 
-[User guide and formulas](GUIDE.md) · [API v1 and integration examples](API.md) · [Native hooks and limitations](HOOKS.md) · [Test checklist](TESTING.md) · [Changelog](CHANGELOG.md)
+[User guide and formulas](GUIDE.md) · [API v2 and integration examples](API.md) · [Native hooks and limitations](HOOKS.md) · [Test checklist](TESTING.md) · [Changelog](CHANGELOG.md)
 
 ## Build
 

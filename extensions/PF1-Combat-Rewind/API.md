@@ -1,6 +1,6 @@
 # Combat Rewind host API
 
-Version 1.6.3 retains the 1.4.2 query. After script initialization, optional observers can check this at the point of a synchronous mutation.
+Version 1.7.0 retains the 1.4.2 query. After script initialization, optional observers can check this at the point of a synchronous mutation.
 
 ```lua
 if PF1CombatRewind and PF1CombatRewind.isRestoring and PF1CombatRewind.isRestoring() then
@@ -71,4 +71,15 @@ end
 
 **Turn budget limitation.** Checkpoints describe initiative transitions or direct activation. They include effects, health, AoOs, immediate and reaction fields, tracked usage, ammo, selected spell and item counters and supported mounted allowance. They omit Minion’s spent standard, move, swift and full-round actions, step versus walk, ordinary distance spent, remaining attack components and asynchronous work. Even a recorded turn-start callback does not prove a fresh action budget. Require independent evidence or GM adjudication before planning with unknown resources. Never resume a saved route or attack queue after commit.
 
-**Verification.** Run `lua5.1 extensions/PF1-Combat-Rewind/tests/rewind.lua` from the repository root. Set FG_NATIVE to a private ruleset root for the real CoreRPG callback registry. In Unity verify tracker opening, Escape and X, queued player approvals, cast presets, pause during movement, manual Resume after cancellation, and one fresh evaluation after replay. Check PFRPG with Minion and both supported rulesets standalone. Verify failure leaves automation stopped. Consumer implementation and live tests are outstanding.
+**Verification.** Run `lua5.1 extensions/PF1-Combat-Rewind/tests/rewind.lua` from the repository root. Set FG_NATIVE to a private ruleset root for the real CoreRPG callback registry. In Unity verify tracker opening, Escape and X, queued player approvals, cast presets, pause during movement, manual Resume after cancellation, and one fresh evaluation after replay. Check PFRPG with Minion and both supported rulesets standalone. Verify failure leaves automation stopped. Resource Manager v2 is a participant. Live tests are outstanding.
+
+## Host snapshot participant v1 in 1.7.0
+
+Feature-detect PF1CombatRewind.participantVersion() == 1. At tabletop initialization call registerParticipant(key,provider) with a stable unique string. It returns false on duplicate key, client, restore in progress or missing methods. unregisterParticipant(key) removes it. Checkpoints with mismatched provider sets cannot be used.
+
+* capture(round,activePath) returns detached plain data at both the normal and recovery boundaries. Do not mutate the live game.
+* Optional busy() returns true to veto unsettled work.
+* validate(destination,backup) returns true or false and a diagnostic. Preflight runs before charging or live writes.
+* restore(payload) returns true on success under isRestoring(). Native health and effects have already been restored. Replace state silently. Do not roll, apply effects or emit ordinary change events. Exceptions and false returns trigger recovery from the backup through the same interface. Providers run in sorted key order. Recovery failure still requires manual inspection.
+
+Resource Manager 2.0.0 registers pf1rm automatically. It rejects unresolved native work and suppresses normal resource and affliction progression during replay. This interface does not rewind an arbitrary extension's network messages or queued dice.

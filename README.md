@@ -9,7 +9,7 @@ Community extensions for Fantasy Grounds Unity, primarily for Pathfinder 1st Edi
 | [Map & Geometry Manager](extensions/PF1-Map-Geometry-Manager/README.md) | Provides square-grid queries, reach profiles, host overlays and combat movement previews. |
 | [PF1 Minion Combat Manager](extensions/PF1-Minion-Combat-Manager/README.md) | Runs hostile NPC turns on the PFRPG host with GM selection or Mindless control. |
 | [Power Words](extensions/PF1-Power-Words/README.md) | Adds stat conditions, formulas and Cast triggers to effects. |
-| [PF1 Resource Manager](extensions/PF1-Resource-Manager/README.md) | Tracks PC resources and links costs, requirements and recovery to native actions. |
+| [PF1 Resource Manager](extensions/PF1-Resource-Manager/README.md) | Tracks PC and NPC resources, gates native actions and resolves round-based afflictions. |
 | [Skill Checks](extensions/PF1-Skill-Checks/README.md) | Adds configurable Attack Checks, opposed rolls and success effects. |
 | [Spell Targeting](extensions/PF1-Spell-Targeting/README.md) | Previews spell areas on maps and lets users confirm targets before casting. |
 | [Trigger & Reaction Manager](extensions/PF1-Trigger-Reaction-Manager/README.md) | Configures actor reactions, prompts, usage and explicit overrides. Supports optional action links and Active Reach. |

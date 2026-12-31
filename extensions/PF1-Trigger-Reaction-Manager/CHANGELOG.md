@@ -1,5 +1,9 @@
 # Trigger & Reaction Manager changelog
 
+## 0.2.0
+
+Host reactions can reserve and commit Resource Manager v2 costs. Discarded managed saves and damage requests enter GM review.
+
 ## 0.1.19
 
 - Keep the mover's identity when checking Active Reach at departure. Moving inside minimum reach no longer makes the mover block its own opportunity attack. Other creatures still provide cover.

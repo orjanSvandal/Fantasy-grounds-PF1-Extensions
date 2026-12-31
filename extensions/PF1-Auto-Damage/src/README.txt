@@ -1,4 +1,4 @@
-PF1 and 3.5E Auto Damage 1.9.0
+PF1 and 3.5E Auto Damage 1.10.0
 ===============================
 
 Replace the earlier Auto Damage .ext in the Fantasy Grounds Unity

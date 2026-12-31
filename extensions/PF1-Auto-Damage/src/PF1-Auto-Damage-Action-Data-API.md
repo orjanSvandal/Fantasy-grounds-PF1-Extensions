@@ -294,3 +294,9 @@ On the rolling peer Auto Damage calls `MGAttack.linkDamage(source, target, openi
 ### NPC verdict (1.8.11)
 
 Host callers can test PF1AutoDamage.npcVerdictVersion() == 1. executeNPCStep retains its arguments and calls callback(contextID, problem, verdict) on context closure. The optional detached verdict contains boolean hit and critical after confirmation and miss chance. The optional boolean damageApplied records a received application acknowledgement, including zero HP loss. It is absent when no application was observed. Ignore on error or absent verdict. A hit does not imply damage penetrated defenses or was accepted in Ask mode. No listener registration or extra dispatch is needed.
+
+### Optional injury receipts in 1.10.0
+
+The host executeNPCStep callback still receives (context,problem,verdict). On a verified hit, verdict.injury may have status injury, blocked, unrelated, ambiguous or unknown. Only a single correlated physical channel with positive native adjusted damage and a matching wound increase qualifies. The host observes ActionHealthD20.onPostApplyResolve after health settlement. Mixed channels, separate riders, subtargets, unresolved or missing evidence cannot establish an injury. damageApplied alone does not establish injury.
+
+Call PF1AutoDamage.verifyInjury(verdict.injury) synchronously inside the callback. It returns a detached record with id, source and target CT paths, status and amount for a live proof. Copies, expired handles and non-injuries yield nil. Resource Manager v2 exposes exposeInjury(handle,key,overrides,callback) to consume the evidence with delivery deduplication. Neither extension is required by the other.

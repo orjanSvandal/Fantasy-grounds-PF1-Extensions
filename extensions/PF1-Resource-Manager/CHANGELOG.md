@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.0
+
+First Forge alpha candidate. Adds host registrations, phase tickets, recharge, a GM panel, serial afflictions with tagged saves and native effects, partner receipts and coordinated rewind. API v2 supersedes the unpublished prototype.
+
 ## 1.0.1
 
 - Stack Resources below the Weapons heading alongside other extension rows, keeping the title and weapon list clear.

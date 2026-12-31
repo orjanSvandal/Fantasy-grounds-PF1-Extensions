@@ -1,6 +1,8 @@
 # Combat Rewind
 
-Current version: 1.6.3
+Current version: 1.7.0
+
+Adds optional host snapshot participants with checkpoint validation, busy checks and recovery on failed application.
 
 [Native layout and compatibility checks](../../docs/native-layout.md)
 

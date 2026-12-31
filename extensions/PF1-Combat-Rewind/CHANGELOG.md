@@ -1,5 +1,9 @@
 # Combat Rewind changelog
 
+## 1.7.0
+
+Adds optional host snapshot participants with checkpoint validation, busy checks and recovery on failed application.
+
 ## 1.6.3
 
 - Start Activate Rewind at the left edge without Area Targets and wrap it below Area Targets when the two groups do not fit.

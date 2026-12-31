@@ -2,8 +2,8 @@
 <root version="3.0">
     <properties>
         <name>PF1 Resource Manager</name>
-        <version>1.0.1</version>
-        <description>Character resources, native action costs, recovery and shared pools for Pathfinder and 3.5E.</description>
+        <version>2.0.0</version>
+        <description>PC and NPC resources, recharge, native action costs and timed afflictions for Pathfinder and 3.5E.</description>
         <loadorder>1080</loadorder>
         <ruleset><name>PFRPG</name></ruleset>
         <ruleset><name>3.5E</name></ruleset>
