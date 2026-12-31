@@ -1,0 +1,361 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root version="3.0">
+    <properties>
+        <name>Geo Bounds Probe</name>
+        <version>0.1.0</version>
+        <description>Temporary GM diagnostic for Map &amp; Geometry Manager 0.12.4.</description>
+        <loadorder>1100</loadorder>
+        <ruleset><name>3.5E</name></ruleset>
+        <ruleset><name>PFRPG</name></ruleset>
+        <ruleset><name>CoreRPG</name></ruleset>
+        <ruleset><name>5E</name></ruleset>
+    </properties>
+    <base>
+        <script name="GeoBoundsProbe">
+-- Test fixture for Geo 0.12.4 only. No timers, map writes or player messages.
+local function say(s)
+    Comm.addChatMessage({font="systemfont",text="[MG probe] "..s})
+end
+
+-- Preserve direct field names, even for unfamiliar types. Do not copy token,
+-- stamp, effect, asset path or occluder contents into the shared report.
+local function fields(xml,visit)
+    local values,keys,depth,start={}, {},0,0
+    for a,close,key,attrs,b in xml:gmatch("()&lt;(/?)([%a_][%w_.-]*)([^&gt;]*)&gt;()") do
+        if close=="/" then
+            depth=depth-1
+            if depth==0 then
+                values[key]=xml:sub(start,a-1)
+                if visit then visit(key,values[key]) end
+            end
+        else
+            if depth==0 then keys[#keys+1]=key; start=b end
+            if attrs:match("/%s*$") then
+                if depth==0 then values[key]="" end
+            else depth=depth+1 end
+        end
+    end
+    return values,table.concat(keys,",")
+end
+local function label(v)
+    if v==nil then return "(absent)" end
+    if v=="" then return "(empty)" end
+    if v:find("&lt;") then return "(nested)" end
+    return v:gsub("[%c]"," "):sub(1,160)
+end
+local function numeric(row,values)
+    for _,key in ipairs({"matrix","position","size","width","height","w","h","x","y","scale","rotation",
+        "offset","pivot","bounds","scalex","scaley","offsetx","offsety","assetwidth","assetheight",
+        "root","isroot","rootid","rootlayerid","base","isbase","hidden","visible","disablewalls",
+        "canvas","origin","dimensions","extents","rect","minx","miny","maxx","maxy","left","top","right","bottom",
+        "grid","gridsize","gridoffset","angle","alpha","opacity","locked","isvisible","order","z"}) do
+        local v=values[key]
+        if v and v:find("&lt;") then v=nil end
+        if v then
+            if v:find("[^%d%s%.,%+%-eE]") and not ({on=true,off=true,["true"]=true,["false"]=true})[v] then
+                v="(non-numeric)"
+            end
+            row[#row+1]=key.."="..v:gsub("%s+"," "):sub(1,512)
+        end
+    end
+end
+-- A listed function is only a lead. Do not invoke undocumented methods or
+-- use viewport coordinates, token positions or wall endpoints as extents.
+local function discover(out,scope,object)
+    local found={}
+    local function inspect(key,value)
+        if type(key)=="string" and type(value)=="function" and key:match("^get") then
+            for _,word in ipairs({"bounds","extent","rect","canvas","origin","layer","tile","size","offset"}) do
+                if key:lower():find(word,1,true) then found[key]=true end
+            end
+        end
+    end
+    local enumerable=pcall(function()
+        for k,v in pairs(object) do inspect(k,v) end
+    end)
+    for _,key in ipairs({"getBounds","getImageBounds","getMapBounds","getCanvasBounds","getLayerBounds",
+        "getImageRect","getExtents","getOrigin","getCanvasSize","getImageSize","getLayers","getTiles"}) do
+        pcall(function() inspect(key,object[key]) end)
+    end
+    local keys={}
+    for key in pairs(found) do keys[#keys+1]=key end
+    table.sort(keys)
+    out[#out+1]=scope.." getter names only ("..(enumerable and "enumeration attempted" or "limited lookup")..
+        ") "..table.concat(keys,",")
+end
+
+local function sizeOf(f)
+    local asset=f.asset or f.bitmap
+    if asset and not asset:find("&lt;") and Interface and Interface.getAssetSize then
+        local ok,w,h=pcall(Interface.getAssetSize,(asset:gsub("&amp;amp;","&amp;")))
+        if ok and tonumber(w) and tonumber(h) then return w.." x "..h end
+    end
+    return "unavailable"
+end
+
+-- Reuse Geo's real matrix, asset and parent handling on one isolated image
+-- candidate. Never translate a missing parent into a synthetic world root.
+local function candidate(item,byID)
+    local rows,seen,relative={}, {},nil
+    local layer=item
+    while layer do
+        if seen[layer] then return nil,"cyclic hierarchy" end
+        seen[layer]=true
+        local f=layer.f
+        if f.id and byID[tonumber(f.id)]~=layer then return nil,"invalid or duplicate ID" end
+        local parent=tonumber(f.parentid)
+        if f.parentid and f.parentid~="" and not parent then return nil,"unparsed parent ID" end
+        if parent and parent~=-1 and not byID[parent] then
+            -- The transform ending at this link is in an unknown parent
+            -- space. Compare siblings there, never merge with world pixels.
+            relative=parent
+        end
+        local parts={"&lt;layer&gt;"}
+        if layer==item then parts[#parts+1]="&lt;type&gt;image&lt;/type&gt;" end
+        for _,k in ipairs({"id","parentid","matrix","transform","position","offset","scale","rotation",
+            "angle","x","y","offsetx","offsety","scalex","scaley","asset","bitmap"}) do
+            if f[k] and not (relative and k=="parentid") then
+                parts[#parts+1]="&lt;"..k.."&gt;"..f[k].."&lt;/"..k.."&gt;"
+            end
+        end
+        rows[#rows+1]=table.concat(parts).."&lt;/layer&gt;"
+        if relative or not parent or parent==-1 then break end
+        layer=byID[parent]
+    end
+    local data=MGWalls.parse('&lt;image type="image"&gt;&lt;layers&gt;'..table.concat(rows)..'&lt;/layers&gt;&lt;/image&gt;')
+    if not data or not data.frame then return nil,data and data.frameError or "unparsed layer" end
+    -- Comparing several layers requires individual dimensions. The full
+    -- Image.getSize result cannot stand in for any individual tile.
+    data.frame.sole=false
+    local quad,reason=MGWalls.imageQuad(data)
+    return quad,reason,relative
+end
+
+local function expand(box,x,y)
+    box.l,box.r=math.min(box.l or x,x),math.max(box.r or x,x)
+    box.t,box.b=math.min(box.t or y,y),math.max(box.b or y,y)
+end
+local function rectangle(box)
+    return string.format("%.12g,%.12g to %.12g,%.12g",box.l,box.t,box.r,box.b)
+end
+local function envelope(out,box,grid)
+    if not box.l then return end
+    local b=MGGrid.imageBounds(grid,{{box.l,box.t},{box.r,box.t},{box.r,box.b},{box.l,box.b}})
+    out[#out+1]="Envelope pixels "..rectangle(box).." size "..(box.r-box.l).." x "..(box.b-box.t)
+    if b then out[#out+1]="Enclosing grid ["..b.left..","..b.right..") x ["..b.top..","..b.bottom..")" end
+end
+
+-- Summarise possible paint/tile content without sharing paths or drawing
+-- vertices. Record flags and transforms, keeping unknown units explicit.
+local function content(out,raw,budget,depth)
+    if depth&gt;8 then budget.truncated=true; return end
+    fields(raw,function(k,value)
+        if k=="tokens" or k=="occluders" or k=="effects" or k=="layers" or k=="layer" then return end
+        if k=="tile" or k=="stamp" or k=="stroke" or k=="fill" or k=="paintstamp" or k=="paintstroke" then
+            budget.count=budget.count+1
+            if budget.count&gt;128 then budget.truncated=true; return end
+            local row,names=fields(value)
+            out[#out+1]="Content "..k.." fields "..names.." asset pixels "..sizeOf(row)
+            numeric(out,row)
+            if row.transform then numeric(out,fields(row.transform)) end
+            local path=row.path or row.points
+            if path and not path:find("[^%d%s%.,%+%-eE]") then
+                local box,x={},nil
+                for n in path:gmatch("[^,%s]+") do
+                    local v=tonumber(n)
+                    if not v or not (math.abs(v)&lt;math.huge) then return end
+                    if x then expand(box,x,v); x=nil else x=v end
+                end
+                if box.l and not x then out[#out+1]="Local XY-pair hypothesis "..rectangle(box) end
+            end
+        end
+        if value:find("&lt;") then content(out,value,budget,depth+1) end
+    end)
+end
+
+local function describe(out,xml,field,mapID,grid)
+    local body=xml:match("&lt;"..field.."%s+[^&gt;]-type%s*=%s*['\"]image['\"][^&gt;]*&gt;(.-)&lt;/"..field.."%s*&gt;")
+    if not body then out[#out+1]="Image tag unavailable"; return end
+    local image,keys=fields(body)
+    out[#out+1]="Image fields "..keys
+    numeric(out,image)
+    for _,k in ipairs({"canvas","bounds","grid","origin","extents","size","dimensions","transform"}) do
+        if image[k] and image[k]:find("&lt;") then
+            local t,names=fields(image[k])
+            out[#out+1]="Image "..k.." fields "..names
+            numeric(out,t)
+        end
+    end
+    local budget={count=0}
+    content(out,body,budget,1)
+    local _,layerKeys=fields(image.layers or "")
+    out[#out+1]="Children of layers "..layerKeys
+    local layers,ids,top,tied={}, {},0,0
+    local byID,box,used,eligible={}, {},0,0
+    local localBoxes,localKeys={},{}
+    fields(image.layers or "",function(key,raw)
+        if key~="layer" then content(out,raw,budget,1); return end
+        local f,names=fields(raw)
+        local rank=f.type=="image" and (f.name=="Geo Base" and 3 or f.name=="Base" and 2 or 1) or 0
+        if rank&gt;top then top,tied=rank,1 elseif rank==top then tied=tied+1 end
+        local id=tonumber(f.id)
+        if id then ids[id]=(ids[id] or 0)+1 end
+        layers[#layers+1]={f=f,keys=names,rank=rank,raw=raw}
+        if id and ids[id]==1 then byID[id]=layers[#layers] elseif id then byID[id]=nil end
+    end)
+    out[#out+1]="Layer count "..#layers
+    for i,item in ipairs(layers) do
+        local f=item.f
+        local parent=tonumber(f.parentid)
+        local root
+        if not parent and f.parentid and f.parentid~="" then root="unparsed parent ID"
+        elseif not parent or parent==-1 then root="root under 0.12.4 convention"
+        elseif ids[parent] then root="parent records="..ids[parent]
+        else root="unresolved reference (implicit root unknown)" end
+        local decision=item.rank==0 and "excluded type" or item.rank&lt;top and "lower priority"
+            or tied&gt;1 and "ambiguous" or "chosen before parent/size checks"
+        out[#out+1]="Layer "..i.." id="..label(f.id).." parentid="..label(f.parentid).." "..root
+        out[#out+1]="name="..label(f.name).." type="..label(f.type).." candidate="..decision
+        if f.name and f.name~="" and Image.getLayerByName then
+            local ok,id=pcall(Image.getLayerByName,mapID,(f.name:gsub("&amp;amp;","&amp;")))
+            out[#out+1]="Image.getLayerByName ID "..tostring(ok and tonumber(id) or "unavailable")
+        end
+        out[#out+1]="fields "..item.keys
+        numeric(out,f)
+        for _,key in ipairs({"asset","bitmap","size","bounds"}) do
+            if f[key] and f[key]:find("&lt;") then
+                local t,names=fields(f[key])
+                out[#out+1]=key.." fields "..names
+                numeric(out,t)
+            end
+        end
+        if f.transform then
+            local t,names=fields(f.transform)
+            out[#out+1]="transform fields "..names
+            numeric(out,t)
+        end
+        out[#out+1]="asset pixels "..sizeOf(f)
+        content(out,item.raw,budget,1)
+        if f.type=="image" or f.type=="tile" then
+            eligible=eligible+1
+            local quad,reason,relative=candidate(item,byID)
+            if quad then
+                local corners,localBox={},{}
+                for j,p in ipairs(quad) do
+                    corners[j]=string.format("%.12g,%.12g",p[1],p[2])
+                    expand(localBox,p[1],p[2])
+                end
+                if relative and ids[relative] then
+                    out[#out+1]="Duplicate parent ID. Comparison excluded."
+                elseif relative then
+                    if not localBoxes[relative] then
+                        localBoxes[relative]={}
+                        localKeys[#localKeys+1]=relative
+                    end
+                    out[#out+1]="Local corners in unresolved parent "..relative.." (Y down) "..table.concat(corners," / ")
+                    expand(localBoxes[relative],localBox.l,localBox.t)
+                    expand(localBoxes[relative],localBox.r,localBox.b)
+                elseif MGGrid.imageBounds(grid,quad) then
+                    out[#out+1]="Candidate pixel corners "..table.concat(corners," / ")
+                    envelope(out,localBox,grid)
+                    expand(box,localBox.l,localBox.t)
+                    expand(box,localBox.r,localBox.b)
+                    used=used+1
+                else out[#out+1]="Candidate rejected by grid validation" end
+            else out[#out+1]="Candidate unavailable "..reason end
+        end
+    end
+    out[#out+1]="Paint/tile metadata records "..budget.count..(budget.truncated and " (limited)" or "")
+    for _,key in ipairs(localKeys) do
+        out[#out+1]="Local envelope for unresolved parent "..key.." (no grid mapping) "..rectangle(localBoxes[key])
+    end
+    out[#out+1]="Combined comparison only: "..used.."/"..eligible..
+        " direct image/tile layers. Includes possible decoration, excludes paint and unresolved transforms."
+    envelope(out,box,grid)
+    out[#out+1]="Geo 0.12.4 decision follows. Envelope minima do not change grid origin."
+end
+
+local function report(m)
+    local w,h,u,v=Image.getSize(m.node)
+    local image=MGNative.controls()[m.id]
+    local ox,oy=image.getGridOffset()
+    local grid=image.getGridSize()
+    local out={"Geo 0.12.4 native bounds diagnostic",m.id,"Probe 0.1.0",
+        "Image.getSize "..w.." x "..h.." pixels, grid "..grid.." offset "..tostring(ox)..","..tostring(oy)}
+    out[#out+1]="Image.getSize extra numeric returns "..tostring(tonumber(u))..","..tostring(tonumber(v))
+    out[#out+1]="Native pixel origin 0,0. Grid zero anchor in pixels "..(ox or 0)..","..(oy or 0)
+    if Image.getGridOffset then
+        local ok,x,y=pcall(Image.getGridOffset,m.node)
+        if ok then out[#out+1]="Image.getGridOffset "..tostring(x)..","..tostring(y) end
+    end
+    discover(out,"Image",Image)
+    discover(out,"Image control",image)
+    -- Observe only this synchronous, user-requested capture. Keep the actual
+    -- DB.export variants, module copy, XML parser and cleanup owned by Geo.
+    local original=MGWalls.parse
+    local captured,tag
+    MGWalls.parse=function(xml,field)
+        captured,tag=xml,field
+        return original(xml,field)
+    end
+    local ok,data,err,trace,layout=pcall(MGWalls.capture,m.node)
+    MGWalls.parse=original
+    if not ok or not captured then say("No XML captured. Check /mgstatus and Geo 0.12.4."); return end
+    out[#out+1]="Export "..(trace=="module copy ok" and "module copy" or "image record")
+    describe(out,captured,tag or "image",m.id,{grid=grid,ox=ox or 0,oy=oy or 0})
+    local quad,why=MGWalls.imageQuad(data or layout,w,h)
+    local bounds
+    if quad then
+        for i,p in ipairs(quad) do out[#out+1]="Pixel corner "..i.." "..p[1]..","..p[2] end
+        bounds=MGGrid.imageBounds({grid=grid,ox=ox or 0,oy=oy or 0},quad)
+        if not bounds then why="invalid or oversized transform" end
+    end
+    if not bounds then
+        out[#out+1]="Unresolved. Estimated pixels (0,0) to ("..w..","..h..")"
+        bounds=MGGrid.estimatedBounds(grid,ox or 0,oy or 0,w,h)
+    end
+    out[#out+1]="Decision "..why
+    out[#out+1]="Grid ["..bounds.left..","..bounds.right..") x ["..bounds.top..","..bounds.bottom..")"
+    local text=table.concat(out,"\n")
+    local folder=File.getCampaignFolder()
+    local prefix="Geo-bounds-"..(m.id:find("@",1,true) and "module-" or "campaign-")
+    for i=1,99 do
+        local file=prefix..i..".txt"
+        local path=folder.."/"..file
+        local old=File.openTextFile(path)
+        if not old or old=="" then
+            File.saveTextFile(path,text)
+            local check=File.openTextFile(path)
+            if check and check:find("Geo 0.12.4 native bounds diagnostic",1,true) and check:find("Grid [",1,true) then
+                say("Saved "..file.." in the campaign folder. Review layer names before sharing.")
+                return
+            end
+            break
+        end
+    end
+    say("Could not save the local report.")
+end
+
+function onTabletopInit()
+    if not Session.IsHost then return end
+    Comm.registerSlashHandler("mgboundsprobe",function(_,args)
+        if not Session.IsHost then return end
+        if not MGWalls or not MGWalls.imageQuad or not MGNative or not MGNative.ready then
+            say("Enable Geo 0.12.4 first."); return
+        end
+        local id=(args or ""):match("^%s*(.-)%s*$")
+        local maps=MGNative.controls()
+        if id=="" then
+            for key in pairs(maps) do
+                if id~="" then say("Open just one map or use /mgboundsprobe MAP_ID from /mgstatus."); return end
+                id=key
+            end
+        end
+        local m=maps[id] and MGRegistry.maps[id]
+        if not m then say("Open the square map first. Check /mgstatus."); return end
+        if not pcall(report,m) then say("Capture failed. Check /mgstatus and the campaign folder.") end
+    end)
+end
+        </script>
+    </base>
+</root>
