@@ -1,6 +1,6 @@
 # PF1 Minion Combat Manager
 
-Current version: 0.9.2
+Current version: 0.9.3
 
 Host automation for hostile PFRPG NPCs. This is a test build. Back up the campaign and run the [live checks](TESTING.md) before using it in play.
 
@@ -165,3 +165,9 @@ Manual support applies to Minion's intercepted single-target NPC routines and th
 ## Natural Rend
 
 Use the NPC Special Attacks field, for example `rend (2 claws, 1d6+7)`. Two successful claws against the same target in one CT round add 1d6+7 to the second hit, once per attacker per round. This appears in the linked damage roll. It costs no attack and never multiplies on a critical. A missed claw leaves the count unchanged. Manual attacks must pass through the Minion NPC attack handler with a resolved target. Use `/mcm debug on` to inspect the actor, target, round, component, hit result, count and spent status in the console.
+
+## Rock Throwing
+
+Pair `rock +6 (1d8+10)` with `rock throwing (120 ft.)` in Special Attacks. Minion uses the listed increment for that NPC. Five increments give a maximum of 600 feet in this example. Keep the racial bonus and Strength contribution in the printed values. Geo handles penalties and Far Shot. Deadly Aim is available to eligible creatures. Full attacks use only the printed routine.
+
+For unfamiliar ranged weapons, use a native ranged marker or a `Ranged:` heading and supply a reliable increment, for example `spore +6 ranged (1d8+10) range increment 40 ft.`. An unknown weapon type with no maximum is limited to its first increment. With no reliable increment, Minion omits the shot and logs the reason with `/mcm debug on`.

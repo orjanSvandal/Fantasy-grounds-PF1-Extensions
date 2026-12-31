@@ -1,4 +1,4 @@
-# Host integration contracts for 0.9.2
+# Host integration contracts for 0.9.3
 
 Auto Damage 1.8.7 adds optional roll annotations. At dispatch Minion passes the active evaluated item under `step.offense.powerAttack` or `step.offense.deadlyAim`. Its signed attack and damage totals include native effects. Only the existing deltas enter numerical execution. For CMB the host calls `PF1AutoDamage.annotateNPC(roll, mechanics)` when available. Older providers ignore these fields and keep the previous chat output.
 
@@ -126,3 +126,5 @@ Host-only PFRPG. No new provider or campaign setting. Escape Artist requires the
 Printed Constrict uses ActionDamageD20.getRoll and the existing native dispatch and PF1AutoDamageData resolution and closure barriers. Rake uses PF1AutoDamageRecords.npcChoices and PF1AutoDamage.executeNPCStep, with Geo validation and the usual native attack completion callback. No polling, resource hooks or extra trigger registrations. No changes to public APIs. The turn-start pair is host-local, invalidated on combatant removal, next activation, shutdown and Rewind commitment.
 
 Natural Rend uses the Auto Damage v1 NPC verdict to commit hit history only after completion. With `extraDamageVersion == 1`, Minion supplies a combined, non-critical explicit damage link to `executeNPCStep`. The printed weapon stays separate from the bonus for reaction replays. Older verdict-capable builds retain the embedded non-critical clause fallback.
+
+Rock Throwing uses Geo's existing `rangedWeapon` and `rangedAttack` with `kind="thrown"`, `increments=5` and the NPC increment. PFRPG forwards the attack label to Geo, so the detached roll label carries explicit range increment text. The original CT line and printed numbers remain unchanged. Geo handles enabled range penalties. Automated dispatch retains its existing numeric fallback when the Geo range option is off. Manual rolls respect the GM's Geo options.

@@ -1,4 +1,4 @@
-# Tactical scoring in 0.9.2
+# Tactical scoring in 0.9.3
 
 ## Decision order
 

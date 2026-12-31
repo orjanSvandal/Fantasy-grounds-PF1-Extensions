@@ -344,6 +344,112 @@ manager.discard()
 receipt(true)
 assert(#sent==count+1 and not manager.busy())
 MCMTemplates.attackPreference(mover,"full","",false)
+local function giant(feats,feet)
+    mover.feats=feats or ""
+    mover.specialattacks="rock throwing ("..(feet or 120).." ft.)"
+    mover.atk="rock +6 (1d8+10)"
+    mover.fullatk="rock +6/+1 ranged (1d8+10)"
+    mover.attacks={{id="a",value=mover.atk},{id="b",value=mover.fullatk}}
+    put("victim",11,5)
+    return MCMActor.read("m")
+end
+if private then
+    local prior=copy(mover)
+    local giantNPC=giant("Power Attack, Deadly Aim")
+    assert(#giantNPC.attacks==2 and not giantNPC.melee,"Rock absent or classified as melee")
+    local ref=giantNPC.attacks[1]
+    local p=ref.profiles[1]
+    assert(p.type=="ranged" and p.category=="thrown" and p.maxRange==600 and p.increments==5)
+    local dst=MCMActor.target("victim",giantNPC)
+    dst.flat=dst.ac
+    local out=MCMStats.compare({},giantNPC,ref,dst,{})
+    check(out.components[1].hit,.55)
+    check(out.expected,.55*1.05*14.5)
+    local feats=MCMFeats.alternatives(giantNPC,ref)
+    assert(#feats==2 and feats[2].key=="Deadly Aim")
+    assert(MCMStats.compare({},giantNPC,ref,dst,{},feats[2]).components[1].hit<.55)
+    local oldBounds=map.bounds.right
+    map.bounds.right=140
+    for _,feet in ipairs({120,60}) do
+        for _,far in ipairs({false,true}) do
+            local n=giant(far and "Far Shot" or "",feet)
+            local profile=n.attacks[1].profiles[1]
+            for i=1,6 do
+                local dist=i<=5 and i*feet or 5*feet+5
+                local shot=assert(geo.rangedAttack("m","victim",profile.weapon,{targetPosition={x=5+dist/5,y=5}}))
+                assert(shot.band==i and shot.penalty==-(i-1)*(far and 1 or 2))
+                assert(MCMWeapons.usable(shot)==(i<=5))
+            end
+        end
+    end
+    map.bounds.right=oldBounds
+    -- A full attack cannot reach this position. Move into range and throw.
+    giant("",10)
+    put("victim",17,5)
+    local moving=MCMPlan.generate(MCMActor.read("m"),{id=390,auto=false},MCMTemplates.get("Ranged"))
+    local progress=false
+    for _,a in ipairs(moving.actions) do
+        if a.kind=="advanceShot" then
+            assert(a.path and not a.attack.full and a.scenarios[1].shot.inRange)
+            progress=true
+        end
+    end
+    assert(progress,"No legal move and throw")
+    -- Reproduce Geo's native label handoff. The PFRPG roll drops custom fields.
+    giant("Far Shot",20)
+    local src=MCMActor.read("m")
+    local plan=MCMPlan.generate(src,{id=391,auto=false},MCMTemplates.get("Mindless"))
+    local a=plan.actions[1]
+    assert(a.penalty==-1 and a.kind=="full")
+    local options,strings=OptionsManager.getOption,Interface.getString
+    OptionsManager.getOption=function(k) return k=="PF1MG_RANGE" and "all" or "off" end
+    Interface.getString=function(k) return k end
+    local _,slot=MCMPlan.dispatchStep(src,a,1)
+    assert(slot.attack.modifier==6)
+    local encoded=ActionCore.encodeActionText(slot.attack,"action_attack_tag")
+    local desc=MGAttack.describe({sType="attack",sRange=slot.attack.range,sDesc=encoded,
+        sLabel=ActionCore.decodeLabelText(encoded,"action_attack_tag")})
+    assert(MGAttack.decision("m","victim",desc).penalty==-1)
+    OptionsManager.getOption,Interface.getString=options,strings
+    local _,fallback=MCMPlan.dispatchStep(MCMActor.read("m"),a,1)
+    assert(fallback.attack.modifier==5)
+    mover.specialattacks=""
+    local function custom(line)
+        mover.atk,mover.fullatk=line,""
+        mover.attacks={{id="a",value=line}}
+        return MCMActor.read("m")
+    end
+    for _,line in ipairs({"spore +6 ranged (1d8+10) range increment 40 ft.",
+            "Ranged: spore +6 (1d8+10) range increment 40 ft."}) do
+        local customNPC=custom(line)
+        local profile=customNPC.attacks[1].profiles[1]
+        assert(profile.type=="ranged" and profile.category=="unknown" and profile.maxRange==40)
+    end
+    local unknown=custom("spore +6 ranged (1d8+10)")
+    assert(#unknown.attacks==0 and unknown.entries[1].problem:find("unknown range increment"))
+    mover.specialattacks="Rock Throwing (Ex) (60 ft.)"
+    local mixed=custom("rock +6 melee (1d8+10) or rock +6 ranged (1d8+10)")
+    assert(mixed.attacks[1].melee and mixed.attacks[2].profiles[1].maxRange==300)
+    mover.specialattacks="rock throwing"
+    local missing=custom("rock +6 (1d8+10)")
+    assert(#missing.attacks==0 and missing.entries[1].problem:find("Special Attacks"))
+    giant()
+    for _,sheet in ipairs({false,true}) do
+        for _,full in ipairs({false,true}) do
+            request(sheet,full,sheet and "click" or "token")
+            for i=1,full and 2 or 1 do
+                assert(#queue==1)
+                local step=sent[#sent].step
+                assert(step.attack.range=="R" and step.attack.stat=="dexterity" and step.damage.range=="R")
+                assert(step.attack.modifier==(i==1 and 6 or 1) and step.damage.clauses[1].modifier==10)
+                assert(geo.rangedWeapon(step.attack.label,"m").increment==120)
+                receipt(true)
+            end
+        end
+    end
+    for k,v in pairs(prior) do mover[k]=v end
+end
+
 -- Reported SA, with real parser and Auto Damage application expansion.
 local function claws(line)
     mover.feats,mover.specialattacks="","rend (2 claws, 1d6+7)"
@@ -597,6 +703,20 @@ if private then
         assert(#queue==0 and not MCMRun.running())
     end
     assert(advanced==4)
+    for _,auto in ipairs({false,true}) do
+        giant()
+        MCMRun.start("m",auto,MCMTemplates.get("Mindless"))
+        if not auto then
+            assert(selection.plan.actions[1].kind=="full")
+            MCMRun.choose(selection.id,1)
+        end
+        for i=1,2 do
+            assert(#queue==1 and sent[#sent].step.attack.range=="R")
+            receipt(true)
+        end
+    end
+    assert(advanced==6 and #queue==0)
+    print("Rock Throwing manual, semi, automatic and Geo range bands passed")
     MCMAbilities.clear()
     print("Reported natural Rend, native Full Attack, manual and both tactical modes passed")
 end

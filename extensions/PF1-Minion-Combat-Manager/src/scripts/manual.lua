@@ -215,7 +215,7 @@ local function offer(node,row,line,combo,kind,explicit)
     local choices=MCMAbilities.choices(n,r,MCMFeats.alternatives(n,r))
     local relevant=r.grab or r.trip or n.abilities.rend or n.abilities.tw or (r.full and n.abilities.gap)
     local pounce=canPounce(n,r) and pounceRoutine(n,r)
-    local nativeOnly=not pounce and #choices==1 and not (n.track and relevant) and not r.haste and not r.manyshot and not n.sneak
+    local nativeOnly=not r.rangeOverride and not pounce and #choices==1 and not (n.track and relevant) and not r.haste and not r.manyshot and not n.sneak
     if nativeOnly and not n.grappleRake then return false end
     local t=MCMActor.target(id,n)
     local scenarios=MCMPlan.details(n,r,t,n,MCMPlan.partners(n))

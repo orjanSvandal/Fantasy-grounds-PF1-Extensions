@@ -42,7 +42,7 @@ function normalize(label)
     return aliases[key] or key
 end
 
-local function ranged(npc,attack,line)
+local function ranged(npc,attack,line,rock)
     local label=attack.label or ""
     -- Preserve the exact label for native weaponlist matching. The shared
     -- parser can leave an explicit increment outside the attack span.
@@ -50,19 +50,26 @@ local function ranged(npc,attack,line)
     local increment=attack.rangeincrement or attack.rangeIncrement or
         tail:match("^%s*[,;]?%s*range%s+increment%s*:?%s*(%d+)%s*ft")
     local input={name=label,increment=tonumber(increment),increments=tonumber(attack.increments),kind=attack.kind}
+    if rock then
+        input.increment=npc.rockIncrement or input.increment
+        input.kind,input.increments="thrown",5
+    end
     local key=table.concat({label,tostring(input.increment),tostring(input.increments),input.kind or ""},"/")
     npc.weapons=npc.weapons or {}
     local w=npc.weapons[key]
     if not w then
         local why
         w,why=PF1MapGeometry.rangedWeapon(input,npc.id)
-        if not w then return nil,why end
+        if not w then
+            local hint=rock and " (check Special Attacks for rock throwing (X ft.))" or ""
+            return nil,"Ranged "..label.." - "..tostring(why)..hint
+        end
         npc.weapons[key]=w
     end
     -- An explicit increment with no documented maximum proves only one band.
     return {name=w.name,category=w.kind,firearm=w.firearm,type="ranged",increment=w.increment,
         increments=w.increments or 1,maxRange=w.maxRange or w.increment,provokes=true,
-        weapon=input,weaponKey=key}
+        weapon=input,weaponKey=key,explicitRange=input.increment~=nil}
 end
 
 function shot(cache,n,t,p,pos)
@@ -93,11 +100,17 @@ end
 
 function classify(npc,attack,line)
     local label=(attack.label or ""):lower()
-    if attack.range=="M" and label:find("%f[%a]ranged%f[%A]") then return nil,"ambiguous native bonus" end
-    if attack.range=="R" or (not attack.range and label:find("%f[%a]ranged%f[%A]")) then
-        return ranged(npc,attack,line)
-    end
     local name=normalize(label)
+    local rock=npc.rockThrowing and (name=="rock" or name=="rocks")
+    if rock and attack.range=="M" then
+        local span=line:sub(attack.startpos or 1,attack.endpos or -1):lower()
+        if span:find("%f[%a]melee%f[%A]") then rock=false end
+    end
+    local prefix=attack.startpos and line:sub(1,attack.startpos-1):lower() or ""
+    local marked=label:find("%f[%a]ranged%f[%A]") or prefix:find("%f[%a]ranged%s*:%s*$")
+    if attack.range=="R" or marked or rock then
+        return ranged(npc,attack,line,rock)
+    end
     local rend=npc.abilities and npc.abilities.rend
     if rend and naturalKind(name)==rend.kind and not catalog[name] then name=rend.kind end
     local w=catalog[name] or {}
@@ -189,6 +202,24 @@ function routine(npc,choice,line,key)
         p.id=key.."."..i
         ref.steps[i]=copy(step)
         ref.steps[i].original=i
+        if p.type=="ranged" then
+            local slot=ref.steps[i]
+            if slot.attack.range~="R" then
+                -- The native parser defaults an unmarked component to melee.
+                slot.attack.range,slot.attack.stat="R","dexterity"
+                ref.rangeOverride=true
+            end
+            if slot.damage then slot.damage.range="R" end
+            if p.explicitRange then
+                -- PFRPG transports the attack label, not rangeincrement.
+                -- Geo accepts explicit increments in this label on live rolls.
+                local label=slot.attack.label
+                if not label:lower():find("range%s+increment%s*:?%s*%d+%s*ft") then
+                    slot.attack.label=label.." (range increment "..p.increment.." ft)"
+                end
+                ref.rangeOverride=true
+            end
+        end
         local d=step.damage
         if p.category=="natural" then
             local text=d and d.startpos and d.endpos and line:sub(d.startpos,d.endpos) or ""

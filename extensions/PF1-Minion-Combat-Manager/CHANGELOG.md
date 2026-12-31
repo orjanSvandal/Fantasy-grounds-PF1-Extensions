@@ -1,5 +1,11 @@
 # Minion Combat Manager changelog
 
+## 0.9.3
+
+- Classify Rock Throwing from NPC Special Attacks and the matching attack component. Pass its individual increment and five thrown bands to Geo. Keep the printed attack and damage unchanged.
+- Carry custom range increments to Geo on native rolls in manual and tactical modes. Use Deadly Aim for thrown rocks and preserve explicit melee alternatives.
+- Recognize ranged headings for unfamiliar weapons. Report unresolved range data in tactical diagnostics and retain the first-band limit when the maximum is unknown.
+
 ## 0.9.2
 
 - Match natural Rend from Special Attacks against qualified claw names and comma-separated natural Full Attack components. Preserve the original CT text.

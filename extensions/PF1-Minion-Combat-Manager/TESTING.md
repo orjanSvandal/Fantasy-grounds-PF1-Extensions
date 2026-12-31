@@ -210,3 +210,9 @@ In PFRPG, set SA to `rend (2 claws, 1d6+7)` and Full Attack to `2 claws +8 melee
 - Verify the second successful claw on one target includes 1d6+7. On a confirmed critical expect 2d4+10 plus 1d6+7. Verify one damage application, no extra attack and no advance before reactions resolve.
 - Miss, switch targets, then return using individual claws. Only successful same-target claws count. Repeat after spending Rend, then advance a round and verify it becomes available again.
 - Rewind with a pending receipt. Confirm no delayed damage or stale count. Check `/mcm debug on` for the component names and final verdicts if the live statblock differs.
+
+## 0.9.3 Rock Throwing
+
+1. On a PFRPG host, pair `rock +6 (1d8+10)` and `rock +6/+1 ranged (1d8+10)` with SA `rock throwing (120 ft.)`. Check CT and sheet clicks and targeted drops, semi-automatic selection and automatic execution. With no other modifiers, verify +6 and 1d8+10 in the first band.
+2. Test 120, 125, 600 and 605 feet. Expect stationary range penalties 0, −2 and −8, then no stationary shot. Check moving into range, then repeat with 60 ft. and Far Shot. Verify Deadly Aim is offered instead of Power Attack.
+3. Remove the increment and check the debug explanation. Verify an unfamiliar ranged attack with an explicit increment, a javelin and a longbow. Check reactions and linked damage completion on each Full Attack component.

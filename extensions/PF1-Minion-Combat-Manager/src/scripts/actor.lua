@@ -240,7 +240,12 @@ function target(id,actor)
     return t
 end
 
-local function entries(npc,node)
+local function entries(npc,node,specialAttacks)
+    local sa=(specialAttacks or field(node,"specialattacks")):lower():gsub("\194\160"," ")
+    npc.rockThrowing=sa:find("%f[%a]rock%s+throwing%f[%A]")~=nil
+    if npc.rockThrowing then
+        npc.rockIncrement=tonumber(sa:gsub("%(ex%)",""):match("%f[%a]rock%s+throwing%s*%(%s*(%d+)%s*ft%.?%s*%)"))
+    end
     npc.substitutions={}
     local rows={}
     for i,row in ipairs(DB.getChildList(node,"attacks")) do rows[i]=row end
@@ -379,7 +384,7 @@ function read(id)
         npc.sizeCategory,npc.baseSize=ActorCommonManager.getSize(npc.native,{bIgnoreExpire=true})
         npc.baseSize=npc.baseSize or npc.sizeCategory
     end
-    npc.grabText=(field(node,"specialattacks").." "..field(node,"specialqualities")):lower()
+    npc.grabText=(text[1].." "..text[2]):lower()
     local rakeNote=npc.grabText:match("%f[%a]rake%s*%b()%s*([^,;]*)")
     npc.exemptRake=rakeNote and (rakeNote:find("without penalty") or rakeNote:find("no penalty"))
     npc.init=number(node,"initresult")
@@ -395,7 +400,7 @@ function read(id)
     local _,limited=incapacitated(node)
     npc.disabled=limited
     npc.state=MCMEconomy.state(npc)
-    entries(npc,node)
+    entries(npc,node,text[1])
     MCMAbilities.bind(npc)
     for _,r in ipairs(npc.attacks) do
         if r.grab then npc.hasGrab=true end
