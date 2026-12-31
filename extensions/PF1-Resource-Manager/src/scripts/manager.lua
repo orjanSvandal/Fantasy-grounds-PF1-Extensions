@@ -1,5 +1,5 @@
 API_VERSION = 2
-local features = {recharge=true,registeredResources=true,stateEvents=true,transactions=true,pools=true,native=true,actions=true,snapshots=true}
+local features = {afflictions=true,recharge=true,registeredResources=true,stateEvents=true,transactions=true,pools=true,native=true,actions=true,snapshots=true}
 local pending, terminal, identities, held, listeners = {}, {}, {}, {}, {}
 local busy, notifying, rewinding = false, false, false
 local function failure(reason,id)
@@ -750,3 +750,10 @@ function takePermit(path)
         return launching.id
     end
 end
+
+function defineAffliction(spec) return RMAffliction.define(spec) end
+function listDefinitions() return RMAffliction.definitions() end
+function exposeAffliction(q,fn) return RMAffliction.expose(q,fn) end
+function getAfflictions() return RMAffliction.inspect() end
+function controlAffliction(id,op,value) return RMAffliction.control(id,op,value) end
+function adjudicate(id,decision) return RMAffliction.adjudicate(id,decision) end

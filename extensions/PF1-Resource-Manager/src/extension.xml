@@ -19,6 +19,8 @@
         <script name="RMExecution" file="scripts/execution.lua" />
         <script name="RMBridge" file="scripts/bridge.lua" />
         <script name="RMHooks" file="scripts/hooks.lua" />
+        <script name="RMSaves" file="scripts/saves.lua" />
+        <script name="RMAffliction" file="scripts/affliction.lua" />
         <script name="RMGM" file="scripts/gm.lua" />
         <includefile source="campaign/windows.xml" />
     </base>

@@ -36,3 +36,29 @@ function valid(ref)
     local ok,value=pcall(identify,ref.ct,false)
     return ok and ref.stamp==value.stamp and ref.owner==value.owner
 end
+
+function stacked(profile)
+    return current().poisonDoses and profile.kind=="poison" and
+        (not profile.stacking or profile.stacking=="pf1-identical-poison")
+end
+function exposureDC(profile,active,doses)
+    if not stacked(profile) then
+        assert(doses==1,"Grouped doses require Pathfinder poison")
+        return profile.baseDC
+    end
+    assert(doses==1 or profile.method=="ingested" or profile.method=="inhaled","Resolve each injury separately")
+    return profile.baseDC+2*((active and active.doses or 0)+doses-1)
+end
+function acceptDose(case,count)
+    local p=case.profile
+    if case.doses>0 and not stacked(p) then
+        if p.stacking=="refresh" then case.remaining=p.checks end
+        return false
+    end
+    local extra=case.doses==0 and count-1 or count
+    if case.remaining then case.remaining=case.remaining+extra*(p.extraChecks or math.floor(p.checks/2)) end
+    case.doses=case.doses+count
+    if stacked(p) then case.dc=case.dc+2*extra end
+    if not p.keepStreak then case.streak=0 end
+    return true
+end

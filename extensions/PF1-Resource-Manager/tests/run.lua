@@ -384,4 +384,13 @@ assert(row.title.value=="Renamed focus" and row.ticks.value==1 and row.ticks.cur
 ok(api.deleteResource(pc,points))
 bad(api.consumeResource(pc,points))
 dofile("tests/alpha.lua")
+module("RMSaves","saves").onInit()
+module("RMAffliction","affliction").onInit()
+if native then
+    load("ActionSave",native.."/3.5E/scripts/manager_action_save.lua")
+    ActionSaveCore={encodeActionText=function(q) return q.label end}
+else ActionSave={getRoll=function(_,save) return {sType="save",sDesc=save} end} end
+ActionCore=ActionCore or {encodeActionText=function(q) return q.label end}
+emitFinal=emit
+dofile("tests/afflictions.lua")
 print("Resource Manager checks passed",arg[1] or "PFRPG",native and "native scripts + simulated FG" or "simulated FG")
