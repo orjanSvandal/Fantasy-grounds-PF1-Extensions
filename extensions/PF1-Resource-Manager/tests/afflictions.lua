@@ -132,3 +132,38 @@ assert(#effects==7)
 jump(14400*3)
 resolve(12,"failure","disease")
 assert(#effects==9)
+resolve(12,"success","disease")
+resolve(12,"success","disease")
+assert(not case())
+local proof={id="proof",target=ct,source=npc}
+PF1AutoDamage={verifyInjury=function(handle) if handle==proof then return proof end end}
+assert(not rm.exposeInjury({}, "rm:rustthorn").ok)
+local delivered=0
+ok(rm.exposeInjury(proof,"rm:rustthorn",nil,function() delivered=delivered+1 end))
+assert(ok(rm.exposeInjury(proof,"rm:rustthorn")).duplicate)
+resolve(13,"success")
+assert(delivered==1)
+local src="0"
+local pool=ok(rm.createResourcePool(src,{name="scope",maximum=3}))
+local action=ok(rm.beginAction(src,{{op="consume",id=pool.id,timing="complete"}},
+    {rolls={"cast","castsave"},targets={ct,npc},suppressed={[npc]=true}}))
+ok(rm.actionDispatched(src,action.actionId))
+ok(rm.resolveResult(src,action.actionId,1,ct))
+ok(rm.resolveResult(src,action.actionId,1,npc))
+assert(ok(rm.resolveResult(src,action.actionId,2,ct)).complete)
+assert(rm.getResource(src,pool.id).value==2)
+TRSpace={ordered=ipairs}
+TRRecords={ct=function(path) return path end}
+TRRegistry={}
+setfenv(assert(loadfile("../PF1-Trigger-Reaction-Manager/src/scripts/registry.lua")),setmetatable(TRRegistry,{__index=_G}))()
+local registry=TRRegistry.new({error=error})
+registry.registerEvent("save",{preliminary={}})
+local charge=ok(rm.registerResource(npc,"react",{name="Reaction",maximum=1}))
+local reaction=registry.register({id="test",event="save",phase="preliminary",enabled=true,
+    owner=npc,resourceUse={uses={{id=charge.id}}}})
+local offer=assert(registry.reserve(reaction,{}))
+assert(not rm.getAvailability(npc,charge.id).ready)
+assert(registry.release(offer))
+local accepted=assert(registry.reserve(reaction,{}))
+assert(registry.consume(accepted) and not registry.consume(accepted))
+assert(rm.getResource(npc,charge.id).value==0)

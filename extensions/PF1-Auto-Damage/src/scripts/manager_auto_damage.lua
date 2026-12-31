@@ -1128,6 +1128,60 @@ local function damageApplication(source, target, kind, id, targetId)
     end
 end
 
+-- An application acknowledgement can also mean zero damage. Only the
+-- original single physical component after native mitigation proves injury.
+function classifyInjury(data)
+    if not data or data.sType~="damage" or type(data.nAdjustedDamage)~="number" then return "unknown" end
+    if data.nAdjustedDamage<=0 then return "blocked" end
+    if data.bIgnoreEffects or (data.nTargetedEffectTotal or 0)~=0 then return "ambiguous" end
+    local count,physical,other=0,false,false
+    for kind,amount in pairs(data.tDamageTypes or {}) do
+        count=count+1
+        if amount<=0 or kind=="" then return "ambiguous" end
+        for word in kind:lower():gmatch("[^, ]+") do
+            if word=="piercing" or word=="slashing" or word=="bludgeoning" then physical=true
+            elseif word~="magic" and word~="silver" and word~="adamantine" and word~="cold" and word~="iron" then other=true end
+        end
+        if kind:lower():match("cold") and not kind:lower():match("cold iron") then other=true end
+    end
+    if count~=1 then return "ambiguous" end
+    if not physical then return "unrelated" end
+    if other then return "ambiguous" end
+    return "injury",data.nAdjustedDamage
+end
+
+local function observeHealth(previous,source,target,roll,data,...)
+    local app=rDamageApplication
+    if app and app.ticket and app.ticket.verdict and app.roll==roll and sameActor(source,app.source)
+        and sameActor(target,app.target) then
+        local status,amount=classifyInjury(data)
+        if app.evidence or (roll.sSubtargetPath or "")~="" or (app.ticket.row and not app.ticket.row.weapon) then
+            status,amount="ambiguous",nil
+        end
+        app.evidence={status=status,amount=amount}
+    end
+    return previous(source,target,roll,data,...)
+end
+
+-- Receipt handles are valid only during the authoritative completion callback.
+local injuryReceipts={}
+function verifyInjury(handle)
+    local proof=injuryReceipts[handle]
+    if Session.IsHost and proof then return PF1AutoDamageRecords.copy(proof) end
+end
+local function deliverVerdict(callback,key,problem,ticket)
+    local verdict=ticket.verdict
+    local proof=verdict and verdict.injury
+    if not proof or problem or not verdict.hit or proof.status~="injury" then return callback(key,problem,verdict) end
+    proof.source=ActorManager.getCTNodeName(ticket.source)
+    proof.target=ActorManager.getCTNodeName(ticket.target)
+    proof.id=nextId()
+    injuryReceipts[proof]=PF1AutoDamageRecords.copy(proof)
+    local ok,msg=pcall(callback,key,problem,verdict)
+    injuryReceipts[proof]=nil
+    if not ok then error(msg,0) end
+end
+
 local function finishDamageApplication(application, applied)
     if not application then return end
     local outcome = applied and "applied" or "failed"
@@ -1139,7 +1193,14 @@ local function finishDamageApplication(application, applied)
         end
     end
     if application.ticket then
-        if application.ticket.verdict then application.ticket.verdict.damageApplied = not not applied end
+        local verdict=application.ticket.verdict
+        if verdict then
+            verdict.damageApplied=not not applied
+            if not application.ticket.row or application.ticket.row.weapon then
+                if verdict.injury then verdict.injury={status="ambiguous"}
+                else verdict.injury=applied and application.evidence or {status="unknown"} end
+            end
+        end
         complete(application.ticket, outcome)
     else
         Comm.deliverOOBMessage({ type = sSequenceReply, id = application.id,
@@ -1196,6 +1257,7 @@ local function applyDamage(previous, source, target, a, b, c, ...)
         if ticket and ticket.damageKey and ticket.damageKey ~= Data.rollKey(a) then return end
     end
     local application = damageApplication(source, target, kind, id)
+    if application then application.roll=a end
     local ticket = application and application.ticket
     if application and application.targetKey then application.downBefore = downStatus(target) end
     local hidden = type(a) == "table" and (a.bSecret or a.bTower) or a == true
@@ -1372,7 +1434,7 @@ local function dispatchNPC(source, target, step, full, callback, options)
     Data.initializeLink(id, options or {}, function(_, key, problem)
         if problem then tAttempts[ticket.id], tDamage[ticket.id] = nil, nil end
         if ticket.dispatchFailed then return end
-        callback(key, problem or ticket.problem or (ticket.outcome == "failed" and "Damage application failed" or nil), ticket.verdict)
+        deliverVerdict(callback,key,problem or ticket.problem or (ticket.outcome == "failed" and "Damage application failed" or nil),ticket)
     end)
     setMarker(roll, "Q", ticket.id)
     Data.associate(root, source, roll, target)
@@ -1998,6 +2060,7 @@ local function install()
         wrap(ActionsManager, "applyModifiers", applyModernModifiers)
         -- Current d20 damage is sent as a roll object. The host applies it
         -- through ActionHealthD20 for both weapon and spell damage.
+        wrap(ActionHealthD20, "onPostApplyResolve", observeHealth)
         bTracksDamage = wrap(ActionHealthD20, "apply", applyDamage)
     else
         wrap(attack, "isCrit", readCritical)

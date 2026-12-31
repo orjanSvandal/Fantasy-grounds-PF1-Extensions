@@ -195,15 +195,21 @@ local function gate(previous,kind,phase,s,t,r,...)
     local started,lease,message
     local targetId=actor(t)
     local data=PF1AutoDamageData
+    local function discarded()
+        if r.sPF1RMRequest and PF1ResourceManager and PF1ResourceManager.cancelNativeRequest then
+            PF1ResourceManager.cancelNativeRequest(r.sPF1RMRequest)
+        end
+    end
     local function resume(e)
         if started then return end
         started=true
         if message then prepared[r]=message end
         local good,why=pcall(function()
-            if lease and data.bindReaction and not data.bindReaction(lease,nil) then return end
+            if lease and data.bindReaction and not data.bindReaction(lease,nil) then discarded(); return end
             if e and e.modified then override(e,r) end
             if (s and not DB.findNode(actor(s) or "")) or (t and not DB.findNode(targetId or "")) then
                 if PF1AutoDamage and PF1AutoDamage.discardRoll then PF1AutoDamage.discardRoll(s,t,r,targetId) end
+                discarded()
                 TRManager.report("Actor removed, discarded pending "..kind)
                 return
             end
@@ -215,7 +221,7 @@ local function gate(previous,kind,phase,s,t,r,...)
         end)
         prepared[r],waiting[r],minimumAC[r]=nil,nil,nil
         if lease then data.release(lease) end
-        if not good then TRManager.report(why) end
+        if not good then discarded(); TRManager.report(why) end
     end
     -- One native roll and one Auto Damage lease span both decisions. The
     -- first pause is before comparison, so manual changes to AC still work.

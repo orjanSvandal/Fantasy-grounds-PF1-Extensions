@@ -276,7 +276,9 @@ function cancelTransaction(id,reason)
     if err then return failure(err,id) end
     local tx=pending[id]
     if not tx then return replay(id,true) end
-    return finish(tx,{ok=true,cancelled=true,reason=reason or "Cancelled"})
+    local result=finish(tx,{ok=true,cancelled=true,reason=reason or "Cancelled"})
+    emitState("released",result)
+    return result
 end
 
 local function apply(tx,rows)
@@ -757,3 +759,43 @@ function exposeAffliction(q,fn) return RMAffliction.expose(q,fn) end
 function getAfflictions() return RMAffliction.inspect() end
 function controlAffliction(id,op,value) return RMAffliction.control(id,op,value) end
 function adjudicate(id,decision) return RMAffliction.adjudicate(id,decision) end
+
+function validateUse(q)
+    return protected(function() return validateTransaction(useRequest(q)) end)
+end
+function cancelNativeRequest(id) return RMAffliction.resolve(id,"cancelled") end
+function exposeInjury(handle,key,overrides,fn)
+    return protected(function()
+        local ad=PF1AutoDamage
+        local proof=assert(ad and ad.verifyInjury and ad.verifyInjury(handle),"Unverified injury")
+        local def=assert(listDefinitions().definitions[key],"Unknown definition")
+        assert(def.method=="injury" and (not overrides or not overrides.method),"Expected injury definition")
+        return exposeAffliction({actionId="injury:"..proof.id..":"..key,source=proof.source,
+            target=proof.target,key=key,overrides=overrides,verified=true},fn)
+    end)
+end
+
+-- Automatic opt-in delivery. Finish exactly once, after the exposure and
+-- its immediate consequences, or after a verified non-delivery.
+function executeInjuryStep(source,target,step,full,key,fn)
+    return protected(function()
+        assert(Session.IsHost and PF1AutoDamage and PF1AutoDamage.verifyInjury,"Auto Damage injury API required")
+        local done=false
+        local function complete(result)
+            if done then return end
+            done=true
+            if fn then fn(result) end
+        end
+        local id,why=PF1AutoDamage.executeNPCStep(source,target,step,full,function(_,problem,v)
+            if problem or not v then return complete(failure(problem or "Unknown attack result")) end
+            if not v.hit then return complete({ok=true,status="miss"}) end
+            local status=v.injury and v.injury.status or "unknown"
+            if status=="blocked" or status=="unrelated" then return complete({ok=true,status=status}) end
+            if status~="injury" then return complete(failure(status.." injury")) end
+            local receipt=exposeInjury(v.injury,key,nil,complete)
+            if not receipt.ok then complete(receipt) end
+        end)
+        if not id then return failure(why) end
+        return {ok=true,contextId=id}
+    end)
+end

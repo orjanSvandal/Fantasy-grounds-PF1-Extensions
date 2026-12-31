@@ -134,7 +134,7 @@ local function setter(t,r,data)
 end
 local native=os.getenv("FG_NATIVE")
 if native then setter=script("HealthReference",native.."/CoreRPG/scripts/manager_action_health_d20.lua").applySetHealthDefault end
-ActionHealthD20 = {applySetHealth=function(t,r,data)
+ActionHealthD20 = {onPostApplyResolve=noop,applySetHealth=function(t,r,data)
     if r.status then t.status=r.status end
     setter(t,r,data)
 end, apply=function(s,t,r)
@@ -152,6 +152,7 @@ end, apply=function(s,t,r)
     end
     ActionHealthD20.applySetHealth(t,r,{sType=r.sType,nAdjustedDamage=damage,nNonlethalDamage=r.nl,
         tHealth={hp={nWounds=wounds,nTemp=temp,nNonlethal=nl}}})
+    ActionHealthD20.onPostApplyResolve(s,t,r,{sType=r.sType,nAdjustedDamage=damage,tDamageTypes={piercing=damage}})
     if r.fail then error("post-set failure") end
     if r.effect then
         local list=t.id..".effects"
@@ -187,8 +188,18 @@ local complete=0
 local function single()
     return assert(ad.executeNPCStep(a,b,bite,false,function(_,problem) assert(not problem,problem); complete=complete+1 end))
 end
-single()
+local proof
+assert(ad.executeNPCStep(a,b,bite,false,function(_,problem,v)
+    assert(not problem and v.injury.status=="injury")
+    proof=v.injury
+    assert(ad.verifyInjury(proof).target==b.id)
+    complete=complete+1
+end))
 receive()
+assert(proof and not ad.verifyInjury(proof))
+assert(ad.classifyInjury({sType="damage",nAdjustedDamage=0})=="blocked")
+assert(ad.classifyInjury({sType="damage",nAdjustedDamage=4,tDamageTypes={fire=4}})=="unrelated")
+assert(ad.classifyInjury({sType="damage",nAdjustedDamage=4,tDamageTypes={fire=4,piercing=0}})=="ambiguous")
 assert(complete==1 and writes==1 and not next(packets))
 TRRecords.install,TRPrompt.install,TRPrompt.close=noop,noop,noop
 TRRecords.live=function() return true end

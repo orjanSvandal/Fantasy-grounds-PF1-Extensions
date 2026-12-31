@@ -58,11 +58,14 @@ local function installGate()
         local count=select and select("#",...) or #extra
         local owner=ActorManager.getCreatureNodeName(source)
         local layout=ActionsManager.getTargetingGroups(source,targets,rolls)
-        local q={cmd="execute",path=path,targets={},rolls={}}
+        local q={cmd="execute",path=path,targets={},rolls={},suppressed={},execution=rolls[1].sPF1ATExecution}
+        local skips=rolls.tPF1ATExempt
         for _,group in RMStore.ordered(layout) do
             if #group==0 then q.targets[#q.targets+1]="" end
             for _,target in RMStore.ordered(group) do
-                q.targets[#q.targets+1]=ActorManager.getCreatureNodeName(target)
+                local name=ActorManager.getCreatureNodeName(target)
+                q.targets[#q.targets+1]=name
+                if skips and skips[ActorManager.getCTNodeName(target)] then q.suppressed[name]=true end
             end
         end
         for i,roll in RMStore.ordered(rolls) do q.rolls[i]=roll.sType end

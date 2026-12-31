@@ -18,6 +18,7 @@ local function units(scope,ctx,when)
             elseif scope=="target" then key=target~="" and target or nil
             elseif scope=="result" then key=slot(i,target) end
             if scope=="result" and (when=="hit" or when=="miss") and not attack then key=nil end
+            if kind=="castsave" and (ctx.suppressed or {})[target] then key=nil end
             if key and not keys[key] then
                 keys[key]=true
                 result[#result+1]=key
@@ -32,7 +33,9 @@ local function build(a,operations)
     local index={}
     assert(#ctx.rolls>0 and #ctx.targets>0,"Empty result layout")
     for i in RMStore.ordered(ctx.rolls) do
-        for _,target in RMStore.ordered(ctx.targets) do a.waiting[slot(i,target)]=true end
+        for _,target in RMStore.ordered(ctx.targets) do
+            if ctx.rolls[i]~="castsave" or not (ctx.suppressed or {})[target] then a.waiting[slot(i,target)]=true end
+        end
     end
     for _,op in RMStore.ordered(operations) do
         local when,scope=op.timing or "before",op.scope or "action"

@@ -365,6 +365,13 @@ function onTabletopInit()
     TRStateDB.install(api,env)
     TRRecords.install(api)
     TRNative.install(api)
+    if PF1ResourceManager and PF1ResourceManager.API_VERSION==2 then
+        PF1ResourceManager.subscribeState("pf1tr",function(event)
+            if event.kind=="balance" or event.kind=="recharge" or event.kind=="updated" or event.kind=="released" then
+                for _,r in pairs(api.saved) do if r.resourceUse then api.refresh(r) end end
+            end
+        end)
+    end
     api.subscribe("pf1tr.cleanup",function(stage,e)
         if stage=="finished" and next(parents) then
             for key,id in pairs(parents) do if id==e.id then parents[key]=nil end end

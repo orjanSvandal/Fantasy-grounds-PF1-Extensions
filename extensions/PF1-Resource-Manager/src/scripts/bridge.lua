@@ -28,7 +28,11 @@ local function execute(owner,q)
             ops[#ops+1]=op
         end
     end
-    local ctx={source=q.path,rolls=q.rolls,targets=q.targets}
+    local ctx={source=q.path,rolls=q.rolls,targets=q.targets,suppressed=q.suppressed}
+    if q.execution then
+        assert(type(q.execution)=="string" and #q.execution<=128,"Invalid preview ID")
+        ctx.actionId="preview:"..owner..":"..q.execution
+    end
     local binding=RMStore.extra().bindings[q.path]
     if binding or DB.getValue(node,"pf1rmbound",0)==1 then
         assert(binding and RMPolicy.valid(binding.identity),"Rebind copied or stale action")

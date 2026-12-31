@@ -1514,12 +1514,23 @@ local function closeWarning()
     if dialog then dialog.close() end
 end
 
+-- The caller may attach an unpaid hold to an active map preview.
+function attachExecution(path,id,onCancel)
+    if not current or current.actionPath~=path or current.execution or current.manual
+        or current.settings.teleport or current.settings.shape=="wall" then return false end
+    current.execution={id=id,cancel=onCancel}
+    return true
+end
+
 function stop(input, closing)
     -- Closing the map disposes of its image widgets with the image control.
     if closing and hoveredRange and hoveredRange.mapInput == input then hoveredRange = nil end
     if not current or current.input ~= input then return end
     local state = current
     current = nil
+    if state.execution and not state.submitting and state.execution.cancel then
+        pcall(state.execution.cancel,state.execution.id)
+    end
     if state.changed then
         DB.removeHandler("combattracker.list.*", "onDelete", state.removed)
         DB.removeHandler("combattracker.list.*.tokenrefnode", "onUpdate", state.mapChanged)
@@ -2226,6 +2237,7 @@ local function confirmPreview(state, approval)
         return
     end
     local point = state.settings.createToken and PF1SpellTargetMarkers.center(state)
+    state.submitting=true
     stop(input)
     if state.manual then
         if point then
@@ -2315,6 +2327,7 @@ function castMarked(input)
         end
         return
     end
+    current.submitting=true
     local path, resume = current.actionPath, current.resume
     stop(input)
     castNative(path, nil, nil, resume)
@@ -2424,9 +2437,16 @@ function onTabletopInit()
             local extra = { n = select("#", ...), ... }
             local unpackArgs = table.unpack or unpack
             frame.opened = true
+            local launched=false
+            local preview
             open(frame.action, function()
+                if launched then return false end
+                launched=true
+                local execution=preview and preview.execution
+                if execution then rolls[1].sPF1ATExecution=execution.id end
                 return previous(source, kind, rolls, targets, unpackArgs(extra, 1, extra.n))
             end)
+            preview=current
         end
         return true
     end

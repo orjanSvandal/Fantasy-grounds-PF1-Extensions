@@ -47,7 +47,21 @@ function new(env)
         local group=a.available[event]
         return group and group[phase]~=nil or false
     end
+    -- Host API registrations can opt into one RM ticket for all managed
+    -- requirements and charges. Other providers retain their original semantics.
+    local function resourceRequest(r)
+        local rm=PF1ResourceManager
+        if not (rm and rm.API_VERSION==2) then return end
+        return rm,{actor=TRRecords.ct(r.owner),source=r.id,actionId=rm.newActionId(),
+            uses=r.resourceUse.uses,operations=r.resourceUse.operations}
+    end
     function a.usage(r,e,own)
+        if r.resourceUse and not own then
+            local rm,q=resourceRequest(r)
+            if not rm then return false,"Resource Manager v2 unavailable" end
+            local check=rm.validateUse(q)
+            if not check.ok then return false,check.reason end
+        end
         local left, reason = {}, nil
         for kind,limit in pairs(r.costs or {}) do
             if limit>0 then
@@ -150,6 +164,13 @@ function new(env)
     function a.reserve(r,e)
         if a.saved[r.id]~=r or not r.ready or not a.usage(r,e) then return end
         local token={r=r,e=e,keys={}}
+        if r.resourceUse then
+            local rm,q=resourceRequest(r)
+            local result=rm.reserveUse(q)
+            if not result.reserved or result.duplicate then return end
+            if result.phase~="declare" and result.phase~="dispatch" then rm.cancelUse(result.ticket); return end
+            token.payment=result
+        end
         for k,n in pairs(r.costs) do
             if n>0 then
                 local key=resourceKey(r,k,e)
@@ -163,6 +184,7 @@ function new(env)
     function a.release(t)
         if not t or t.done then return false end
         t.done=true
+        if t.payment then PF1ResourceManager.cancelUse(t.payment.ticket) end
         for key in pairs(t.keys) do
             locked[key]=locked[key]-1
             if locked[key]==0 then locked[key]=nil end
@@ -177,6 +199,12 @@ function new(env)
             return false
         end
         t.committing=true
+        if t.payment then
+            local result=PF1ResourceManager.commitUse(t.payment.ticket,t.payment.phase)
+            t.payment=nil
+            if not result.committed or result.duplicate then a.release(t); return false end
+            t.resourceActionId=result.actionId
+        end
         local ok,err=pcall(function()
             for _,kind in pairs(t.keys) do a.resources[kind].spend(t.r,t.e) end
         end)
