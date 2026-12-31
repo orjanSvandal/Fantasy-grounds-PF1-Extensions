@@ -1155,6 +1155,9 @@ local function observeHealth(previous,source,target,roll,data,...)
     if app and app.ticket and app.ticket.verdict and app.roll==roll and sameActor(source,app.source)
         and sameActor(target,app.target) then
         local status,amount=classifyInjury(data)
+        if status=="injury" and not PF1AutoDamageAfter.confirmsInjury(roll,target,amount) then
+            status,amount="ambiguous",nil
+        end
         if app.evidence or (roll.sSubtargetPath or "")~="" or (app.ticket.row and not app.ticket.row.weapon) then
             status,amount="ambiguous",nil
         end

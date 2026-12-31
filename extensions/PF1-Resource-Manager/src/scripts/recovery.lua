@@ -57,8 +57,11 @@ end
 
 function turn(ct,event,fast)
     if fast or not ct or api().isRewinding() then return end
+    local s=RMStore.extra()
+    if not next(RMStore.all()) and not next(s.cases) and not s.pending and not next(s.queue) then return end
     local path=DB.getPath(ct)
-    local owner=RMPolicy.owner(path)
+    local valid,owner=pcall(RMPolicy.owner,path)
+    if not valid then return end
     if once(event,path) then
         if event=="turnstart" then
             mature(path)
@@ -79,6 +82,7 @@ function reconcile(n)
     time.round=n
     time.tick=time.tick+math.max(0,delta)
     time.turns={}
+    time.bulk=delta>1
     RMStore.save()
     if delta>0 then
         mature()

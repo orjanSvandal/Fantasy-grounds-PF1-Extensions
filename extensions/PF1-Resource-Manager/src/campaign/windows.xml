@@ -348,4 +348,93 @@
             </button_text_sm>
         </sheetdata>
     </windowclass>
+    <windowclass name="pf1rm_gm">
+        <frame>utilitybox</frame>
+        <placement><size width="760" height="556" /><nosave /></placement>
+        <sizelimits><minimum width="760" height="556" /></sizelimits>
+        <script file="campaign/gm.lua" />
+        <sheetdata>
+            <stringcontrol name="chosen"><bounds>24,20,628,22</bounds><font>sheetlabel</font><readonly /></stringcontrol>
+            <button_text_sm name="done">
+                <bounds>658,20,76,22</bounds><state text="Close" />
+                <script>function onButtonPress() window.close() end</script>
+            </button_text_sm>
+            <button_text_sm name="tab0">
+                <bounds>24,54,112,22</bounds><state text="Combatants" />
+                <script>function onButtonPress() window.list("actors") end</script>
+            </button_text_sm>
+            <button_text_sm name="tab1">
+                <bounds>142,54,112,22</bounds><state text="Resources" />
+                <script>function onButtonPress() window.list("resources") end</script>
+            </button_text_sm>
+            <button_text_sm name="tab2">
+                <bounds>260,54,112,22</bounds><state text="Catalog" />
+                <script>function onButtonPress() window.list("definitions") end</script>
+            </button_text_sm>
+            <button_text_sm name="tab3">
+                <bounds>378,54,112,22</bounds><state text="Afflictions" />
+                <script>function onButtonPress() window.list("cases") end</script>
+            </button_text_sm>
+            <button_text_sm name="tab4">
+                <bounds>496,54,112,22</bounds><state text="Pending" />
+                <script>function onButtonPress() window.list("pending") end</script>
+            </button_text_sm>
+            <button_text_sm name="refresh">
+                <bounds>614,54,112,22</bounds><state text="Resume" />
+                <script>function onButtonPress() window.resume() end</script>
+            </button_text_sm>
+            <windowlist name="entries">
+                <bounds>24,86,690,193</bounds><class>pf1rm_gm_row</class><skipempty />
+            </windowlist>
+            <scrollbar_list name="entries_scroll"><anchored to="entries" /><target>entries</target></scrollbar_list>
+            <stringcontrol name="status"><bounds>24,286,710,24</bounds><font>sheetlabel</font><readonly /></stringcontrol>
+            <stringcontrol name="vlabel"><bounds>24,316,58,22</bounds><font>sheetlabel</font><readonly /><static text="Value" /></stringcontrol>
+            <basicstringc name="value"><bounds>84,316,96,22</bounds></basicstringc>
+            <stringcontrol name="jlabel"><bounds>200,316,500,22</bounds><font>sheetlabel</font><readonly /><static text="Definition (JSON)    /    Select a row to load its settings" /></stringcontrol>
+            <basicstringc name="definition"><bounds>24,344,700,140</bounds><multilinespacing>20</multilinespacing></basicstringc>
+            <button_text_sm name="b1">
+                <bounds>24,500,112,22</bounds><state text="Select" />
+                <script>function onButtonPress() window.run(1) end</script>
+            </button_text_sm>
+            <button_text_sm name="b2">
+                <bounds>142,500,112,22</bounds><state text="Select" />
+                <script>function onButtonPress() window.run(2) end</script>
+            </button_text_sm>
+            <button_text_sm name="b3">
+                <bounds>260,500,112,22</bounds><state text="Select" />
+                <script>function onButtonPress() window.run(3) end</script>
+            </button_text_sm>
+            <button_text_sm name="b4">
+                <bounds>378,500,112,22</bounds><state text="Select" />
+                <script>function onButtonPress() window.run(4) end</script>
+            </button_text_sm>
+            <button_text_sm name="b5">
+                <bounds>496,500,112,22</bounds><state text="Select" />
+                <script>function onButtonPress() window.run(5) end</script>
+            </button_text_sm>
+            <button_text_sm name="b6">
+                <bounds>614,500,112,22</bounds><state text="Select" />
+                <script>function onButtonPress() window.run(6) end</script>
+            </button_text_sm>
+        </sheetdata>
+    </windowclass>
+    <windowclass name="pf1rm_gm_row">
+        <sizelimits><minimum height="28" /></sizelimits>
+        <script>
+            local row
+            function setup(text,item)
+                row=item
+                label.setValue(text)
+                label.setTooltipText(text)
+            end
+            function choose() windowlist.window.choose(row) end
+        </script>
+        <sheetdata>
+            <simplestringc name="label"><bounds>2,2,596,22</bounds><readonly /></simplestringc>
+            <button_text_sm name="pick">
+                <bounds>602,2,76,22</bounds><state text="Select" />
+                <script>function onButtonPress() window.choose() end</script>
+            </button_text_sm>
+        </sheetdata>
+    </windowclass>
 </root>

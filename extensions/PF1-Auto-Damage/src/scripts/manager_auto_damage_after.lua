@@ -600,3 +600,14 @@ end
 function status()
     return sLastDamage
 end
+
+-- Read back the actual wound delta of the current application. A nested
+-- application, missing health or changed target makes the evidence ambiguous.
+function confirmsInjury(roll,target,amount)
+    local frame=rApplication
+    if not frame or frame.roll~=roll or frame.target~=target or not frame.before
+        or frame.nestedWounds~=0 or frame.nestedNL~=0 then return false end
+    local after=health(target)
+    return after and after.wounds-frame.before.wounds==amount
+        and after.nonlethal==frame.before.nonlethal
+end

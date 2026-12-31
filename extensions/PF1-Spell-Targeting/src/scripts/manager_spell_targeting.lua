@@ -1515,10 +1515,10 @@ local function closeWarning()
 end
 
 -- The caller may attach an unpaid hold to an active map preview.
-function attachExecution(path,id,onCancel)
+function attachExecution(path,id,onCancel,managed)
     if not current or current.actionPath~=path or current.execution or current.manual
         or current.settings.teleport or current.settings.shape=="wall" then return false end
-    current.execution={id=id,cancel=onCancel}
+    current.execution={id=id,cancel=onCancel,managed=managed}
     return true
 end
 
@@ -2443,7 +2443,10 @@ function onTabletopInit()
                 if launched then return false end
                 launched=true
                 local execution=preview and preview.execution
-                if execution then rolls[1].sPF1ATExecution=execution.id end
+                if execution then
+                    rolls[1].sPF1ATExecution=execution.id
+                    rolls[1].bRMPreview=execution.managed
+                end
                 return previous(source, kind, rolls, targets, unpackArgs(extra, 1, extra.n))
             end)
             preview=current

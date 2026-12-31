@@ -38,6 +38,12 @@ local function execute(owner,q)
         assert(binding and RMPolicy.valid(binding.identity),"Rebind copied or stale action")
         local r=assert(RMStore.read(binding.owner)[binding.id],"Resource removed")
         assert(r.managed.revision==binding.revision,"Rebind changed definition")
+        if q.execution and q.previewHold then
+            assert(#ops==0,"Preview binding changed")
+            local result=api().acceptTargeting(q.execution,q.path,binding)
+            assert(result.committed and not result.duplicate,result.reason or "Preview not paid")
+            return {ok=true,paid=true,executionId=result.actionId}
+        end
         local prepaid=api().takePermit(q.path)
         if prepaid then
             assert(#ops==0,"Paid dispatch requires a single managed binding")

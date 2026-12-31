@@ -21,6 +21,7 @@ function submit(w)
         end
     end
     local roll=ActionSave.getRoll(victim,p.save)
+    roll.bSecret=p.secret or false
     roll.nTarget,roll.bVsSave=w.dc,true
     roll.sSource=w.source and w.source.ct or ""
     roll.sPF1RMRequest=w.request

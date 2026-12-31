@@ -17,11 +17,13 @@ end
 local function profile(spec)
     local p=RMStore.copy(spec)
     assert(type(p.key)=="string" and p.key:match("^[%w:_%-]+$"),"Invalid definition key")
-    assert(type(p.name)=="string" and p.name:find("%S") and not p.name:find("[;{}%[%]]"),"Invalid name")
+    assert(type(p.name)=="string" and p.name:find("%S") and not p.name:find("[:;{}%[%]]"),"Invalid name")
     assert(({poison=true,disease=true,curse=true,custom=true})[p.kind],"Invalid kind")
     p.save=p.save or "fortitude"
     assert(({fortitude=true,reflex=true,will=true})[p.save] and positive(p.baseDC),"Invalid save or DC")
     p.frequency=p.frequency or {amount=1}
+    p.frequency.unit=p.frequency.unit or "round"
+    if p.onset then p.onset.unit=p.onset.unit or "round" end
     RMFormula.rounds(p.frequency,true)
     if p.onset then RMFormula.rounds(p.onset,true) end
     assert(not p.checks or positive(p.checks),"Invalid duration")
@@ -35,6 +37,10 @@ local function profile(spec)
         for _,item in RMStore.ordered(items) do RMConsequences.validate(item) end
     end
     return p
+end
+
+function onTabletopInit()
+    if Session.IsHost then pump() end
 end
 
 function define(spec)
@@ -75,6 +81,8 @@ local function finish(w,status)
     if w.exposure then s.receipts["delivery:"..w.actionId].result=result end
     s.pending=nil
     event(status,w,c)
+    ChatManager.SystemMessage(w.profile.name.." | "..w.target.ct.." | "..status..
+        (c and (" | DC "..c.dc.." | saves "..c.successes.." | streak "..c.streak) or ""))
     local fn=callbacks[w.actionId]
     callbacks[w.actionId]=nil
     if fn then
@@ -172,9 +180,17 @@ local function step()
     if RMRewind and RMRewind.paused() then return false end
     local w=state().pending
     if not w then return selectWork() end
+    if w.items and w.items[w.index] and EffectManager.isDelayedUpdate() then return false end
     if w.review or w.request then return false end
-    if not RMPolicy.valid(w.target) then review(w,"Target missing or replaced"); return false end
-    if w.source and not RMPolicy.valid(w.source) then review(w,"Source missing. Confirm unopposed source"); return false end
+    if not RMPolicy.valid(w.target) then
+        if w.ending=="remove" then finish(w,"remove"); return true end
+        review(w,"Target missing or replaced")
+        return false
+    end
+    if w.source and not RMPolicy.valid(w.source) then
+        review(w,"Source missing. Confirm unopposed source")
+        return false
+    end
     if w.items and not w.items[w.index] then finish(w,w.status)
     elseif not w.items and (w.outcome or w.ending) then settle(w)
     else
@@ -265,7 +281,10 @@ function adjudicate(id,decision)
     return mutate(function()
         local w=state().pending
         assert(w and w.id==id,"Stale occurrence")
-        if decision=="source" then
+        if decision=="remove" then
+            w.ending="remove"
+            finish(w,"remove")
+        elseif decision=="source" then
             assert(not w.request and w.source and not RMPolicy.valid(w.source),"Cannot detach source")
             w.source=nil
             local c=state().cases[w.caseId]
@@ -302,7 +321,11 @@ function control(id,op,value)
             c.variant=RMStore.fingerprint({target=c.target,profile=p})
         elseif op=="pause" then c.suspended=true
         elseif op=="resume" then c.suspended=nil
-        elseif op=="now" then c.suspended=nil; c.due=s.timeline.tick; advance(c.target.ct)
+        elseif op=="now" then
+            c.suspended=nil
+            c.due=math.min(c.due,s.timeline.tick)
+            s.timeline.turns=s.timeline.turns or {}
+            s.timeline.turns[c.target.ct]=true
         elseif (op=="dc" or op=="remaining" or op=="streak" or op=="successes") and
             (positive(value) or (value==0 and (op=="streak" or op=="successes"))) then c[op]=value
         else error("Invalid affliction adjustment") end
@@ -317,6 +340,11 @@ function invalidate()
     if w and w.request then review(w,"Unconfirmed native work. Adjudicate without replay.") end
 end
 function onInit()
-    if Session.IsHost then invalidate() end
+    if Session.IsHost then
+        invalidate()
+        GameManager.addEventFunction("onEffectDelayedUpdateComplete",function()
+            if state().pending then pump() end
+        end)
+    end
 end
 function busy() return pumping or (state().pending and state().pending.request~=nil) or false end

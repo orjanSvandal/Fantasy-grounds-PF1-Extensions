@@ -19,7 +19,15 @@ local function resolve(dc,outcome,tag)
     local roll=item[2]
     assert(roll.nTarget==dc and roll.tActionTags[1]==(tag or "poison"))
     roll.sResult=outcome
-    emitFinal("onSavePostResolve",item[1],nil,roll)
+    if os.getenv("PF1_NATIVE") then
+        ActorManager.getDisplayName=tostring
+        ActionCore.decodeLabelText=tostring
+        ActionSaveCore.handleSaveSuccess=function() end
+        ActionSaveCore.handleSaveFail=function() end
+        ActionsManager.outputResult=function() end
+        roll.nTotal=10
+        ActionSave.applySave(item[1],nil,roll)
+    else emitFinal("onSavePostResolve",item[1],nil,roll) end
     emitFinal("onSavePostResolve",item[1],nil,roll)
 end
 local function expose(key,id,overrides,source,count,fn)
@@ -197,3 +205,79 @@ listener("completed",{id=1})
 assert(#effects==count and #pending==0 and case().streak==1)
 assert(rm.getAvailability(npc,breath.id).remaining==2)
 assert(ok(rm.transact({owner=npc,actionId="spent",durable=true,operations={{id=breath.id,op="consume"}}})).duplicate)
+local path=npc..".actions.id-00009"
+local daily=ok(rm.registerResource(npc,"daily",{name="Daily",maximum=3}))
+ok(rm.bindAction(npc,path,npc,daily.id))
+local cancel
+PF1SpellTargeting={attachExecution=function(p,id,fn) assert(p==path); cancel=fn; return true end}
+local preview=ok(rm.reserveTargeting(path))
+assert(rm.getResource(npc,daily.id).value==3 and rm.getResource(npc,daily.id).available==2)
+cancel()
+assert(rm.getResource(npc,daily.id).available==3)
+local function submit(hold)
+    return RMBridge.handle(npc,{cmd="execute",path=path,execution=hold.ticket,previewHold=true,
+        rolls={"cast"},targets={npc,ct}})
+end
+assert(not pcall(submit,preview))
+local accepted=ok(rm.reserveTargeting(path))
+assert(ok(submit(accepted)).executionId==accepted.actionId and not pcall(submit,accepted))
+assert(rm.getResource(npc,daily.id).value==2)
+local paid=ok(rm.reserveUse({actor=npc,source=path,actionId="paid",uses={{id=daily.id}}}))
+ok(rm.commitUse(paid.ticket,"declare"))
+local function launch()
+    assert(RMBridge.handle(npc,{cmd="execute",path=path,rolls={"cast"},targets={ct,npc}}).paid)
+end
+ok(rm.dispatchPaid(paid.ticket,path,launch))
+assert(not rm.dispatchPaid(paid.ticket,path,launch).ok)
+assert(rm.getResource(npc,daily.id).value==1)
+-- Failed second component must never replay the successful first one.
+ok(rm.controlAffliction(case().id,"remove"))
+local adds=0
+EffectManager.addEffectByTable=function()
+    adds=adds+1
+    if adds==1 then return "ct.effect.one" end
+end
+expose("rm:marsh","partial",{onset=false})
+resolve(12,"failure","disease")
+local w=assert(state().pending)
+assert(w.review and w.index==2 and adds==2)
+RMStore.onInit()
+RMAffliction.invalidate()
+assert(state().pending.review and adds==2)
+ok(rm.adjudicate(w.id,"waived"))
+assert(not state().pending and adds==2)
+ok(rm.controlAffliction(case().id,"remove"))
+-- Late save after cancellation and a new request cannot complete the new one.
+expose("oil","late")
+ok(rm.adjudicate(state().pending.id,"cancel"))
+expose("oil","fresh")
+resolve(13,"failure")
+assert(state().pending and not case())
+resolve(13,"success")
+assert(not state().pending and not case())
+-- The slash panel uses the same ledger, not widget-local balances.
+local function control()
+    local v={}
+    v.setValue=function(n) v.value=n end
+    v.getValue=function() return v.value end
+    v.setText=v.setValue
+    v.setVisible=function(b) v.visible=b end
+    return v
+end
+local panel={chosen=control(),definition=control(),status=control(),value=control()}
+for i=1,6 do panel["b"..i]=control() end
+local rows
+panel.entries={closeAll=function() rows={} end,createWindow=function()
+    return {setup=function(text,data) rows[#rows+1]=data end}
+end}
+setfenv(assert(loadfile("src/campaign/gm.lua")),setmetatable(panel,{__index=_G}))()
+panel.onInit()
+panel.choose({kind="actors",data=npc})
+panel.list("resources")
+for _,row in ipairs(rows) do if row.data.id==daily.id then panel.choose(row) end end
+assert(panel.b3.value=="Use")
+panel.run(3)
+assert(rm.getResource(npc,daily.id).value==0)
+panel.list("definitions")
+assert(#rows>=5)
+panel.onClose()

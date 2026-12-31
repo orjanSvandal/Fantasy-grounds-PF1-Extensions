@@ -16,7 +16,10 @@ local entries={
 }
 function list()
     local result={}
-    for _,entry in RMStore.ordered(entries) do result[entry.key]=RMStore.copy(entry) end
+    for _,entry in RMStore.ordered(entries) do
+        result[entry.key]=RMStore.copy(entry)
+        result[entry.key].save=entry.save or "fortitude"
+    end
     return result
 end
 function get(key) return list()[key] end

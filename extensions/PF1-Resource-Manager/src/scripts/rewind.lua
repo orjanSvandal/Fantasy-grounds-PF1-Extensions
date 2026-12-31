@@ -6,6 +6,7 @@ local function lifecycle(stage,info)
         assert(not PF1ResourceManager.hasOutstandingWork(),"Unsettled Resource Manager action")
     else
         offers[info.id]=nil
+        if stage=="cancelled" and not paused() then RMAffliction.pump() end
         if stage=="failed" then ChatManager.SystemMessage("Resource Manager: check the restored tracker before resuming.") end
     end
 end

@@ -221,8 +221,10 @@ local function prepare(request,reserve)
     assert(not (reserve and RMRewind and RMRewind.paused()),"Rewind decision pending")
     assert(type(request)=="table","Expected transaction")
     local q=RMStore.copy(request)
+    if q.actor and not q.identity and reserve then q.identity=RMPolicy.identify(q.actor,true) end
     q.actionId=q.actionId or newActionId()
     assert(type(q.actionId)=="string" and q.actionId~="", "Missing action ID")
+    if q.phase=="use" then assert(q.spend and q.durable,"Reserved use phase") end
     local key=#q.actionId..":"..q.actionId..(q.phase or "")
     local signature=RMStore.fingerprint({owner=q.owner,operations=q.operations,actor=q.actor,source=q.source,context=q.context})
     local saved=RMStore.extra().receipts[key]
@@ -309,15 +311,20 @@ local function apply(tx,rows)
             local m=row.r.managed
             if row.debit>0 and m and m.spec.recharge then
                 local sample=RMFormula.rounds(m.spec.recharge)
+                local ref=q.identity or m.actor
+                if not ref and RMStore.sheet(row.owner) then
+                    local node=ActorManager.getCTNode(ActorManager.resolveActor(row.owner))
+                    if node then ref=RMPolicy.identify(DB.getPath(node),true) end
+                end
                 row.nextDeadline={due=RMStore.extra().timeline.tick+sample,sample=sample,
-                    actor=q.identity or m.actor,restore=m.spec.recharge.restore,actionId=q.actionId}
+                    actor=ref,restore=m.spec.recharge.restore,actionId=q.actionId}
             elseif q.adjust and row.r.id==q.adjust.id then
                 row.adjust=true
                 row.nextDeadline=q.adjust.deadline
             end
-            if row.previous~=row.value then
+            if row.previous~=row.value or row.nextDeadline then
                 changes[#changes+1]={id=row.r.id,name=row.r.name,owner=row.owner,
-                    previous=row.previous,value=row.value,delta=row.value-row.previous,
+                    revision=m and m.revision,deadline=row.nextDeadline,previous=row.previous,value=row.value,delta=row.value-row.previous,
                     native=row.native~=nil,reason=q.reason or "Action",source=q.source,
                     transactionId=tx.id,actionId=q.actionId}
             end
@@ -481,6 +488,7 @@ end
 function beginRewind()
     local err=writable()
     if err then return failure(err) end
+    if RMAffliction and RMAffliction.busy() then return failure("Unresolved native work") end
     RMExecution.clear()
     for id in pairs(pending) do cancelTransaction(id,"Rewind") end
     rewinding=true
@@ -491,6 +499,8 @@ function endRewind()
     return {ok=true}
 end
 function restoreSnapshot(data)
+    if not Session.IsHost then return failure("Host required") end
+    if RMAffliction and RMAffliction.busy() then return failure("Unresolved native work") end
     if not rewinding then
         local result=beginRewind()
         if not result.ok then return result end
@@ -501,6 +511,7 @@ function restoreSnapshot(data)
         RMStore.replace(data)
         identities,terminal={},{}
         RMExecution.clear(true)
+        if RMAffliction then RMAffliction.invalidate() end
         return {ok=true}
     end)
     endRewind()
@@ -578,7 +589,10 @@ local function metadata(owner,key,spec,old)
     elseif not RMStore.sheet(owner) then assert(owner:match("^shared:.+") and spec.members,"Expected sheet, CT or shared pool") end
     local members={}
     for _,ct in RMStore.ordered(spec.members or {}) do members[ct]=RMPolicy.identify(ct,true) end
-    if spec.recharge then RMFormula.rounds(spec.recharge,true) end
+    if spec.recharge then
+        RMFormula.rounds(spec.recharge,true)
+        assert(not spec.recharge.restore or spec.recharge.restore=="reset","Unsupported recharge restore")
+    end
     local phase=spec.spendAt or "declare"
     assert(({declare=true,dispatch=true,hit=true,miss=true,success=true,complete=true})[phase],"Unknown spending phase")
     assert(number(spec.cost or 1,owner,spec.context or {})>0,"Expected positive cost")
@@ -586,6 +600,7 @@ local function metadata(owner,key,spec,old)
         members=members,phase=phase,cost=spec.cost or 1}
 end
 local function registered(owner,key,spec,id,revision)
+    assert(type(spec)=="table","Missing definition")
     if owner:match("^combattracker%.") then RMPolicy.identify(owner,true) end
     owner=canonical(owner)
     local rows=RMStore.read(owner)
@@ -672,9 +687,9 @@ function adjustRecharge(owner,id,change,revision)
     end)
 end
 
-local function useRequest(q)
+local function useRequest(q,preview)
     assert(Session.IsHost and type(q.actionId)=="string","Host execution ID required")
-    local identity=RMPolicy.identify(q.actor,false)
+    local identity=preview and {owner=RMPolicy.owner(q.actor)} or RMPolicy.identify(q.actor,true)
     local ops=RMStore.copy(q.operations or {})
     local phase
     for _,use in RMStore.ordered(q.uses or {}) do
@@ -686,7 +701,7 @@ local function useRequest(q)
         phase=m.phase
         ops[#ops+1]={owner=owner,id=r.id,revision=m.revision,op="consume",priced=true}
     end
-    return {identity=identity,actor=q.actor,owner=identity.owner,actionId=q.actionId,source=q.source,
+    return {identity=not preview and identity or nil,actor=q.actor,owner=identity.owner,actionId=q.actionId,source=q.source,
         operations=ops,phase="use",spend=phase or "declare",durable=true,timeout=q.timeout,context=q.context}
 end
 function reserveUse(q)
@@ -762,7 +777,7 @@ function controlAffliction(id,op,value) return RMAffliction.control(id,op,value)
 function adjudicate(id,decision) return RMAffliction.adjudicate(id,decision) end
 
 function validateUse(q)
-    return protected(function() return validateTransaction(useRequest(q)) end)
+    return protected(function() return validateTransaction(useRequest(q,true)) end)
 end
 function cancelNativeRequest(id) return RMAffliction.resolve(id,"cancelled") end
 function exposeInjury(handle,key,overrides,fn)
@@ -813,4 +828,47 @@ function restoreParticipant(data)
     RMExecution.clear(true)
     RMAffliction.invalidate()
     return true
+end
+
+function listReservations()
+    if not Session.IsHost then return failure("Host required") end
+    local holds={}
+    for id,t in pairs(pending) do
+        holds[#holds+1]={id=id,actionId=t.request.actionId,owner=t.request.owner,source=t.request.source}
+    end
+    return {ok=true,holds=holds}
+end
+
+-- Opt-in host preview for a single registered cost. Ordinary previews acquire
+-- no hold. A preview identifier points to a server transaction, never a paid flag.
+function reserveTargeting(path)
+    return protected(function()
+        local st=PF1SpellTargeting
+        assert(Session.IsHost and st and st.attachExecution,"Spell Targeting preview API unavailable")
+        local b=assert(RMStore.extra().bindings[path],"No managed binding")
+        local node=assert(DB.findNode(path),"Missing action")
+        assert(RMPolicy.valid(b.identity) and not next(RMBridge.links(node)),"Expected one live binding")
+        local r=assert(RMStore.read(b.owner)[b.id],"Missing resource")
+        assert(r.managed.revision==b.revision and (r.managed.phase=="declare" or r.managed.phase=="dispatch"),
+            "Requires a current declaration or dispatch binding")
+        local id=newActionId()
+        local hold=reserveUse({actor=b.identity.ct,source=path,actionId=id,uses={{id=b.id,owner=b.owner}}})
+        if not hold.reserved or hold.duplicate then return hold end
+        local ok,attached=pcall(st.attachExecution,path,hold.ticket,function() cancelUse(hold.ticket) end,true)
+        if not ok or not attached then
+            cancelUse(hold.ticket)
+            return failure("No compatible active preview")
+        end
+        pending[hold.ticket].targeting=true
+        return hold
+    end)
+end
+function acceptTargeting(ticket,path,b)
+    local tx=pending[ticket]
+    if not tx or not tx.targeting then return failure("Targeting reservation expired or cancelled") end
+    local q=tx.request
+    if q.source~=path or q.actor~=b.identity.ct or q.operations[1].id~=b.id then
+        return failure("Targeting binding changed")
+    end
+    return commitUse(ticket,q.spend)
 end

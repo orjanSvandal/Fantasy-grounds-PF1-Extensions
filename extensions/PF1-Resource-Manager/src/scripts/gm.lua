@@ -4,6 +4,7 @@ function command(_,text)
     local verb,owner,id,arg=(text or ""):match("^(%S*)%s*(%S*)%s*(%S*)%s*(.*)$")
     local api=PF1ResourceManager
     local r
+    if verb=="" then Interface.openWindow("pf1rm_gm",""); return end
     if verb=="list" then
         for path,rows in pairs(RMStore.all()) do
             if owner=="" or path==owner then

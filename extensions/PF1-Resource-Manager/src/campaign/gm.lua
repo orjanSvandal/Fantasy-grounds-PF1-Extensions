@@ -1,0 +1,151 @@
+-- Host-only inspector. Selection is explicit even for identically named NPCs.
+local mode,actor,buttons,actions
+local function add(text,kind,data)
+    entries.createWindow().setup(text,{kind=kind,data=data})
+end
+local function show(text) status.setValue(text or "") end
+local function button(i,label,fn)
+    local b=buttons[i]
+    b.setVisible(label~=nil)
+    if label then b.setText(label) end
+    actions[i]=fn
+end
+local function number() return assert(tonumber(value.getValue()),"Enter a number in Value") end
+local function json() return assert(Utility.decodeJSON(definition.getValue()),"Invalid JSON") end
+local function target() return assert(actor,"Choose a combatant first") end
+local function bind(label,fn) return {label,fn} end
+local function tools(list)
+    for i=1,6 do
+        local pair=list[i] or {}
+        button(i,pair[1],pair[2])
+    end
+end
+function list(tab)
+    if tab then tools({}) end
+    mode=tab or mode
+    entries.closeAll()
+    local rm=PF1ResourceManager
+    local state=rm.getAfflictions()
+    if not state.ok then return end
+    if mode=="actors" then
+        for _,node in RMStore.ordered(DB.getChildList(DB.findNode("combattracker.list"))) do
+            local path=DB.getPath(node)
+            add(DB.getValue(node,"name","").."    "..path,mode,path)
+        end
+    elseif mode=="resources" then
+        for owner in pairs(RMStore.all()) do
+            for _,item in RMStore.ordered(rm.listResources(owner).resources) do
+                local r=item.resource
+                local count=item.ok and (item.value.." / "..item.maximum) or "Formula error"
+                local due=r.deadline and ("   Recharge "..math.max(0,r.deadline.due-RMStore.extra().timeline.tick).." rounds") or ""
+                add(r.name.."   "..count..due.."   "..owner.."   "..r.id,mode,r)
+            end
+        end
+    elseif mode=="definitions" then
+        for key,p in pairs(rm.listDefinitions().definitions) do
+            add(p.name.."   "..p.kind.."   "..p.save.." DC "..p.baseDC.."   "..key,mode,p)
+        end
+    elseif mode=="cases" then
+        for _,c in pairs(state.cases) do
+            add(c.profile.name.."   "..c.target.ct.."   DC "..c.dc.."   doses "..c.doses.."   checks "..(c.remaining or "-")
+                .."   saves "..c.successes.."   streak "..c.streak.."   "..(c.suspended and "Paused" or
+                ("due in "..(c.due-RMStore.extra().timeline.tick))),mode,c)
+        end
+    else
+        local w=state.pending
+        if w then
+            local task=w.items and ("component "..w.index) or ("save DC "..w.dc)
+            add(w.profile.name.."   "..w.target.ct.."   "..task.."   "..(w.review or "Awaiting result"),mode,w)
+        end
+        for _,q in RMStore.ordered(state.queue) do add(q.profile.name.."   "..q.target.ct.."   Queued","queued",q) end
+        for _,hold in RMStore.ordered(rm.listReservations().holds) do
+            add("Reserved   "..hold.owner.."   "..hold.actionId.."   "..hold.id,"hold",hold)
+        end
+    end
+end
+function choose(row)
+    local r,rm=row.data,PF1ResourceManager
+    value.setValue("")
+    show("")
+    if row.kind=="actors" then
+        actor=r
+        chosen.setValue(DB.getValue(DB.findNode(r),"name","").."    "..actor)
+        definition.setValue('{"key":"gm:uses","name":"Uses","maximum":3,"rules":[{"event":"long"}]}')
+        tools({bind("Register",function()
+            local p=json()
+            local key=p.key
+            p.key=nil
+            return rm.registerResource(actor,key,p)
+        end),bind("Save profile",function() return rm.defineAffliction(json()) end)})
+        show("Edit the JSON to register a resource or save an affliction profile.")
+    elseif row.kind=="resources" then
+        local m=r.managed
+        definition.setValue(Utility.encodeJSON(m and m.spec or r))
+        value.setValue(tostring(r.current))
+        local function deadline(clear)
+            return rm.adjustRecharge(r.owner,r.id,clear and {clear=true} or {amount=number()},m.revision)
+        end
+        tools({bind("Set value",function() return rm.setResource(r.owner,r.id,number()) end),
+            bind("Reset",function() return rm.resetResource(r.owner,r.id) end),
+            bind("Use",function()
+                if not m then return rm.consumeResource(r.owner,r.id) end
+                local q=rm.reserveUse({actionId=rm.newActionId(),actor=target(),uses={{owner=r.owner,id=r.id}}})
+                if not q.reserved or q.duplicate then return q end
+                return rm.commitUse(q.ticket,q.phase)
+            end),
+            m and bind("Set rounds",function() return deadline(false) end),
+            m and bind("Clear timer",function() return deadline(true) end),
+            m and bind("Save edits",function() return rm.updateResource(r.owner,r.id,json(),m.revision) end)})
+        show("Use confirms the configured cost now. Set rounds uses Value. Reset changes the balance only.")
+    elseif row.kind=="definitions" then
+        definition.setValue(Utility.encodeJSON(r))
+        value.setValue(tostring(r.baseDC))
+        tools({bind("Expose",function()
+            return rm.exposeAffliction({target=target(),key=r.key,verified=true,actionId=rm.newActionId(),overrides={baseDC=number()}})
+        end),bind("Save profile",function() return rm.defineAffliction(json()) end)})
+        show("Expose confirms delivery to the selected combatant at DC in Value. Change key to save a copy.")
+    elseif row.kind=="cases" then
+        definition.setValue(Utility.encodeJSON(r.profile))
+        local function adjust(name,op,read)
+            return bind(name,function() return rm.controlAffliction(r.id,op,read and read()) end)
+        end
+        tools({adjust("Resolve now","now"),adjust(r.suspended and "Resume" or "Pause",r.suspended and "resume" or "pause"),
+            adjust("Set DC","dc",number),adjust("Set checks","remaining",number),adjust("Cure","cure"),
+            r.suspended and adjust("Rebind","rebind",target) or adjust("Remove","remove")})
+        show("Pause before rebinding to the selected actor. Cure leaves persistent effects in place.")
+    elseif row.kind=="hold" then
+        tools({bind("Release",function() return rm.cancelTransaction(r.id,"GM released") end)})
+    elseif row.kind=="pending" then
+        definition.setValue(Utility.encodeJSON(r.items and r.items[r.index] or r.profile))
+        local function settle(label,result)
+            return bind(label,function() return rm.adjudicate(r.id,result) end)
+        end
+        tools({settle(r.items and "Applied" or "Passed",r.items and "applied" or "success"),
+            settle(r.items and "Waive" or "Failed",r.items and "waived" or "failure"),
+            r.exposure and not r.items and settle("Cancel","cancel"),settle("Drop source","source"),settle("Remove","remove")})
+        show(r.review or "Only adjudicate a lost result after checking native rolls and effects.")
+    else tools({}) end
+end
+function run(i)
+    local ok,r=pcall(actions[i])
+    if not ok or not r or not r.ok then show(tostring(ok and r and r.reason or r)); return end
+    tools({})
+    show("Recorded. Select a row for the next change.")
+    list()
+end
+function onInit()
+    if not Session.IsHost then close(); return end
+    buttons={b1,b2,b3,b4,b5,b6}
+    actions={}
+    tools({})
+    chosen.setValue("Choose a combatant before using a resource or confirming exposure.")
+    list("actors")
+    PF1ResourceManager.subscribeState("gm.panel",function() list() end)
+end
+function onClose()
+    if Session.IsHost then PF1ResourceManager.unsubscribeState("gm.panel") end
+end
+function resume()
+    RMAffliction.pump()
+    list()
+end
