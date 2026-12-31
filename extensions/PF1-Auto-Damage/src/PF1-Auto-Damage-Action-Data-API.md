@@ -300,3 +300,48 @@ Host callers can test PF1AutoDamage.npcVerdictVersion() == 1. executeNPCStep ret
 The host executeNPCStep callback still receives (context,problem,verdict). On a verified hit, verdict.injury may have status injury, blocked, unrelated, ambiguous or unknown. Only a single correlated physical channel with positive native adjusted damage and a matching wound increase qualifies. The host observes ActionHealthD20.onPostApplyResolve after health settlement. Mixed channels, separate riders, subtargets, unresolved or missing evidence cannot establish an injury. damageApplied alone does not establish injury.
 
 Call PF1AutoDamage.verifyInjury(verdict.injury) synchronously inside the callback. It returns a detached record with id, source and target CT paths, status and amount for a live proof. Copies, expired handles and non-injuries yield nil. Resource Manager v2 exposes exposeInjury(handle,key,overrides,callback) to consume the evidence with delivery deduplication. Neither extension is required by the other.
+
+## Ordered Action Links in 1.11.0
+
+Discover with `PF1AutoDamageLinks and PF1AutoDamageLinks.version == 1`. The NPC call signature and `npcVerdictVersion() == 1` remain unchanged. The host can provide a dense, ordered `step.links` array for this attack. It replaces the saved On Hit selection. Include the base damage explicitly where required. Omitting the array uses the tracker list, then the linked NPC sheet, then normal damage. After Damage is resolved on the actual action. The combatant, target and prepared native actions must belong to this execution.
+
+```lua
+-- Host. Use a fresh component and an existing NPC tracker resource ID.
+local function strike(source, target, attack, damage, doseId, done)
+    if not PF1AutoDamageLinks or PF1AutoDamageLinks.version ~= 1 then
+        return nil, "Ordered links unavailable"
+    end
+    local step = {
+        label = attack.label, attack = attack, damage = damage,
+        links = {
+            { value = "" },
+            { value = "affliction", key = "rm:rustthorn", dc = 17,
+              delivery = "injury", resource = doseId, cost = 1, consume = "hit" }
+        }
+    }
+    return PF1AutoDamage.executeNPCStep(source, target, step, false, done)
+end
+```
+
+Use the normal context ID or `nil, reason` return and `done(contextId, problem, verdict)`. Do not mutate a submitted step until completion. The single callback covers participating reactions and immediate RM work. A future case occurrence runs independently. An unavailable link or exhausted dose does not turn a hit into a miss. Do not also call RM’s injury-step helper for the same delivery. NPC ability recognition, choice of component and tactics remain with the caller.
+
+### Configuration
+
+- `PF1AutoDamageLinks.get(node, stage)` returns detached rows for `"hit"` (also Cast and Effect) or `"after"`. A legacy action, Roll & Link table, save flag and percentage are projected on read. An implicit ordinary weapon has one own-damage row. Off has none. Retired direct-save shortcuts remain inactive.
+- `PF1AutoDamageLinks.save(node, {hit=rows, after=rows})` validates before writing and returns true or `nil, reason`. Supply either or both stages. Use a writable native action, weapon, NPC or NPC tracker node. The existing scalar save functions still replace their specified stages. Actor-relative action references survive sheet import. Recheck resource IDs after copying.
+- `PF1AutoDamageLinks.options(node, key, callback)` takes `"catalog"`, `"resource"` or `"attack"` and calls back with picker entries containing `label`, `value` and optional `injury`. The host looks up RM definitions and registered resources. PC choices are requested from the active owning sheet. A missing provider yields no choices. `PF1AutoDamageLinks.manager()` returns the optional affliction-capable v2 provider or nil.
+- Saved stage fields are `pf1ad_links_hit` and `pf1ad_links_after` (JSON arrays). Use the API for changes. No actor objects, handles, dice results, holds or continuations are persisted there.
+
+| Row field | Meaning |
+| --- | --- |
+| `value` (string) | Empty string selects this attack’s damage. Other values are an actor-relative damage path, `attack:weaponlist.id-00001`, `cast:` or `effect:` plus a relative action path, `roll`, `affliction` or `off`. |
+| `disabled`, `onSaveSuccess` (booleans) | Skip this row, or also allow it after a successful save. Attack and resistance gates still apply. |
+| `attack` (optional string) | Exact native NPC component label filter. Omit for all. Equal labels share the filter. It never establishes injury. |
+| `roll` (string) | Encoded table from `PF1AutoDamageRecords.makeRollConfiguration(node,stage,dice,rows)`. |
+| `key`, `dc` | RM catalog key and optional positive integer override for this exposure. |
+| `delivery` | `hit`, `damage`, `injury` (default) or `action`. A catalog injury requirement takes precedence. |
+| `resource`, `cost`, `consume` | Registered ID on the PC sheet or NPC CT owner. Omit the ID for no debit. Cost defaults to 1. Use `hit`, `injury` or `delivery` (default). |
+
+The engine evaluates each reached row against its own attack and target. An after-stage receipt can prove only the corresponding application. The host checks the actual settled physical wound, original action and context before passing a short-lived handle to `PF1ResourceManager.exposeInjury(handle,key,overrides,callback)`. Independent direct damage can prove injury without claiming a hit. Non-injury definitions use `exposeAffliction(request,callback)`. A supplied DC maps to `overrides.baseDC`. Host payment uses `reserveTransaction`, `commitTransaction` and `cancelTransaction`. Delivery costs reserve before submission and commit on acceptance, including a resisted outcome. Each configured row is distinct. Duplicate completions and cancelled contexts cannot advance twice.
+
+The current ticket owns a continuation until native children, save acknowledgements, reaction leases and the RM completion callback drain. The engine limits ancestry to 20 steps and child dispatches to 512 per context. Repeated siblings are legal. Combat Rewind’s participant rejects unfinished checkpoints and busy restores. RM owns durable balances, delivery receipts and cases. Native effects stay with the normal rewind snapshot. No continuation is serialized or restarted on restore. See [setup and live checks](Action-Links.md).

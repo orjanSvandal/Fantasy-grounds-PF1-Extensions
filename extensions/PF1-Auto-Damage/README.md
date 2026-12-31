@@ -1,8 +1,8 @@
 # Auto Damage
 
-Current version: 1.10.0
+Current version: 1.11.0
 
-NPC verdicts can carry a host-verified injury receipt after native mitigation. Existing verdict fields and callbacks are unchanged.
+[Ordered Action Links](src/Action-Links.md) can run a weapon’s damage, wait for a Resource Manager v2 affliction save and immediate consequences, then continue with another action. The [provider contract](src/PF1-Auto-Damage-Action-Data-API.md#ordered-action-links-in-1110) covers NPC components, injury evidence and payment timing.
 
 [Native layout and compatibility checks](../../docs/native-layout.md)
 
@@ -10,7 +10,7 @@ Copy the .ext to the Fantasy Grounds data folder under `extensions/`. Replace an
 
 Enable **Feature: PF1 and 3.5E Auto Damage** in a PFRPG or 3.5E campaign. No other extension is required. Use Map & Geometry Manager 0.12.1 for Point-Blank Shot on all eligible weapon clauses. Linked damage retains the attack’s original target and range decision. The gear beside Extra Damage controls additional links, application and critical multiplication.
 
-In Options choose **Auto Damage on Hit**. Ask prompts for follow-ups, Always runs them immediately, and Off disables automation. From a weapon, spell Cast, or Damage editor, open **Action Links** and choose a linked action or a **Roll & Link** dice table. Links can follow hits, resolved casts, or applied damage. Full Attack can sequence linked single-target attacks and prompt to keep attacking or retarget when a target drops.
+In Options choose **Auto Damage on Hit**. Ask prompts for follow-ups, Always runs them immediately, and Off disables automation. From a weapon, Cast, Damage, Effect or NPC editor, open **Action Links** to order actions, **Roll & Link** tables and optional **Affliction** rows. Links can follow hits, resolved casts, or applied damage. Full Attack can sequence linked single-target attacks and prompt to keep attacking or retarget when a target drops.
 
 Link configuration is stored on the native action or weapon in `pf1ad_*` fields. The `PF1AD_MODE` option controls automation. Roll contexts, outstanding confirmations, and attack sequences are held in memory. `/pf1adstatus`, `/autofullattack`, and the context debugging commands help diagnose native callbacks.
 

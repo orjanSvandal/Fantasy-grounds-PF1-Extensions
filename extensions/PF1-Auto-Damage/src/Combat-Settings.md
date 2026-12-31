@@ -1,6 +1,6 @@
 # Combat Settings and Full Attack
 
-Auto Damage 1.10.0 • PFRPG and 3.5E
+Auto Damage 1.11.0 • PFRPG and 3.5E
 
 On the PC’s **Actions** tab, find **Weapons**. Set **Auto Damage on Hit** to Always or Ask. Off disables automation. Add the PC to the Combat Tracker. Select one target and click the sword beside a saved routine, or drag the sword onto a tracker entry or map token. A drop uses that target for the whole sequence without changing the selected targets. Client drops require a visible tracker entry. The owning player requests execution through that character’s sheet. The host resolves the references and handles rolls, prompts and the modifier stack. Only one scheduled routine can run at once.
 
@@ -28,6 +28,10 @@ Choose **+ Effect**, give the entry a name and enter an expression. The gear ope
 The adapter queries native conditions and filters on a detached effect. It supports numeric ATK, CMB and DMG contributions. It does not execute arbitrary spell effects, additional damage dice or a separate targeting action. The native editor preserves metadata on the row. Limited-use entries use nonnumeric `PF1ADUSE` tracker counters. Native once-per-turn and per-round counters reset through CoreRPG. Action, roll and single modes spend the configured entry as one unit for this attack, with a one-round default reset. A configured duration and expiration can change counter lifetime. Caster-level fields have no linked spell class. Previews, hypothetical evaluation and damage queries do not spend uses. Rewind restores CT records, including marker ownership and counters. Live timing with distributed clients requires verification.
 
 Attack and damage chat use aggregate annotations such as `[PA: +0]`, `[DA: +6]`, `[Haste: +1]`, `[Common ATK: -2]`, `[Attack Adjustment: -5]` and `[Sneak Attack: 4d6+4]`. They describe Auto Damage’s incremental contributions before native critical expansion or mitigation.
+
+## Ordered follow-ups
+
+Use [Action Links](Action-Links.md) on the weapon for ordered hit and damage actions. Keep the weapon’s own damage before an injury check. Full Attack components that inherit the weapon’s links use this list. Replace and Disabled keep their existing behavior. An Extra Damage row and an additional Action Link both request damage, so configure each intended application only once.
 
 ## Build a routine
 

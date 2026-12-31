@@ -1,4 +1,4 @@
-PF1 and 3.5E Auto Damage 1.10.0
+PF1 and 3.5E Auto Damage 1.11.0
 ===============================
 
 Replace the earlier Auto Damage .ext in the Fantasy Grounds Unity
@@ -47,7 +47,18 @@ current mode and the latest decisions for attacks and damage.
 Action Links
 ------------
 
-Open Action Links in a weapon, spell Cast, or spell Damage editor. Use
+Open Action Links on a weapon, Cast, Damage or Effect action, or as GM
+on an NPC or tracker entry. Select a stage. Click a row to edit it or
++ Add link to append. Use On/Off, Up, Down or Delete and then Save.
+Old links open as single rows. Each row waits for its nested work.
+
+For a poisoned weapon keep its own damage first under On Hit. Append an
+Affliction from Resource Manager v2. Choose injury for delivery, select
+a resource, set cost to 1 and choose hit for spending. Leave No resource
+for innate poison. See Action-Links.md for conditions, ownership,
+limitations, NPC setup and a live test checklist.
+
+Use
 Choose Action to select a specific action on the same combatant's sheet.
 Available Cast and Damage actions from the spell you are editing appear
 first. Search by name or filter for weapons, spells and abilities, or a spell
@@ -73,8 +84,8 @@ level. Each stage uses the combatant and target from the initiating roll.
 Save + Edit Damage opens the linked damage action's settings directly.
 A Weapon Attack link makes a new attack roll. A Weapon Damage link rolls
 that weapon's damage for the existing hit. Saving a link that creates a
-cycle is blocked. At runtime a chain stops at a repeated action or after
-20 linked actions. Fantasy Grounds still shows the native rolls in chat.
+cycle is blocked. A path may nest up to 20 actions. Siblings may repeat.
+Each context has a safety limit of 512 child dispatches. Fantasy Grounds still shows the native rolls in chat.
 
 For automatic half damage, configure Half on Save on the native Cast
 action, link to the Damage action under that same spell, and tick Also
@@ -122,8 +133,8 @@ Follow-up saves and Skill Checks
 
 Create a spell or ability with the desired saving throw and DC. Open
 Action Links on the Damage action and choose that spell's Cast as the
-After Damage link. For Head Shot, set the minimum damage to 50%. Any
-legacy save or Head Shot shortcut can be updated in the same window.
+After Damage link. Configure a percentage condition under Reactions.
+Replace retired save or Head Shot shortcuts with native Cast actions.
 
 With PF1 Skill Checks 1.4.5 enabled, a successful Attack Check such as
 Feint runs the same On Hit link as a weapon or spell attack. For a full
@@ -149,7 +160,7 @@ Full Attack
 
 When Ask or Always is enabled, a single-target PC or NPC Full Attack
 with linked damage resolves each attack in order, including its defenses
-and damage. The person who rolled gets a choice if a hit causes the
+and damage. The executing peer gets a choice if a hit causes the
 target to become Dying or kills it outright and another attack remains.
 
 * Continue Attacking spends the remaining attacks on the same creature,

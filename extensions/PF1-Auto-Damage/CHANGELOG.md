@@ -1,5 +1,12 @@
 # Auto Damage changelog
 
+## 1.11.0
+
+- Edit ordered On Hit, After Cast, After Effect and After Damage lists on native actions and NPCs. Single links load as one row and remain intact until saved.
+- Wait for nested actions, Roll & Link outcomes, native saves, damage, delayed effects and blocking reactions. Reject cycles and stale callbacks.
+- Add optional Resource Manager v2 catalog selection, DC override and independent dose and delivery conditions. Verify physical wounds on the host for PC and NPC injury exposure.
+- Accept ordered `step.links` in `executeNPCStep`. Keep the existing NPC verdict and wait for immediate exposure consequences. Guard outstanding chains during Combat Rewind.
+
 ## 1.10.0
 
 NPC verdicts can carry a host-verified injury receipt after native mitigation. Existing verdict fields and callbacks are unchanged.
