@@ -95,6 +95,7 @@ if native then
 end
 module("RMFormula","formula")
 module("RM35","rules")
+module("RMPolicy","policy")
 module("RMStore","store").onInit()
 local api=module("PF1ResourceManager","manager")
 module("RMRecovery","recovery").onInit()
@@ -382,4 +383,5 @@ row.display(api.getResource(pc,focus))
 assert(row.title.value=="Renamed focus" and row.ticks.value==1 and row.ticks.current==1)
 ok(api.deleteResource(pc,points))
 bad(api.consumeResource(pc,points))
+dofile("tests/alpha.lua")
 print("Resource Manager checks passed",arg[1] or "PFRPG",native and "native scripts + simulated FG" or "simulated FG")

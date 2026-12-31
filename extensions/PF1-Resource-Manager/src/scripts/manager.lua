@@ -1,4 +1,4 @@
-API_VERSION = 1
+API_VERSION = 2
 local features = {transactions=true,pools=true,native=true,actions=true,snapshots=true}
 local pending, terminal, identities, held, listeners = {}, {}, {}, {}, {}
 local busy, notifying, rewinding = false, false, false
@@ -456,7 +456,7 @@ function restoreSnapshot(data)
         if not result.ok then return result end
     end
     local result=protected(function()
-        assert(type(data)=="table" and data.version==1 and type(data.records)=="table"
+        assert(type(data)=="table" and (data.version==1 or (data.version==2 and data.state)) and type(data.records)=="table"
             and type(data.combat)=="table","Invalid snapshot")
         RMStore.replace(data)
         return {ok=true}

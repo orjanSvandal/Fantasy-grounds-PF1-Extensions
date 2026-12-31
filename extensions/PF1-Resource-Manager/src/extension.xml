@@ -12,6 +12,7 @@
         <script name="PF1RMBuild" file="scripts/announce_version.lua" />
         <script name="RMFormula" file="scripts/formula.lua" />
         <script name="RM35" file="scripts/rules.lua" />
+        <script name="RMPolicy" file="scripts/policy.lua" />
         <script name="RMStore" file="scripts/store.lua" />
         <script name="PF1ResourceManager" file="scripts/manager.lua" />
         <script name="RMRecovery" file="scripts/recovery.lua" />
