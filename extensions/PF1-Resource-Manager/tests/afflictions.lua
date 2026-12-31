@@ -86,3 +86,49 @@ assert(state().pending.review)
 ok(rm.adjudicate(w.id,"cancel"))
 resolve(13,"failure")
 assert(not case())
+local effects={}
+ActionCore.isCondition=function(s) return s=="unconscious" end
+EffectManager.isDelayedUpdate=function() return false end
+EffectManager.addEffectByTable=function(actor,e)
+    assert(e.sName:find("^STACK; "))
+    if NativeEffect then
+        local keep=EffectManager
+        EffectManager=NativeEffect
+        local copy=RMStore.copy(e)
+        assert(not NativeEffect.onCheckEffectAddIgnoreDuplicate(actor,copy))
+        assert(not copy.sName:find("STACK"))
+        local phrases=NativeEffect.parseEffect(copy.sName)
+        if #phrases==3 then assert(NativeEffect.parseEffectCompSimple(phrases[3]).mod<0) end
+        EffectManager=keep
+    end
+    effects[#effects+1]={actor,e}
+    return "effects.id-"..#effects
+end
+expose("rm:glassfang","glass")
+resolve(17,"failure")
+if state().pending then error(state().pending.review) end
+assert(effects[1][1]==pc and effects[1][2].sName:find("Ability Damage; STR: %-"))
+jump(3)
+resolve(17,"success"); resolve(17,"failure"); resolve(17,"success")
+assert(case().streak==1 and #effects==2)
+jump(2); resolve(17,"success")
+assert(not case() and #effects==2)
+ok(rm.exposeAffliction({target=npc,key="rm:ash",verified=true,actionId="ash"}))
+resolve(15,"failure","curse")
+assert(effects[3][1]==npc and effects[3][2].sName:find("Ability Drain; STR: %-1"))
+jump(14400); resolve(15,"failure","curse")
+assert(effects[4][2].nDuration==600)
+ok(rm.controlAffliction(case().id,"cure"))
+expose("rm:dusk","dusk")
+resolve(14,"failure")
+jump(2)
+resolve(14,"failure")
+assert(effects[6][2].nDuration>=600)
+resolve(14,"failure")
+assert(not case())
+expose("rm:marsh","m")
+resolve(12,"failure","disease")
+assert(#effects==7)
+jump(14400*3)
+resolve(12,"failure","disease")
+assert(#effects==9)
