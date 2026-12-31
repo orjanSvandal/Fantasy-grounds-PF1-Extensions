@@ -540,6 +540,21 @@ do
     run(); receive()
     assert(#queue==0 and count==5)
     links.clear(a,"after")
+    -- The next swing must stay queued through the first save. A stale
+    -- completion from that save cannot launch the next swing twice.
+    local n=#attacks
+    local venom={value="affliction",key="oil",delivery="injury",dc=17}
+    part.links={{value=""},venom}
+    reset()
+    ad.runRoutine(a,{steps={part,bow}})
+    receive()
+    assert(#queue==1 and #attacks==n+1 and #packets==0)
+    commands.autofullattack(nil,"next")
+    assert(#attacks==n+1)
+    cb=table.remove(queue,1); cb({}); cb({})
+    assert(#attacks==n+2 and #packets==1)
+    receive()
+    assert(not ad.linksBusy())
     local sheet={id="charsheet.alice"}
     local weapon={id=sheet.id..".weaponlist.blade",name="Blade",type=0}
     local other={id=sheet.id..".weaponlist.other",name="Other",type=0}

@@ -417,6 +417,7 @@ local function playLinkedAction(ticket)
         local action=SpellManager.getSpellAction(ticket.source,DB.findNode(route.path))
         local effect=action and ActionEffect.getRoll(ticket.source,action,{target})
         if effect then
+            if ticket.begin and not ticket.begin() then complete(ticket); return end
             effect.sPF1ADEffect=route.path
             effect.sPF1ADTrail=trail
             effect.bSecret,effect.bTower=ticket.bSecret,ticket.bTower
