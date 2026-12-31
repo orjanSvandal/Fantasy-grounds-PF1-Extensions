@@ -167,3 +167,33 @@ assert(registry.release(offer))
 local accepted=assert(registry.reserve(reaction,{}))
 assert(registry.consume(accepted) and not registry.consume(accepted))
 assert(rm.getResource(npc,charge.id).value==0)
+local participant,listener
+local restoring=false
+PF1CombatRewind={participantVersion=function() return 1 end,
+    registerParticipant=function(key,p) assert(key=="pf1rm"); participant=p; return true end,
+    subscribeLifecycle=function(fn) listener=fn end,isRestoring=function() return restoring end}
+RMRewind.onTabletopInit()
+local breath=ok(rm.registerResource(npc,"ice",{name="Ice",recharge={amount=3,restore="reset"}}))
+ok(rm.transact({owner=npc,actionId="spent",durable=true,operations={{id=breath.id,op="consume"}}}))
+expose("rm:glassfang","rewind")
+assert(participant.busy() and not participant.validate(participant.capture()))
+resolve(17,"failure")
+jump(1); RMRecovery.turn(ct,"turnstart")
+resolve(17,"success")
+local checkpoint=participant.capture()
+assert(participant.validate(checkpoint) and not participant.busy())
+jump(10)
+resolve(17,"success")
+assert(not case() and rm.getAvailability(npc,breath.id).ready)
+listener("opened",{id=1})
+assert(not rm.consumeResource(npc,breath.id).ok)
+listener("committing",{id=1})
+local count=#effects
+restoring=true
+assert(participant.restore(checkpoint))
+RMRecovery.turn(ct,"turnstart")
+restoring=false
+listener("completed",{id=1})
+assert(#effects==count and #pending==0 and case().streak==1)
+assert(rm.getAvailability(npc,breath.id).remaining==2)
+assert(ok(rm.transact({owner=npc,actionId="spent",durable=true,operations={{id=breath.id,op="consume"}}})).duplicate)

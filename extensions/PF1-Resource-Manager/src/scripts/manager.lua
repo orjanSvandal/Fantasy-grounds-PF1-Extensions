@@ -218,6 +218,7 @@ local function replay(id,cancelling)
 end
 -- Fail validation with the same IDs the caller would use for diagnostics.
 local function prepare(request,reserve)
+    assert(not (reserve and RMRewind and RMRewind.paused()),"Rewind decision pending")
     assert(type(request)=="table","Expected transaction")
     local q=RMStore.copy(request)
     q.actionId=q.actionId or newActionId()
@@ -798,4 +799,18 @@ function executeInjuryStep(source,target,step,full,key,fn)
         if not id then return failure(why) end
         return {ok=true,contextId=id}
     end)
+end
+
+function hasOutstandingWork()
+    return busy or notifying or next(pending)~=nil or RMExecution.active() or RMAffliction.busy()
+end
+
+-- Called only inside Combat Rewind's suppressed restore / rollback window.
+function restoreParticipant(data)
+    if not Session.IsHost or not isRewinding() or hasOutstandingWork() then return false end
+    RMStore.replace(data)
+    identities,terminal={},{}
+    RMExecution.clear(true)
+    RMAffliction.invalidate()
+    return true
 end

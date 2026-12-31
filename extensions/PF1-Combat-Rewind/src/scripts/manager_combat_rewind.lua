@@ -700,3 +700,13 @@ function onTabletopInit()
     end
     bReady = true
 end
+
+function participantVersion() return 1 end
+function registerParticipant(key,provider)
+    if isRestoring() then return false end
+    return PF1RewindState.registerParticipant(key,provider)
+end
+function unregisterParticipant(key)
+    if isRestoring() then return false end
+    return PF1RewindState.unregisterParticipant(key)
+end

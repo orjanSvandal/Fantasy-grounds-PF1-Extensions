@@ -169,6 +169,7 @@ local function selectWork()
     return true
 end
 local function step()
+    if RMRewind and RMRewind.paused() then return false end
     local w=state().pending
     if not w then return selectWork() end
     if w.review or w.request then return false end
@@ -318,3 +319,4 @@ end
 function onInit()
     if Session.IsHost then invalidate() end
 end
+function busy() return pumping or (state().pending and state().pending.request~=nil) or false end

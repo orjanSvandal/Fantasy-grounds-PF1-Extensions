@@ -136,6 +136,51 @@ end
 -- opaque: no pool/source key decoding, definitions, grants, mail or settings.
 local counters = "pf1trdata.counters"
 
+-- Private host snapshots only. Copy on both sides of every provider call so
+-- a failed restore cannot mutate the destination or the rollback payload.
+local participants={}
+local function participantKeys()
+    local keys={}
+    for key in pairs(participants) do keys[#keys+1]=key end
+    table.sort(keys)
+    return keys
+end
+function registerParticipant(key,provider)
+    if not Session.IsHost or type(key)~="string" or key=="" or participants[key]
+        or type(provider)~="table" or type(provider.capture)~="function"
+        or type(provider.validate)~="function" or type(provider.restore)~="function" then return false end
+    participants[key]=provider
+    return true
+end
+function unregisterParticipant(key)
+    if not Session.IsHost then return false end
+    participants[key]=nil
+    return true
+end
+local function checkParticipants(saved,live)
+    for key in pairs(saved.participants or {}) do
+        if not participants[key] then return nil,"Missing rewind participant "..key end
+    end
+    for _,key in ordered(participantKeys()) do
+        local provider=participants[key]
+        local dest=(saved.participants or {})[key]
+        local backup=(live.participants or {})[key]
+        if not dest or not backup then return nil,"No matching checkpoint for "..key end
+        if provider.busy and provider.busy() then return nil,"Resolve pending work in "..key.." first." end
+        local ok,why=provider.validate(copy(dest),copy(backup))
+        if not ok then return nil,why or ("Cannot restore "..key) end
+    end
+    return true
+end
+local function restoreParticipants(saved)
+    local errors={}
+    for _,key in ordered(participantKeys()) do
+        local ok,result=pcall(participants[key].restore,copy(saved.participants[key]))
+        if not ok or result~=true then errors[#errors+1]=key end
+    end
+    assert(#errors==0,"Participant restore failed: "..table.concat(errors,", "))
+end
+
 function capture(round, activePath, verify)
     local state = { round = round, active = activePath, actors = {}, health = {}, fields = {}, effects = {}, costs = {} }
     if PF1TR and PF1TR.version == 1 and PF1TR.api then
@@ -181,6 +226,12 @@ function capture(round, activePath, verify)
             end
         end
     end
+    state.participants={}
+    for _,key in ordered(participantKeys()) do
+        local data=participants[key].capture(round,activePath)
+        assert(type(data)=="table","Invalid participant capture "..key)
+        state.participants[key]=copy(data)
+    end
     return state
 end
 
@@ -198,6 +249,9 @@ local function resetsMovement(saved, path)
 end
 
 function canRestore(saved, live)
+    local ok,ready,reason=pcall(checkParticipants,saved,live)
+    if not ok then return nil,"Rewind participant preflight failed." end
+    if not ready then return nil,reason end
     if not rosterMatches(saved, live) then return nil, "The Combat Tracker roster changed since that turn." end
     for path, actor in pairs(saved.actors) do
         local now = live.actors[path]
@@ -376,6 +430,7 @@ function apply(saved, before)
     -- health after putting existing tokens back in position.
     restoreFields(saved.effects)
     restoreFields(saved.health)
+    restoreParticipants(saved)
     if saved.usage ~= nil then
         restoreNode(counters, saved.usage)
         for path, actor in pairs(saved.actors) do

@@ -144,6 +144,19 @@ local function turn(id)
 end
 loadPackage("Combat-Rewind")
 local rw,safety=PF1CombatRewind,PF1RewindSafety
+local sample,busy,breakRestore=3,false,false
+assert(rw.registerParticipant("test",{
+    capture=function() return {sample=sample} end,
+    validate=function(s) return s.sample~=nil end,
+    busy=function() return busy end,
+    restore=function(s)
+        assert(rw.isRestoring())
+        sample=s.sample
+        s.sample=999
+        if breakRestore then breakRestore=false; return false end
+        return true
+    end
+}))
 safety.onTabletopInit()
 rw.onTabletopInit()
 local function offer(first)
@@ -159,10 +172,18 @@ local function approve(id)
     return messages[#messages] or ""
 end
 turn(one)
+sample=7
 num(one..".wounds",15)
 turn(two)
 approve(offer(true))
 assert(get(one..".wounds")==2 and ct[one].active==1 and transitions==3 and starts==3)
+assert(sample==3)
+sample=9
+busy=true
+assert(approve():find("pending work") and sample==9)
+busy=false
+breakRestore=true
+assert(approve():find("pre%-rewind") and sample==9)
 num(one..".wounds",10)
 fail=one..".wounds"
 assert(approve():find("pre%-rewind") and get(one..".wounds")==10)
@@ -175,7 +196,7 @@ DB.setValue(pool..".castertype","string","points")
 num(pool..".pointsused",0)
 ActorManager.isPC=function(n) return n==ct[one] end
 ActorManager.getCreatureNode=function(n) return n==ct[one] and sheet or n end
-User={getActiveIdentities=function() return {"hero"} end}
+User={addEventHandler=function() end,getActiveIdentities=function() return {"hero"} end}
 DB.getOwner=function() return "Ada" end
 turn(two)
 turn(one)

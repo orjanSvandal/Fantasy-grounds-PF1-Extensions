@@ -23,6 +23,7 @@
         <script name="RMCatalog" file="scripts/catalog.lua" />
         <script name="RMConsequences" file="scripts/consequences.lua" />
         <script name="RMAffliction" file="scripts/affliction.lua" />
+        <script name="RMRewind" file="scripts/rewind.lua" />
         <script name="RMGM" file="scripts/gm.lua" />
         <includefile source="campaign/windows.xml" />
     </base>

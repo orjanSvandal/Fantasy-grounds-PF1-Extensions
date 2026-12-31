@@ -384,6 +384,7 @@ assert(row.title.value=="Renamed focus" and row.ticks.value==1 and row.ticks.cur
 ok(api.deleteResource(pc,points))
 bad(api.consumeResource(pc,points))
 dofile("tests/alpha.lua")
+module("RMRewind","rewind")
 module("RMCatalog","catalog")
 module("RMConsequences","consequences").onInit()
 module("RMSaves","saves").onInit()

@@ -165,3 +165,4 @@ function signal(owner,id,event,i,target,outcome)
     end
     return complete(a,r)
 end
+function active() return next(live)~=nil end
