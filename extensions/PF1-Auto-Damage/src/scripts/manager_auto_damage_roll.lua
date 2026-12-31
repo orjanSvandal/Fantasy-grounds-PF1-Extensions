@@ -98,9 +98,14 @@ local function rollNext(context)
     for i = 1, dice.count do roll.aDice[i] = "d" .. dice.sides end
     context.attempts = context.attempts + 1
     tPending[id], nPending = context, nPending + 1
+    if context.lease then
+        context.unsubscribe=PF1AutoDamageData.onContextClosed(context.data,function()
+            if tPending[id] then tPending[id],nPending=nil,nPending-1 end
+        end)
+    end
     local ok, err = pcall(PF1AutoDamageData.dispatch, context.data, ActionsManager.actionDirect,
         context.source, sRollType, { roll }, { { target } })
-    if not ok then
+    if not ok or err==false then
         if tPending[id] then tPending[id], nPending = nil, nPending - 1 end
         PF1AutoDamage.tell("The Roll & Link dice could not be started.")
         if Debug and Debug.console then Debug.console("Auto Damage", err) end
@@ -116,6 +121,7 @@ local function onResult(source, target, roll)
     if records.sourceKey(source) ~= context.sourceKey
         or (target and records.actorKey(target) ~= context.targetKey) then return end
     tPending[id], nPending = nil, nPending - 1
+    if context.unsubscribe then context.unsubscribe() end
     if not PF1AutoDamage.enabled() then return context.finish() end
     local targetNode = DB.findNode(context.targetKey)
     target = targetNode and ActorManager.resolveActor(targetNode)

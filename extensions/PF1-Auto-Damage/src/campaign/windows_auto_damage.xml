@@ -107,73 +107,169 @@
 
     <windowclass name="pf1ad_action_links">
         <frame>pf1ad_dialog_panel_frame</frame>
-        <placement><size width="620" height="354" /><nosave /></placement>
+        <placement><size width="700" height="486" /><nosave /></placement>
         <script file="campaign/edit_action_links.lua" />
         <sheetdata>
             <pf1ad_dialog_close name="exit" />
             <stringcontrol name="title">
-                <bounds>18,12,548,25</bounds><font>pf1ad_dialog_title</font><static text="Action Links" />
+                <bounds>18,12,154,25</bounds><font>pf1ad_dialog_title</font><static text="Action Links" />
             </stringcontrol>
             <stringcontrol name="subject">
-                <bounds>18,42,584,22</bounds><font>pf1ad_dialog_body</font><readonly />
+                <bounds>178,14,454,22</bounds><font>pf1ad_dialog_body</font><readonly />
             </stringcontrol>
-            <stringcontrol name="primary_label">
-                <bounds>18,75,298,19</bounds><font>pf1ad_dialog_label</font><readonly />
-            </stringcontrol>
-            <pf1ad_dialog_button name="primary_pick">
-                <bounds>336,70,126,26</bounds><text>Choose Action</text>
+            <pf1ad_dialog_button name="hit">
+                <bounds>18,47,145,25</bounds><text>On Hit</text>
+                <script>function onButtonPress() window.selectStage("hit") end</script>
+            </pf1ad_dialog_button>
+            <pf1ad_dialog_button name="after">
+                <bounds>169,47,154,25</bounds><text>After Damage</text>
+                <script>function onButtonPress() window.selectStage("after") end</script>
+            </pf1ad_dialog_button>
+            <pf1ad_dialog_button name="add">
+                <bounds>560,47,120,25</bounds><text>+ Add link</text>
+                <script>function onButtonPress() window.change(1,"add") end</script>
+            </pf1ad_dialog_button>
+            <windowlist name="entries">
+                <bounds>18,80,638,172</bounds><class>pf1ad_ordered_link</class><skipempty />
+                <script>function onSortCompare(a,b) return a.position() &gt; b.position() end</script>
+            </windowlist>
+            <scrollbar_list name="scroller"><anchored to="entries" /><target>entries</target></scrollbar_list>
+            <pf1ad_dialog_button name="pick">
+                <bounds>18,264,160,25</bounds><text>Choose Action</text>
                 <script>function onButtonPress() window.chooseAction() end</script>
             </pf1ad_dialog_button>
-            <pf1ad_dialog_button name="primary_roll">
-                <bounds>470,70,132,26</bounds><text>Roll &amp; Link</text>
+            <pf1ad_dialog_button name="roll">
+                <bounds>185,264,130,25</bounds><text>Roll &amp; Link</text>
                 <script>function onButtonPress() window.openRoll() end</script>
             </pf1ad_dialog_button>
-            <stringcontrol name="primary_selection">
-                <bounds>18,103,584,26</bounds><font>pf1ad_dialog_input_text</font><readonly />
-                <frame name="pf1ad_dialog_input_frame" offset="3,1,3,1" />
-            </stringcontrol>
-            <pf1ad_dialog_button name="save_success">
-                <bounds>18,135,298,25</bounds><text>[ ] Also link on a successful save</text><invisible />
-                <tooltip text="Follow the link when the target succeeds on the save as well as when it fails." />
-                <script>function onButtonPress() window.toggleSaveSuccess() end</script>
+            <pf1ad_dialog_button name="catalog">
+                <bounds>322,264,141,25</bounds><text>Affliction</text>
+                <script>function onButtonPress() window.choose("catalog") end</script>
             </pf1ad_dialog_button>
             <pf1ad_dialog_button name="edit_damage">
-                <bounds>435,135,167,25</bounds><text>Save + Edit Damage</text>
-                <tooltip text="Save these links and open the linked damage action's settings." />
-                <script>function onButtonPress() window.openLinkedDamage() end</script>
+                <bounds>470,264,210,25</bounds><text>Save + Edit Damage</text>
+                <script>function onButtonPress() window.saveLinks(true) end</script>
             </pf1ad_dialog_button>
-            <stringcontrol name="secondary_label">
-                <bounds>18,176,298,20</bounds><font>pf1ad_dialog_label</font><static text="After This Weapon's Damage" />
-            </stringcontrol>
-            <pf1ad_dialog_button name="secondary_pick">
-                <bounds>336,171,126,26</bounds><text>Choose Action</text>
-                <script>function onButtonPress() window.chooseAction(true) end</script>
+            <pf1ad_dialog_button name="save_success">
+                <bounds>18,300,246,25</bounds><text>Also on successful save</text>
+                <script>function onButtonPress() window.cycle("save") end</script>
             </pf1ad_dialog_button>
-            <pf1ad_dialog_button name="secondary_roll">
-                <bounds>470,171,132,26</bounds><text>Roll &amp; Link</text>
-                <script>function onButtonPress() window.openRoll(true) end</script>
+            <pf1ad_dialog_button name="filter_attack">
+                <bounds>18,300,246,25</bounds><text>For all attacks</text>
+                <script>function onButtonPress() window.choose("attack") end</script>
             </pf1ad_dialog_button>
-            <stringcontrol name="secondary_selection">
-                <bounds>18,204,584,26</bounds><font>pf1ad_dialog_input_text</font><readonly />
-                <frame name="pf1ad_dialog_input_frame" offset="3,1,3,1" />
-            </stringcontrol>
-            <stringcontrol name="threshold_hint">
-                <bounds>18,243,584,18</bounds><font>pf1ad_dialog_hint</font><readonly />
-            </stringcontrol>
-            <stringcontrol name="status">
-                <bounds>18,-78,584,30</bounds><font>pf1ad_dialog_hint</font><multilinespacing>16</multilinespacing><readonly />
-            </stringcontrol>
+            <pf1ad_dialog_button name="delivery">
+                <bounds>275,300,185,25</bounds><text>Delivery</text>
+                <script>function onButtonPress() window.cycle("delivery") end</script>
+            </pf1ad_dialog_button>
+            <pf1ad_dialog_button name="resource">
+                <bounds>18,336,246,25</bounds><text>No resource</text>
+                <script>function onButtonPress() window.choose("resource") end</script>
+            </pf1ad_dialog_button>
+            <pf1ad_dialog_button name="consume">
+                <bounds>275,336,185,25</bounds><text>Spend on delivery</text>
+                <script>function onButtonPress() window.cycle("consume") end</script>
+            </pf1ad_dialog_button>
             <pf1ad_dialog_button name="cancel">
-                <bounds>405,-46,82,29</bounds><text>Cancel</text>
+                <bounds>470,438,98,25</bounds><text>Cancel</text>
                 <script>function onButtonPress() window.close() end</script>
             </pf1ad_dialog_button>
-            <pf1ad_dialog_primary name="accept">
-                <bounds>497,-46,105,29</bounds><text>Save</text>
+            <pf1ad_dialog_button name="accept">
+                <bounds>575,438,105,25</bounds><text>Save</text>
                 <script>function onButtonPress() window.saveLinks() end</script>
-            </pf1ad_dialog_primary>
+            </pf1ad_dialog_button>
+            <stringcontrol name="dc_label">
+                <bounds>470,300,112,25</bounds><font>pf1ad_dialog_label</font><static text="DC override" />
+            </stringcontrol>
+            <stringcontrol name="dc">
+                <bounds>590,300,85,25</bounds><font>pf1ad_dialog_input_text</font>
+                <frame name="pf1ad_dialog_input_frame" offset="3,1,3,1" />
+                <tooltip text="DC override (optional positive whole number)" />
+            </stringcontrol>
+            <stringcontrol name="cost_label">
+                <bounds>470,336,112,25</bounds><font>pf1ad_dialog_label</font><static text="Cost" />
+            </stringcontrol>
+            <stringcontrol name="cost">
+                <bounds>590,336,85,25</bounds><font>pf1ad_dialog_input_text</font>
+                <frame name="pf1ad_dialog_input_frame" offset="3,1,3,1" />
+                <tooltip text="Cost (optional positive whole number)" />
+            </stringcontrol>
+            <stringcontrol name="status">
+                <bounds>18,379,660,46</bounds><font>pf1ad_dialog_hint</font><multilinespacing>16</multilinespacing><readonly />
+            </stringcontrol>
         </sheetdata>
     </windowclass>
-
+    <windowclass name="pf1ad_ordered_link">
+        <sizelimits><minimum height="31" /></sizelimits>
+        <script>
+            local index
+            function bind(i,title,disabled)
+                index=i
+                PF1AutoDamageUI.text(label,title,"Select to edit")
+                PF1AutoDamageUI.text(state,disabled and "Off" or "On","Enable or disable")
+            end
+            function position() return index or 0 end
+            function act(op) windowlist.window.change(index,op) end
+        </script>
+        <sheetdata>
+            <pf1ad_dialog_button name="label">
+                <bounds>1,2,402,25</bounds><text>Select</text>
+                <script>function onButtonPress() window.act("edit") end</script>
+            </pf1ad_dialog_button>
+            <pf1ad_dialog_button name="state">
+                <bounds>408,2,50,25</bounds><text>On</text>
+                <script>function onButtonPress() window.act("toggle") end</script>
+            </pf1ad_dialog_button>
+            <pf1ad_dialog_button name="up">
+                <bounds>464,2,39,25</bounds><text>Up</text>
+                <script>function onButtonPress() window.act("up") end</script>
+            </pf1ad_dialog_button>
+            <pf1ad_dialog_button name="down">
+                <bounds>508,2,54,25</bounds><text>Down</text>
+                <script>function onButtonPress() window.act("down") end</script>
+            </pf1ad_dialog_button>
+            <pf1ad_dialog_button name="delete_link">
+                <bounds>568,2,66,25</bounds><text>Delete</text>
+                <script>function onButtonPress() window.act("delete") end</script>
+            </pf1ad_dialog_button>
+        </sheetdata>
+    </windowclass>
+    <windowclass name="power_action_editor_effect" merge="join">
+        <sheetdata>
+            <button_text_sm name="pf1ad_links" insertbefore="header_label">
+                <anchored height="22" width="112">
+                    <top parent="columnanchor" anchor="bottom" relation="relative" offset="5" />
+                    <right offset="-8" />
+                </anchored>
+                <state text="Action Links" />
+                <script>function onButtonPress() PF1AutoDamage.editLink(window.getDatabaseNode()) end</script>
+            </button_text_sm>
+        </sheetdata>
+    </windowclass>
+    <windowclass name="npc_combat_creature" merge="join">
+        <sheetdata>
+            <button_text_sm name="pf1ad_links" insertbefore="spacereach_label">
+                <anchored height="22" width="112">
+                    <top parent="columnanchor" anchor="bottom" relation="relative" offset="5" />
+                    <right offset="-8" />
+                </anchored>
+                <state text="Action Links" />
+                <script>function onButtonPress() PF1AutoDamage.editLink(window.getDatabaseNode()) end</script>
+            </button_text_sm>
+        </sheetdata>
+    </windowclass>
+    <windowclass name="ct_section_active_npc" merge="join">
+        <sheetdata>
+            <button_text_sm name="pf1ad_links" insertbefore="attacks">
+                <anchored height="22" width="112">
+                    <top parent="anchor_section" anchor="bottom" relation="relative" offset="5" />
+                    <right offset="-8" />
+                </anchored>
+                <state text="Action Links" />
+                <script>function onButtonPress() PF1AutoDamage.editLink(window.getDatabaseNode()) end</script>
+            </button_text_sm>
+        </sheetdata>
+    </windowclass>
     <windowclass name="pf1ad_choose_damage">
         <frame>pf1ad_dialog_panel_frame</frame>
         <placement><size width="504" height="189" /><nosave /></placement>

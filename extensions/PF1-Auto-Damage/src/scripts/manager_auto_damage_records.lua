@@ -324,6 +324,11 @@ end
 
 function afterDamageChoices(node)
     local kind = recordKind(node)
+    if kind=="npc" then
+        local root=DB.getPath(node)
+        local choices=actionChoices(root,root..".external","after","external")
+        return choices,"off",DB.getValue(node,"name","NPC")
+    end
     if kind ~= "weapon" and kind ~= "damage" then return end
     local path = DB.getPath(node)
     local choices, sameSpellCount = actionChoices(sheetPath(path), path, "after", kind)
@@ -820,6 +825,8 @@ function npcRouteForRoll(actor, roll, modified)
     local route = npcRoute(actor, attack, modified)
     if route then return route, attack.label end
 end
+
+function attackLines(actor) return npcLines(actor) end
 
 function fullAttackChoices(actor)
     local _, line = npcLines(actor)

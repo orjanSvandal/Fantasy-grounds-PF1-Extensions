@@ -144,7 +144,7 @@ local function queueFollowUp(frame, record)
     if frame.evidence and not receipt.injury and (not ticket or not ticket.row or ticket.row.weapon and not ticket.row.extra) then
         receipt.injury=frame.evidence
     end
-    if not frame.route then return end
+    if not frame.route or (frame.route.kind=="links" and not frame.route.active) then return end
     local actual = Data.value(record, "DAMAGEAPPLIED", frame.target)
     if frame.route.kind~="links" and (not actual or actual <= 0) then
         sLastDamage = "No damage was applied for this After Damage link."
@@ -152,7 +152,9 @@ local function queueFollowUp(frame, record)
     end
     local route = frame.route
     if route.kind=="links" then
-        route.receipt=receipt
+        -- A rider never borrows an earlier application's wound proof.
+        receipt.seen=receipt.seen or {}
+        route.receipt={hit=receipt.hit,damage=true,injury=frame.evidence,seen=receipt.seen}
         route.actual=actual
         route.hp=Data.value(record,"HPBEFORE",frame.target)
         route.rule=frame.rule

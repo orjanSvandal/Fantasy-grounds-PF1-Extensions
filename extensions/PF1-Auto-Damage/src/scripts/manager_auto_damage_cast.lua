@@ -92,6 +92,10 @@ local function receive(msg, cause)
         gate = { path = msg.path, steps = msg.steps, phases = {}, key = key }
         gate.context, gate.lease = Data.acquire(context, "cast phases")
         tGates[key] = gate
+        -- Keep the same bounded tombstone as a completed cast on cancellation.
+        Data.onContextClosed(gate.context,function(_,problem)
+            if problem and not gate.done then finishGate(gate,source,target,keyData) end
+        end)
     elseif gate.path ~= msg.path or gate.steps ~= msg.steps then
         return
     end

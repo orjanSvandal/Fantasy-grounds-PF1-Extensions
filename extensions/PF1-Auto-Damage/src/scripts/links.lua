@@ -5,8 +5,13 @@ local function field(stage) return "pf1ad_links_"..stage end
 local function read(node,stage)
     local raw=DB.getValue(node,field(stage),"")
     if raw=="" then return end
-    local ok,rows=pcall(UtilityManager.decodeStringToTable,raw)
-    if ok and type(rows)=="table" then return rows end
+    local ok,rows=pcall(Utility.decodeJSON,raw)
+    if ok and type(rows)=="table" then
+        for _,row in ordered(rows) do
+            if type(row)~="table" or type(row.value)~="string" then return {} end
+        end
+        return rows
+    end
     return {}
 end
 function clear(node,stage)
@@ -20,8 +25,10 @@ function get(node,stage)
     local after=stage=="after"
     local value=DB.getValue(node,after and "pf1ad_after_damage" or "pf1ad_damage_link",after and "off" or "")
     local kind=PF1AutoDamageRecords.recordKind(node)
+    if value=="" and kind=="weapon" and DB.getValue(node,"type",0)==2 then return {} end
+    local shortcut=after and ({fortitude=true,reflex=true,will=true,headshot=true})[value]
     if value=="off" or (value=="" and kind~="weapon" and kind~="npc") then return {} end
-    return {{value=value,legacy=true,roll=DB.getValue(node,after and "pf1ad_roll_after" or "pf1ad_roll_hit",""),
+    return {{value=value,legacy=true,disabled=shortcut,roll=DB.getValue(node,after and "pf1ad_roll_after" or "pf1ad_roll_hit",""),
         percent=after and DB.getValue(node,"pf1ad_after_percent",0) or 0,
         onSaveSuccess=not after and PF1AutoDamageRecords.linkOnSaveSuccess(node)}}
 end
@@ -29,7 +36,11 @@ end
 local function list(path,stage,rows)
     local result={kind="links",label="Action Links",origin=path,stage=stage,links=rows,percent=0}
     for _,row in ordered(rows) do
-        if row.onSaveSuccess and not row.disabled then result.onSaveSuccess=true end
+        if type(row)~="table" or type(row.value)~="string" then return end
+        if not row.disabled and row.value~="off" then
+            result.active=true
+            if row.onSaveSuccess then result.onSaveSuccess=true end
+        end
     end
     return result
 end
@@ -37,12 +48,17 @@ function route(node,stage)
     local rows=read(node,stage)
     if rows then
         local route=list(DB.getPath(node),stage,rows)
-        if stage=="after" and rows[1] and rows[1].legacy then route.percent=rows[1].percent or 0 end
+        if stage=="after" then
+            for _,row in ordered(rows) do
+                if row.legacy and not row.disabled then route.percent=row.percent or 0; break end
+            end
+        end
         return route
     end
 end
 
-function npc(source,base,component,links)
+function npc(source,base,component,links,stage)
+    stage=stage or "hit"
     if not Session.IsHost or not component then return end
     local ct=ActorManager.getCTNode(source)
     local node=ct or ActorManager.getCreatureNode(source)
@@ -50,8 +66,8 @@ function npc(source,base,component,links)
     local path=DB.getPath(node)
     local _,linked=DB.getValue(node,"link","","")
     local sheet=linked and linked~="" and DB.findNode(linked) or ActorManager.getCreatureNode(source)
-    local spec=links and list(path..".external","hit",links) or route(node,"hit")
-    if not spec and sheet and sheet~=node then spec=route(sheet,"hit") end
+    local spec=links and list(path..".external",stage,links) or route(node,stage)
+    if not spec and sheet and sheet~=node then spec=route(sheet,stage) end
     if spec then
         spec.component,spec.base=component,base
         spec.attack=component.attack and component.attack.label
@@ -77,13 +93,16 @@ end
 function save(node,stages)
     if DB.isReadOnly(node) then return nil,"Read-only source" end
     local path=DB.getPath(node)
+    local checked={}
     local function visit(p,stage,trail,depth)
         local key=stage..":"..p
         if trail[key] or depth>20 then return "Circular or excessively deep Action Links" end
+        if checked[key] and checked[key]>=depth then return end
         trail[key]=true
         local n=DB.findNode(p)
         local rows=p==path and stages[stage] or get(n,stage)
         local spec=list(p,stage,rows)
+        if not spec then return "Invalid link" end
         for _,row in ordered(rows) do
             if not row.disabled then
                 if row.value=="affliction" then
@@ -109,13 +128,14 @@ function save(node,stages)
                 end
             end
         end
-        trail[key]=nil
+        trail[key],checked[key]=nil,depth
     end
     local encoded={}
     for stage,rows in pairs(stages) do
+        if (stage~="hit" and stage~="after") or type(rows)~="table" then return nil,"Invalid stage" end
         local err=visit(path,stage,{},1)
         if err then return nil,err end
-        encoded[stage]=UtilityManager.encodeTableToString(rows)
+        encoded[stage]=Utility.encodeJSON(rows)
     end
     for stage,text in pairs(encoded) do DB.setValue(node,field(stage),"string",text) end
     return true
@@ -187,7 +207,7 @@ function expose(ticket,finish)
     local def=rm.listDefinitions().definitions[row.key]
     if not def then PF1AutoDamage.tell("Affliction unavailable in catalog") return finish() end
     local delivery=def.method=="injury" and "injury" or row.delivery or "injury"
-    local status={hit=receipt.hit,damage=receipt.damage,injury=receipt.injury and receipt.injury.status=="injury"}
+    local status={action=true,hit=receipt.hit,damage=receipt.damage,injury=receipt.injury and receipt.injury.status=="injury"}
     local deliver=status[delivery]
     local id=rm.newActionId()
     local dc=tonumber(row.dc)
@@ -216,14 +236,14 @@ function expose(ticket,finish)
     end
     local overrides=dc and {baseDC=dc} or nil
     local function submit()
-    if def.method=="injury" then
-        return PF1AutoDamage.withInjury(ticket,receipt.injury,function(handle)
-            return rm.exposeInjury(handle,row.key,overrides,settled)
-        end)
-    else
-        return rm.exposeAffliction({actionId=id,target=ActorManager.getCTNodeName(ticket.target),
-            source=ActorManager.getCTNodeName(ticket.source),key=row.key,verified=true,overrides=overrides},settled)
-    end
+        if def.method=="injury" then
+            return PF1AutoDamage.withInjury(ticket,receipt.injury,function(handle)
+                return rm.exposeInjury(handle,row.key,overrides,settled)
+            end)
+        else
+            return rm.exposeAffliction({actionId=id,target=ActorManager.getCTNodeName(ticket.target),
+                source=ActorManager.getCTNodeName(ticket.source),key=row.key,verified=true,overrides=overrides},settled)
+        end
     end
     local ok,result=pcall(submit)
     submitted=true
@@ -233,5 +253,190 @@ function expose(ticket,finish)
         return settled()
     end
     if tx and not commit(rm,tx) then PF1AutoDamage.tell("Accepted exposure with failed debit. GM review required.") end
+    if ticket.lease then ticket.lease.exposure=true end
     if inline then settled() end
+end
+
+-- Only the host reads the private catalog. Return names/keys to the active
+-- sheet owner, never the consequences, transactions or identities of other actors.
+local message="pf1ad_choices"
+local waiting,seen,seenOrder={},{},{}
+local function catalog(sheet,key)
+    local items={}
+    local rm=manager()
+    if not rm then return items end
+    if key=="catalog" then
+        for id,def in pairs(rm.listDefinitions().definitions or {}) do
+            table.insert(items,{value=id,label=def.name.." ("..def.kind..")",injury=def.method=="injury"})
+        end
+    elseif key=="resource" then
+        local actor=ActorManager.resolveActor(sheet)
+        local path=actor and owner(actor)
+        if path and path~="" then
+            for _,item in ordered(rm.listResources(path).resources or {}) do
+                table.insert(items,{value=item.resource.id,label=item.resource.name})
+            end
+        end
+    end
+    table.sort(items,function(a,b) return a.label<b.label end)
+    if key=="resource" then table.insert(items,1,{label="No resource",value=""}) end
+    return items
+end
+
+local function send(sheet,q)
+    q.id,q.user=PF1AutoDamage.nextId(),Session.UserName
+    local box=DB.getChild(sheet,"pf1ad_queue") or DB.createChild(sheet,"pf1ad_queue")
+    DB.setValue(DB.createChild(box),"body","string",Utility.encodeJSON(q))
+end
+
+function options(node,key,callback)
+    local path=DB.getPath(node)
+    local sheet=DB.findNode(path:match("^(charsheet%.[^.]+)") or path:match("^(npc%.[^.]+)") or path:match("^(combattracker%.list%.[^.]+)"))
+    if key=="attack" then
+        local items={{label="All attacks"}}
+        local used={}
+        local actor=ActorManager.resolveActor(sheet)
+        for _,line in ordered(PF1AutoDamageRecords.attackLines(actor)) do
+            for _,routine in ordered(PF1AutoDamageRecords.npcChoices(actor,line)) do
+                for _,step in ordered(routine.steps) do
+                    if not used[step.label] then
+                        used[step.label]=true
+                        table.insert(items,{value=step.label,label=step.label})
+                    end
+                end
+            end
+        end
+        return callback(items)
+    end
+    if Session.IsHost then return callback(catalog(sheet,key)) end
+    if not manager() or not DB.isOwner(sheet) then return callback({}) end
+    local q={kind=key}
+    send(sheet,q)
+    waiting={ [q.id]=callback }
+end
+
+-- Rebuild a configured player attack on the host. Never accept a client
+-- verdict, roll, resource owner, link destination, DC or damage receipt.
+function request(source,rolls,targets)
+    if Session.IsHost or not source or not rolls or not rolls[1] or not ActorManager.isPC(source)
+        or not PF1AutoDamage.enabled() then return end
+    local sheet=ActorManager.getCreatureNode(source)
+    if not sheet or not DB.isOwner(sheet) then return end
+    local q={kind="execute",actions={},targets={}}
+    local configured=false
+    for _,roll in ordered(rolls) do
+        local path=roll.sPF1ADEffect or (roll.sType=="attack" and (roll.sDesc or ""):match("%[PF1AD W ([%w._%-]+)%]"))
+        if not path or path:sub(1,#DB.getPath(sheet)+1)~=DB.getPath(sheet).."." then return end
+        local node=DB.findNode(path)
+        local kind=node and PF1AutoDamageRecords.recordKind(node)
+        if kind~="weapon" and kind~="effect" then return end
+        local hit,after=route(node,"hit"),route(node,"after")
+        if hit and hit.active or after and after.active then configured=true end
+        table.insert(q.actions,{path=path,slot=tonumber(roll.sPF1ADSlot or roll.nOrder) or 1})
+    end
+    if not configured then return end
+    local function collect(t)
+        if type(t)~="table" then return end
+        if t[1] then for _,v in ordered(t) do collect(v) end
+        else
+            local ct=ActorManager.getCTNodeName(t)
+            if ct and ct~="" then table.insert(q.targets,ct) end
+        end
+    end
+    collect(targets or TargetingManager.getFullTargets(source))
+    if #q.targets==0 then return end
+    send(sheet,q)
+    return true
+end
+
+local function execute(sheet,q)
+    local actor=ActorManager.resolveActor(sheet)
+    if not actor or not ActorManager.getCTNode(actor) or not PF1AutoDamage.enabled() then return end
+    local targets,rolls,used={},{},{}
+    if #q.actions>60 or #q.targets>100 then return end
+    for _,id in ordered(q.targets) do
+        local ct=id:match("^combattracker%.list%.id%-%d+$") and DB.findNode(id)
+        if not ct or used[id] or CombatManager.isCTHidden(ct) then return end
+        used[id]=true
+        table.insert(targets,{assert(ActorManager.resolveActor(ct))})
+    end
+    if not targets[1] then return end
+    local records=PF1AutoDamageRecords
+    local configured=false
+    for _,ref in ordered(q.actions) do
+        local node=DB.findNode(ref.path)
+        if not node or DB.getPath(node)~=ref.path or ref.path:sub(1,#DB.getPath(sheet)+1)~=DB.getPath(sheet).."." then return end
+        local hit,after=route(node,"hit"),route(node,"after")
+        if hit and hit.active or after and after.active then configured=true end
+        local kind=records.recordKind(node)
+        local roll
+        if kind=="effect" and #q.actions==1 then
+            local selected={}
+            for _,group in ordered(targets) do table.insert(selected,group[1]) end
+            roll=ActionEffect.getRoll(actor,SpellManager.getSpellAction(actor,node),selected)
+            if not roll then return end
+            if roll.bSelfTarget then targets={{actor}} end
+            roll.sPF1ADEffect=ref.path
+        elseif kind=="weapon" and ref.slot>=1 and ref.slot<=10 and ref.slot%1==0 then
+            local action=records.weaponAttack(node,ref.slot)
+            if not action or action.cm then return end
+            roll=records.attackManager().getRoll(actor,action)
+            if #q.actions>1 then roll.sDesc=roll.sDesc.." [FULL]" end
+        else return end
+        table.insert(rolls,roll)
+    end
+    if configured and rolls[1] then ActionsManager.actionDirect(actor,rolls[1].sType,rolls,targets) end
+end
+local function receive(node)
+    local path=DB.getPath(node):match("^(charsheet%.id%-%d+)%.pf1ad_queue%.id%-%d+%.body$")
+    local sheet=path and DB.findNode(path)
+    local user=sheet and DB.getOwner(sheet)
+    if not Session.IsHost or not user or user=="" or restoring() then return end
+    local active=false
+    for _,id in ordered(User.getActiveIdentities(user) or {}) do
+        if id==DB.getName(sheet) or id==path then active=true end
+    end
+    local body=DB.getValue(node)
+    if not active or type(body)~="string" or #body>32768 then return end
+    local ok,q=pcall(Utility.decodeJSON,body)
+    if not ok or type(q)~="table" or q.user~=user or type(q.id)~="string" or #q.id>64 then return end
+    local token=path.."|"..user.."|"..q.id
+    if seen[token] then return end
+    seen[token]=true
+    table.insert(seenOrder,token)
+    if #seenOrder>2048 then seen[table.remove(seenOrder,1)]=nil end
+    DB.deleteNode(DB.getParent(node))
+    if q.kind=="execute" then
+        local success,err=pcall(execute,sheet,q)
+        if not success then PF1AutoDamage.tell("Invalid sheet request: "..tostring(err)) end
+    elseif q.kind=="resource" or q.kind=="catalog" then
+        Comm.deliverOOBMessage({type=message,id=q.id,body=Utility.encodeJSON(catalog(sheet,q.kind))},user)
+    end
+end
+local function added(_,node) if DB.getName(node)=="body" then receive(node) end end
+function onTabletopInit()
+    if Session.IsHost then
+        DB.addHandler("charsheet.*.pf1ad_queue.*.body","onUpdate",receive)
+        DB.addHandler("charsheet.*.pf1ad_queue.*","onChildAdded",added)
+        local rw=PF1CombatRewind
+        if rw and rw.registerParticipant then
+            rw.registerParticipant("pf1ad",{
+                capture=function() return {pending=PF1AutoDamage.linksBusy()} end,
+                busy=PF1AutoDamage.linksBusy,
+                validate=function(data) return not data.pending,"Checkpoint has unfinished Action Links" end,
+                restore=function() return true end})
+        end
+    elseif OOBManager then
+        OOBManager.registerOOBMsgHandler(message,function(msg)
+            local fn=waiting[msg.id]
+            if fn then waiting[msg.id]=nil; fn(Utility.decodeJSON(msg.body)) end
+        end)
+    end
+end
+function onClose()
+    if Session.IsHost then
+        DB.removeHandler("charsheet.*.pf1ad_queue.*.body","onUpdate",receive)
+        DB.removeHandler("charsheet.*.pf1ad_queue.*","onChildAdded",added)
+        if PF1CombatRewind and PF1CombatRewind.unregisterParticipant then PF1CombatRewind.unregisterParticipant("pf1ad") end
+    end
 end

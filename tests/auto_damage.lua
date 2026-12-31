@@ -125,6 +125,14 @@ ActionDamageD20 = {getRoll=function(_,act)
 end, notifyApplyDamage=function(s,t,r)
     packets[#packets+1]={source=s,target=t,roll=r}
 end}
+handlers.effect=noop
+handlers.cast=noop
+SpellManager={onSpellAction=function(_,node)
+    assert(node.type=="cast")
+    ActionsManager.actionDirect(a,"cast",{{sType="cast",sDesc="Spell",aDice={}},
+        {sType="castsave",sDesc="[FORT DC 17]",aDice={}}},{{b}})
+end}
+ActionEffect={getRoll=function(_,data) return {sType="effect",sDesc=data.label,aDice={},nMod=0} end}
 handlers.damage=function(s,t,r) ActionDamageD20.notifyApplyDamage(s,t,r) end
 local function setter(t,r,data)
     local hp=data.tHealth.hp
@@ -178,6 +186,7 @@ packageScripts("Trigger-Reaction-Manager")
 packageScripts("Power-Words")
 TRNative.onInit()
 local ad,d,pw=PF1AutoDamage,PF1AutoDamageData,PF1StatEffects
+PF1AutoDamageCasts.onTabletopInit()
 ad.onTabletopInit()
 local function step(label,range)
     return {label=label, attack={label=label,range=range},damage={label=label,clauses={{}}}}
@@ -455,13 +464,13 @@ do
     print("Geo delayed target-specific Point-Blank Shot, confirmed critical and iterative attacks passed")
 end
 do
-    local oldUtility,oldSet,oldRead,oldPC,oldCreature,oldName=UtilityManager,DB.setValue,DB.isReadOnly,ActorManager.isPC,ActorManager.getCreatureNode,ActorManager.getCreatureNodeName
+    local oldUtility,oldSet,oldRead,oldPC,oldCreature,oldName=Utility,DB.setValue,DB.isReadOnly,ActorManager.isPC,ActorManager.getCreatureNode,ActorManager.getCreatureNodeName
     local oldAttacks,oldRemoved=attacks,removed
     attacks={}
     local data,events,queue,holds,paid,serial={}, {}, {}, {},0,0
     local copy=PF1AutoDamageRecords.copy
-    UtilityManager={encodeTableToString=function(t) data[#data+1]=copy(t); return tostring(#data) end,
-        decodeStringToTable=function(text) return copy(data[tonumber(text)]) end}
+    Utility={encodeJSON=function(t) data[#data+1]=copy(t); return tostring(#data) end,
+        decodeJSON=function(text) return copy(data[tonumber(text)]) end}
     DB.setValue=function(n,k,_,v) n[k]=v end
     DB.isReadOnly=function() return false end
     local links=PF1AutoDamageLinks
@@ -520,6 +529,17 @@ do
     assert(d.cancel(context))
     table.remove(queue,1)({})
     assert(count==3 and #events==4)
+    -- GM-configured NPC After Damage follows only the selected component.
+    part.links=nil
+    assert(links.save(a,{after={{value="affliction",key="oil",dc=17,attack="Fang"}}}))
+    run(); receive()
+    assert(#queue==1 and count==3 and ad.linksBusy())
+    table.remove(queue,1)({})
+    assert(count==4)
+    part.attack.label="Tail"
+    run(); receive()
+    assert(#queue==0 and count==5)
+    links.clear(a,"after")
     local sheet={id="charsheet.alice"}
     local weapon={id=sheet.id..".weaponlist.blade",name="Blade",type=0}
     local other={id=sheet.id..".weaponlist.other",name="Other",type=0}
@@ -545,11 +565,83 @@ do
     assert(paid==5 and not next(queue) and receive().roll.sDesc:match("^Other"))
     strike(); receive(); receive()
     assert(not next(queue) and paid==5 and not next(holds))
+    local innate={value="affliction",key="oil",dc=17,delivery="injury"}
+    assert(links.save(weapon,{hit={{value=""},curse},after={innate,innate}}))
+    strike(); receive()
+    assert(#queue==1)
+    cb=table.remove(queue,1); cb({}); cb({})
+    assert(#queue==1 and events[#events]=="oil")
+    table.remove(queue,1)({})
+    assert(events[#events]=="curse" and paid==5)
+    -- The first physical damage action is a rider. It cannot unlock
+    -- injury delivery on the source weapon or a subsequent unrelated link.
+    local before=#events
+    assert(links.save(weapon,{hit={{value="weaponlist.other"},innate},after={}}))
+    strike(); receive()
+    assert(#queue==0 and #events==before)
+    -- Standalone PC damage has a native wound receipt, but no hit.
+    assert(links.save(weapon,{after={innate,curse}}))
+    reset()
+    local _,nativeDamage=CharManager.getWeaponDamageRollStructures(weapon)
+    ActionsManager.actionDirect(a,"damage",{ActionDamageD20.getRoll(a,nativeDamage)},{{b}})
+    receive()
+    assert(#queue==1)
+    table.remove(queue,1)({})
+    assert(#events==before+1 and events[#events]=="oil")
+    -- A blocking reaction on the first application must finish before
+    -- exposure. A second link still waits for that exposure.
+    assert(links.save(weapon,{hit={{value=""},curse},after={innate}}))
+    add("linkGuard","after")
+    strike(); receive()
+    assert(current("state","after") and #queue==0)
+    decline()
+    assert(#queue==1 and events[#events]=="oil")
+    table.remove(queue,1)({})
+    assert(events[#events]=="curse")
+    api.remove("linkGuard")
+    before=#events
+    local oldSpell=SpellManager
+    local suffix="spellset.x.levels.level1.spells.foo.actions."
+    local effect={id=sheet.id.."."..suffix.."speed",type="effect",label="Haste"}
+    local fire={id=sheet.id.."."..suffix.."fire",type="damage",label="Fire",clauses={{modifier=1}}}
+    nodes[effect.id],nodes[fire.id]=effect,fire
+    SpellManager={getSpellAction=function(_,node) return node end,onSpellAction=oldSpell.onSpellAction}
+    local delayed=true
+    EffectManager.isDelayedUpdate=function() return delayed end
+    assert(links.save(effect,{hit={{value="affliction",key="curse",delivery="action"}}}))
+    assert(links.save(weapon,{hit={{value="effect:"..suffix.."speed"},{value=suffix.."fire"},{value="",disabled=true}},after={}}))
+    strike()
+    assert(#packets==0 and ad.linksBusy() and #events==before)
+    delayed=false
+    GameManager.callEventFunctions("onEffectDelayedUpdateComplete")
+    GameManager.callEventFunctions("onEffectDelayedUpdateComplete")
+    assert(#events==before+1 and #packets==1 and receive().roll.sDesc:match("^Fire"))
+    assert(#packets==0)
+    local cast={id=sheet.id.."."..suffix.."gate",type="cast"}
+    nodes[cast.id]=cast
+    local save
+    handlers.castsave=function(_,_,roll) save=roll.sDesc end
+    assert(links.save(cast,{hit={{value=suffix.."fire"},{value="weaponlist.other",onSaveSuccess=true}}}))
+    assert(links.save(weapon,{hit={{value="cast:"..suffix.."gate"},{value=""}},after={}}))
+    for _,outcome in ipairs({"success","failure"}) do
+        save=nil
+        strike()
+        assert(save and #packets==0 and ad.linksBusy())
+        local answer={sSaveDesc=save,sResult=outcome,nTotal=18}
+        GameManager.callEventFunctions("onSavePostResolve",b,a,answer)
+        GameManager.callEventFunctions("onSavePostResolve",b,a,answer)
+        if outcome=="failure" then assert(receive().roll.sDesc:match("^Fire")) end
+        assert(receive().roll.sDesc:match("^Other"))
+        assert(receive().roll.sDesc:match("^Blade"))
+        assert(#packets==0)
+    end
+    SpellManager,EffectManager.isDelayedUpdate=oldSpell,nil
+    assert(links.save(weapon,{hit={{value=""},curse,{value="weaponlist.other"}},after={poison}}))
     PF1ResourceManager=nil
     strike(); receive(); receive()
     assert(not next(queue) and not next(packets))
     attacks,removed=oldAttacks,oldRemoved
-    UtilityManager,DB.setValue,DB.isReadOnly,ActorManager.isPC,ActorManager.getCreatureNode,ActorManager.getCreatureNodeName=oldUtility,oldSet,oldRead,oldPC,oldCreature,oldName
+    Utility,DB.setValue,DB.isReadOnly,ActorManager.isPC,ActorManager.getCreatureNode,ActorManager.getCreatureNodeName=oldUtility,oldSet,oldRead,oldPC,oldCreature,oldName
     print("PC/NPC ordered injury links, miss, DR, duplicate completion, exhaustion, cycles, cancellation and optional RM passed")
 end
 add("attack","before","attack")

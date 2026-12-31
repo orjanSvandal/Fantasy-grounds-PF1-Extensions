@@ -106,24 +106,27 @@ end
 -- Resume the most recently acquired waiting owner only when every other
 -- lease (native roll, receipt, reaction, cast or application) is waiting.
 local function checkChildren(c)
-    if c.scheduled or not c.waiters or c.count~=c.waiting or c.count==0 then return end
+    if c.draining or c.scheduled or not c.waiters or c.count~=c.waiting or c.count==0 then return end
     c.scheduled=true
     PF1AutoDamage.defer(function()
         c.scheduled=nil
-        if tContexts[c.id]~=c or c.count~=c.waiting then return end
-        local latest
-        for lease in pairs(c.waiters) do
-            if not latest or lease.order>latest.order then latest=lease end
+        c.draining=true
+        while tContexts[c.id]==c and c.count==c.waiting and c.count>0 do
+            local latest
+            for lease in pairs(c.waiters) do
+                if not latest or lease.order>latest.order then latest=lease end
+            end
+            if not latest then break end
+            local fn=c.waiters[latest]
+            c.waiters[latest]=nil
+            c.waiting=c.waiting-1
+            local ok,why=pcall(fn)
+            if not ok then
+                PF1AutoDamage.tell("Action chain stopped: "..tostring(why))
+                cancel(c.id)
+            end
         end
-        if not latest then return end
-        local fn=c.waiters[latest]
-        c.waiters[latest]=nil
-        c.waiting=c.waiting-1
-        local ok,why=pcall(fn)
-        if not ok then
-            PF1AutoDamage.tell("Action chain stopped: "..tostring(why))
-            cancel(c.id)
-        end
+        c.draining=nil
     end)
 end
 
@@ -135,6 +138,16 @@ function afterChildren(lease,done)
     c.waiters[lease]=done
     c.waiting=(c.waiting or 0)+1
     checkChildren(c)
+end
+
+function hasPendingLinks()
+    for _,c in pairs(tContexts) do
+        if c.links or c.waiters then return true end
+        for _,reason in pairs(c.leases) do
+            if reason=="cast phases" or reason=="damage application" then return true end
+        end
+    end
+    return false
 end
 
 function linkBudget(id)
@@ -593,8 +606,8 @@ end
 function blocked(id)
     local context = tContexts[id]
     if not context then return false end
-    for lease in pairs(context.leases) do
-        if lease.event then return true end
+    for lease,reason in pairs(context.leases) do
+        if lease.event or lease.exposure or reason=="cast phases" or reason=="save" then return true end
     end
     return false
 end
