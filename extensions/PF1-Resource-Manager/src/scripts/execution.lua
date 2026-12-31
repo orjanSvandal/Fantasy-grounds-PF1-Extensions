@@ -65,7 +65,8 @@ local function release(a)
         if group.tx then api().cancelTransaction(group.tx) end
     end
 end
-function clear()
+function clear(reset)
+    if reset then seen={} end
     for _,a in pairs(live) do release(a) end
 end
 local function settle(a,when,i,target)
@@ -110,7 +111,7 @@ function begin(owner,operations,context)
     end)
     for _,g in RMStore.ordered(a.groups) do
         local r=api().reserveTransaction({owner=owner,actionId=id,phase="native:"..g.phase,
-            source=ctx.source,reason=g.timing,operations=g.operations,context={actor=ctx.actor,casterLevel=ctx.casterLevel,spellLevel=ctx.spellLevel,variables=ctx.variables},
+            actor=ctx.actor,identity=ctx.identity,durable=ctx.durable,source=ctx.source,reason=g.timing,operations=g.operations,context={actor=ctx.actor,casterLevel=ctx.casterLevel,spellLevel=ctx.spellLevel,variables=ctx.variables},
             timeout=ctx.timeout})
         if not r.reserved or r.duplicate then
             release(a)

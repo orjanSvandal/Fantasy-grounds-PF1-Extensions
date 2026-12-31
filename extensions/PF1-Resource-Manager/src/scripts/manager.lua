@@ -1,5 +1,5 @@
 API_VERSION = 2
-local features = {registeredResources=true,stateEvents=true,transactions=true,pools=true,native=true,actions=true,snapshots=true}
+local features = {recharge=true,registeredResources=true,stateEvents=true,transactions=true,pools=true,native=true,actions=true,snapshots=true}
 local pending, terminal, identities, held, listeners = {}, {}, {}, {}, {}
 local busy, notifying, rewinding = false, false, false
 local function failure(reason,id)
@@ -95,6 +95,7 @@ local comparisons = {
 local permitted
 local function plan(tx)
     local q=tx.request
+    assert(RMPolicy.valid(q.identity),"Stale combatant")
     assert(type(q.operations)=="table" and #q.operations>0,"No operations")
     local rows,order,credits = {},{},{}
     for i,op in RMStore.ordered(q.operations) do
@@ -108,6 +109,13 @@ local function plan(tx)
         else
             r,value,maximum=describe(owner,op.id,q.context)
             if kind=="consume" or kind=="require" then permitted(r,q.actor) end
+            if kind=="consume" and r.managed then
+                assert(not r.deadline,r.name.." is recharging")
+                assert(not op.revision or op.revision==r.managed.revision,"Definition changed")
+                if r.managed.spec.recharge then
+                    assert((held[r.id] or 0)==(tx.holds[r.id] or 0),r.name.." recharge reserved")
+                end
+            end
             key=r.id
         end
         local row=rows[key]
@@ -128,7 +136,7 @@ local function plan(tx)
             end
             return tx.rolls[k]
         end
-        local formula=op.amount
+        local formula=op.priced and r.managed.cost or op.amount
         if kind=="reset" then formula=r.initial or r.maximum end
         if kind=="set" then assert(formula~=nil,"Set needs a value") end
         local amount=number(formula or 1,owner,q.context or r.context or {},dice)
@@ -147,7 +155,7 @@ local function plan(tx)
             assert(test(free,amount),native and native.reason or
                 (r.name.." requires "..cmp.." "..amount..", available "..free))
         elseif kind=="consume" then
-            assert(amount>=0,"Negative cost")
+            assert(amount>=0 and (not op.priced or amount>0),"Invalid cost")
             row.debit=row.debit+amount
             assert(row.debit<=free-r.minimum,native and native.reason or
                 (r.name.." needs "..row.debit..", available "..(free-r.minimum)))
@@ -215,12 +223,21 @@ local function prepare(request,reserve)
     q.actionId=q.actionId or newActionId()
     assert(type(q.actionId)=="string" and q.actionId~="", "Missing action ID")
     local key=#q.actionId..":"..q.actionId..(q.phase or "")
+    local signature=RMStore.fingerprint({owner=q.owner,operations=q.operations,actor=q.actor,source=q.source,context=q.context})
+    local saved=RMStore.extra().receipts[key]
+    if saved then
+        assert(saved.signature==signature,"Execution ID conflict")
+        local result=RMStore.copy(saved.result)
+        result.duplicate=true
+        return result
+    end
     local existing=identities[key]
     if existing then
+        assert(identities["sig"..key]==signature,"Execution ID conflict")
         if not pending[existing] then return replay(existing) end
         return {ok=true,duplicate=true,reserved=true,transactionId=existing,actionId=q.actionId}
     end
-    local tx={id=RMStore.uid(),request=q,rolls={},holds={}}
+    local tx={key=key,signature=signature,id=RMStore.uid(),request=q,rolls={},holds={}}
     local ok,rows=pcall(plan,tx)
     if not ok then
         local result=failure(rows,tx.id)
@@ -235,6 +252,7 @@ local function prepare(request,reserve)
             end
         end
         pending[tx.id],identities[key]=tx,tx.id
+        identities["sig"..key]=signature
         if Timer and Timer.start then
             local id=tx.id
             pcall(Timer.start,tonumber(q.timeout) or 180,function()
@@ -264,23 +282,36 @@ end
 local function apply(tx,rows)
     local changes,owners,undo = {},{},{}
     local q=tx.request
+    local result={ok=true,committed=true,changes=changes,transactionId=tx.id,actionId=q.actionId}
+    local receipts=RMStore.extra().receipts
     local function write()
         for _,row in RMStore.ordered(rows) do
-            if row.write and (row.previous~=row.value or (not row.native and row.r.current~=row.value)) then
+            if row.write and (row.adjust or row.nextDeadline or row.previous~=row.value or (not row.native and row.r.current~=row.value)) then
                 if row.native then
                     row.attempted=true
                     RM35.spend(row.native,row.debit)
                 else
                     row.r.current=row.value
+                    if row.nextDeadline or row.adjust then row.r.deadline=row.nextDeadline end
                     owners[row.owner]=true
                 end
             end
         end
-        if next(owners) then RMStore.save() end
+        if q.durable then receipts[tx.key]={signature=tx.signature,result=RMStore.copy(result),path=q.source,actor=q.actor,single=#q.operations==1 and q.operations[1].priced and q.operations[1].id or nil} end
+        if q.durable or next(owners) then RMStore.save() end
     end
     for _,row in RMStore.ordered(rows) do
         if row.write then
-            row.saved=row.r.current
+            row.saved,row.oldDeadline=row.r.current,row.r.deadline
+            local m=row.r.managed
+            if row.debit>0 and m and m.spec.recharge then
+                local sample=RMFormula.rounds(m.spec.recharge)
+                row.nextDeadline={due=RMStore.extra().timeline.tick+sample,sample=sample,
+                    actor=q.identity or m.actor,restore=m.spec.recharge.restore,actionId=q.actionId}
+            elseif q.adjust and row.r.id==q.adjust.id then
+                row.adjust=true
+                row.nextDeadline=q.adjust.deadline
+            end
             if row.previous~=row.value then
                 changes[#changes+1]={id=row.r.id,name=row.r.name,owner=row.owner,
                     previous=row.previous,value=row.value,delta=row.value-row.previous,
@@ -289,21 +320,23 @@ local function apply(tx,rows)
             end
         end
     end
+    local first=changes[1] or {}
+    result.previous,result.value=first.previous,first.value
     local ok,err=pcall(write)
     if not ok then
+        receipts[tx.key]=nil
         for _,row in RMStore.ordered(rows) do
             if row.write then
                 if row.native then
                     if row.attempted and not pcall(RM35.undo,row.native) then undo[#undo+1]=row.r.name end
-                else row.r.current=row.saved end
+                else row.r.current,row.r.deadline=row.saved,row.oldDeadline end
             end
         end
         if #undo>0 then err=tostring(err)..". Check native fields: "..table.concat(undo,", ") end
         error(err,0)
     end
     RMStore.publish(owners)
-    local first=changes[1] or {}
-    return {ok=true,committed=true,changes=changes,previous=first.previous,value=first.value}
+    return result
 end
 local function announce(result,q)
     local parts={}
@@ -393,7 +426,7 @@ local function edit(owner,id,spec,pool,remove,managed)
         assert(type(spec.name)=="string" and spec.name:find("%S"),"Enter a name")
         local minimum=tonumber(spec.minimum or 0)
         assert(minimum and minimum==math.floor(minimum) and math.abs(minimum)<=1e9,"Invalid minimum")
-        r={managed=managed,owner=owner,id=id,name=spec.name,description=spec.description or "",
+        r={deadline=old and old.deadline,managed=managed,owner=owner,id=id,name=spec.name,description=spec.description or "",
             minimum=minimum,maximum=spec.maximum or 1,initial=spec.initial,
             context=pool and RMStore.copy(spec.context) or nil,
             boxes=spec.boxes==true,rules=RMStore.copy(spec.rules or {}),pool=pool,
@@ -463,6 +496,8 @@ function restoreSnapshot(data)
         assert(type(data)=="table" and (data.version==1 or (data.version==2 and data.state)) and type(data.records)=="table"
             and type(data.combat)=="table","Invalid snapshot")
         RMStore.replace(data)
+        identities,terminal={},{}
+        RMExecution.clear(true)
         return {ok=true}
     end)
     endRewind()
@@ -540,6 +575,7 @@ local function metadata(owner,key,spec,old)
     elseif not RMStore.sheet(owner) then assert(owner:match("^shared:.+") and spec.members,"Expected sheet, CT or shared pool") end
     local members={}
     for _,ct in RMStore.ordered(spec.members or {}) do members[ct]=RMPolicy.identify(ct,true) end
+    if spec.recharge then RMFormula.rounds(spec.recharge,true) end
     local phase=spec.spendAt or "declare"
     assert(({declare=true,dispatch=true,hit=true,miss=true,success=true,complete=true})[phase],"Unknown spending phase")
     assert(number(spec.cost or 1,owner,spec.context or {})>0,"Expected positive cost")
@@ -547,6 +583,7 @@ local function metadata(owner,key,spec,old)
         members=members,phase=phase,cost=spec.cost or 1}
 end
 local function registered(owner,key,spec,id,revision)
+    if owner:match("^combattracker%.") then RMPolicy.identify(owner,true) end
     owner=canonical(owner)
     local rows=RMStore.read(owner)
     local old
@@ -605,7 +642,111 @@ function getAvailability(owner,id,ctx)
         permitted(r,ctx and ctx.actor)
         local result=getResource(owner,id,ctx)
         result.cost=number(r.managed and r.managed.cost or 1,owner,ctx or r.context or {})
-        result.ready=result.available>=result.cost
+        result.blockedUntil=r.deadline and r.deadline.due
+        result.remaining=result.blockedUntil and math.max(0,result.blockedUntil-RMStore.extra().timeline.tick)
+        result.ready=not r.deadline and result.cost>0 and result.available>=result.cost
+            and not (r.managed and r.managed.spec.recharge and held[id])
         return result
     end)
+end
+
+function adjustRecharge(owner,id,change,revision)
+    return protected(function()
+        assert(Session.IsHost,"Host required")
+        owner=canonical(owner)
+        local r,value=describe(owner,id)
+        assert(not held[id] and r.managed and r.managed.revision==revision,"Reserved or stale registration")
+        local deadline
+        if not change.clear then
+            local n=RMFormula.rounds(change)
+            deadline={due=RMStore.extra().timeline.tick+n,sample=n,actor=r.deadline and r.deadline.actor or r.managed.actor,
+                restore=(r.managed.spec.recharge or {}).restore}
+        end
+        local result=transact({owner=owner,adjust={id=id,deadline=deadline},reason="Recharge",
+            operations={{id=id,op=change.reset and "reset" or "set",amount=value}}})
+        if result.ok then emitState("recharge",{owner=owner,id=id,deadline=deadline,revision=revision}) end
+        return result
+    end)
+end
+
+local function useRequest(q)
+    assert(Session.IsHost and type(q.actionId)=="string","Host execution ID required")
+    local identity=RMPolicy.identify(q.actor,false)
+    local ops=RMStore.copy(q.operations or {})
+    local phase
+    for _,use in RMStore.ordered(q.uses or {}) do
+        local owner=canonical(use.owner or q.actor)
+        local r=assert(RMStore.read(owner)[use.id],"Unknown resource")
+        permitted(r,q.actor)
+        local m=assert(r.managed,"Not registered")
+        assert(not phase or phase==m.phase,"Use one payment phase per ticket")
+        phase=m.phase
+        ops[#ops+1]={owner=owner,id=r.id,revision=m.revision,op="consume",priced=true}
+    end
+    return {identity=identity,actor=q.actor,owner=identity.owner,actionId=q.actionId,source=q.source,
+        operations=ops,phase="use",spend=phase or "declare",durable=true,timeout=q.timeout,context=q.context}
+end
+function reserveUse(q)
+    return protected(function()
+        local request=useRequest(q)
+        local result=reserveTransaction(request)
+        result.ticket,result.phase=result.transactionId,request.spend
+        return result
+    end)
+end
+function commitUse(ticket,phase)
+    local tx=pending[ticket]
+    if tx and tx.request.spend~=phase then return failure("Wrong payment phase",ticket) end
+    return commitTransaction(ticket)
+end
+function cancelUse(ticket) return cancelTransaction(ticket) end
+
+function bindAction(ct,path,owner,id)
+    return protected(function()
+        local err=writable()
+        if err then return failure(err) end
+        local ref=RMPolicy.identify(ct,true)
+        assert(path:sub(1,#ref.owner+1)==ref.owner.."." and DB.findNode(path),"Wrong action owner")
+        owner=canonical(owner)
+        local r=assert(RMStore.read(owner)[id],"Missing resource")
+        permitted(r,ct)
+        local bindings=RMStore.extra().bindings
+        bindings[path]={identity=ref,owner=owner,id=id,revision=r.managed.revision}
+        RMStore.save()
+        DB.setValue(DB.findNode(path),"pf1rmbound","number",1)
+        return {ok=true}
+    end)
+end
+
+-- A prepaid dispatch is synchronous through the native actionRoll boundary.
+-- Neither a client flag nor a copied roll can authorize bypassing the gate.
+local launching
+function dispatchPaid(ticket,path,fn)
+    return protected(function()
+        local why=writable()
+        if why then return failure(why) end
+        local state=RMStore.extra()
+        local b=assert(state.bindings[path],"Unbound action")
+        local payment=assert(terminal[ticket],"Unknown payment")
+        local record=state.receipts[#payment.actionId..":"..payment.actionId.."use"]
+        assert(record and record.result.transactionId==ticket and record.path==path and
+            record.actor==b.identity.ct and record.single==b.id and RMPolicy.valid(b.identity)
+            and not record.launched and not launching,"No matching unused payment")
+        record.launched=true
+        RMStore.save()
+        local permit={path=path,id=payment.actionId}
+        launching=permit
+        local ok,msg=pcall(fn,payment.actionId)
+        launching=nil
+        assert(ok,msg)
+        assert(permit.used,"Paid dispatch did not reach action gate. Review manually")
+        return {ok=true,actionId=payment.actionId}
+    end)
+end
+function takePermit(path)
+    if launching and launching.path==path then
+        assert(not launching.used,"Payment already used")
+        launching.used=true
+        return launching.id
+    end
 end

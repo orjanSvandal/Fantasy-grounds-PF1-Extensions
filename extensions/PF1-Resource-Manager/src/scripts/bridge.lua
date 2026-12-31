@@ -28,8 +28,23 @@ local function execute(owner,q)
             ops[#ops+1]=op
         end
     end
-    if #ops==0 then return {ok=true,unlinked=true} end
     local ctx={source=q.path,rolls=q.rolls,targets=q.targets}
+    local binding=RMStore.extra().bindings[q.path]
+    if binding or DB.getValue(node,"pf1rmbound",0)==1 then
+        assert(binding and RMPolicy.valid(binding.identity),"Rebind copied or stale action")
+        local r=assert(RMStore.read(binding.owner)[binding.id],"Resource removed")
+        assert(r.managed.revision==binding.revision,"Rebind changed definition")
+        local prepaid=api().takePermit(q.path)
+        if prepaid then
+            assert(#ops==0,"Paid dispatch requires a single managed binding")
+            return {ok=true,paid=true,executionId=prepaid}
+        end
+        local phase=r.managed.phase
+        ctx.actor,ctx.identity,ctx.durable=binding.identity.ct,binding.identity,true
+        ops[#ops+1]={owner=binding.owner,id=r.id,op="consume",priced=true,revision=binding.revision,
+            timing=(phase=="declare" or phase=="dispatch") and "before" or phase}
+    end
+    if #ops==0 then return {ok=true,unlinked=true} end
     if not weapon then
         ctx.casterLevel=DB.getValue(node,".......cl",0)
         ctx.spellLevel=DB.getValue(node,".....level",0)
@@ -44,6 +59,7 @@ local function execute(owner,q)
         end
         if not observe then
             api().cancelAction(owner,receipt.actionId)
+            receipt.executionId=receipt.actionId
             receipt.actionId=nil
         end
     end
@@ -51,7 +67,7 @@ local function execute(owner,q)
 end
 
 function handle(owner,q)
-    assert(RMStore.sheet(owner),"Missing PC")
+    assert(RMStore.sheet(owner) or (Session.IsHost and (q.cmd=="execute" or q.cmd=="signal") and RMPolicy.owner(owner)==owner),"Missing actor")
     if q.cmd=="execute" then return execute(owner,q) end
     if q.cmd=="signal" then
         return RMExecution.signal(owner,q.actionId,q.event,q.index,q.target,q.outcome)

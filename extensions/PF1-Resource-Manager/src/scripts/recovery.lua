@@ -6,7 +6,7 @@ function recover(owner,event,id)
     if not Session.IsHost or api().isRewinding() then return {ok=false,reason="Host unavailable"} end
     local ops={}
     for key,r in pairs(RMStore.read(owner)) do
-        if not id or id==key then
+        if (not id or id==key) and (not r.managed or RMPolicy.valid(r.managed.actor)) then
             for _,rule in RMStore.ordered(r.rules) do
                 if rule.event==event then
                     local amount=rule.amount
@@ -28,7 +28,7 @@ local function everyone(event)
     for owner in pairs(RMStore.all()) do fire(owner,event) end
 end
 local function once(event,key,round)
-    if api().isRewinding() or not next(RMStore.all()) then return end
+    if api().isRewinding() then return end
     local clock=RMStore.clock()
     if not clock.active then
         clock.active=true
@@ -41,13 +41,52 @@ local function once(event,key,round)
     RMStore.save()
     return true
 end
-function turn(ct,event)
-    if not ct then return end
-    local actor=ActorManager.resolveActor(ct)
-    local owner=actor and ActorManager.getCreatureNodeName(actor)
-    if owner and once(event,owner) then fire(owner,event) end
+local function mature(ct)
+    local now=RMStore.extra().timeline.tick
+    for owner,rows in pairs(RMStore.all()) do
+        for id,row in pairs(rows) do
+            local d=row.deadline
+            if d and RMPolicy.valid(d.actor) and (d.due<now or
+                (d.due==now and ((not d.actor and (ct==owner or not ct)) or (d.actor and d.actor.ct==ct)))) then
+                local r=api().adjustRecharge(owner,id,{clear=true,reset=d.restore=="reset"},row.managed.revision)
+                if not r.ok then ChatManager.SystemMessage("Recharge: "..r.reason) end
+            end
+        end
+    end
+end
+
+function turn(ct,event,fast)
+    if fast or not ct or api().isRewinding() then return end
+    local path=DB.getPath(ct)
+    local owner=RMPolicy.owner(path)
+    if once(event,path) then
+        if event=="turnstart" then
+            mature(path)
+            if RMAffliction then RMAffliction.advance(path) end
+        end
+        fire(owner,event)
+    end
+end
+
+-- The native fast turns precede the single authoritative round write.
+-- Rebase on reset or a backward edit without manufacturing elapsed time.
+function reconcile(n)
+    if api().isRewinding() then return end
+    local time=RMStore.extra().timeline
+    n=n or DB.getValue(CombatManager.CT_ROUND,0)
+    local delta=n-(time.round or n)
+    if time.round==n then return end
+    time.round=n
+    time.tick=time.tick+math.max(0,delta)
+    time.turns={}
+    RMStore.save()
+    if delta>0 then
+        mature()
+        if RMAffliction then RMAffliction.advance(nil,delta) end
+    end
 end
 function round(n)
+    reconcile(n)
     if once("round",nil,n) then everyone("round") end
 end
 function reset()
@@ -59,8 +98,10 @@ function reset()
 end
 function onInit()
     if not Session.IsHost then return end
-    CombatManager.setCustomTurnStart(function(ct) turn(ct,"turnstart") end)
-    CombatManager.setCustomTurnEnd(function(ct) turn(ct,"turnend") end)
+    reconcile()
+    DB.addHandler(CombatManager.CT_ROUND,"onUpdate",function() reconcile() end)
+    CombatManager.setCustomTurnStart(function(ct,fast) turn(ct,"turnstart",fast) end)
+    CombatManager.setCustomTurnEnd(function(ct,fast) turn(ct,"turnend",fast) end)
     CombatManager.setCustomRoundStart(round)
     CombatManager.setCustomCombatReset(reset)
     local rest=GameManager.getFunction("onActorRest")

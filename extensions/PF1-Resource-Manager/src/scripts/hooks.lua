@@ -1,6 +1,6 @@
 -- Tag only configured builders. Scalar metadata survives drag and dice encoding.
 local function tag(action,node)
-    if action and node and DB.getValue(node,"pf1rmlinks","")~="" then
+    if action and node and (DB.getValue(node,"pf1rmlinks","")~="" or DB.getValue(node,"pf1rmbound",0)==1) then
         action.sRMPath=DB.getPath(node)
     end
 end
@@ -49,7 +49,7 @@ local function installGate()
     local dispatch=ActionsManager.actionRoll
     ActionsManager.actionRoll=function(source,targets,rolls,...)
         local path=rolls and rolls[1] and rolls[1].sRMPath
-        if not path or not source or not ActorManager.isPC(source) then
+        if not path or not source or (not Session.IsHost and not ActorManager.isPC(source)) then
             return dispatch(source,targets,rolls,...)
         end
         if rolls.bRMSubmitted then return end
@@ -69,6 +69,7 @@ local function installGate()
         RMBridge.send(owner,q,function(r)
             if not r.ok then return end
             for i,roll in RMStore.ordered(rolls) do
+                roll.sRMExecution=r.executionId or r.actionId
                 roll.sRMAction,roll.nRMIndex=r.actionId,i
                 roll.sRMAoO=r.aoo and "paid" or nil
             end

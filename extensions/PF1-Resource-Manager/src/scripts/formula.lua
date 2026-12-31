@@ -76,3 +76,19 @@ function evaluate(input, lookup, dice)
     assert(not take("."), "Unexpected text in formula")
     return checked(result)
 end
+
+function sample(value,preview)
+    local function dice(n,sides)
+        if preview then return n end
+        local total=0
+        for i=1,n do total=total+math.random(sides) end
+        return total
+    end
+    local result=evaluate(value,function() error("Expected number or dice") end,dice)
+    assert(result>=1 and math.floor(result)==result,"Expected positive whole number")
+    return result
+end
+function rounds(interval,preview)
+    local multiplier=({round=1,minute=10,hour=600,day=14400})[interval.unit or "round"]
+    return sample(interval.amount,preview)*assert(multiplier,"Unknown interval unit")
+end
