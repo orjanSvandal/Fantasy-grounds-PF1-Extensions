@@ -1,6 +1,6 @@
 # PF1 Trigger & Reaction Manager
 
-Current version: 0.1.18
+Current version: 0.1.19
 
 [Native layout and compatibility checks](../../docs/native-layout.md)
 
@@ -8,14 +8,14 @@ Preview for Fantasy Grounds Unity with PFRPG and 3.5E. The automated checks use 
 
 ## Install and try it
 
-Build with `python3 tools/build.py build PF1-Trigger-Reaction-Manager` or use the matching release asset. Put the single .ext in the Fantasy Grounds data folder under extensions. Remove older copies. Enable **PF1 Trigger & Reaction Manager** when loading the campaign. Check for the 0.1.18 announcement.
+Build with `python3 tools/build.py build PF1-Trigger-Reaction-Manager` or use the matching release asset. Put the single .ext in the Fantasy Grounds data folder under extensions. Remove older copies. Enable **PF1 Trigger & Reaction Manager** when loading the campaign. Check for the 0.1.19 announcement.
 
 1. Put the character in the Combat Tracker (CT). Open the character sheet's **Combat → Reactions** window. The GM can also activate an NPC and use `/trmanage`. NPC entries belong to that CT instance. PC definitions persist on the character.
 2. Add a reaction, name it and leave Automatic unchecked for Ask. Choose **manual / test**, **All** for both relationships and no link. Set a round limit of one. Choose Conditional, success → miss, failure → unchanged. Enable it.
 3. As GM, run `/trtest hit 24`. Tick the reaction and choose Save Choices. The prompt stays open. Decline All and repeat. Confirm the saved Yes. In the GM manual reaction window, resolve the action and click **Success**. Expect one final test MISS. Use Reset before repeating.
 4. Edit or copy the record to make real reactions. Copies start disabled. Up and Dn change tie order. Higher priority goes first. Del removes that entry. Refresh reloads remaining uses. GM Reset affects the shared pool if configured.
 
-## State changes in 0.1.18
+## State changes in 0.1.19
 
 With Auto Damage 1.6.4, the host hands matching setter and effect observations to the action for a single blocking State publication. Other observations keep their existing timing. Choose **Trigger...** and search for State. See the [five setup recipes and migration notes](STATE-SETUP.md). See the [Auto Damage producer contract](../PF1-Auto-Damage/src/PF1-Auto-Damage-Action-Data-API.md#state-change-in-160).
 

@@ -259,6 +259,35 @@ put(source,11,2,"foe")
 assert(not next(dialogs))
 print("Geometry departure, large footprint, active reach, AoO, reset and decline passed")
 
+-- Committed drags on a 5 ft grid. The mover can screen its own
+-- departure square when it steps toward the defender.
+local function placeMover(feet,y)
+    MGRegistry.put({id=source.id,token=source.id,map=map.id,x=5+feet/5,y=y or 8,size=1,
+        faction="foe",base=5,z=0},0)
+end
+MGRegistry.put({id=defender.id,token=defender.id,map=map.id,x=5,y=8,size=1,
+    faction="friend",base=15,z=0,config={enabled=true,active=1,{minimum=10},{}}},0)
+local function departure(from,to,expected,y)
+    MGRegistry.remove(source.id)
+    placeMover(from)
+    assert(not next(dialogs))
+    placeMover(to,y)
+    assert((dialogs.pf1tr_prompt~=nil)==expected,("%d -> %d ft"):format(from,to))
+    if expected then assert(TRPrompt.choose(dialogs.pf1tr_prompt.data,{},false)) end
+    assert(not next(dialogs) and defender.aoo==0)
+end
+departure(10,5,true)
+departure(10,15,true)
+departure(15,20,true)
+departure(5,10,false)
+departure(5,5,false,9) -- adjacent to diagonal, both inside minimum
+-- A different intervening creature still provides cover.
+MGRegistry.put({id="screen",token="screen",map=map.id,x=6,y=8,size=1,faction="foe",base=5,z=0},0)
+departure(15,10,false)
+MGRegistry.remove("screen")
+put(defender,5,1,"friend")
+print("Active reach 10-15 ft: inward, outward, exit, entry and dead zone passed")
+
 -- Movement driven by the Geometry executor pauses before the write.
 MGNative={commitStep=function(a,to) put(source,to.x,a.size,"foe"); return true end}
 -- Geometry 0.4+ relocates teleports outside the physical step path.

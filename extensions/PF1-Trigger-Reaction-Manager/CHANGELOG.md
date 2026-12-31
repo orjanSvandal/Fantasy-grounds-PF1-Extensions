@@ -1,5 +1,9 @@
 # Trigger & Reaction Manager changelog
 
+## 0.1.19
+
+- Keep the mover's identity when checking Active Reach at departure. Moving inside minimum reach no longer makes the mover block its own opportunity attack. Other creatures still provide cover.
+
 ## 0.1.18
 
 - Use Geometry 0.11.0 occupied heights and melee bands for Other enemy in reach, including vertically separated enemies inside the planar minimum. Retain effective cover and line of effect.

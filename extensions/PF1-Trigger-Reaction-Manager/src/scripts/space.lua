@@ -88,6 +88,9 @@ local function stepThreats(g,map,mover,step,enter,cells,active,event)
         local points={}
         for i,c in ordered(cells) do
             points[i]={x=c.x,y=c.y,elevation=height or body[1].elevation,bodyHeight=body[1].bodyHeight}
+            -- On a committed inward step the mover now stands between the
+            -- reactor and the departure cell. Exclude its own body from cover.
+            if not enter then points[i].id=mover end
         end
         cells=points
     end
