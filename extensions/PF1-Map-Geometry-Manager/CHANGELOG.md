@@ -1,5 +1,11 @@
 # Map & Geometry Manager changelog
 
+## 0.12.5
+
+- Resolve translated campaign and module images with unmatched negative parent references. Follow actual parent layers and exclude unplaced lighting records and empty images.
+- Combine transformed image tiles when the measured rectangle agrees with native dimensions. Keep the grid origin fixed and detect changes to interior tiles on refresh.
+- Replay the five reported placements with synthetic layer data and test negative coordinates, nested transformations, private preview geometry, movement, tactical freshness and teleport legality.
+
 ## 0.12.4
 
 - Resolve complete playable squares from the transformed base image, including negative coordinates, grid offsets, scale, rotation and parent transforms. Ignore decorative layers when a unique base is identified.

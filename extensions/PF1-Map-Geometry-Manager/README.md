@@ -1,6 +1,6 @@
 # Map & Geometry Manager
 
-Current version: 0.12.4
+Current version: 0.12.5
 
 [Native layout and compatibility checks](../../docs/native-layout.md)
 
@@ -12,11 +12,13 @@ Use `/mgoverlay selected` as GM to follow the selection on each map. Selecting, 
 
 ### Map edges and shifted images
 
-Geo uses complete squares inside the transformed ground image. Negative grid coordinates are valid. On a multi-image map, name the playable image layer **Geo Base** or use a unique **Base** layer. Geo Base takes priority. Paint, folders and decorative images do not extend this boundary. The image must represent the whole play area.
+Geo locates single images and maps assembled from multiple image tiles automatically. No layer naming is required. Moving the artwork changes the playable edges while the native grid origin stays fixed. Negative coordinates are valid. Check `/mgstatus` for **layer asset** or **combined images**. An empty lighting layer does not extend the map.
+
+For tiles, Geo uses complete cells inside the combined rectangle when its dimensions match the native image size within one pixel. Gaps between tiles may be playable. A decorative bitmap can also enlarge this rectangle. If a single ground image actually defines the whole map, you can still name it **Geo Base** to override other images. Paint-only maps have no verified layer rectangle.
 
 After moving, scaling, rotating or renaming layers, use **Refresh Map Geometry** or `/mgrefresh`. Check `/mgstatus` for the grid limits and their source. A **zero-origin estimate** warning means Geo can only use the traditional rectangle starting at pixel (0,0). On a shifted map this may exclude valid squares or include empty canvas. Verify edges before guided movement or placement. See [bounds and limitations](DESIGN.md#playable-image-bounds).
 
-### Testing 0.12.4 on CoreRPG and 5E
+### Testing 0.12.5 on CoreRPG and 5E
 
 [Migration report and capability matrix](Geo-CoreRPG-5E-Migration-Report.md) · [Integration examples](API.md#ruleset-support)
 

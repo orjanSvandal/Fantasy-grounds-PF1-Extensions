@@ -1,6 +1,7 @@
-PF1 Map & Geometry Manager 0.12.4
-Use /mgstatus to check map edges. A zero-origin estimate can be wrong on
-shifted maps. Name a single ground image Geo Base and use /mgrefresh.
+PF1 Map & Geometry Manager 0.12.5
+Single images and tiled maps use transformed bounds. After layer edits
+use /mgrefresh and /mgstatus. A zero-origin estimate may clip shifted maps.
+Gaps between image tiles can be inside the combined rectangle.
 Selected reach requires FGU 5.1.20. Use /mgoverlay selected as GM.
 Square-grid tabletop test build for PFRPG and 3.5E.
 Experimental CoreRPG and 5E modes use CT-linked tokens on bounded square images.

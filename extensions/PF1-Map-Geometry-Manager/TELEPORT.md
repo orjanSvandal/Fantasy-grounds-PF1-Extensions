@@ -1,4 +1,4 @@
-# Generic teleportation in PF1 Map & Geometry Manager 0.12.4
+# Generic teleportation in PF1 Map & Geometry Manager 0.12.5
 
 In CoreRPG and 5E all four teleport functions require the host. The same request formats, placement checks and GM dialog apply. Client projection, player requests and mounted reconciliation below are specific to PFRPG and 3.5E. Check `MGStartup.capabilities().clientTeleport` before offering player actions.
 
@@ -93,7 +93,7 @@ The existing host call `executeMovement(caster,{from,to},{type="teleport"},callb
 
 In addition to projection fields, validation returns `valid` (all requests legal), `status` (valid or invalid), `revision,epoch,radius`, `canForce` (within known bounds), `canPlace` (complete legal solution) and `search` (unneeded, found, none or limit). Each row adds `name,size,faction,valid,status,conflicts,found` and, for a solved conflict, `alternative,alternativeDistance`. Conflicts are an array of labels including occupied, wall, outside map and group overlap. The host rejects unavailable live geometry with `nil,reason`. No fallback to estimated walls.
 
-Only landing footprints matter. A blocking segment inside the body, even along an internal cell seam, conflicts. A wall touching only an outer edge does not. A closed polygon can surround floor. FGU segments provide no reliable solid-material mask or terrain classification inside polygons. Bounds cover full cells in the image, not the playable part of the artwork. Only registered CT bodies count. Difficult terrain does not prohibit landing. There is no origin check, path, LoS or LoE requirement.
+Only landing footprints matter. A blocking segment inside the body, even along an internal cell seam, conflicts. A wall touching only an outer edge does not. A closed polygon can surround floor. FGU segments provide no reliable solid-material mask or terrain classification inside polygons. Bounds cover complete image cells. On tiled maps gaps inside the combined rectangle can be legal landings. Only registered CT bodies count. Difficult terrain does not prohibit landing. There is no origin check, path, LoS or LoE requirement.
 
 Valid requests reserve their complete footprints. The solver minimises summed map-grid displacement for conflicting rows as a group. It may assign one token its second choice to avoid stranding another. Equal solutions break ties deterministically by candidate count, CT ID, distance, Y and X. Limits of two million candidate/assignment cell units and 65,536 stored options bound work. A limit is inconclusive and offers no unproven alternative.
 

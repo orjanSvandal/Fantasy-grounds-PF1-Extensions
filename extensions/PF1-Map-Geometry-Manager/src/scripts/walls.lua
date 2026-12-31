@@ -234,20 +234,10 @@ local function matricesFor(layer, byId, localCoordinates)
     return matrices
 end
 
--- Bounds and walls use the same exported coordinate space. A folder's
--- wall switch has no effect on its image transform. Never union decorations.
-local function frameFor(layers,byId)
-    local base,priority,count,tied=nil,0,0,false
-    for _,layer in ipairs(layers) do
-        if layer.image then
-            count=count+1
-            local rank=layer.name=="Geo Base" and 3 or layer.name=="Base" and 2 or 1
-            if rank>priority then base,priority,tied=layer,rank,false
-            elseif rank==priority then tied=true end
-        end
-    end
-    if not base then return nil,"no image layer" end
-    if tied then return nil,"ambiguous image layers" end
+-- Bounds use the same child-to-parent, Y-up transforms as the wall export.
+-- A negative reference absent from the layer table terminates the chain
+-- (observed -1 through -9 and -23/-24). Never discard a real parent.
+local function frameFor(base,byId)
     local layer,chain,seen=base,{},{}
     while layer do
         if seen[layer] or layer.problem or layer.badParent or layer.duplicate then
@@ -255,29 +245,41 @@ local function frameFor(layers,byId)
         end
         seen[layer]=true
         if layer.matrix then chain[#chain+1]=layer.matrix end
-        if not layer.parent or layer.parent==-1 then break end
-        layer=byId[layer.parent]
-        if not layer then return nil,"missing parent layer" end
+        local parent=layer.parent
+        if not parent then break end
+        layer=byId[parent]
+        if not layer and not (parent<0 and parent%1==0) then return nil,"missing parent layer" end
     end
-    if #chain==0 then return nil,"missing image transform" end
-    return {asset=base.asset,chain=chain,sole=count==1}
+    if #chain==0 then return end
+    return {asset=base.asset,chain=chain,name=base.name}
 end
 
--- Image.getSize supplies dimensions only. A scaled or rotated layer
--- needs the original asset dimensions, never a second scaling of the map.
-function imageQuad(data,width,height)
-    local frame=data and data.frame
-    if not frame then return nil,data and data.frameError or "no live layer data" end
+local function imageFrames(layers,byId)
+    local frames,problem={},nil
+    for _,layer in ipairs(layers) do
+        if layer.image then
+            local frame,why=frameFor(layer,byId)
+            -- Unplaced auxiliary images (e.g. Lights) have no rectangle.
+            -- They cannot be a base or make a real image ambiguous.
+            if frame then frames[#frames+1]=frame
+            elseif why then problem=why end
+        end
+    end
+    return frames,problem
+end
+
+local function frameQuad(frame,width,height,sole)
     local w,h,source
     if frame.asset and Interface and Interface.getAssetSize then
         local asset=frame.asset:gsub("&amp;","&")
         local ok,x,y=pcall(Interface.getAssetSize,asset)
-        if ok and type(x)=="number" and type(y)=="number" and x>0 and y>0 and x<math.huge and y<math.huge then
-            w,h,source=x,y,"layer asset"
+        if ok and type(x)=="number" and type(y)=="number" then
+            if x==0 and y==0 then return nil,"empty image" end
+            if x>0 and y>0 and x<math.huge and y<math.huge then w,h,source=x,y,"layer asset" end
         end
     end
     if not w then
-        if not frame.sole then return nil,"unknown base asset size" end
+        if not sole then return nil,"unknown layer asset size" end
         for _,v in ipairs(frame.chain) do
             if v.a~=1 or v.b~=0 or v.c~=0 or v.d~=1 then return nil,"unknown transformed asset size" end
         end
@@ -289,6 +291,65 @@ function imageQuad(data,width,height)
         p[1],p[2]=x,-y
     end
     return quad,source
+end
+
+-- Image.getSize has no origin. Compare multi-image spans to its dimensions
+-- within one pixel of export rounding. Never centre a layer on the canvas.
+function imageQuad(data,width,height)
+    local frames=data and data.frames
+    if not frames then return nil,"no live layer data" end
+    local problem=data.frameError
+    if #frames==0 then return nil,problem or "no placed image layer" end
+    if #frames==1 and not problem then return frameQuad(frames[1],width,height,true) end
+
+    local base,explicit,bases,overrides=nil,nil,0,0
+    for i,f in ipairs(frames) do
+        if f.name=="Geo Base" then explicit,overrides=f,overrides+1
+        elseif f.name=="Base" then base,bases=i,bases+1 end
+    end
+    if overrides==1 then
+        local q,why=frameQuad(explicit,width,height,false)
+        if q or why~="empty image" then return q,why end
+    end
+    -- Inspect a unique native Base first. It may itself be one tile.
+    if bases~=1 then base=1 end
+    local l,t,r,b=math.huge,math.huge,-math.huge,-math.huge
+    local single,preferred,keys=nil,nil,{}
+    for i=1,#frames do
+        local index=i==1 and base or (i==base and 1 or i)
+        local q,why=frameQuad(frames[index],width,height,false)
+        if q then
+            local a,u,v=q[1],q[2],q[4]
+            local area=math.abs((u[1]-a[1])*(v[2]-a[2])-(v[1]-a[1])*(u[2]-a[2]))
+            if not (area>0 and area<math.huge) then return nil,"invalid layer transform" end
+            local corners={}
+            for j,p in ipairs(q) do
+                l,t=math.min(l,p[1]),math.min(t,p[2])
+                r,b=math.max(r,p[1]),math.max(b,p[2])
+                corners[j]=string.format("%.17g,%.17g",p[1],p[2])
+            end
+            keys[#keys+1]=table.concat(corners,"/")
+            single=q
+            if i==1 and bases==1 then
+                preferred=q
+                -- Preserve the 0.12.4 named ground image when adding
+                -- decoration cannot improve agreement with the canvas.
+                if r-l>width+1 or b-t>height+1 or
+                    (math.abs(r-l-width)<=1 and math.abs(b-t-height)<=1) then
+                    return q,"layer asset"
+                end
+            end
+        elseif why~="empty image" then problem=why end
+    end
+    if not problem and #keys==1 then return single,"layer asset" end
+    if not problem and #keys>1 and math.abs(r-l-width)<=1 and math.abs(b-t-height)<=1 then
+        -- Native combined export rectangle, not a mask of opaque pixels.
+        -- Inner tiles may move without changing the four outer edges.
+        table.sort(keys)
+        return {{l,t},{r,t},{r,b},{l,b}},"combined images",table.concat(keys,"|")
+    end
+    if preferred then return preferred,"layer asset" end
+    return nil,problem or "image extents disagree with native dimensions"
 end
 
 local function readImage(image, xml)
@@ -307,7 +368,7 @@ local function readImage(image, xml)
             byId[info.id]=info
         end
     end
-    map.frame,map.frameError=frameFor(layers,byId)
+    map.frames,map.frameError=imageFrames(layers,byId)
     if flag(image,"uselos")==false then map.disabled=true; return map end
     local hasGeometry = false
     local loose = element(image:gsub("<layers[^>]*>.-</layers%s*>", ""), "occluders")

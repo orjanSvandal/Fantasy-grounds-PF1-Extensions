@@ -418,9 +418,10 @@ end
 -- The grid origin stays in native token space. Only clipping moves.
 -- Never substitute viewport, token or occluder extents for the map.
 local function resolveBounds(m,data)
-    local quad,source=MGWalls.imageQuad(data,m.width,m.height)
+    local quad,source,layout=MGWalls.imageQuad(data,m.width,m.height)
     local bounds,key,warning
     if quad then bounds,key=MGGrid.imageBounds(m,quad) end
+    if bounds and layout then key=key.."|"..layout end
     if not bounds then
         warning=quad and "invalid or oversized transform" or source
         bounds,key=m.defaultBounds,"default"
