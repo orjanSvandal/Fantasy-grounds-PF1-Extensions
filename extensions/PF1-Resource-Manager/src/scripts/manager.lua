@@ -1,5 +1,5 @@
 API_VERSION = 2
-local features = {transactions=true,pools=true,native=true,actions=true,snapshots=true}
+local features = {registeredResources=true,stateEvents=true,transactions=true,pools=true,native=true,actions=true,snapshots=true}
 local pending, terminal, identities, held, listeners = {}, {}, {}, {}, {}
 local busy, notifying, rewinding = false, false, false
 local function failure(reason,id)
@@ -92,6 +92,7 @@ local comparisons = {
 
 -- Compute a shadow balance per resource. Requirements see the starting state.
 -- All debits must be affordable without using any rewards from this request.
+local permitted
 local function plan(tx)
     local q=tx.request
     assert(type(q.operations)=="table" and #q.operations>0,"No operations")
@@ -106,6 +107,7 @@ local function plan(tx)
             r={name=op.native,minimum=0,id=op.native}
         else
             r,value,maximum=describe(owner,op.id,q.context)
+            if kind=="consume" or kind=="require" then permitted(r,q.actor) end
             key=r.id
         end
         local row=rows[key]
@@ -306,6 +308,7 @@ end
 local function announce(result,q)
     local parts={}
     for _,e in RMStore.ordered(result.changes) do
+        emitState("balance",e)
         parts[#parts+1]=e.name.." "..e.previous.." -> "..e.value
         for _,listener in pairs(listeners) do
             local ok,err=pcall(listener,RMStore.copy(e))
@@ -373,7 +376,7 @@ function unregisterResourceChangeListener(key)
     return {ok=true}
 end
 
-local function edit(owner,id,spec,pool,remove)
+local function edit(owner,id,spec,pool,remove,managed)
     assert(type(owner)=="string" and owner~="","Expected owner")
     if not pool then assert(RMStore.sheet(owner),"Expected PC") end
     assert(not remove or id,"Missing resource ID")
@@ -382,6 +385,7 @@ local function edit(owner,id,spec,pool,remove)
     local old=id and rows[id]
     if id then
         assert(old and old.pool==pool,"Missing resource or wrong resource type")
+        assert(remove or not old.managed or managed,"Use updateResource for managed definitions")
         assert(not held[id],"Resource is reserved")
     else id=RMStore.uid() end
     local r
@@ -389,7 +393,7 @@ local function edit(owner,id,spec,pool,remove)
         assert(type(spec.name)=="string" and spec.name:find("%S"),"Enter a name")
         local minimum=tonumber(spec.minimum or 0)
         assert(minimum and minimum==math.floor(minimum) and math.abs(minimum)<=1e9,"Invalid minimum")
-        r={owner=owner,id=id,name=spec.name,description=spec.description or "",
+        r={managed=managed,owner=owner,id=id,name=spec.name,description=spec.description or "",
             minimum=minimum,maximum=spec.maximum or 1,initial=spec.initial,
             context=pool and RMStore.copy(spec.context) or nil,
             boxes=spec.boxes==true,rules=RMStore.copy(spec.rules or {}),pool=pool,
@@ -500,4 +504,108 @@ function requestAoOTracking(owner,actionId)
     end)
     if not ok then stop(); return failure(err,id) end
     return {ok=true,requested=true,actionId=r.actionId,transactionId=id}
+end
+local stateListeners={}
+function subscribeState(key,fn)
+    if not Session.IsHost or not key or type(fn)~="function" then return failure("Expected host listener") end
+    stateListeners[key]=fn
+    return {ok=true}
+end
+function unsubscribeState(key)
+    stateListeners[key]=nil
+    return {ok=true}
+end
+function emitState(kind,data)
+    if isRewinding() or not Session.IsHost then return end
+    local e=RMStore.copy(data)
+    e.eventId,e.kind=RMStore.uid(),kind
+    local old=notifying
+    notifying=true
+    for _,fn in pairs(stateListeners) do
+        local ok,msg=pcall(fn,RMStore.copy(e))
+        if not ok then ChatManager.SystemMessage(tostring(msg)) end
+    end
+    notifying=old
+end
+function writeError() return writable() end
+
+local function canonical(owner)
+    if type(owner)=="string" and owner:match("^combattracker%.") then return RMPolicy.owner(owner) end
+    return owner
+end
+local function metadata(owner,key,spec,old)
+    assert(type(key)=="string" and key:find("%S"),"Missing provider key")
+    local actor
+    if owner:match("^combattracker%.") then actor=RMPolicy.identify(owner,true)
+    elseif not RMStore.sheet(owner) then assert(owner:match("^shared:.+") and spec.members,"Expected sheet, CT or shared pool") end
+    local members={}
+    for _,ct in RMStore.ordered(spec.members or {}) do members[ct]=RMPolicy.identify(ct,true) end
+    local phase=spec.spendAt or "declare"
+    assert(({declare=true,dispatch=true,hit=true,miss=true,success=true,complete=true})[phase],"Unknown spending phase")
+    assert(number(spec.cost or 1,owner,spec.context or {})>0,"Expected positive cost")
+    return {key=key,revision=old and old.revision+1 or 1,spec=RMStore.copy(spec),actor=actor,
+        members=members,phase=phase,cost=spec.cost or 1}
+end
+local function registered(owner,key,spec,id,revision)
+    owner=canonical(owner)
+    local rows=RMStore.read(owner)
+    local old
+    if id then
+        old=assert(rows[id] and rows[id].managed,"Unknown registration")
+        assert(RMPolicy.valid(old.actor) and old.revision==revision,"Stale registration")
+        key=old.key
+        local merged=RMStore.copy(old.spec)
+        for k,v in pairs(spec) do merged[k]=v end
+        spec=merged
+    else
+        for rid,row in pairs(rows) do
+            local m=row.managed
+            if m and m.key==key then
+                assert(RMPolicy.valid(m.actor),"Combatant replaced, review quarantined resource")
+                local same=RMStore.fingerprint(spec)==RMStore.fingerprint(m.spec)
+                return {ok=same,duplicate=same,conflict=not same,id=rid,owner=owner,revision=m.revision,
+                    resource=RMStore.copy(row),reason=not same and "Definition conflict" or nil}
+            end
+        end
+    end
+    local m=metadata(owner,key,spec,old)
+    local config=RMStore.copy(spec)
+    config.persistent=true
+    local result=modify(owner,id,config,not RMStore.sheet(owner),false,m)
+    if result.ok then
+        result.owner,result.revision=owner,m.revision
+        emitState(id and "updated" or "registered",result)
+    end
+    return result
+end
+function registerResource(owner,key,spec)
+    local why=writable()
+    if why then return failure(why) end
+    return protected(registered,owner,key,spec)
+end
+function updateResource(owner,id,patch,revision)
+    local why=writable()
+    if why then return failure(why) end
+    return protected(registered,owner,nil,patch,id,revision)
+end
+
+permitted=function(r,actor)
+    local m=r.managed
+    if not m then return end
+    assert(RMPolicy.valid(m.actor),"Stale combatant")
+    if r.owner:match("^shared:") then
+        assert(m.members[actor] and RMPolicy.valid(m.members[actor]),"Not a pool member")
+    elseif actor then assert(canonical(actor)==r.owner,"Wrong actor") end
+end
+function getAvailability(owner,id,ctx)
+    return protected(function()
+        assert(Session.IsHost,"Host required")
+        owner=canonical(owner)
+        local r,value=describe(owner,id,ctx)
+        permitted(r,ctx and ctx.actor)
+        local result=getResource(owner,id,ctx)
+        result.cost=number(r.managed and r.managed.cost or 1,owner,ctx or r.context or {})
+        result.ready=result.available>=result.cost
+        return result
+    end)
 end
