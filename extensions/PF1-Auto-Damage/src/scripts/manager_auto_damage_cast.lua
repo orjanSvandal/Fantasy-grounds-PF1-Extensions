@@ -129,6 +129,8 @@ local function receive(msg, cause)
     local reason
     chain, reason = PF1AutoDamageRecords.addToChain(chain, "cast", gate.path, true)
     if chain then
+        route.saved=gate.phases.s=="save-success"
+        route.receipt={hit=gate.phases.a~=nil}
         PF1AutoDamage.linkedHit(source, target, route, chain, gate.hidden, gate.tower, gate.phases.a == "critical", gate.context,
             gate.cause or { action = gate.context, spellPath = gate.path })
     else

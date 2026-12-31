@@ -11,7 +11,7 @@ local tProfiles, tProfileSlots, tAttempts, tDamage = {}, {}, {}, {}
 local tPrompts, rPrompt, wPrompt = {}, nil, nil
 local rSequence, rResultFrame, rDamageFrame, rLinkedCast, bForceCritical, bReady, bTagDamageNotice
 local bTracksDamage, bSequenceReplies
-local rDamageApplication, rFortification
+local rDamageApplication, rFortification, rHealthFrame
 local sDamageManager, sStartupError
 local bStatusRegistered
 local rSpellAction
@@ -117,7 +117,7 @@ local function observeSpellAction(previous, drag, node, subRoll, ...)
     -- The ruleset can call its internal getSpellAction directly, bypassing
     -- the public builder. Carry the exact sheet path to the roll builders in
     -- that case, scoped to this native entry point and cleared on error.
-    rSpellAction = (kind == "cast" or kind == "damage")
+    rSpellAction = (kind == "cast" or kind == "damage" or kind=="effect")
         and { kind = kind, path = DB.getPath(node), attackOnly = subRoll == "atk" } or nil
     local ok, result = pcall(previous, drag, node, subRoll, ...)
     rSpellAction = old
@@ -204,7 +204,11 @@ local function routeFor(actor, kind, id)
     if kind == "W" then return PF1AutoDamageRecords.characterRoute(actor, id) end
     local profile = kind == "N" and tProfiles[id]
     if profile and profile.sourceKey ~= "" and profile.sourceKey == PF1AutoDamageRecords.sourceKey(actor) then
-        return profile.route, profile.label
+        local route=profile.route
+        if PF1AutoDamageLinks and route.damage and route.component then
+            route=PF1AutoDamageLinks.npc(actor,route,route.component) or route
+        end
+        return route, profile.label
     end
 end
 
@@ -405,6 +409,21 @@ local function playLinkedAction(ticket)
         complete(ticket)
         return
     end
+    if kind=="affliction" then
+        return PF1AutoDamageLinks.expose(ticket,function() complete(ticket) end)
+    end
+    if kind=="effect" then
+        local action=SpellManager.getSpellAction(ticket.source,DB.findNode(route.path))
+        local effect=action and ActionEffect.getRoll(ticket.source,action,{target})
+        if effect then
+            effect.sPF1ADEffect=route.path
+            effect.sPF1ADTrail=trail
+            effect.bSecret,effect.bTower=ticket.bSecret,ticket.bTower
+            ActionsManager.actionDirect(ticket.source,effect.sType,{effect},{{effect.bSelfTarget and ticket.source or target}})
+        end
+        complete(ticket)
+        return
+    end
     if kind == "roll" then
         sLastAttack = "Roll & Link started for " .. route.label .. "."
         PF1AutoDamageRoll.start(ticket.source, target, route, ticket.bSecret, ticket.bTower,
@@ -416,7 +435,7 @@ local function playLinkedAction(ticket)
                     ticket.bSecret, ticket.bTower, ticket.critical, ticket.context,
                     sameActor(target, resultTarget) and ticket.cause or nil,
                     sameActor(target, resultTarget) and ticket.offense or nil)
-            end, function() complete(ticket) end, ticket.context)
+            end, function() complete(ticket) end, ticket.context,ticket.lease)
         return
     end
     if kind == "cast" then
@@ -516,11 +535,33 @@ local function playLinkedAction(ticket)
     end
 end
 
+local playLink
 local function nextDamage(parent,index)
     if parent.completed or (parent.sequence and rSequence~=parent.sequence) then return end
-    local row=parent.step.damageRows[index]
-    if not row or not enabled() then return complete(parent,"applied") end
-    if not DB.findNode(parent.targetKey) then
+    if not enabled() or PF1AutoDamageLinks and PF1AutoDamageLinks.restoring() then return complete(parent) end
+    local list=parent.route.kind=="links"
+    local row
+    if list then
+        local dest=PF1AutoDamageLinks.nextRoute(parent,index)
+        while dest==false do
+            index=index+1
+            dest=PF1AutoDamageLinks.nextRoute(parent,index)
+        end
+        if dest then
+            local own=dest==parent.route.base or (dest.kind=="damage" and dest.path==parent.producer)
+            row={route=dest,weapon=own,critical=true}
+            if own and parent.row then row.combined=parent.row.combined end
+        end
+    else
+        row=parent.step.damageRows[index]
+    end
+    if not row then return complete(parent,"applied") end
+    if not Data.linkBudget(parent.context) then
+        tell("Action Link expansion limit reached")
+        return Data.cancel(parent.context)
+    end
+    local targetKey=parent.targetKey or PF1AutoDamageRecords.actorKey(parent.target)
+    if not DB.findNode(targetKey) then
         if parent.externalNPC then parent.problem="Target removed before damage" end
         return complete(parent,"gone")
     end
@@ -528,18 +569,21 @@ local function nextDamage(parent,index)
     child.chain,child.bSecret,child.bTower=parent.chain,parent.bSecret,parent.bTower
     child.critical=parent.critical and row.critical
     child.row,child.offense=row,parent.offense
-    child.sequence,child.targetKey=parent.sequence,parent.targetKey
+    child.sequence,child.targetKey=parent.sequence,targetKey
+    child.receipt=parent.receipt
     child.verdict=parent.verdict
     child.attackOpening=parent.openingRoll
-    if row.weapon then
+    child.producer=parent.producer
+    if row.weapon or row.route.kind=="links" then
         child.openingRoll=parent.openingRoll
         child.weaponBases=row.weaponBases
     end
+    if list and row.route==parent.route.base then child.step=parent.step end
     if parent.cause then
         child.cause=PF1AutoDamageRecords.copy(parent.cause)
         child.cause.damageIndex=index
     end
-    local ok,why=pcall(Data.dispatch,child.context,playLinkedAction,child)
+    local ok,why=pcall(playLink,child)
     if not ok then child.problem=tostring(why); complete(child,"failed") end
     Data.afterChildren(parent.lease,function()
         if child.problem or child.outcome=="failed" then
@@ -551,8 +595,11 @@ local function nextDamage(parent,index)
     end)
 end
 
-local function playLink(ticket)
-    if ticket.step and ticket.step.damageRows then return nextDamage(ticket,1) end
+playLink=function(ticket)
+    if ticket.route.kind=="links" or (ticket.step and ticket.step.damageRows) then
+        ticket.receipt=ticket.receipt or ticket.route.receipt or {}
+        return nextDamage(ticket,1)
+    end
     return Data.dispatch(ticket.context, playLinkedAction, ticket)
 end
 
@@ -767,6 +814,7 @@ local function finishAttack(ticket)
         complete(ticket)
         return
     end
+    ticket.receipt={hit=true}
     ticket.critical = bCritical
     sLastAttack = mode() == "ask" and "Hit confirmed. Waiting for the confirmation window." or "Hit confirmed. Running the action link."
     offerLink(ticket)
@@ -1150,24 +1198,49 @@ function classifyInjury(data)
     return "injury",data.nAdjustedDamage
 end
 
+local verified={}
 local function observeHealth(previous,source,target,roll,data,...)
+    local frame=rHealthFrame
     local app=rDamageApplication
-    if app and app.ticket and app.ticket.verdict and app.roll==roll and sameActor(source,app.source)
-        and sameActor(target,app.target) then
+    if frame and frame.roll==roll and sameActor(source,frame.source) and sameActor(target,frame.target) then
         local status,amount=classifyInjury(data)
         if status=="injury" and not PF1AutoDamageAfter.confirmsInjury(roll,target,amount) then
             status,amount="ambiguous",nil
         end
-        if app.evidence or (roll.sSubtargetPath or "")~="" or (app.ticket.row and not app.ticket.row.weapon) then
+        local ticket=app and app.ticket
+        local row=ticket and ticket.row
+        if frame.evidence or (roll.sSubtargetPath or "")~="" or (row and (not row.weapon or row.extra or row.combined))
+            or (ticket and ticket.weaponBases and #ticket.weaponBases>1) then
             status,amount="ambiguous",nil
         end
-        app.evidence={status=status,amount=amount}
+        frame.evidence={status=status,amount=amount}
+        if status=="injury" then
+            local evidence=frame.evidence
+            verified[evidence]={source=ActorManager.getCTNodeName(source),target=ActorManager.getCTNodeName(target),context=frame.context}
+            Data.onContextClosed(frame.context,function() verified[evidence]=nil end)
+        end
+        if app then app.evidence=frame.evidence end
     end
     return previous(source,target,roll,data,...)
 end
 
 -- Receipt handles are valid only during the authoritative completion callback.
 local injuryReceipts={}
+-- Only a live link ticket with a proof from the native host frame can request a handle.
+function withInjury(ticket,evidence,fn)
+    if not Session.IsHost or tAttempts[ticket.id]~=ticket or ticket.completed or not ticket.receipt
+        or evidence~=ticket.receipt.injury or evidence.status~="injury" then return end
+    local check=verified[evidence]
+    if not check or check.context~=ticket.context or check.source~=ActorManager.getCTNodeName(ticket.source)
+        or check.target~=ActorManager.getCTNodeName(ticket.target) then return end
+    local proof={status="injury",amount=evidence.amount,id=nextId(),
+        source=ActorManager.getCTNodeName(ticket.source),target=ActorManager.getCTNodeName(ticket.target)}
+    injuryReceipts[proof]=PF1AutoDamageRecords.copy(proof)
+    local ok,result=pcall(fn,proof)
+    injuryReceipts[proof]=nil
+    if not ok then error(result,0) end
+    return result
+end
 function verifyInjury(handle)
     local proof=injuryReceipts[handle]
     if Session.IsHost and proof then return PF1AutoDamageRecords.copy(proof) end
@@ -1273,11 +1346,13 @@ local function applyDamage(previous, source, target, a, b, c, ...)
         else c = visibleDesc(desc) end
     end
     if not frame then return previous(source, target, a, b, c, ...) end
+    frame.receipt=ticket and ticket.receipt or {}
+    frame.ticket=ticket
     local function apply(...)
-        local old = rDamageApplication
-        rDamageApplication = application
+        local old,prior = rDamageApplication,rHealthFrame
+        rDamageApplication,rHealthFrame = application,frame
         local ok, result = pcall(Data.scope, frame.context, previous, source, target, a, b, c, ...)
-        rDamageApplication = old
+        rDamageApplication,rHealthFrame = old,prior
         if not ok then error(result, 0) end
         return result
     end
@@ -1414,6 +1489,10 @@ local function dispatchNPC(source, target, step, full, callback, options)
         for i,app in ipairs(apps) do
             rows[i]={route=app,weapon=#app.weaponBases>0,weaponBases=app.weaponBases,critical=app.critical}
         end
+    end
+    if step.links and type(step.links)~="table" then return nil,"Invalid NPC links" end
+    if PF1AutoDamageLinks and not (options and options.replay) then
+        route=PF1AutoDamageLinks.npc(source,route,step,step.links) or route
     end
     local id, root = Data.acquire(nil, "NPC dispatch")
     local ticket = newAttempt(source, target, route, step.label, nil, id)
@@ -1630,7 +1709,10 @@ function advance(sequence)
         tell("The native attack could not be built. Full Attack stopped.")
         return
     end
-    if step.attack then annotateNPC(roll, step.offense) end
+    if step.attack then
+        annotateNPC(roll, step.offense)
+        if PF1AutoDamageLinks then route=PF1AutoDamageLinks.npc(sequence.source,route,step,step.links) or route end
+    end
     local ticket = newAttempt(sequence.source, target, route, step.label, sequence)
     ticket.startedDown = downStatus(target)
     ticket.step = step.componentId and step or nil
@@ -2024,6 +2106,46 @@ local function install()
             return observeResult(previous,"attack",source,target,roll,...)
         end
         return previous(source,target,roll,...)
+    end)
+    local pendingEffects={}
+    if nativeEvents then
+        GameManager.addEventFunction("onEffectDelayedUpdateComplete",function()
+            if EffectManager.isDelayedUpdate() then return end
+            local pending=pendingEffects
+            pendingEffects={}
+            for _,resume in ipairs(pending) do resume() end
+        end)
+    end
+    hookResult("effect",function(previous,source,target,roll,...)
+        local value=previous(source,target,roll,...)
+        local path=roll and roll.sPF1ADEffect
+        local context=Data.getActiveContext()
+        local function follow()
+        if path and source and target and enabled() and Session.IsHost then
+            local route=PF1AutoDamageRecords.characterRoute(source,path)
+            local trail=PF1AutoDamageRecords.addToChain(roll.sPF1ADTrail,"effect",path,true)
+            if route and trail then
+                PF1AutoDamage.launchLinked(source,target,route,trail,roll.bSecret,roll.bTower,nil,context)
+            end
+        end
+        end
+        if context and path and nativeEvents and EffectManager.isDelayedUpdate and EffectManager.isDelayedUpdate() then
+            local lease=Data.retain(context)
+            table.insert(pendingEffects,function()
+                if Data.isActive(context) then
+                    local ok,why=pcall(follow)
+                    Data.release(lease)
+                    if not ok then tell(tostring(why)) end
+                end
+            end)
+        else follow() end
+        return value
+    end)
+    wrap(ActionEffect,"getRoll",function(previous,source,action,...)
+        local roll=previous(source,action,...)
+        local path=spellActionPath("effect")
+        if roll and path and PF1AutoDamageRecords.characterRoute(source,path) then roll.sPF1ADEffect=path end
+        return roll
     end)
     local attackReady = hookResult("attack", function(previous, ...) return observeResult(previous, "attack", ...) end)
     bReady = damage and (attackReady or nativeEvents) and true or false

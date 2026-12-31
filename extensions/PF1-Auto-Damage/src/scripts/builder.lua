@@ -105,6 +105,9 @@ end
 
 function inherited(source,step)
     local path=step.weaponPath
+    if PF1AutoDamageLinks and PF1AutoDamageLinks.route(DB.findNode(path),"hit") then
+        return PF1AutoDamageRecords.characterRoute(source,path)
+    end
     local link=DB.getValue(DB.findNode(path),"pf1ad_damage_link","")
     -- Empty is the implicit weapon damage link on normal weapons only.
     if link=="off" or (step.maneuver and link=="") then return end
@@ -171,7 +174,7 @@ local function compileSteps(source,record,selection)
                     assert(PF1AutoDamageRecords.recordKind(weapon)=="weapon" and not PF1AutoDamageRecords.loopAction(extra),"Invalid extra damage")
                     if not step.damageRows then
                         step.damageRows={}
-                        if route then step.damageRows[1]={route=route,weapon=route.path==path,settings={},critical=true,modifier=0} end
+                        if route then step.damageRows[1]={route=route,weapon=route.path==path or route.kind=="links",settings={},critical=true,modifier=0} end
                     end
                     local combined=DB.getValue(link,"extracombined",0)==1
                     local row={route=extra,weapon=extra.path==path,extra=true,settings={precision="off"},

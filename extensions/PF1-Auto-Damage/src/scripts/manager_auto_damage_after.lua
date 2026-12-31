@@ -138,14 +138,26 @@ function claim(source, target, roll, kind, id)
 end
 
 local function queueFollowUp(frame, record)
+    local receipt=frame.receipt or {}
+    receipt.damage=true
+    local ticket=frame.ticket
+    if frame.evidence and not receipt.injury and (not ticket or not ticket.row or ticket.row.weapon and not ticket.row.extra) then
+        receipt.injury=frame.evidence
+    end
     if not frame.route then return end
     local actual = Data.value(record, "DAMAGEAPPLIED", frame.target)
-    if not actual or actual <= 0 then
+    if frame.route.kind~="links" and (not actual or actual <= 0) then
         sLastDamage = "No damage was applied for this After Damage link."
         return
     end
     local route = frame.route
-    if frame.rule then
+    if route.kind=="links" then
+        route.receipt=receipt
+        route.actual=actual
+        route.hp=Data.value(record,"HPBEFORE",frame.target)
+        route.rule=frame.rule
+        route.approved=frame.commit and frame.commit.approvedRoute==frame.rule
+    elseif frame.rule then
         if not frame.commit or frame.commit.approvedRoute ~= frame.rule then return end
     elseif route.percent > 0 then
         -- Unconverted standalone and private native routes have no State event.

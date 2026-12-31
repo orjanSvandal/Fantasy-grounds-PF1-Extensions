@@ -80,10 +80,11 @@ end
 
 function recordKind(node)
     local path = node and DB.getPath(node)
+    if path and (path:match("^npc%.[^.]+$") or path:match("^combattracker%.list%.[^.]+$")) then return "npc" end
     if isWeapon(path) then return "weapon" end
     if isSpellAction(path) then
         local kind = DB.getValue(node, "type", "")
-        if kind == "cast" or kind == "damage" then return kind end
+        if kind == "cast" or kind == "damage" or kind=="effect" then return kind end
     end
 end
 
@@ -140,7 +141,7 @@ local function actionChoices(owner, path, stage, recordType)
     -- The shared spell/ability controls can be used by several action lists.
     for _, spell in ipairs(spellEntries(sheet)) do
         local level = tonumber(DB.getPath(spell):match("%.levels%.level(%d+)%.spells%."))
-        local indices = { cast = 0, damage = 0 }
+        local indices = { cast = 0, damage = 0, effect=0 }
         for _, action in ipairs(children(spell, "actions")) do
             local kind = DB.getValue(action, "type", "")
             if indices[kind] then indices[kind] = indices[kind] + 1 end
@@ -153,7 +154,7 @@ local function actionChoices(owner, path, stage, recordType)
                 end
                 local suffix = label ~= "" and (" — " .. label) or ""
                 add(actionPath, string.format("%s — %s %d%s", DB.getValue(spell, "name", "Ability"),
-                    kind == "cast" and "Cast" or "Damage", indices[kind], suffix), kind == "cast" and "cast:" or "",
+                    kind == "cast" and "Cast" or kind=="effect" and "Effect" or "Damage", indices[kind], suffix), kind~="damage" and (kind..":") or "",
                     "spell", level)
             end
         end
@@ -186,12 +187,18 @@ end
 
 function linkChoices(node)
     local kind = recordKind(node)
-    if kind ~= "weapon" and kind ~= "cast" then return end
+    if kind=="npc" then
+        local root=DB.getPath(node)
+        local choices=actionChoices(root,root..".external","hit","external")
+        table.insert(choices,1,{label="This attack's damage",value=""})
+        return choices,"",DB.getValue(node,"name","NPC")
+    end
+    if kind ~= "weapon" and kind ~= "cast" and kind~="effect" then return end
     local path = DB.getPath(node)
     local choices, sameSpellCount = actionChoices(sheetPath(path), path, "hit", kind)
     table.insert(choices, sameSpellCount + (kind == "weapon" and 3 or 2), { value = "roll", label = "Roll & Link" })
     local current = DB.getValue(node, sLinkField, "")
-    if kind == "cast" and current == "" then current = "off" end
+    if kind ~= "weapon" and current == "" then current = "off" end
     return choices, current, nameOf(node, kind == "weapon")
 end
 
@@ -202,7 +209,7 @@ end
 
 function rollChoices(node, stage)
     local kind, path = recordKind(node), DB.getPath(node)
-    local choices, sameSpellCount = actionChoices(sheetPath(path), path, stage, kind)
+    local choices, sameSpellCount = actionChoices(sheetPath(path) or path, path, stage, kind)
     table.insert(choices, sameSpellCount + 2, { value = "draw", label = "Roll again" })
     return choices
 end
@@ -231,17 +238,18 @@ local function decodeRoute(path, link)
     if type(link) ~= "string" or link == "off" or (link == "" and not isWeapon(path)) then return end
     local kind, relative = link:match("^(%a+):(.+)$")
     kind, relative = kind or "damage", relative or link
+    if not sheetPath(path) or not relative:match("^[%w_.%-]*$") or relative:find("..",1,true) then return end
     local dest = link == "" and path or sheetPath(path) .. "." .. relative
     local node = DB.findNode(dest)
     local recordType = recordKind(node)
     if (kind == "damage" and (recordType == "weapon" or recordType == "damage"))
-        or (kind == "attack" and recordType == "weapon") or (kind == "cast" and recordType == "cast") then
+        or (kind == "attack" and recordType == "weapon") or (kind == "cast" and recordType == "cast") or (kind=="effect" and recordType=="effect") then
         return { kind = kind, path = dest, label = nameOf(node, recordType == "weapon") }
     end
 end
 
 function rollResult(route, link)
-    return decodeRoute(route.path, link)
+    return decodeRoute(sheetPath(route.path) and route.path or route.path..".external", link)
 end
 
 local function outgoing(node, path, phase, edits)
@@ -302,7 +310,9 @@ function characterRoute(actor, path)
     local node = path and DB.findNode(path)
     if not node or not actorOwnsPath(actor, path) then return end
     local kind = recordKind(node)
-    if kind ~= "weapon" and kind ~= "cast" then return end
+    if kind ~= "weapon" and kind ~= "cast" and kind~="effect" then return end
+    local list=PF1AutoDamageLinks and PF1AutoDamageLinks.route(node,"hit")
+    if list then return list end
     local route = outgoing(node, path, kind)
     if route and kind == "cast" then route.onSaveSuccess = linkOnSaveSuccess(node) end
     return route
@@ -348,12 +358,14 @@ function saveConfiguration(node, hit, after, settings)
         if value == "roll" and rolls[stage] then DB.setValue(node, tRollFields[stage], "string", rolls[stage]) end
     end
     if hit ~= nil then
+        if PF1AutoDamageLinks then PF1AutoDamageLinks.clear(node,"hit") end
         DB.setValue(node, sLinkField, "string", hit)
         if settings and settings.onSaveSuccess ~= nil and recordKind(node) == "cast" then
             DB.setValue(node, sSaveSuccessField, "number", settings.onSaveSuccess and 1 or 0)
         end
     end
     if after ~= nil then
+        if PF1AutoDamageLinks then PF1AutoDamageLinks.clear(node,"after") end
         DB.setValue(node, sAfterField, "string", after)
         if settings and settings.percent ~= nil then
             DB.setValue(node, "pf1ad_after_percent", "number", positiveInt(settings.percent, 100))
@@ -375,6 +387,8 @@ function afterDamageRoute(actor, path)
     if not node or not actorOwnsPath(actor, path) then return end
     local kind = recordKind(node)
     if kind ~= "weapon" and kind ~= "damage" then return end
+    local list=PF1AutoDamageLinks and PF1AutoDamageLinks.route(node,"after")
+    if list then return list end
     local route = outgoing(node, path, "damage")
     if route then
         route.percent = positiveInt(DB.getValue(node, "pf1ad_after_percent", 0), 100)

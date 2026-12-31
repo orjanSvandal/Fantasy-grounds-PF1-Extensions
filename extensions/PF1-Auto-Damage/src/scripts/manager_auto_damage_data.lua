@@ -74,7 +74,8 @@ local function open(id)
 end
 
 local function hold(context, reason)
-    local lease = { id = context.id }
+    context.serial=(context.serial or 0)+1
+    local lease = { id = context.id, order=context.serial }
     context.leases[lease] = reason
     context.count = context.count + 1
     log("retain", context.id, reason, context.count)
@@ -101,22 +102,46 @@ function retain(id)
     if context then return hold(context, "extension") end
 end
 
--- A replace list owns the swing lease throughout. Drain all other work,
--- including a reaction's nested links and the native application receipt.
-local function checkChildren(context)
-    if context.count~=1 or not context.childrenDone or not context.leases[context.parentLease] then return end
-    local done=context.childrenDone
-    context.childrenDone,context.parentLease=nil,nil
+-- A waiting ancestor retains its lease but does not block a descendant.
+-- Resume the most recently acquired waiting owner only when every other
+-- lease (native roll, receipt, reaction, cast or application) is waiting.
+local function checkChildren(c)
+    if c.scheduled or not c.waiters or c.count~=c.waiting or c.count==0 then return end
+    c.scheduled=true
     PF1AutoDamage.defer(function()
-        if tContexts[context.id]==context then done() end
+        c.scheduled=nil
+        if tContexts[c.id]~=c or c.count~=c.waiting then return end
+        local latest
+        for lease in pairs(c.waiters) do
+            if not latest or lease.order>latest.order then latest=lease end
+        end
+        if not latest then return end
+        local fn=c.waiters[latest]
+        c.waiters[latest]=nil
+        c.waiting=c.waiting-1
+        local ok,why=pcall(fn)
+        if not ok then
+            PF1AutoDamage.tell("Action chain stopped: "..tostring(why))
+            cancel(c.id)
+        end
     end)
 end
 
 function afterChildren(lease,done)
-    local context=tContexts[lease.id]
-    if not context or not context.leases[lease] then return end
-    context.childrenDone,context.parentLease=done,lease
-    checkChildren(context)
+    local c=tContexts[lease.id]
+    if not c or not c.leases[lease] then return end
+    c.waiters=c.waiters or {}
+    if c.waiters[lease] then return end
+    c.waiters[lease]=done
+    c.waiting=(c.waiting or 0)+1
+    checkChildren(c)
+end
+
+function linkBudget(id)
+    local c=tContexts[id]
+    if not c then return false end
+    c.links=(c.links or 0)+1
+    return c.links<=512
 end
 
 -- A native verdict can be visible long before the final child receipt.
@@ -150,7 +175,11 @@ function release(lease)
     context.leases[lease] = nil
     context.count = context.count - 1
     log("release", context.id, reason, context.count)
-    if context.count == 1 then checkChildren(context)
+    if context.waiters and context.waiters[lease] then
+        context.waiters[lease]=nil
+        context.waiting=context.waiting-1
+    end
+    if context.count > 0 then checkChildren(context)
     elseif context.count == 0 then
         tContexts[context.id] = nil
         log("cleanup", context.id)

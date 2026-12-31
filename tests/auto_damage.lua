@@ -454,6 +454,104 @@ do
     MGAttack,GeoWeapons,c.wounds,c.hptemp,c.nonlethal=nil,nil,nil,nil,nil
     print("Geo delayed target-specific Point-Blank Shot, confirmed critical and iterative attacks passed")
 end
+do
+    local oldUtility,oldSet,oldRead,oldPC,oldCreature,oldName=UtilityManager,DB.setValue,DB.isReadOnly,ActorManager.isPC,ActorManager.getCreatureNode,ActorManager.getCreatureNodeName
+    local oldAttacks,oldRemoved=attacks,removed
+    attacks={}
+    local data,events,queue,holds,paid,serial={}, {}, {}, {},0,0
+    local copy=PF1AutoDamageRecords.copy
+    UtilityManager={encodeTableToString=function(t) data[#data+1]=copy(t); return tostring(#data) end,
+        decodeStringToTable=function(text) return copy(data[tonumber(text)]) end}
+    DB.setValue=function(n,k,_,v) n[k]=v end
+    DB.isReadOnly=function() return false end
+    local links=PF1AutoDamageLinks
+    local who
+    local rm={API_VERSION=2,hasCapability=function() return true end,newActionId=function() serial=serial+1; return "tx"..serial end,
+        listDefinitions=function() return {definitions={oil={method="injury"},curse={method="contact"}}} end,
+        reserveTransaction=function(q)
+            assert(q.actor==a.id and q.owner==who and q.operations[1].id=="dose")
+            if paid>=5 then return {ok=false} end
+            holds[q.actionId]=true
+            return {reserved=true,transactionId=q.actionId}
+        end,commitTransaction=function(id)
+            assert(holds[id]); holds[id]=nil; paid=paid+1
+            return {committed=true}
+        end}
+    rm.exposeInjury=function(handle,key,overrides,fn)
+        local proof=assert(ad.verifyInjury(handle))
+        assert(key=="oil" and overrides.baseDC==17 and proof.amount>0 and proof.target==b.id and proof.source==a.id)
+        queue[#queue+1]=fn
+        events[#events+1]=key
+        return {ok=true}
+    end
+    rm.exposeAffliction=function(q,fn)
+        assert(q.verified and q.key=="curse")
+        events[#events+1]=q.key
+        fn({ok=true,status="contracted"})
+        return {ok=true}
+    end
+    PF1ResourceManager=rm
+    who=a.id
+    local poison={value="affliction",key="oil",delivery="injury",dc=17,consume="hit",resource="dose",cost=1}
+    local curse={value="affliction",key="curse",delivery="hit"}
+    local part=step("Fang","M")
+    part.links={{value=""},poison,curse}
+    local count=0
+    local function run()
+        reset()
+        return assert(ad.executeNPCStep(a,b,part,false,function(_,why,v)
+            if not why then count=count+1 end
+        end))
+    end
+    b.miss=true; run(); b.miss=nil
+    assert(paid==0 and #queue==0 and count==1)
+    run(); b.dr=99; receive()
+    assert(paid==1 and #queue==0 and count==2 and events[1]=="curse")
+    b.threat=true
+    local context=run()
+    receive()
+    assert(paid==2 and #queue==1 and count==2 and d.isActive(context))
+    local cb=table.remove(queue,1)
+    cb({ok=true,status="resisted"}); cb({})
+    assert(count==3 and not d.isActive(context) and #events==3)
+    b.threat=nil
+    context=run(); receive()
+    assert(#queue==1 and paid==3)
+    assert(d.cancel(context))
+    table.remove(queue,1)({})
+    assert(count==3 and #events==4)
+    local sheet={id="charsheet.alice"}
+    local weapon={id=sheet.id..".weaponlist.blade",name="Blade",type=0}
+    local other={id=sheet.id..".weaponlist.other",name="Other",type=0}
+    for _,v in ipairs({sheet,weapon,other}) do nodes[v.id]=v end
+    ActorManager.isPC=function(v) return v==a end
+    ActorManager.getCreatureNode=function(v) return v==a and sheet or v end
+    ActorManager.getCreatureNodeName=function(v) return v==a and sheet.id or v.id end
+    who=sheet.id
+    local initial=links.get(weapon,"hit")
+    assert(#initial==1 and initial[1].value=="")
+    assert(not links.save(weapon,{hit={{value=""}},after={{value="attack:weaponlist.blade"}}}))
+    assert(links.save(weapon,{hit={{value=""},curse,{value="weaponlist.other"}},after={poison}}))
+    local function strike()
+        reset()
+        ActionsManager.actionDirect(a,"attack",{ActionAttack.getRoll(a,PF1AutoDamageRecords.weaponAttack(weapon,1))},{{b}})
+    end
+    strike(); receive()
+    assert(paid==4 and #queue==1 and #packets==0 and events[#events]=="oil")
+    cb=table.remove(queue,1); cb({ok=true,status="contracted"}); cb({})
+    assert(#packets==1 and events[#events]=="curse")
+    assert(receive().roll.sDesc:match("^Other"))
+    strike(); b.dr=99; receive()
+    assert(paid==5 and not next(queue) and receive().roll.sDesc:match("^Other"))
+    strike(); receive(); receive()
+    assert(not next(queue) and paid==5 and not next(holds))
+    PF1ResourceManager=nil
+    strike(); receive(); receive()
+    assert(not next(queue) and not next(packets))
+    attacks,removed=oldAttacks,oldRemoved
+    UtilityManager,DB.setValue,DB.isReadOnly,ActorManager.isPC,ActorManager.getCreatureNode,ActorManager.getCreatureNodeName=oldUtility,oldSet,oldRead,oldPC,oldCreature,oldName
+    print("PC/NPC ordered injury links, miss, DR, duplicate completion, exhaustion, cycles, cancellation and optional RM passed")
+end
 add("attack","before","attack")
 add("before","before")
 add("after","after")

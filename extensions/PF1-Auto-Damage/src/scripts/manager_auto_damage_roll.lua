@@ -152,12 +152,18 @@ local function onResult(source, target, roll)
         { font = "systemfont", text = "[ROLL & LINK] Follow-up roll" })
     PF1AutoDamageData.publish(source, target, roll, outcome, nil, context.data)
     PF1AutoDamage.defer(function()
-        if selected then context.dispatch(target, selected) end
+        if context.lease and not PF1AutoDamageData.isActive(context.data) then return end
+        if selected then
+            context.dispatch(target, selected)
+            if context.lease then
+                return PF1AutoDamageData.afterChildren(context.lease,function() rollNext(context) end)
+            end
+        end
         rollNext(context)
     end)
 end
 
-function start(source, target, route, secret, tower, dispatch, finish, data)
+function start(source, target, route, secret, tower, dispatch, finish, data, lease)
     if not bReady then
         PF1AutoDamage.tell("Roll & Link is unavailable in this ruleset.")
         return finish()
@@ -165,7 +171,7 @@ function start(source, target, route, secret, tower, dispatch, finish, data)
     local records = PF1AutoDamageRecords
     rollNext({ source = source, targetKey = records.actorKey(target), sourceKey = records.sourceKey(source),
         route = route, dice = route.config.dice, rows = route.config.rows, secret = secret, tower = tower,
-        dispatch = dispatch, finish = finish, data = data, remaining = 1, attempts = 0 })
+        dispatch = dispatch, finish = finish, lease=lease, data = data, remaining = 1, attempts = 0 })
 end
 
 function onTabletopInit()

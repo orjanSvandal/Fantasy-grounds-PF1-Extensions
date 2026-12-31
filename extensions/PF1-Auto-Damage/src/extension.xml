@@ -20,6 +20,7 @@
         <script name="PF1AutoDamageRoll" file="scripts/manager_auto_damage_roll.lua" />
         <script name="PF1AutoDamageAfter" file="scripts/manager_auto_damage_after.lua" />
         <script name="PF1AutoDamageCasts" file="scripts/manager_auto_damage_cast.lua" />
+        <script name="PF1AutoDamageLinks" file="scripts/links.lua" />
         <script name="PF1AutoDamage" file="scripts/manager_auto_damage.lua" />
         <includefile source="strings/strings_auto_damage.xml" />
         <includefile source="graphics/dialog.xml" />
