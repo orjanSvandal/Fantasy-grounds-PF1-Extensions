@@ -128,4 +128,24 @@ if arg[1]=="PFRPG" then
     links.immediate({source=pc,target=pc,context="context",route={spec=drain}},finish)
     assert(#shown==5 and shown[5].sDesc:find("CHA Ability Drain") and added[7]:match("CHA: %-"..shown[5].aDice[1].result.."$"))
     print("Minion spider recognition, blocked injury and two RM doses passed")
+
+    local p=catalog.scan({details="Poison (Ex) Bite—injury; save Fort DC 21; frequency 1/round for 4 rounds; effect 1d2 Str damage; cure 1 save."}).poison.profile
+    p.name="giant spider Poison"
+    local before=RMStore.fingerprint(RMStore.extra().catalog)
+    local key,why,dc=gen.registerProfile(rm,p)
+    assert(key=="pf1:poison-giant-spider-poison" and not why and dc==21)
+    assert(before==RMStore.fingerprint(RMStore.extra().catalog))
+    local spec={value="affliction",key=key,dc=dc,delivery="injury"}
+    local function deliver(injury)
+        links.expose({source=pc,target=pc,context="context",receipt={hit=true,injury=injury},
+            route={once="spider",spec=spec}},finish)
+    end
+    deliver(nil)
+    assert(not roll)
+    deliver(proof)
+    assert(roll.nTarget==21 and rm.getDefinition(key).definition.baseDC==14)
+    roll.sResult="success"
+    emitFinal("onSavePostResolve",pc,nil,roll)
+    assert(not rm.getAfflictions().pending)
+    print("Minion standard spider, no DB registration, DC override and verified delivery passed")
 end

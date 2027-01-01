@@ -142,3 +142,8 @@ Minion 0.10.0 adds no required dependency for ordinary weapon attacks. For speci
 | MCMTurn | Existing Combat Rewind lifecycle, including invalidation and reminder reconciliation | No independent restoration mechanism. |
 
 Auto Damage appends trusted programmatic rows to the native hit sequence. Resource Manager accepts an injury exposure only with provider proof. Minion never fabricates proof or calls a periodic poison handler. Action identity, trigger suppression, linked damage, saving throws and resource state remain with their providers. Refresh regenerates descriptions without replaying deliveries.
+
+With Resource Manager 2.2, registration first checks campaign profiles with
+`listDefinitions(true)`. For a new rider, `matchDefinition(profile)` can supply a
+standard key and `overrides.baseDC` for the Auto Damage link. The fallback is the
+existing generated profile registration. See the [host catalog API](../PF1-Resource-Manager/API.md#host-catalog-api).

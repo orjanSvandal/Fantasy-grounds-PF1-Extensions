@@ -1,5 +1,9 @@
 # Auto Damage changelog
 
+## 1.13.1
+
+- Use compact executable choices and single-profile lookups with Resource Manager 2.2. Older providers retain their existing catalog path.
+
 ## 1.13.0
 
 - Share the Weapons and Damage rows with Resource Manager. Use native framed buttons and theme state indicators for PA, DA and Sneak Attack.

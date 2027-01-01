@@ -249,7 +249,9 @@ function expose(ticket,finish)
     receipt.seen=receipt.seen or {}
     if receipt.seen[ticket.route.once] then return finish() end
     receipt.seen[ticket.route.once]=true
-    local def=rm.listDefinitions().definitions[row.key]
+    local def
+    if rm.getDefinition then def=rm.getDefinition(row.key).definition
+    else def=rm.listDefinitions().definitions[row.key] end
     if not def then PF1AutoDamage.tell("Affliction unavailable in catalog") return finish() end
     local delivery=def.method=="injury" and "injury" or row.delivery or "injury"
     local status={action=true,hit=receipt.hit,damage=receipt.damage,injury=receipt.injury and receipt.injury.status=="injury"}
@@ -311,7 +313,8 @@ local function catalog(sheet,key)
     local rm=manager()
     if not rm then return items end
     if key=="catalog" then
-        for id,def in pairs(rm.listDefinitions().definitions or {}) do
+        local choices=rm.listDefinitionChoices or rm.listDefinitions
+        for id,def in pairs(choices().definitions or {}) do
             table.insert(items,{value=id,label=def.name.." ("..def.kind..")",injury=def.method=="injury"})
         end
     elseif key=="resource" then

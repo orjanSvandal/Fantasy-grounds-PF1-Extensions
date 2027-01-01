@@ -1,4 +1,4 @@
-PF1 and 3.5E Auto Damage 1.13.0
+PF1 and 3.5E Auto Damage 1.13.1
 ===============================
 
 Replace the earlier Auto Damage .ext in the Fantasy Grounds Unity
@@ -203,3 +203,5 @@ A repeated weapon attack uses a fresh first attack with the same weapon
 or NPC component. It needs a live verified key or direct weapon key.
 For Cleaving Finish use Trigger & Reaction Manager 0.1.16 and choose
 the other enemy inside the reaction window. Normal CT targeting stays intact.
+
+Use compact executable choices and single-profile lookups with Resource Manager 2.2. Older providers retain their existing catalog path.

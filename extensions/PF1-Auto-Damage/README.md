@@ -1,6 +1,6 @@
 # Auto Damage
 
-Current version: 1.13.0
+Current version: 1.13.1
 
 On the PFRPG Weapons row, click **Sneak Attack** to cycle **Auto**, **On**, **Next Hit** and **Off**. Configure damage in Settings. See [Combat Settings](src/Combat-Settings.md) for eligibility, one-use timing and host execution.
 
@@ -55,3 +55,5 @@ Repeat in disposable PFRPG and 3.5E campaigns and record the Unity build and ins
 1. Compare standalone attacks, healing and Full Attack against a run with TRM 0.1.16, Power Words 2.3.0 and Combat Rewind 1.6.0. Include a linked PC sheet and an NPC, temporary HP, mixed damage, resistance, fortification, a critical confirmation, Cast, manual application and conversion healing. Check for one observed event per actual setter.
 2. Change mitigation or heal during Before. Verify the same dice are committed once. Heal during After and compare live HP with the frozen crossing. Exercise the generic melee example, a nested AoO, a second target, target deletion, Continue, retarget and cancel.
 3. Connect an owning player. Check tower privacy, Ask, automatic decline, GM Decline All, disconnect, delayed receipts and cancellation. Verify CT and PC sheet cross-link timing and that no prompts appear during restoration. Repeat a Combat Minion turn and check that it advances once.
+
+Use compact executable choices and single-profile lookups with Resource Manager 2.2. Older providers retain their existing catalog path.

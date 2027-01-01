@@ -1,5 +1,9 @@
 # Minion Combat Manager changelog
 
+## 0.10.2
+
+- Reuse an equivalent Resource Manager 2.2 standard profile when registering a new NPC rider. Forward the source DC through the existing Auto Damage delivery override. Keep existing campaign profiles and older providers working.
+
 ## 0.10.1
 
 - Keep native manual NPC attacks and their riders together outside normal reach. Retain tactical reach validation and live defensive checks.

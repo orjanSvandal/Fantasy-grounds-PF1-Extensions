@@ -1,6 +1,6 @@
 # PF1 Minion Combat Manager
 
-Current version: 0.10.1
+Current version: 0.10.2
 
 Host automation for hostile PFRPG NPCs. This is a test build. Back up the campaign and run the [live checks](TESTING.md) before using it in play.
 
@@ -183,3 +183,5 @@ Use the NPC Special Attacks field, for example `rend (2 claws, 1d6+7)`. Two succ
 Pair `rock +6 (1d8+10)` with `rock throwing (120 ft.)` in Special Attacks. Minion uses the listed increment for that NPC. Five increments give a maximum of 600 feet in this example. Keep the racial bonus and Strength contribution in the printed values. Geo handles penalties and Far Shot. Deadly Aim is available to eligible creatures. Full attacks use only the printed routine.
 
 For unfamiliar ranged weapons, use a native ranged marker or a `Ranged:` heading and supply a reliable increment, for example `spore +6 ranged (1d8+10) range increment 40 ft.`. An unknown weapon type with no maximum is limited to its first increment. With no reliable increment, Minion omits the shot and logs the reason with `/mcm debug on`.
+
+Reuse an equivalent Resource Manager 2.2 standard profile when registering a new NPC rider. Forward the source DC through the existing Auto Damage delivery override. Keep existing campaign profiles and older providers working.

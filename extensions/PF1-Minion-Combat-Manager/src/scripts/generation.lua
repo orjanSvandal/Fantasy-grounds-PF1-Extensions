@@ -22,11 +22,16 @@ function registerProfile(rm,p)
     local hash=0
     for i=1,#canonical do hash=(hash*31+canonical:byte(i))%2147483647 end
     local key="mcm:"..p.kind..":"..hash
-    local defs=rm.listDefinitions().definitions
+    -- Prefer an existing campaign binding. Older providers expose one combined list.
+    local defs=rm.listDefinitions(rm.matchDefinition~=nil).definitions
     for k,v in pairs(defs) do
         if fingerprint(v)==canonical then return k end
     end
     if defs[key] then return nil,"Existing profile changed. Check catalog" end
+    if rm.matchDefinition then
+        local found=rm.matchDefinition(p)
+        if found.ok then return found.key,nil,found.overrides.baseDC end
+    end
     p.key=key
     local result=rm.defineAffliction(p)
     if result.ok then return key end
@@ -141,9 +146,9 @@ local function prepare(node,a)
     local rm=resource()
     if a.owner=="rider" then
         if not rm or not PF1AutoDamageLinks or not PF1AutoDamageLinks.consequenceVersion then return "Requires Resource Manager and Auto Damage" end
-        local key,why=registerProfile(rm,a.profile)
+        local key,why,dc=registerProfile(rm,a.profile)
         if not key then return why end
-        a.link={value="affliction",key=key,delivery=a.profile.method=="injury" and "injury" or "hit"}
+        a.link={value="affliction",key=key,dc=dc,delivery=a.profile.method=="injury" and "injury" or "hit"}
     end
     if a.owner=="mode" or a.owner=="cast" or a.owner=="declaration" or a.owner=="weapon" or a.owner=="rider" then
         if a.uses or a.recharge then
