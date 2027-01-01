@@ -344,6 +344,34 @@ manager.discard()
 receipt(true)
 assert(#sent==count+1 and not manager.busy())
 MCMTemplates.attackPreference(mover,"full","",false)
+if private then
+    local prior=copy(mover)
+    local saved,rm,links=Utility,PF1ResourceManager,PF1AutoDamageLinks
+    Utility={decodeJSON=function(s) return {id=s} end}
+    PF1AutoDamageLinks={consequenceVersion=1}
+    PF1ResourceManager={API_VERSION=2,resolveImmediate=noop}
+    mover.atk="incorporeal touch +4 melee (1d6 Strength damage)"
+    mover.feats,mover.fullatk="",""
+    mover.attacks={{id="a",value=mover.atk}}
+    mover.mcmabilities={{definition="loss"}}
+    put("victim",6,5)
+    local shadow=MCMActor.read("m")
+    local step=shadow.attacks[1].steps[1]
+    assert(step.noWeaponDamage and step.riders[1].items[1].amount=="1d6","Shadow rider")
+    request(true,false,"click")
+    assert(sent[#sent].step.noWeaponDamage,"Native Shadow sheet delivery")
+    receipt(true)
+    local data={web={id="web",price={id="web"},attack=7,increment=10,link={value="instant",name="Web DC 14"}}}
+    Utility.decodeJSON=function(s) return data[s] end
+    mover.mcmabilities={{definition="web"}}
+    mover.atk="web +7 ranged touch (entangled)"
+    mover.attacks[1].value=mover.atk
+    local web=MCMActor.read("m").attacks[1]
+    assert(web and web.web and web.profiles[1].maxRange==50 and web.steps[1].noWeaponDamage)
+    mover.mcmabilities=nil
+    for k,v in pairs(prior) do mover[k]=v end
+    Utility,PF1ResourceManager,PF1AutoDamageLinks=saved,rm,links
+end
 local function giant(feats,feet)
     mover.feats=feats or ""
     mover.specialattacks="rock throwing ("..(feet or 120).." ft.)"

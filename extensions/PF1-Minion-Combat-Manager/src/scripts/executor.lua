@@ -340,6 +340,10 @@ local function maneuver(e,n,index,m,continueHit)
                         e.succeeded=result.success
                         boundary(e,function()
                             if not MCMActor.opponent(t.id,now.map) then return finish(e) end
+                            if result.success and m.kind=="Swallow Whole" then
+                                local owner=fresh(e)
+                                MCMResolve.swallow(owner,MCMActor.target(t.id,owner))
+                            end
                             if result.success and m.follow then
                                 local current=fresh(e)
                                 if MCMEconomy.state(current,e.spent).swift and MCMResolve.held(current,MCMActor.target(t.id)) then
@@ -372,6 +376,25 @@ end
 
 attack=function(e,index)
     local a=e.action
+    if a.kind=="breath" then
+        local npc=fresh(e)
+        assert(not e.castStarted and npc.x==a.destination.x and npc.y==a.destination.y
+            and MCMEconomy.state(npc,e.spent).standard,"Ability interrupted")
+        e.castStarted=true
+        MCMEconomy.spend(e.spent,"standard")
+        stage(e,"Waiting for breath saves and damage")
+        local done=false
+        local id,why=MCMActive.cast(npc,a,function(_,problem)
+            if live~=e or done then return end
+            done=true
+            deferred(e,function()
+                assert(not problem,problem)
+                finish(e)
+            end)
+        end)
+        assert(id,why)
+        return
+    end
     if not a.attack or index>#a.attack.steps then
         if e.afterRake then
             local resume=e.afterRake
@@ -444,6 +467,7 @@ attack=function(e,index)
     MCMTurn.log(e,"Native dispatch",step.label)
     local done=false
     assert(not (a.feat and a.feat.vital and (a.special or a.movement=="charge")),"Invalid Attack action")
+    if ref.web or a.feat and a.feat.stun then MCMActive.declare(npc,MCMActor.target(a.target,npc),ref,index,a.feat) end
     local pending=MCMAbilities.prepare(npc,a.target,ref,index,a.feat)
     local function completed(id,problem,verdict)
         if done or live~=e then return end
@@ -652,6 +676,7 @@ local function execute(e,a)
             MCMResolve.release(npc)
             return finish(e)
         end
+        if a.rage then MCMModes.activate(DB.findNode(npc.id)) end
         MCMResolve.start(npc,a)
         local function proceed()
             if a.checks then checks(e,1)

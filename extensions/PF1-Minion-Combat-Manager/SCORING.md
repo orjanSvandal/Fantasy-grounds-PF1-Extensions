@@ -1,4 +1,4 @@
-# Tactical scoring in 0.9.3
+# Tactical scoring in 0.10.0
 
 ## Decision order
 
@@ -126,3 +126,9 @@ A skill check uses the ordinary skill threshold without the natural 1/20 attack 
 Constrict adds a separate damage convolution on success. For a Grab attack the triggering mass is P(hit) × P(grapple succeeds). A later Grab cannot trigger again on a branch already holding the opponent. A failed check preserves the ordinary hit. At 10 HP with DR 3, a successful 1d8+9 Constrict yields 7–14 damage, mean 10.5, effective mean 9.25 and defeat probability 4/8. The −1 HP threshold and ordinary critical calculation are unchanged.
 
 The free Rake pair uses the printed native attack and damage distribution. The planner combines it with the paid action using capped HP buckets. As for ordinary routines, raw output can include overkill. Cross-routine changes such as a Rend threshold reached across the free and paid parts or a reaction changing AC are approximations. Execution checks actual hit history and live legality after each component.
+
+## Special abilities
+
+The planner prices a clear cone or line from the caster and existing step or move destinations, up to 32 distinct position and aim pairs per plan. For save bonus B and DC D the estimate of failure is clamp((D - B - 1) / 20, 0.05, 0.95). For each rolled damage value use full damage on failure and floor(damage / 2) or zero on success. Apply known resistance and immunity to each result. Sum raw and effective means over the affected enemies. Use the selected primary enemy for defeat probability (damage greater than remaining HP). Save effects, conditional defenses and evasion can change live results. No per-target independent area rolls are dispatched by Minion.
+
+An immediate rider adds control value based on hit chance, applicable save failure, estimated nonzero injury for injury links, known doses, and either expected ability loss capped at the plan baseline or one baseline for a new condition. No forecast of recurring saves. An existing matching disease or an onset receives no immediate benefit. Rage uses a bounded estimate of two additional points of Strength modifier across Strength-based melee hits. It omits temporary HP, AC risk and changes to accuracy. These preferences do not change printed weapon damage, kill distributions or existing critical calculations.

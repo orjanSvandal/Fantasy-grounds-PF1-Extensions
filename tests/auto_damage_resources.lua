@@ -69,3 +69,49 @@ for _,result in ipairs({"success","failure"}) do
 end
 assert(done==6 and next(rm.getAfflictions().cases)==before and not rm.getAfflictions().pending)
 print("Immediate STACK links, saved and unsaved, passed")
+
+if arg[1]=="PFRPG" then
+    -- Feed real Minion profiles into the real provider catalog and delivery queue.
+    local function minion(file)
+        local env=setmetatable({},{__index=_G})
+        setfenv(assert(loadfile("../PF1-Minion-Combat-Manager/src/scripts/"..file..".lua")),env)()
+        return env
+    end
+    local catalog,gen=minion("catalog"),minion("generation")
+    PF1AutoDamageLinks=links
+    local function spider(dc)
+        local a=catalog.scan({details="Poison (Ex) Bite—injury; save Fort DC "..dc..
+            "; frequency 1/round for 6 rounds; effect 1d2 Str damage; cure 1 save."}).poison
+        a.profile.name="giant spider Poison"
+        a.link={value="affliction",key=assert(gen.registerProfile(rm,a.profile)),delivery="injury"}
+        local step={}
+        gen.attach({generated={poison=a}},{},step,{name="bite"},"(1d6)")
+        return step.riders[1]
+    end
+    local first,second=spider(14),spider(14)
+    assert(first.key==second.key and spider(16).key~=first.key)
+    local function bite(row,injury)
+        links.expose({source=pc,target=pc,context="context",receipt={hit=true,injury=injury},
+            route={once="bite",spec=row}},finish)
+    end
+    bite(first,nil)
+    assert(done==7 and not roll)
+    for _,spec in ipairs({first,second}) do
+        bite(spec,proof)
+        local pending=assert(roll)
+        assert(pending.tActionTags[1]=="poison")
+        roll=nil
+        pending.sResult="failure"
+        emitFinal("onSavePostResolve",pc,nil,pending)
+        emitFinal("onSavePostResolve",pc,nil,pending)
+    end
+    local found
+    for _,case in pairs(rm.getAfflictions().cases) do
+        if case.profile.key==first.key then
+            assert(not found and case.doses==2 and case.dc==16)
+            found=true
+        end
+    end
+    assert(found and done==9 and #added==6)
+    print("Minion spider recognition, blocked injury and two RM doses passed")
+end

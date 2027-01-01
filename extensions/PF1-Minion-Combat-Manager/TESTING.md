@@ -216,3 +216,16 @@ In PFRPG, set SA to `rend (2 claws, 1d6+7)` and Full Attack to `2 claws +8 melee
 1. On a PFRPG host, pair `rock +6 (1d8+10)` and `rock +6/+1 ranged (1d8+10)` with SA `rock throwing (120 ft.)`. Check CT and sheet clicks and targeted drops, semi-automatic selection and automatic execution. With no other modifiers, verify +6 and 1d8+10 in the first band.
 2. Test 120, 125, 600 and 605 feet. Expect stationary range penalties 0, −2 and −8, then no stationary shot. Check moving into range, then repeat with 60 ft. and Far Shot. Verify Deadly Aim is offered instead of Power Attack.
 3. Remove the increment and check the debug explanation. Verify an unfamiliar ranged attack with an explicit increment, a javelin and a longbow. Check reactions and linked damage completion on each Full Attack component.
+
+## 0.10.0 generated abilities
+
+Run from the repository root with FG_NATIVE pointing to the private reference root.
+
+```sh
+lua5.1 extensions/PF1-Minion-Combat-Manager/tests/catalog.lua
+lua5.1 extensions/PF1-Minion-Combat-Manager/tests/tactics.lua "$FG_NATIVE"
+lua5.1 tests/auto_damage.lua "$FG_NATIVE"
+(cd extensions/PF1-Resource-Manager && PF1_NATIVE="$FG_NATIVE" lua5.1 ../../tests/auto_damage_resources.lua PFRPG)
+```
+
+The last check runs real catalog recognition, resource registration and two injury exposures with simulated injury evidence and native save transport. See [the prioritized live checks](Ability-Automation.md#live-fantasy-grounds-checklist) before campaign use.

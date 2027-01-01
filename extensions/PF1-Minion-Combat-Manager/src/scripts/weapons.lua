@@ -101,6 +101,12 @@ end
 function classify(npc,attack,line)
     local label=(attack.label or ""):lower()
     local name=normalize(label)
+    local web=npc.generated and npc.generated.web
+    if web and (name=="web" or name=="web touch") and attack.range=="R" and attack.modifier==web.attack then
+        local profile,why=ranged(npc,{label="Web",rangeincrement=web.increment,kind="thrown",increments=5},line)
+        if profile then profile.web=true end
+        return profile,why
+    end
     local rock=npc.rockThrowing and (name=="rock" or name=="rocks")
     if rock and attack.range=="M" then
         local span=line:sub(attack.startpos or 1,attack.endpos or -1):lower()
@@ -195,6 +201,8 @@ end
 function routine(npc,choice,line,key)
     local ref={key=key,line=line,label=choice.label,steps={},profiles={},melee=true}
     local lo,hi=0,math.huge
+    local lower=line:lower()
+    local loss=lower:find("damage") or lower:find("drain") or lower:find("penalty")
     local anchor
     for i,step in ipairs(choice.steps) do
         local p,why=classify(npc,step.attack,line)
@@ -221,9 +229,17 @@ function routine(npc,choice,line,key)
             end
         end
         local d=step.damage
-        if p.category=="natural" then
-            local text=d and d.startpos and d.endpos and line:sub(d.startpos,d.endpos) or ""
-            riders(npc,ref,i,p,text:lower())
+        if p.category=="natural" or npc.generated or loss then
+            local text=d and d.startpos and d.endpos and line:sub(d.startpos,d.endpos):lower() or ""
+            if p.category=="natural" then riders(npc,ref,i,p,text) end
+            if npc.generated then MCMGeneration.attach(npc,ref,ref.steps[i],p,text) end
+            -- A native die for Strength damage must never turn into HP
+            -- damage because the consequence provider is missing.
+            if loss then
+                if MCMCatalog.hasLoss({atk=text}) and not ref.steps[i].lossBound then
+                    return nil,"Check ability loss, save and installed consequence providers"
+                end
+            end
         end
         ref.profiles[i]=p
         if p.type=="ranged" then

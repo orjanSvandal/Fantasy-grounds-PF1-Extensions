@@ -177,7 +177,7 @@ end
 local labels={melee="Power Attack",ranged="Deadly Aim"}
 function alternatives(n,ref)
     local list={{key=""}}
-    if not n.bab or n.bab<1 or not EffectManager or not EffectManager.addEffectByTable then return list end
+    if ref.web or not n.bab or n.bab<1 or not EffectManager or not EffectManager.addEffectByTable then return list end
     for _,kind in ipairs({"melee","ranged"}) do
         local name=labels[kind]
         if n.feats:find(name:lower(),1,true) and not n.effects:gsub("%s",""):find(name:lower():gsub("%s",""),1,true) then

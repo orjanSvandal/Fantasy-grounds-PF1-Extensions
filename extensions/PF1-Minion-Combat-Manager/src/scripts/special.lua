@@ -265,7 +265,7 @@ local function proposals(plan,a,t,feat,follow,grabHit)
         else
             local name=kind=="Blind" and "dirty trick" or kind=="Trip" and "trip" or "grapple"
             local improved=has(n,"improved "..name)
-            m.maintain=kind=="Pin" or kind=="Damage" or kind=="Maintain"
+            m.maintain=kind=="Pin" or kind=="Damage" or kind=="Maintain" or kind=="Swallow Whole"
             m.provokes=not follow and not plan.rules.noProvoke and not improved and not m.maintain and t.state.react
                 and MCMDanger.available(t.id) and MCMDanger.threats(plan.cache,n,a.destination)[t.id]==true
             local legs=tonumber(traits:match("(%d+)%s+legs")) or (traits:find("quadruped") and 4 or 2)
@@ -314,6 +314,9 @@ local function proposals(plan,a,t,feat,follow,grabHit)
             offer("Maintain",cost)
             if not c.Pinned then offer("Pin",cost) end
             local p=r.profiles[1]
+            if p.name=="bite" and MCMResolve.canSwallow(n,t) and ActionDamageD20 and ActionDamageD20.getRoll then
+                offer("Swallow Whole","standard")
+            end
             if (p.category=="natural" or p.name=="unarmed strike" or p.name=="dagger" or r.steps[1].attack.light)
                 and ActionDamageD20 and ActionDamageD20.getRoll then offer("Damage",cost) end
         end
@@ -390,7 +393,7 @@ local function branch(plan,a,t,m,feat)
         item.special,item.family,item.outcome=m,m.kind,{unknown=true,partial=true}
         return item
     end
-    if m.kind=="Damage" then hit=MCMStats.withDamage(plan.cache,plan.npc,r,t,hit,feat) end
+    if m.kind=="Damage" or m.kind=="Swallow Whole" then hit=MCMStats.withDamage(plan.cache,plan.npc,r,t,hit,feat) end
     if not hit then return end
     if m.kind=="Grapple" or m.maintain then
         hit=MCMStats.constrict(plan.cache,plan.npc,t,hit)
@@ -523,6 +526,7 @@ function generate(plan,a,t,feat)
         local item=(not maintenanceOnly or m.maintain) and branch(plan,a,t,m,feat)
         if item then
             item.feat,item.bab=feat,plan.npc.bab
+            if m.kind=="Swallow Whole" then item.manualOnly=true end
             items[#items+1]=item
             if not item.outcome.unknown and m.maintain and m.cost=="move" and plan.npc.state.swift and has(plan.npc,"rapid grappler")
                 and m.kind=="Damage" then

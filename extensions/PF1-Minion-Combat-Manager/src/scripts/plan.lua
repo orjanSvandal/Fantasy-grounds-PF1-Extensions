@@ -14,7 +14,7 @@ local revision=0
 local function changed() revision=revision+1 end
 local watched={"charsheet.*.weaponlist","charsheet.*.abilities","charsheet.*.attackbonus",
     "charsheet.*.featlist","charsheet.*.inventorylist","combattracker.list.*.attacks",
-    "combattracker.list.*.effects","combattracker.effects"}
+    "combattracker.list.*.effects","combattracker.effects","combattracker.list.*.mcmabilities","combattracker.list.*.spellset"}
 local function watch(handler)
     if not Session.IsHost or not handler then return end
     for _,path in ipairs(watched) do handler(path,"onChildUpdate",changed) end
@@ -133,6 +133,7 @@ function routine(n,a)
     for _,ref in ipairs(a.attack.freeRake and {n.grappleRake} or a.attack.rake and n.rakes or a.attack.onlySlot and n.substitutions or n.attacks) do
         if ref.key==a.attack.key and ref.line==a.attack.line and ref.full==a.attack.full and
             (ref.originalCount or #ref.steps)==(a.attack.originalCount or #a.attack.steps) then
+            assert(ref.web==a.attack.web and ref.riders==a.attack.riders,"NPC ability configuration changed")
             assert(ref.manyshot==a.attack.manyshot,"Manyshot eligibility changed")
             for i=1,ref.originalCount or #ref.steps do
                 assert(ref.steps[i].scale==a.attack.steps[i].scale,"Native CT weapon role changed")
@@ -326,9 +327,14 @@ local function price(plan,a)
                 item.outcome=MCMStats.compare(plan.cache,n,ref,t,released,v.feat)
             end
             if v.outcome.unknown and a.movement=="step" then item.rank=6 end
+            if n.generated then MCMActive.utility(plan,t,item) end
             admit(plan,item)
+            if n.generated and n.generated.rage and v.outcome.components then
+                local option=MCMModes.offer(plan,t,item)
+                if option then admit(plan,option) end
+            end
         end
-        if not v.feat.vital and a.movement~="charge" then
+        if not ref.web and not v.feat.vital and not v.feat.stun and a.movement~="charge" then
             for _,special in ipairs(MCMSpecial.generate(plan,a,t,v.feat)) do admit(plan,special) end
         end
     end
@@ -336,6 +342,7 @@ end
 
 local function expand(plan,a)
     price(plan,a)
+    if a.path then MCMActive.offer(plan,a,admit) end
     if a.attack and not a.attack.full and plan.npc.state.stand and plan.npc.state.full then
         local b=clone(a)
         b.stand,b.scenarios=true,{}
@@ -480,6 +487,7 @@ function generate(n,e,template)
     end
     plan.base=MCMStats.reference(n)
     MCMObjectives.build(plan)
+    MCMActive.offer(plan,nil,admit)
     if n.state.bound then
         for _,t in ipairs(plan.targets) do
             for _,action in ipairs(MCMSpecial.grappleOptions(plan,t)) do

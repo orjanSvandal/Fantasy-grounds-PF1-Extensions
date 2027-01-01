@@ -90,6 +90,7 @@ local function started(node,skipped)
         return
     end
     seen=node
+    if MCMModes then protect(function() MCMModes.upkeep(node) end) end
     MCMAbilities.startTurn(node)
     MCMRun.cancel("New turn")
     MCMUI.closeConfig()
@@ -102,6 +103,7 @@ local function started(node,skipped)
 end
 
 local function invalidate(reason)
+    if MCMGeneration then MCMGeneration.cancel() end
     MCMRun.cancel(reason)
     MCMUI.closeConfig()
     MCMRun.resetSkips()
@@ -143,6 +145,7 @@ local function lifecycle(stage,info)
         committing=nil
         invalidate("Rewind "..stage)
         if committed and stage=="completed" then MCMQualities.existing() end
+        if MCMGeneration then MCMGeneration.reconcile() end
         if not next(offers) then MCMRun.endRewindHold() end
         if stage=="failed" then
             tell("Rewind stopped. Review the tracker before continuing. "..tostring(info.reason or ""))
@@ -196,6 +199,7 @@ function onTabletopInit()
         protect(function() started(node,skipped) end)
     end)
     CombatManager.setCustomTurnEnd(function(node)
+        if MCMGeneration then MCMGeneration.cancel() end
         MCMManual.discard()
         if node==seen then destination=nil; seen=nil; MCMRun.cancel("Turn ended"); MCMUI.closeConfig() end
     end)
@@ -210,6 +214,7 @@ function onTabletopInit()
         end)
     end)
     CombatManager.setCustomPreDeleteCombatantHandler(function(node)
+        if MCMGeneration then MCMGeneration.cancel(node); MCMGeneration.reminders(node) end
         MCMManual.removed(DB.getPath(node))
         MCMAbilities.forget(DB.getPath(node))
         MCMRun.removed(DB.getPath(node))
@@ -218,7 +223,8 @@ function onTabletopInit()
         if seen==node then seen=nil; MCMRun.cancel("Actor removed"); MCMUI.closeConfig() end
     end)
     Comm.registerSlashHandler("mcm",function(_,value)
-        if value=="stop" then MCMManual.discard(); destination=nil; MCMRun.cancel("GM stop")
+        if value=="stop" then MCMGeneration.cancel(); MCMManual.discard(); destination=nil; MCMRun.cancel("GM stop")
+        elseif value:match("^abilities") then protect(function() MCMGeneration.command(CombatManager.getActiveCT(),value) end)
         elseif value=="fresh" then protect(freshTurn)
         elseif value=="debug on" or value=="debug off" then debugging=value=="debug on"; tell(value)
         elseif value=="acro on" or value=="acro off" then acroDebug=value=="acro on"; tell(value)

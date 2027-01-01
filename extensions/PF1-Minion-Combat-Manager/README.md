@@ -1,6 +1,6 @@
 # PF1 Minion Combat Manager
 
-Current version: 0.9.3
+Current version: 0.10.0
 
 Host automation for hostile PFRPG NPCs. This is a test build. Back up the campaign and run the [live checks](TESTING.md) before using it in play.
 
@@ -11,6 +11,12 @@ Copy the compressed extensions from `dist/` to the Fantasy Grounds data folder u
 Set Auto Damage on Hit to **Always** for unattended turns. **Ask** waits for decisions. **Off** disables automation. Open the square-grid map on the host, use feet and check geometry with `/mgstatus`. Refresh with `/mgrefresh` after door or toggleable wall edits. Use Trigger & Reaction Manager to configure actual reactions.
 
 Choose Manual, Semi-automatic or Fully automatic when a hostile NPC first becomes active. **Remember** saves its mode. Otherwise the choice applies once. The group checkbox applies mode, persistence and an explicitly selected template to identical hostile CT entries currently present. Matching uses the original source record, falling back to a name without instance numbering. Each caster warning is acknowledged separately. Use **M** to edit or reset control. Editing the active NPC this way stops its automation.
+
+## Generating special abilities
+
+Use **Auto Damage 1.12.0**, **Resource Manager 2.1.0** and **Spell Targeting 1.34.0** together for the new abilities. Older minimums elsewhere in this guide refer to ordinary combat. No new provider is needed just to load Minion.
+
+Enable **Generate abilities on NPC add** or press **A** in a host CT entry to refresh that NPC and inspect availability. Open its CT spell list under **NPC abilities**. Use the Cast button for Breath Weapon. Clicking Damage directly bypasses the targeting, save and resource workflow. Automatic attack consequences need no extra button. They require supported Minion NPC dispatch, including in Manual mode. Commands and opt-in mechanics are in the [ability guide and verification report](Ability-Automation.md).
 
 ## NPC combat abilities
 

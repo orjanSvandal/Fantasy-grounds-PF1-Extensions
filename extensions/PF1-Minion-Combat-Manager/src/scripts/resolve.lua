@@ -80,7 +80,7 @@ function release(n)
         remove(t,field(n.id,"held"),n.id,"Grappled")
         remove(t,field(n.id,"pin"),n.id,"Pinned")
     end
-    for _,k in ipairs({"grip","held","pin","holding"}) do set(n.id,k) end
+    for _,k in ipairs({"grip","held","pin","holding","mouth"}) do set(n.id,k) end
 end
 
 -- A stand declaration applies only to the Prone records that were
@@ -174,6 +174,7 @@ function dispatch(e,n,t,m,callback)
     end
     assert(available() and t.cmd and n.cmb==e.npc.cmb,"Maneuver data changed")
     if m.maintain then assert(held(n,t),"Grapple ended") end
+    if m.kind=="Swallow Whole" then assert(canSwallow(n,t),"Mouth hold changed") end
     if m.kind=="Grapple" then assert(not t.state.bound and not n.state.bound,"Invalid grapple") end
     local ref,s
     if m.kind=="Escape" or m.kind=="Reverse" then
@@ -221,7 +222,7 @@ local function applyResult(e,n,t,m,result,callback)
         EffectManager.setEffectSource(DB.findNode(pair.victim),owner)
         EffectManager.setEffectSource(DB.findNode(pair.grip),owner)
         if pair.owned then
-            for _,key in ipairs({"grip","held","pin","holding"}) do set(t.id,key) end
+            for _,key in ipairs({"grip","held","pin","holding","mouth"}) do set(t.id,key) end
         end
         set(n.id,"holding",t.id)
         set(n.id,"grip",pair.victim)
@@ -251,12 +252,14 @@ local function applyResult(e,n,t,m,result,callback)
             set(n.id,"feintUntil",tostring(DB.getValue("combattracker.round",0)+1))
         end
     elseif m.kind=="Grapple" then
+        local p=m.grab and a and a.attack and a.attack.profiles[m.slot]
+        set(n.id,"mouth",p and p.name=="bite" and t.id or "")
         set(n.id,"holding",t.id)
         set(n.id,"grip",add(n,"Grappled",n))
         set(n.id,"held",add(t,"Grappled",n))
     elseif m.kind=="Pin" then
         set(n.id,"pin",add(t,"Pinned",n,1))
-    elseif m.kind=="Damage" then
+    elseif m.kind=="Damage" or m.kind=="Swallow Whole" then
         local ref=MCMPlan.recheck(n,a)
         local dmg=ref.steps[1].damage
         local fx=MCMEffects.snapshot({},n,t,ref.profiles[1])
@@ -290,6 +293,26 @@ function apply(e,n,t,m,result,callback,continueDamage)
         if continueDamage then return continueDamage(dispatchDamage) end
         dispatchDamage()
     end)
+end
+
+-- A mouth hold is different from any other Grab. A restored checkpoint
+-- without positive start-of-turn evidence must wait for another turn.
+function canSwallow(n,t)
+    return n.generated and n.generated.swallow and n.generated.swallow.internal
+        and n.sizeCategory and t.sizeCategory and n.sizeCategory>t.sizeCategory
+        and not t.state.conditions.Pinned and not n.grappleRake
+        and field(n.id,"mouth")==t.id and MCMAbilities.heldAtStart(n,t)
+end
+function swallow(n,t)
+    assert(canSwallow(n,t),"Mouth hold changed")
+    local a=n.generated.swallow
+    local label="Swallowed (AC "..a.ac..", cut "..a.cut.." hp); Grappled; DMGO: "..a.internal
+    -- Source and victim are retained by the native effect. Replace only
+    -- the two original owned grip effects after all immediate damage.
+    local path=add(t,label,n)
+    release(n)
+    MCMTurn.tell("Swallowed. GM handles containment, escape and cutting free. Remove the Swallowed effect on exit.")
+    return path
 end
 
 function start(n,a)

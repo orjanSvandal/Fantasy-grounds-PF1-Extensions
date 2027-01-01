@@ -30,6 +30,13 @@ assert(not weapon("mystery","R"))
 assert(weapon("mwk composite long bow","R").increment==110)
 assert(weapon("dagger","R").increments==5 and weapon("dagger","M").type=="melee")
 assert(weapon("javelin","R").increment==30)
+do
+    local text="touch +5 melee (1d6 Strength damage)"
+    local slot={attack={label="touch",range="M",modifier=5},
+        damage={startpos=text:find("(",1,true),endpos=#text,clauses={{dice={"d6"}}}}}
+    local r,why=W.routine({reach=5},{steps={slot}},text,"shadow")
+    assert(not r and why:find("ability loss"))
+end
 local function component(modifier)
     return {attack={modifier=modifier,crit=19},damage={clauses={{dice={"d4"},modifier=0,mult=2}}}}
 end
@@ -363,6 +370,28 @@ do
     MCMUtility.clearHistory()
 end
 begin()
+do
+    -- Real Geo and Spell Targeting, simulated CT ability and native cast.
+    local oldRules,oldTarget,oldCasts,oldActor,oldRead=PF1SpellTargetRules,PF1SpellTargeting,PF1AutoDamageCasts,ActorManager.getCreatureNode,MCMGeneration.unchanged
+    loadScript("PF1SpellTargetRules","extensions/PF1-Spell-Targeting/src/scripts/target_rules.lua")
+    PF1SpellTargeting,PF1AutoDamageCasts={castNative=function() error("Unexpected cast") end},{executeTracked=function() error("Planning dispatched a cast") end}
+    ActorManager.getCreatureNode=function(a) return a end
+    MCMGeneration.unchanged=function() return true end
+    local cast=node("dragon")
+    cast.savetype,cast.savedcmod,cast["pf1at.shape"],cast["pf1at.sizeFixed"]="reflex",21,"cone",30
+    for _,id in ipairs({"victim","guard1","guard2"}) do node(id).reflexsave=2 end
+    actor.generated={breath={id="breath",action="standard",shape="cone",range=30,path="dragon",save="reflex",
+        dc=21,dice=18,sides=6,mod=0,damageType="fire",half=true}}
+    local plan=MCMPlan.generate(actor,{id=201,auto=false},templates.get("Ranged"))
+    local best=plan.actions[1]
+    assert(best.kind=="breath" and #best.area>0 and best.outcome.effective>0,best.kind)
+    assert(MCMUI.detail(best):find("DC 21") and plan.areas.count<=32)
+    local automated=MCMPlan.generate(actor,{id=202,auto=true},templates.get("Ranged"))
+    assert(automated.actions[1].kind=="breath" and automated.actions[1].target==best.target)
+    print("Area planning",plan.areas.count,#plan.objectives,#plan.pool,best.kind)
+    actor.generated=nil
+    PF1SpellTargetRules,PF1SpellTargeting,PF1AutoDamageCasts,ActorManager.getCreatureNode,MCMGeneration.unchanged=oldRules,oldTarget,oldCasts,oldActor,oldRead
+end
 local auto=MCMPlan.generate(actor,{id=101,auto=true})
 local semi=MCMPlan.generate(actor,{id=102,auto=false})
 local a=assert(auto.actions[1])

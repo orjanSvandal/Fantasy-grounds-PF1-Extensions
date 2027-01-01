@@ -47,6 +47,11 @@ local function restore(request,ok,...)
     return ...
 end
 
+function ownCast(id,actor)
+    owners[id]=PF1AutoDamageData.actorId(actor)
+    PF1AutoDamageData.onContextClosed(id,function() owners[id]=nil end)
+end
+
 function call(source,kind,fn,...)
     local prior=pending
     pending={actor=source,kind=kind}
@@ -81,7 +86,7 @@ local function apply(source,target,roll,skip)
     local id=d and d.getRollContext and d.getRollContext(roll)
     local actor=(claim or owners[id]) and d and d.actorId and d.actorId(source)
     local own=id and actor and owners[id]==actor and
-        (roll.sType=="damage" or roll.sType=="critconfirm" or roll.sType=="misschance" or roll.sType:find("mirror",1,true))
+        (roll.sType=="cast" or roll.sType=="castclc" or roll.sType=="castsave" or roll.sType=="damage" or roll.sType=="critconfirm" or roll.sType=="misschance" or roll.sType:find("mirror",1,true))
     if claim and claim.kind==roll.sType and (claim.actor==source or actor and d.actorId(claim.actor)==actor) then
         if claim==pending then pending=nil else scopes[scope]=nil end
         own=true

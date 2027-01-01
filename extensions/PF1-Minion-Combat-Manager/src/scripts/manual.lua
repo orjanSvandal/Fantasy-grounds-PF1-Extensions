@@ -110,6 +110,7 @@ local function dispatch(job,index)
     end
     local fx=MCMEffects.snapshot({},n,t,r.profiles[index])
     MCMFeats.apply(n,a,r,index,t,scenarios[index],fx)
+    MCMActive.declare(n,t,r,index,a.feat)
     local p=MCMAbilities.prepare(n,a.target,r,index,a.feat)
     local done=false
     local function closedStep(id,problem,verdict)
@@ -162,7 +163,7 @@ function pick(i)
                 -- Keep a shared preference shared when confirming it unchanged.
                 local group=w.group.getValue()==1
                 if i~=j.remembered or group then
-                    MCMTemplates.attackPreference(j.node,j.key,v.feat.vital and "" or "use:"..v.feat.key,group)
+                    MCMTemplates.attackPreference(j.node,j.key,(v.feat.vital or v.feat.stun) and "" or "use:"..v.feat.key,group)
                 end
             else MCMTemplates.attackPreference(j.node,j.key,"",w.group.getValue()==1) end
             j.window=nil
@@ -215,9 +216,10 @@ local function offer(node,row,line,combo,kind,explicit)
     local choices=MCMAbilities.choices(n,r,MCMFeats.alternatives(n,r))
     local relevant=r.grab or r.trip or n.abilities.rend or n.abilities.tw or (r.full and n.abilities.gap)
     local pounce=canPounce(n,r) and pounceRoutine(n,r)
-    local nativeOnly=not r.rangeOverride and not pounce and #choices==1 and not (n.track and relevant) and not r.haste and not r.manyshot and not n.sneak
+    local nativeOnly=not r.riders and not r.rangeOverride and not pounce and #choices==1 and not (n.track and relevant) and not r.haste and not r.manyshot and not n.sneak
     if nativeOnly and not n.grappleRake then return false end
     local t=MCMActor.target(id,n)
+    if r.web and not MCMActive.canWeb(n,t) then MCMTurn.tell("Web unavailable"); return true end
     local scenarios=MCMPlan.details(n,r,t,n,MCMPlan.partners(n))
     if not scenarios and not pounce then
         if MCMTurn.debugEnabled() then Debug.console("MCM manual fallback","position",r.key,id) end
@@ -245,7 +247,7 @@ local function offer(node,row,line,combo,kind,explicit)
     current=j
     if not pounce and #list==1 then pick(1); return true end
     for i,v in ipairs(list) do
-        if not v.feat.vital and pref=="use:"..v.feat.key then
+        if not v.feat.vital and not v.feat.stun and pref=="use:"..v.feat.key then
             if not pounce and not Input.isControlPressed() then pick(i); return true end
             if pounce then j.remembered=i end
         end

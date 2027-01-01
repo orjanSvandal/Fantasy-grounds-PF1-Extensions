@@ -2,6 +2,29 @@
 <root>
     <windowclass name="ct_entry" merge="join">
         <sheetdata>
+            <pf1mcm_dialog_primary name="mcm_generate" insertbefore="initresult">
+                <anchored to="rightanchor" width="24" height="18"><top /><right anchor="left" relation="relative" offset="-5" /></anchored>
+                <state text="A" /><tooltip text="Generate / refresh NPC abilities and review status" />
+                <script>
+                    local path
+                    local function refresh()
+                        local node=window.getDatabaseNode()
+                        setVisible(Session.IsHost and node and ActorManager.isRecordType(node,"npc") or false)
+                    end
+                    function onInit()
+                        if super and super.onInit then super.onInit() end
+                        if Session.IsHost and window.getDatabaseNode() then
+                            path=DB.getPath(window.getDatabaseNode(),"link")
+                            DB.addHandler(path,"onUpdate",refresh)
+                        end
+                        refresh()
+                    end
+                    function onClose()
+                        if path then DB.removeHandler(path,"onUpdate",refresh) end
+                    end
+                    function onButtonPress() MCMGeneration.command(window.getDatabaseNode(),"abilities") end
+                </script>
+            </pf1mcm_dialog_primary>
             <pf1mcm_dialog_primary name="mcm_configure" insertbefore="initresult">
                 <anchored to="rightanchor" width="24" height="18">
                     <top />

@@ -323,6 +323,22 @@ do
     assert(#hits==3 and hits[1].rake and hits[2].rake and not hits[3].rake and not MCMManual.busy(),errors[1])
     ActorManager.getCTNode,TargetingManager=oldCT,oldT
     MCMResolve.release(MCMActor.target("x"))
+    local owner,victim=MCMActor.target("a"),MCMActor.target("x")
+    MCMResolve.apply({action={attack={profiles={{name="bite"}}}}},owner,victim,
+        {kind="Grapple",slot=1,grab=true},{success=true},function() end)
+    owner,victim=MCMActor.target("a"),MCMActor.target("x")
+    owner.sizeCategory,victim.sizeCategory=1,0
+    owner.generated={swallow={internal="1d6 acid",ac=12,cut=8}}
+    assert(not MCMResolve.canSwallow(owner,victim))
+    MCMAbilities.startTurn(n)
+    assert(MCMResolve.canSwallow(owner,victim))
+    local note=MCMTurn.tell
+    MCMTurn.tell=function() end
+    local path=MCMResolve.swallow(owner,victim)
+    MCMTurn.tell=note
+    assert(db[path].label:find("DMGO: 1d6 acid") and db[path].source_name=="a" and #n.effects==0 and #t.effects==1)
+    assert(not MCMResolve.canSwallow(owner,victim))
+    EffectManager.removeEffectByNode(t,db[path])
     n.skills,n.feats,n.specialattacks=skills,feats,special
     PF1SkillChecks.execute,EffectManager.setEffectSource,ActionDamageD20.getRoll,CombatManager2.parseAttackLine=oldSkill,oldSource,oldRoll,oldParse
     MCMAbilities.clear()

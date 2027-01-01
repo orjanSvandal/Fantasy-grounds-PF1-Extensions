@@ -1,4 +1,4 @@
-# Host integration contracts for 0.9.3
+# Host integration contracts for 0.10.0
 
 Auto Damage 1.8.7 adds optional roll annotations. At dispatch Minion passes the active evaluated item under `step.offense.powerAttack` or `step.offense.deadlyAim`. Its signed attack and damage totals include native effects. Only the existing deltas enter numerical execution. For CMB the host calls `PF1AutoDamage.annotateNPC(roll, mechanics)` when available. Older providers ignore these fields and keep the previous chat output.
 
@@ -128,3 +128,17 @@ Printed Constrict uses ActionDamageD20.getRoll and the existing native dispatch 
 Natural Rend uses the Auto Damage v1 NPC verdict to commit hit history only after completion. With `extraDamageVersion == 1`, Minion supplies a combined, non-critical explicit damage link to `executeNPCStep`. The printed weapon stays separate from the bonus for reaction replays. Older verdict-capable builds retain the embedded non-critical clause fallback.
 
 Rock Throwing uses Geo's existing `rangedWeapon` and `rangedAttack` with `kind="thrown"`, `increments=5` and the NPC increment. PFRPG forwards the attack label to Geo, so the detached roll label carries explicit range increment text. The original CT line and printed numbers remain unchanged. Geo handles enabled range penalties. Automated dispatch retains its existing numeric fallback when the Geo range option is off. Manual rolls respect the GM's Geo options.
+
+## Optional ability generation and host API contracts
+
+Minion 0.10.0 adds no required dependency for ordinary weapon attacks. For special abilities see [the guide](Ability-Automation.md). This release adds no new cross-extension Minion service. The four scripts below are host implementation modules. Persisted CT paths and private records are not public APIs.
+
+| Consumer | Public provider and capability | When absent |
+|---|---|---|
+| MCMGeneration, MCMWeapons | [Auto Damage 1.12.0](../PF1-Auto-Damage/src/Action-Links.md) with PF1AutoDamageLinks.consequenceVersion 1, save and route. PF1AutoDamage.executeNPCStep receives step.riders and optional step.noWeaponDamage. | Generate review status for dependent actions. Exclude recognized unsupported ability-loss clauses from automation. Check manual native rolls. |
+| MCMGeneration, MCMActive, MCMModes | [Resource Manager 2.1.0](../PF1-Resource-Manager/API.md) API_VERSION 2, resolveImmediate, listDefinitions, defineAffliction, getAfflictions, registerResource, bindAction, getAvailability, newActionId, reserveUse, commitUse, cancelUse and dispatchPaid | No local substitute for charges, saves, progression or payments. Recheck A after installing or removing providers. |
+| MCMActive | [Spell Targeting 1.34.0](../PF1-Spell-Targeting/API.md) PF1SpellTargetRules.directionalTargets and PF1SpellTargeting.castNative. Geo getMap, getActor and cover. PF1AutoDamageCasts.executeTracked(path,ids,dispatch,done) supplies the owning context to dispatch and waits for all gates. | No unattended breath casts. |
+| MCMGeneration | PF1TR.api.register/remove for optional session reminders, PF1SkillChecks.execute for Escape Artist | GM handles these separately. |
+| MCMTurn | Existing Combat Rewind lifecycle, including invalidation and reminder reconciliation | No independent restoration mechanism. |
+
+Auto Damage appends trusted programmatic rows to the native hit sequence. Resource Manager accepts an injury exposure only with provider proof. Minion never fabricates proof or calls a periodic poison handler. Action identity, trigger suppression, linked damage, saving throws and resource state remain with their providers. Refresh regenerates descriptions without replaying deliveries.

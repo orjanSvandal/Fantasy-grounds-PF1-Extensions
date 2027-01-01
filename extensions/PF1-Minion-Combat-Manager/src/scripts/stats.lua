@@ -56,6 +56,7 @@ function maneuverChance(cache,bonus,dc,terms,skill)
 end
 
 local function damage(cache,step,crit,extra,t,power,tier,rider,repeatWeapon)
+    if step.noWeaponDamage then return {[0]=1} end
     local base=step.damage.clauses[1]
     local clauses={}
     for _,c in ipairs(step.damage.clauses) do clauses[#clauses+1]=c end
@@ -416,4 +417,24 @@ function withDamage(ctx,n,ref,t,prior,feat)
     local dist=combine(prior.distribution,d,cap)
     local kill=t.hp and (dist[cap] or 0)
     return {expected=prior.expected+mean(d),effective=mean(dist)-(kill or 0),distribution=dist,kill=kill}
+end
+
+-- One immediate save per creature. Mitigation applies after halving.
+function area(cache,a,t,success,fx)
+    cache.dice=cache.dice or {}
+    local terms={}
+    for i=1,a.dice do terms[i]=a.sides end
+    local base=dice(cache.dice,terms)
+    if not base then return end
+    local dist={}
+    local function appendDamage(value,mass)
+        local amount=math.max(0,value-(fx.resist[a.damageType] or 0))
+        if fx.immune[a.damageType] or fx.immune.all then amount=0 end
+        dist[amount]=(dist[amount] or 0)+mass
+    end
+    for x,p in pairs(base) do
+        appendDamage(x+a.mod,p*(1-success))
+        appendDamage(a.half and math.floor((x+a.mod)/2) or 0,p*success)
+    end
+    return append(t,empty(t),{expected=mean(dist),distribution=dist,partial=true})
 end

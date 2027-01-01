@@ -130,6 +130,12 @@ function startTurn(node)
     for _,h in pairs(history) do h.last,h.streak=nil,0 end
 end
 
+function heldAtStart(n,t)
+    local node=DB.findNode(n.id)
+    return opening and opening.actor==n.id and opening.target==t.id and MCMResolve.held(n,t)
+        and DB.getValue(node,"mcm.grip","")==opening.path and DB.getValue(node,"mcm.held","")==opening.peer
+end
+
 function rakeReady(n,t,claim)
     if not opening or not n.grappleRake or n.state.conditions.Pinned or n.state.blocked or n.state.conditions.Nauseated
         or opening.actor~=n.id or opening.target~=t.id then return false end
@@ -177,6 +183,7 @@ function choices(n,r,list)
             list[#list+1]={key=v.key=="" and name or v.key.." + "..name,melee=v.melee,ranged=v.ranged,vital=tier}
         end
     end
+    if #list<4 and MCMActive.canStun(n,r) then list[#list+1]={key="Stunning Fist",stun=true} end
     return list
 end
 

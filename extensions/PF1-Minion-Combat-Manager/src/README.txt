@@ -1,4 +1,9 @@
-PF1 Minion Combat Manager 0.9.3
+PF1 Minion Combat Manager 0.10.0
+For generated abilities add Auto Damage 1.12.0, Resource Manager 2.1.0
+and Spell Targeting 1.34.0. Press A on a host CT row or /mcm abilities
+for the active NPC. Review reported omissions. Use the generated Cast,
+not the separate damage button, for Breath Weapon. See Ability-Automation.md
+in the repository for opt-in abilities and live checks.
 Host test build for PFRPG. Enable Map & Geometry Manager 0.12.1, Auto Damage
 1.9.0 and Trigger & Reaction Manager 0.1.18. Add Skill Checks 1.6.3 for
 Acrobatics and Feint. Use Auto Damage Always for unattended turns. Open a square-grid

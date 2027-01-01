@@ -89,6 +89,9 @@ local function name(id)
 end
 
 function describe(a)
+    if a.kind=="breath" then
+        return (a.path and ("Move "..a.cost.." ft and ") or "").."Breath Weapon toward "..name(a.target).." ("..#a.area.." targets)"
+    end
     if a.kind=="end" then return "End turn" end
     if a.kind=="stand" then return "Stand up" end
     if a.kind=="Release" then return "Release "..name(a.target).." and end turn" end
@@ -118,6 +121,7 @@ function describe(a)
     if a.attack and a.attack.haste then
         text=text..(a.attack.uncertainHaste and " | Haste (check printed repeats)" or " | Haste")
     end
+    if a.rage then text="Rage + "..text end
     if a.release then text="Release grapple and "..text end
     if a.opening then text="Rake + "..text end
     if a.feat and a.feat.key~="" then text=text.." | "..a.feat.key end
@@ -145,6 +149,11 @@ function detail(a)
             parts[#parts+1]=string.format("Damage on success %.1f / failure %.1f",m.onSuccess,m.onFailure)
         end
     end
+    if a.availability then parts[#parts+1]=a.availability end
+    if a.area then
+        for _,id in ipairs(a.area) do parts[#parts+1]=name(id) end
+    end
+    if a.riderValue then parts[#parts+1]=string.format("Rider utility %.1f",a.riderValue) end
     if a.standRisk then parts[#parts+1]="Stand AoO" end
     if a.provokingShot then parts[#parts+1]="Ranged AoO" end
     if a.loss and a.loss>0 then
@@ -166,9 +175,13 @@ function detail(a)
                     shot.band,scenario.touch and ", Touch AC" or "",shot.farShot and ", Far Shot" or "")
             end
         end
-        parts[#parts+1]="Cover "..a.cover.kind
-        parts[#parts+1]=a.flank and "Flanking" or "No flank"
-        parts[#parts+1]=out.sneak and "Sneak Attack" or out.ambiguous and "Precision uncertain" or "No sneak"
+        if a.area then
+            parts[#parts+1]=a.ability.shape.." "..a.ability.range.." ft, "..a.ability.save.." DC "..a.ability.dc.." (defeat for aim target)"
+        else
+            parts[#parts+1]="Cover "..a.cover.kind
+            parts[#parts+1]=a.flank and "Flanking" or "No flank"
+            parts[#parts+1]=out.sneak and "Sneak Attack" or out.ambiguous and "Precision uncertain" or "No sneak"
+        end
     end
     if a.partnerExposure then parts[#parts+1]="Linked partner exposed" end
     if a.path then
@@ -180,7 +193,7 @@ function detail(a)
         elseif a.movement=="step" then parts[#parts+1]="Step - no movement AoO"
         else parts[#parts+1]=a.safe and "No eligible registered movement AoO" or "Exposed movement" end
     end
-    if out then parts[#parts+1]=next(a.attackRisk) and "Attack AoO" or "No attack AoO" end
+    if out and a.attackRisk then parts[#parts+1]=next(a.attackRisk) and "Attack AoO" or "No attack AoO" end
     if a.teamPoints and (a.teamPoints~=0 or a.controlPoints~=0 or a.futurePoints~=0) then
         parts[#parts+1]=string.format("Allies %+.1f / control %+.1f / next %+.1f",a.teamPoints,a.controlPoints,a.futurePoints)
     end
@@ -233,7 +246,7 @@ function page(delta)
     s.offset=math.max(0,math.min(s.offset+delta*6,math.floor((#actions-1)/6)*6))
     s.window.heading.setValue(s.e.npc.name.."   /   "..s.e.plan.template.name.."   /   "..(s.offset/6+1).." of "..math.ceil(#actions/6))
     s.window.more.setVisible(s.e.plan.more or false)
-    s.window.details.setValue(s.e.plan.reason and ("Search incomplete - "..s.e.plan.reason) or "Hover to inspect movement, attacks and individual checks.")
+    s.window.details.setValue(s.e.plan.reason and ("Search incomplete - "..s.e.plan.reason) or plan.abilityNote or "Hover to inspect movement, attacks and individual checks.")
     for i=1,6 do
         local button=s.window["choice"..i]
         local a=actions[s.offset+i]

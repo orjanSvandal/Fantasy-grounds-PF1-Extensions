@@ -83,6 +83,7 @@ function onTabletopInit()
         local result
         if previous then result=previous(info) end
         reconcile(info.nodeCT,info.nodeRecord)
+        if MCMGeneration then MCMGeneration.added(info.nodeCT,info.nodeRecord) end
         return result
     end
     cm.setRecordTypePostAddCallback("npc",wrapper)

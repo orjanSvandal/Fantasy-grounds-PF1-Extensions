@@ -91,7 +91,7 @@ function variants(plan,t,ref,scenario)
     local f=plan.template
     local list={}
     for i,feat in ipairs(plan.choices[ref.key]) do
-        if not (feat.vital and scenario[1] and scenario[1].charge) then
+        if (not feat.stun or MCMActive.eligible(t,plan.npc,plan.cache)) and not (feat.vital and scenario[1] and scenario[1].charge) then
             local out=MCMStats.compare(plan.cache,plan.npc,ref,t,scenario,feat)
             local value=MCMUtility.direct(f,out,plan.base)
             list[#list+1]={outcome=out,feat=feat,index=i,value=f.rule==2 and i or value}
@@ -186,7 +186,7 @@ function build(plan)
     end
     for i,t in ipairs(plan.targets) do
         for _,ref in ipairs(routines) do
-            if allowed(f,ref) then
+            if allowed(f,ref) and (not ref.web or MCMActive.canWeb(n,t)) then
                 local live=baseline(plan,t,ref)
                 if MCMTurn.debugEnabled() and live.valid and live.distance<=ref.max+2*n.state.speed+5 then
                     local hypothetical={}

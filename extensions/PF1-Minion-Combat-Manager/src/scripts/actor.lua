@@ -274,6 +274,7 @@ local function entries(npc,node,specialAttacks)
                 local key=DB.getPath(row).."/"..k
                 local ref,why=MCMWeapons.routine(npc,choice,parsed,key)
                 npc.entries[#npc.entries+1]={line=line,key=key,problem=why}
+                if ref and ref.web and (full or #choice.steps~=1) then ref=nil end
                 if ref and (full or #choice.steps==1) then
                     ref.line,ref.full,ref.row,ref.combo=line,full,DB.getPath(row),k
                     MCMWeapons.sequence(npc,ref)
@@ -400,6 +401,7 @@ function read(id)
     local _,limited=incapacitated(node)
     npc.disabled=limited
     npc.state=MCMEconomy.state(npc)
+    npc.generated=MCMGeneration.read(node)
     entries(npc,node,text[1])
     MCMAbilities.bind(npc)
     for _,r in ipairs(npc.attacks) do

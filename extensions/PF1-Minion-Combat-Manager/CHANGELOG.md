@@ -1,5 +1,11 @@
 # Minion Combat Manager changelog
 
+## 0.10.0
+
+- Add host CT ability generation, the A refresh control and per-NPC review, enable and disable commands. Preserve source records and existing native actions.
+- Integrate Auto Damage ordered riders with Resource Manager for injury poison, disease, immediate ability loss, Web and Stunning Fist.
+- Add resource-aware native Breath Weapon casts and bounded area tactics. Add opt-in classic Rage, assisted Smite Evil, Trample, fear, gaze and Swallow Whole. See Ability-Automation.md for exact limits and live tests.
+
 ## 0.9.3
 
 - Classify Rock Throwing from NPC Special Attacks and the matching attack component. Pass its individual increment and five thrown bands to Geo. Keep the printed attack and damage unchanged.
