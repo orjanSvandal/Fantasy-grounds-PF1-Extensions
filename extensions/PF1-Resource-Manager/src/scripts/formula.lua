@@ -77,11 +77,15 @@ function evaluate(input, lookup, dice)
     return checked(result)
 end
 
-function sample(value,preview)
+function sample(value,preview,faces)
     local function dice(n,sides)
         if preview then return n end
         local total=0
-        for i=1,n do total=total+math.random(sides) end
+        for i=1,n do
+            local face=math.random(sides)
+            if faces then faces[#faces+1]={type="d"..sides,result=face} end
+            total=total+face
+        end
         return total
     end
     local result=evaluate(value,function() error("Expected number or dice") end,dice)

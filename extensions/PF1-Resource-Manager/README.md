@@ -1,6 +1,8 @@
 # PF1 Resource Manager
 
-Current version: 2.1.0
+Current version: 2.1.1
+
+The host displays ability damage, drain and temporary penalty dice using the native chat message for the affected actor. The displayed faces are the ones used for the STACK effect. No new action is dispatched. Fixed amounts keep the ordinary effect message.
 
 Host integrations can now request one immediate save and an ordered set of consequences through [resolveImmediate](API.md#immediate-consequences). Adds host registrations, phase tickets, recharge, a GM panel, serial afflictions with tagged saves and native effects, partner receipts and coordinated rewind. API v2 supersedes the unpublished prototype.
 

@@ -45,6 +45,12 @@ assert(done==3 and not rm.getAfflictions().pending and next(rm.getAfflictions().
 print("Auto Damage + RM v2 ledger, delayed saves and future disease progression passed")
 
 -- Immediate effects use the same native queue without scheduling another case.
+local shown={}
+ActionsManager.createActionMessage=function(actor,r)
+    assert(actor and r.aDice[1].result and r.nMod==0)
+    return r
+end
+Comm.deliverChatMessage=function(r) if r.aDice then shown[#shown+1]=r end end
 local added={}
 EffectManager.isDelayedUpdate=function() return false end
 EffectManager.addEffectByTable=function(_,e)
@@ -68,6 +74,11 @@ for _,result in ipairs({"success","failure"}) do
     assert(#added==(result=="success" and 2 or 4))
 end
 assert(done==6 and next(rm.getAfflictions().cases)==before and not rm.getAfflictions().pending)
+assert(#shown==2 and shown[1].sDesc:find("STR Ability Damage"))
+for i=1,2 do assert(added[2*i-1]:match("STR: %-"..shown[i].aDice[1].result.."$")) end
+local faces={}
+local total=RMFormula.sample("2d6+2",false,faces)
+assert(#faces==2 and faces[1].result+faces[2].result+2==total)
 print("Immediate STACK links, saved and unsaved, passed")
 
 if arg[1]=="PFRPG" then
@@ -112,6 +123,9 @@ if arg[1]=="PFRPG" then
             found=true
         end
     end
-    assert(found and done==9 and #added==6)
+    assert(found and done==9 and #added==6 and #shown==4)
+    local drain={value="instant",name="Touch",items={{kind="abilityDrain",ability="CHA",amount="1d4"}}}
+    links.immediate({source=pc,target=pc,context="context",route={spec=drain}},finish)
+    assert(#shown==5 and shown[5].sDesc:find("CHA Ability Drain") and added[7]:match("CHA: %-"..shown[5].aDice[1].result.."$"))
     print("Minion spider recognition, blocked injury and two RM doses passed")
 end

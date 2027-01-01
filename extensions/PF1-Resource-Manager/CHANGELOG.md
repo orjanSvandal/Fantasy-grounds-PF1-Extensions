@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.1.1
+
+- Present sampled ability damage, drain and penalty dice in native action chat for immediate and periodic consequences. Apply the same samples to the existing STACK effect without another roll.
+
 ## 2.1.0
 
 - Add optional immediate ordered consequences to API v2. Use the existing serial native save and effect machinery with durable delivery IDs, without adding an affliction case or another clock.

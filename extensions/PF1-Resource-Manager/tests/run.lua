@@ -39,7 +39,7 @@ Utility={encodeJSON=function(t) encoded[#encoded+1]=RMStore.copy(t); return tost
     decodeJSON=function(s) if s=="{}" then return {} end; return RMStore.copy(encoded[tonumber(s)]) end}
 UtilityManager={copyDeep=function(t) return RMStore.copy(t) end}
 Comm={addChatMessage=noop,deliverChatMessage=noop,deliverOOBMessage=noop}
-ChatManager={SystemMessage=function(s) chat[#chat+1]=s end,sendMessage=noop}
+ChatManager={createBaseMessage=function() return {} end,SystemMessage=function(s) chat[#chat+1]=s end,sendMessage=noop}
 Interface={getString=same}
 Timer={start=function(_,fn) timers[#timers+1]=fn end}
 OptionsManager={isOption=function() return false end,getOption=function() return "off" end}
