@@ -55,6 +55,7 @@ assert(case().remaining==(pf and 6 or 4))
 jump(1)
 assert(#pending==0)
 RMRecovery.turn(ct,"turnstart"); RMRecovery.turn(ct,"turnstart")
+if pf then RMRecovery.turn(ct,"turnend") end
 resolve(pf and 15 or 13,"failure")
 assert(case().remaining==(pf and 5 or 3))
 expose("oil","x4",nil,npc)
@@ -187,6 +188,7 @@ expose("rm:glassfang","rewind")
 assert(participant.busy() and not participant.validate(participant.capture()))
 resolve(17,"failure")
 jump(1); RMRecovery.turn(ct,"turnstart")
+if pf then RMRecovery.turn(ct,"turnend") end
 resolve(17,"success")
 local checkpoint=participant.capture()
 assert(participant.validate(checkpoint) and not participant.busy())
@@ -330,3 +332,224 @@ if pf then
     resolve(17,"success")
     assert(not case())
 end
+
+-- Exercise the real serial pump with normal and fast native CT callbacks.
+if pf then
+    local option=OptionsManager.getOption
+    local function start() RMRecovery.turn(ct,"turnstart") end
+    local function stop() RMRecovery.turn(ct,"turnend") end
+    jump(1)
+    expose("oil","before-turn"); resolve(13,"failure")
+    expose("oil","before-extra"); resolve(15,"failure")
+    assert(not RMBridge.handle(pc,{cmd="poison"}).ok)
+    start()
+    assert(#pending==0 and DB.getValue(pc,"pf1rmpoison",""):find("Oil"))
+    CombatManager.getActiveCT=function() return npc end
+    assert(not RMBridge.handle(pc,{cmd="poison"}).ok)
+    CombatManager.getActiveCT=nil
+    local scheduled=case().due
+    expose("oil","during-extra"); resolve(17,"failure")
+    assert(case().due==scheduled and case().remaining==8)
+    local checkpoint=participant.capture()
+    ok(RMBridge.handle(pc,{cmd="poison"}))
+    assert(not RMBridge.handle(pc,{cmd="poison"}).ok)
+    resolve(17,"failure")
+    expose("oil","after-early"); resolve(19,"failure")
+    stop(); start(); stop()
+    assert(#pending==0 and case().remaining==9)
+    restoring=true; assert(participant.restore(checkpoint)); restoring=false
+    RMRecovery.turn(npc,"turnstart") -- active initiative swap closes previous window
+    resolve(17,"failure")
+    start(); stop()
+    assert(#pending==0)
+    ok(rm.controlAffliction(case().id,"remove"))
+    expose("oil","after-turn"); resolve(13,"failure")
+    start(); stop()
+    assert(#pending==0)
+    jump(1); start()
+    assert(#pending==0)
+    RMRecovery.turn(ct,"turnend",true)
+    resolve(13,"success")
+    assert(not case())
+    jump(1); start()
+    expose("oil","during-turn"); resolve(13,"failure")
+    stop(); assert(#pending==0)
+    OptionsManager.getOption=function() return "start" end
+    jump(1); start(); resolve(13,"success")
+    stop(); assert(not case())
+    OptionsManager.getOption=option
+    jump(1)
+    expose("oil","serial-one"); resolve(13,"failure")
+    expose("oil","serial-two",{baseDC=20}); resolve(20,"failure")
+    start(); stop()
+    for i=1,2 do assert(#pending==1); resolve(state().pending.dc,"success") end
+    assert(not case())
+    jump(1)
+    expose("oil","interrupted-before")
+    start(); stop()
+    resolve(13,"failure")
+    resolve(13,"success")
+    assert(not case())
+    jump(1)
+    expose("oil","fast"); resolve(13,"failure")
+    RMRecovery.turn(ct,"turnstart",true)
+    RMRecovery.turn(ct,"turnend",true)
+    resolve(13,"success")
+    jump(1)
+    expose("oil","reload-turn"); resolve(13,"failure")
+    start()
+    RMStore.onInit(); RMAffliction.invalidate()
+    ok(RMBridge.handle(pc,{cmd="poison"}))
+    resolve(13,"failure")
+    stop(); assert(#pending==0)
+    ok(rm.controlAffliction(case().id,"remove"))
+    for _,p in ipairs({{onset={amount=2}},{frequency={amount=2}}}) do
+        jump(1)
+        expose("oil","long-"..(p.onset and "onset" or "interval"),p)
+        resolve(13,"failure")
+        start(); stop(); jump(1); start(); stop()
+        assert(#pending==0 and not case().turnPoison)
+        jump(1); start(); resolve(13,"success"); stop()
+    end
+    jump(1)
+    ok(rm.exposeAffliction({target=npc,key="oil",actionId="npc-turn",verified=true}))
+    resolve(13,"failure")
+    RMRecovery.turn(npc,"turnstart")
+    assert(#pending==0)
+    RMRecovery.turn(npc,"turnend")
+    resolve(13,"success")
+    assert(not case())
+    panel.onInit(); panel.list("cases")
+    assert(#rows==1 and rows[1].kind=="history")
+    panel.onClose()
+    print("PF poison turn windows, early save, stacking, swap, replay and serial saves passed")
+end
+
+local function drain(id,count,dc)
+    return {deliveryId=id,epoch=rm.getDrainEpoch(),contextId="attack-sequence",attackId=id,
+        source=npc,target=ct,profile={kind="energyDrain",name="Shadow Giant",levels=count,
+        criticalMultiplier=2,save="fortitude",dc=dc},verdict={hit=true,critical=count>1}}
+end
+if not pf then assert(not rm.applyNegativeLevels(drain("unsupported",1,21)).ok); return end
+local originalAdd,originalRemove,originalText=EffectManager.addEffectByTable,EffectManager.removeEffectByNode,EffectManager.hasText
+local nodes={ct..".effects.unrelated"}
+DB.setValue(nodes[1],"label","string","NLVL: 2")
+local children=DB.getChildList
+DB.getChildList=function(node,field)
+    if node==ct and field=="effects" then return nodes end
+    return children(node,field)
+end
+local ward=false
+EffectManager.hasText=function(_,text) return ward and text=="Death Ward" end
+local sequence=0
+EffectManager.addEffectByTable=function(actor,e)
+    assert(actor==pc and e.nDuration==0 and e.sName:find("NLVL: 1$"))
+    if NativeEffect then
+        local keep=EffectManager
+        EffectManager=NativeEffect
+        assert(not NativeEffect.onCheckEffectAddIgnoreDuplicate(actor,e))
+        EffectManager=keep
+    end
+    sequence=sequence+1
+    local node=ct..".effects.level"..sequence
+    DB.setValue(node,"label","string",(e.sName:gsub("^STACK; ","")))
+    table.insert(nodes,node)
+    return node
+end
+EffectManager.removeEffectByNode=function(target,node)
+    assert(target==ct and node~=nodes[1])
+    for i,v in ipairs(nodes) do if v==node then table.remove(nodes,i); return end end
+    error("Unowned level")
+end
+local q=drain("critical",2,21)
+local completed=0
+local receipt=ok(rm.applyNegativeLevels(q,function(result)
+    assert(result.status=="applied"); completed=completed+1
+end)).result
+assert(receipt and #receipt.levelIds==2 and completed==1 and #nodes==3 and #pending==0)
+if NativeEffect then
+    local original=EffectManager
+    EffectManager=NativeEffect
+    local parts={}
+    for i=2,3 do
+        local phrases=NativeEffect.parseEffect(DB.getValue(nodes[i],"label",""))
+        local component=NativeEffect.parseEffectCompSimple(phrases[2])
+        assert(component.type=="NLVL" and component.mod==1)
+        parts[#parts+1]=component
+    end
+    local query=NativeEffect.getCompsDataByTag
+    NativeEffect.getCompsDataByTag=function() return parts end
+    assert(EffectQueryManager.getBonusMod(pc,"NLVL")==2)
+    NativeEffect.getCompsDataByTag=query
+    EffectManager=original
+end
+assert(ok(rm.applyNegativeLevels(q)).duplicate)
+q.profile.dc=24; assert(not rm.applyNegativeLevels(q).ok); q.profile.dc=21
+local other=drain("other",1,24)
+other.source="combattracker.list.id-00002"
+local single=ok(rm.applyNegativeLevels(other)).result.levelIds[1]
+assert(#nodes==4 and state().cases[single].dc==24)
+ward=true
+assert(ok(rm.applyNegativeLevels(drain("ward",1,21))).result.status=="immune")
+ward=false
+local blocked=drain("protected",1,21)
+blocked.verdict.protected=true
+assert(ok(rm.applyNegativeLevels(blocked)).result.status=="immune")
+ok(rm.controlAffliction(single,"remove"))
+assert(#nodes==3)
+local snap=participant.capture()
+local saved=RMStore.copy(nodes)
+RMStore.onInit(); RMAffliction.invalidate()
+assert(ok(rm.applyNegativeLevels(q)).duplicate and #nodes==3)
+assert(state().cases[receipt.levelIds[1]].level=="temporary")
+jump(14399); assert(#pending==0)
+jump(1); assert(#pending==1)
+resolve(21,"success","energydrain")
+assert(#nodes==2 and #pending==1)
+local active=state().pending
+ok(rm.cancelNativeRequest(active.request))
+assert(state().pending.review)
+ok(rm.adjudicate(active.id,"failure"))
+table.remove(pending,1)
+assert(case().level=="permanent")
+jump(100000)
+assert(#pending==0 and #nodes==2)
+local stale=drain("stale",1,21)
+restoring=true
+nodes=saved
+assert(participant.restore(snap))
+restoring=false
+assert(not rm.applyNegativeLevels(stale).ok and ok(rm.applyNegativeLevels(q)).duplicate)
+table.remove(nodes,2)
+RMDrain.reconcile()
+assert(not state().cases[receipt.levelIds[1]])
+jump(30000)
+assert(#pending==1)
+RMAffliction.invalidate()
+assert(state().pending.review)
+ok(rm.adjudicate(state().pending.id,"success"))
+table.remove(pending,1)
+assert(not case() and #nodes==1 and not state().pending)
+local missed=drain("miss",1,21)
+missed.verdict.hit=false
+assert(ok(rm.applyNegativeLevels(missed)).result.status=="cancelled")
+DB.setValue(ct,"type","string","Medium undead")
+assert(ok(rm.applyNegativeLevels(drain("undead",1,21))).result.status=="immune")
+DB.setValue(ct,"type","string","")
+local retry=drain("retry",1,21)
+retry.profile.delay={amount=1,unit="minute"}
+ok(rm.applyNegativeLevels(retry))
+jump(10)
+local original=state().pending
+ok(rm.cancelNativeRequest(original.request))
+ok(rm.adjudicate(original.id,"retry"))
+assert(state().pending.request~=original.request)
+resolve(21,"failure","energydrain")
+assert(state().pending and case().level=="temporary")
+table.remove(nodes,2)
+RMDrain.reconcile()
+resolve(21,"success","energydrain")
+assert(not case() and not state().pending and #nodes==1)
+DB.getChildList=children
+EffectManager.addEffectByTable,EffectManager.removeEffectByNode,EffectManager.hasText=originalAdd,originalRemove,originalText
+print("Energy Drain per-level ownership, immunity, expiry, interruption, removal and rewind passed")

@@ -78,6 +78,7 @@ end
 
 function handle(owner,q)
     assert(RMStore.sheet(owner) or (Session.IsHost and (q.cmd=="execute" or q.cmd=="signal") and RMPolicy.owner(owner)==owner),"Missing actor")
+    if q.cmd=="poison" then return RMPoison.request(owner) end
     if q.cmd=="execute" then return execute(owner,q) end
     if q.cmd=="signal" then
         return RMExecution.signal(owner,q.actionId,q.event,q.index,q.target,q.outcome)

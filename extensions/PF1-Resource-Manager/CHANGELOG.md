@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.3.0
+
+- Open eligible PF1 poison checks on the victim's next turn, including same-round turns. Add early owner rolls, GM controls and a Turn End or Turn Start campaign option. Keep dose and cure accounting in the serial queue.
+- Add the optional API v2 Energy Drain delivery contract with durable receipts, per-level native NLVL ownership, Fortitude saves, permanence, removal and interrupted-work review.
+- Include turn windows, completed checks and negative levels in existing campaign and rewind state. Add timing, protection, reload and stale result regressions.
+
 ## 2.2.0
 
 - Add the PFRPG poison and disease library with sources, creature DCs, searchable variants, manual references and bundled OGL notices.

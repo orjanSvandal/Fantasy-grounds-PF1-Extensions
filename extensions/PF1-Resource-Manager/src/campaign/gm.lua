@@ -89,18 +89,28 @@ function list(tab)
             end
         end
     elseif mode=="cases" then
+        local t=RMStore.extra().timeline
+        for _,c in pairs(t.finished or {}) do
+            add("Checked this round   "..c.name.."   "..c.target.."   DC "..c.dc.."   "..c.status,"history",c)
+        end
         for _,c in pairs(state.cases) do
-            add(c.profile.name.."   "..c.target.ct.."   DC "..c.dc.."   doses "..c.doses.."   checks "..(c.remaining or "-")
-                .."   saves "..c.successes.."   streak "..c.streak.."   "..(c.suspended and "Paused" or
-                ("due in "..(c.due-RMStore.extra().timeline.tick))),mode,c)
+            local label=c.profile.name.."   "..c.target.ct.."   DC "..c.dc
+            if c.level then
+                local when=c.level=="temporary" and ("   "..math.max(0,c.due-t.tick).." rounds") or ""
+                add(c.level.."   "..label..when.."   from "..c.source.ct,"level",c)
+            else
+                local status=c.suspended and "Paused" or RMPoison.status(c,t) or ("due in "..(c.due-t.tick))
+                add(status.."   "..label.."   doses "..c.doses.."   checks "..(c.remaining or "-")
+                    .."   saves "..c.successes.."   streak "..c.streak,mode,c)
+            end
         end
     else
         local w=state.pending
         if w then
-            local task=w.items and ("component "..w.index) or ("save DC "..w.dc)
-            add(w.profile.name.."   "..w.target.ct.."   "..task.."   "..(w.review or "Awaiting result"),mode,w)
+            local task=w.drain and "installing levels" or w.items and ("component "..w.index) or ("save DC "..w.dc)
+            add((w.ability or w.profile.name).."   "..w.target.ct.."   "..task.."   "..(w.review or "Awaiting result"),mode,w)
         end
-        for _,q in RMStore.ordered(state.queue) do add(q.profile.name.."   "..q.target.ct.."   Queued","queued",q) end
+        for _,q in RMStore.ordered(state.queue) do add((q.ability or q.profile.name).."   "..q.target.ct.."   Queued","queued",q) end
         for _,hold in RMStore.ordered(rm.listReservations().holds) do
             add("Reserved   "..hold.owner.."   "..hold.actionId.."   "..hold.id,"hold",hold)
         end
@@ -178,17 +188,31 @@ function choose(row)
             detail.origin=="standard" and view("Reference",read)})
         buttons[2].setVisible(detail.origin~="standard")
         show("Expose at DC in Value to "..(actor and chosen.getValue() or "a selected combatant")..". Change JSON key to copy.")
+    elseif row.kind=="level" then
+        definition.setValue(Utility.encodeJSON(r))
+        local function change(label,op)
+            return bind(label,function() return rm.controlAffliction(r.id,op) end)
+        end
+        tools({change("Remove","remove"),r.level=="temporary" and change("Permanent","permanent")
+            or change("Temporary","temporary"),r.suspended and change("Recheck","resume"),
+            r.suspended and change("Forget","forget")})
+        show(r.problem or (r.ability.."   "..r.id.."   Check HP, Hit Dice and restoration limits separately."))
     elseif row.kind=="cases" then
         definition.setValue(Utility.encodeJSON(r.profile))
         local function adjust(name,op,read)
             return bind(name,function() return rm.controlAffliction(r.id,op,read and read()) end)
         end
-        tools({adjust("Resolve now","now"),adjust(r.suspended and "Resume" or "Pause",r.suspended and "resume" or "pause"),
+        local due=not r.turnPoison or RMPoison.due(r,RMStore.extra().timeline)
+        tools({due and adjust("Resolve now","now"),adjust(r.suspended and "Resume" or "Pause",r.suspended and "resume" or "pause"),
             adjust("Set DC","dc",number),adjust("Set checks","remaining",number),adjust("Cure","cure"),
             r.suspended and adjust("Rebind","rebind",target) or adjust("Remove","remove")})
         show("Pause before rebinding to the selected actor. Cure leaves persistent effects in place.")
     elseif row.kind=="hold" then
         tools({bind("Release",function() return rm.cancelTransaction(r.id,"GM released") end)})
+    elseif row.kind=="pending" and r.drain then
+        definition.setValue(Utility.encodeJSON(r))
+        tools({})
+        show("Waiting for native effect updates. Resume after the batch completes.")
     elseif row.kind=="pending" then
         definition.setValue(Utility.encodeJSON(r.items and r.items[r.index] or r.profile))
         local function settle(label,result)
@@ -196,7 +220,9 @@ function choose(row)
         end
         tools({settle(r.items and "Applied" or "Passed",r.items and "applied" or "success"),
             settle(r.items and "Waive" or "Failed",r.items and "waived" or "failure"),
-            r.exposure and not r.items and settle("Cancel","cancel"),settle("Drop source","source"),settle("Remove","remove")})
+            r.exposure and not r.items and settle("Cancel","cancel"),r.profile.kind=="energydrain" and r.review and r.request and settle("Retry","retry")
+                or settle("Drop source","source"),settle("Remove","remove"),
+            r.review and r.profile.kind=="energydrain" and settle("Forget","forget")})
         show(r.review or "Only adjudicate a lost result after checking native rolls and effects.")
     else tools({}) end
 end

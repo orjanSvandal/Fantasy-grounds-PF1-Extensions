@@ -319,3 +319,32 @@ end
 Auto Damage passes that DC through the existing injury receipt or verified exposure path. A direct host caller may pass `found.overrides` to `rm.exposeInjury(receipt,found.key,found.overrides,callback)` after verified injury. A miss from the matcher does not validate a generator's proposed mechanics. Review incomplete recognitions separately. Neither search nor matching registers anything or spends resources.
 
 Keys beginning with `pf1:` identify the standard library. Use your own prefix for new campaign definitions. Existing campaign keys take precedence on collision. Reference metadata stays outside the executable profile. Queued work, active cases and snapshots keep the profile captured at delivery.
+
+## Pathfinder Energy Drain
+
+Host only, API v2, optional in RM 2.3.0. Capture the epoch when starting a new execution. A restore or session change invalidates outstanding launch tokens. Keep the same delivery ID across retries. Read the capability before using the new calls.
+
+```lua
+local rm = PF1ResourceManager
+if not (rm and rm.hasCapability and rm.hasCapability("energyDrain")) then return end
+local epoch = rm.getDrainEpoch()
+
+-- After final hit and reaction resolution, with one ID per attempt, target and rider
+local answer = rm.applyNegativeLevels({
+    epoch = epoch, deliveryId = stableAttemptTargetRiderId,
+    contextId = parentId, attackId = componentAttemptId,
+    source = sourceCTPath, target = victimCTPath,
+    profile = {kind = "energyDrain", name = "Shadow Giant drain",
+        levels = confirmedCritical and 2 or 1, save = "fortitude", dc = 21,
+        delay = {amount = 24, unit = "hour"}},
+    verdict = {hit = true, critical = confirmedCritical, protected = intercepted}
+}, onApplied)
+if not answer.ok then reportError(answer.reason) end
+if answer.duplicate then inspectReceipt(answer.receiptId, answer.result) end
+```
+
+* **Minion Commander** should retain recognized ability, printed level count and DC on the specific attack. **Auto Damage** should submit the final positive integer count (1–100) once per resolved hit, even with zero HP damage. Double the printed count once for a confirmed critical unless overridden. RM ignores critical multipliers. A threat alone does not count. Distinct iteratives need distinct IDs. All three identifiers are nonempty strings up to 512 bytes. Supply CT paths, integer positive DC and optionally a fixed positive integer delay in round, minute, hour or day units. Only Fortitude is supported.
+* **Trigger & Reaction Manager** should finish hit interventions before delivery. Use verdict.protected for an adjudicated protection. A false hit or true cancelled flag completes as cancelled. RM checks native Death Ward, explicit energy drain, negative energy and negative level IMMUNE components, and undead or construct CT types at installation. Adjudicate exceptions and unrecognized protections before submission. Standard save reactions use the existing final callback.
+* The synchronous return is either `{ok=false,reason=...}` or `{ok=true,receiptId=...,result=...}`. Acceptance can precede installation. The optional callback receives the terminal result once for the original submission, possibly inline, without waiting 24 hours. Fields are ok, status (applied, immune, cancelled or error), receiptId, deliveryId, contextId, attackId, levelIds and optional reason. An error can include a confirmed partial list. Check the CT before correcting it. Repeating an identical request returns duplicate=true with the original receipt and any result so far, without another callback. Conflicting payloads fail. Receipts survive reload, Lua callbacks do not. A known receipt can be read with the original request even after epoch rotation. Never relaunch a rewound action from a stale callback.
+* **Combat Rewind** uses the existing pf1rm participant alongside native effects. No separate registration is needed. `rm.getAfflictions()` includes managed cases with level (temporary or permanent), id, source, target, ability, applied, due, dc, profile.save, effect, label, contextId, attackId and deliveryId. Times are tracker ticks. Permanent levels retain the original due tick only for corrections. Use `rm.controlAffliction(id, "remove")` for an individual level. Other level controls are temporary, permanent, resume and forget. Pending save decisions use `rm.adjudicate(pending.id, decision)` with success, failure, remove or, for reviewed work, retry or forget.
+* A future automated turn launcher should defer while `rm.getAfflictions().pending` or queued entries exist and recheck after state notifications outside the listener. Current launchers have no shared asynchronous barrier. Existing state subscribers can observe poisonTurn, energyDrain and levelReconciled plus existing occurrence events. Use `rm.controlAffliction(id, "now")` only during an open poison window. The player bridge accepts only the owner's due cases and takes no target or DC.

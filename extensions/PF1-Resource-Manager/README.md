@@ -1,6 +1,10 @@
 # PF1 Resource Manager
 
-Current version: 2.2.0
+Current version: 2.3.0
+
+Pathfinder poisons with no onset and a one-round frequency now offer a save on the victim's next turn, even in the exposure round. Use **Resources → Poison saves** or let the turn end. See the [turn and restoration guide](GUIDE.md#pathfinder-poison-turns).
+
+The [Energy Drain API](API.md#pathfinder-energy-drain) accepts final hit deliveries from host code and tracks each native negative level through its own 24-hour save. Current Minion Commander and Auto Damage still need a delivery integration. Keep using manual adjudication for attacks they have not submitted.
 
 In PFRPG, the GM can search 527 poisons and 122 diseases from the **Catalog** tab of `/pf1rm`. The [catalog notes](CATALOG.md) cover source checks, automated profiles, manual rulings and the [Open Game License](src/OGL.txt).
 
@@ -14,7 +18,7 @@ Resources shares the Weapons commands and follows Action Links in weapon, Cast a
 
 Standalone Fantasy Grounds Unity extension for PFRPG and 3.5E. The GM and character owner can track pools on a PC, gate native rolls and automate recovery. NPCs have no added resource sheet. Extensions can use the host API for arbitrary pools and delayed action costs.
 
-Copy `PF1-Resource-Manager-v2.2.0.ext` from `dist/` to the Fantasy Grounds data folder under `extensions/`. Enable **PF1 Resource Manager** when loading the campaign. No other extension is required. Back up the campaign before the first tabletop test.
+Copy `PF1-Resource-Manager-v2.3.0.ext` from `dist/` to the Fantasy Grounds data folder under `extensions/`. Enable **PF1 Resource Manager** when loading the campaign. No other extension is required. Back up the campaign before the first tabletop test.
 
 Use `/pf1rm` as GM for the combatant, resource, affliction and pending-work panel. This alpha uses native round progression and requires no calendar extension. The five sample profiles are original examples. The design report in ARCHITECTURE.md records earlier proposals. The guide and API describe the shipped behavior.
 

@@ -1,4 +1,4 @@
-PF1 Resource Manager v2.2.0
+PF1 Resource Manager v2.3.0
 Enable in PFRPG or 3.5E. On the PC Actions tab choose Resources below
 Weapons. Create a resource, then open Resources in a weapon or spell action
 editor. Require checks availability. Consume spends. Restore grants points.
@@ -16,3 +16,9 @@ names, creatures, delivery, poison, disease, variant, manual or automated.
 Manual entries are references for GM resolution. Only Auto entries offer
 Expose. Check the source and Value DC before confirming. OGL.txt contains
 the game content designation, Open Game License 1.0a and attributions.
+
+In Pathfinder, choose Poison saves in the PC Resources window before
+delaying. Otherwise ordinary round poisons roll at turn end by default.
+GM options include Turn Start. Inspect API-delivered negative levels under
+Afflictions. Check Pending before automation continues. Handle HP, death,
+restoration eligibility and temporary HP manually.

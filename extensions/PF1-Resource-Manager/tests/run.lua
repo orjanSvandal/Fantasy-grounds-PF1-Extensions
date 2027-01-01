@@ -389,6 +389,8 @@ module("RMStandard","standard")
 module("RMCatalog","catalog")
 module("RMConsequences","consequences").onInit()
 module("RMSaves","saves").onInit()
+module("RMPoison","poison")
+module("RMDrain","drain")
 module("RMAffliction","affliction").onInit()
 if native then
     load("ActionSave",native.."/3.5E/scripts/manager_action_save.lua")
@@ -396,6 +398,7 @@ if native then
 else ActionSave={getRoll=function(_,save) return {sType="save",sDesc=save} end} end
 ActionCore=ActionCore or {encodeActionText=function(q) return q.label end}
 if native then
+    load("EffectQueryManager",native.."/CoreRPG/scripts/manager_effect_query.lua")
     load("NativeEffect",native.."/CoreRPG/scripts/manager_effect.lua")
     load("DiceManager",native.."/CoreRPG/scripts/manager_dice.lua")
     StringManager=load("NativeString",native.."/CoreRPG/scripts/manager_string.lua")

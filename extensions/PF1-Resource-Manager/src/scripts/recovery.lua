@@ -56,12 +56,19 @@ local function mature(ct)
 end
 
 function turn(ct,event,fast)
-    if fast or not ct or api().isRewinding() then return end
+    if not ct or api().isRewinding() then return end
     local s=RMStore.extra()
-    if not next(RMStore.all()) and not next(s.cases) and not s.pending and not next(s.queue) then return end
+    local noWork=not next(s.cases) and not s.pending and not next(s.queue)
+    local idle=not next(RMStore.all()) and noWork
+    if fast then
+        if not RMPolicy.current().poisonDoses or (noWork and not s.timeline.active) then return end
+        if s.timeline.closed and s.timeline.closed[DB.getPath(ct)] then return end
+    end
     local path=DB.getPath(ct)
     local valid,owner=pcall(RMPolicy.owner,path)
     if not valid then return end
+    if RMPoison then RMPoison.turn(path,event=="turnstart",fast) end
+    if idle or fast then return end
     if once(event,path) then
         if event=="turnstart" then
             mature(path)
@@ -82,6 +89,9 @@ function reconcile(n)
     time.round=n
     time.tick=time.tick+math.max(0,delta)
     time.turns={}
+    time.finished=nil
+    time.closed,time.opened,time.active={},{},nil
+    if RMPoison then RMPoison.refresh() end
     time.bulk=delta>1
     RMStore.save()
     if delta>0 then

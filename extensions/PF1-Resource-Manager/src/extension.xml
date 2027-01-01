@@ -2,7 +2,7 @@
 <root version="3.0">
     <properties>
         <name>PF1 Resource Manager</name>
-        <version>2.2.0</version>
+        <version>2.3.0</version>
         <description>PC and NPC resources, recharge, native action costs and timed afflictions for Pathfinder and 3.5E.</description>
         <loadorder>1080</loadorder>
         <ruleset><name>PFRPG</name></ruleset>
@@ -15,6 +15,9 @@
         <script name="RMPolicy" file="scripts/policy.lua" />
         <script name="RMStore" file="scripts/store.lua" />
         <script name="PF1ResourceManager" file="scripts/manager.lua" />
+        <includefile source="options.xml" />
+        <script name="RMPoison" file="scripts/poison.lua" />
+        <script name="RMDrain" file="scripts/drain.lua" />
         <script name="RMRecovery" file="scripts/recovery.lua" />
         <script name="RMExecution" file="scripts/execution.lua" />
         <script name="RMBridge" file="scripts/bridge.lua" />

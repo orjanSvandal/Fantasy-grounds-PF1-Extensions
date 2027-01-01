@@ -16,6 +16,7 @@ local function writable()
     if busy or notifying then return "Recursive resource write blocked" end
 end
 function hasCapability(name)
+    if name=="energyDrain" then return DataCommon.isPFRPG() end
     if name=="aooTracking" then return Session.IsHost and Timer~=nil and type(Timer.start)=="function" and type(ActionAttack.notifyApplyAoO)=="function" end
     if name=="powerWords" then return (PF1StatEffects and PF1StatEffects.API_VERSION==1) or false end
     return features[name]==true
@@ -895,3 +896,6 @@ function acceptTargeting(ticket,path,b)
     end
     return commitUse(ticket,q.spend)
 end
+
+function getDrainEpoch() return RMDrain.generation() end
+function applyNegativeLevels(q,fn) return RMAffliction.drain(q,fn) end

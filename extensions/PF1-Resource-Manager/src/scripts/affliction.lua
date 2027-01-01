@@ -1,6 +1,6 @@
 -- Persistent serial work queue. Only the head may have an outstanding native
 -- request. Missed intervals stay encoded as the next due date, even across reload.
-local callbacks,pumping={},false
+local callbacks,drainCallbacks,pumping={},{},false
 local function state() return RMStore.extra() end
 local function api() return PF1ResourceManager end
 local function fail(why) return {ok=false,reason=tostring(why)} end
@@ -70,6 +70,7 @@ function inspect()
     return {ok=true,cases=RMStore.copy(s.cases),pending=RMStore.copy(s.pending),queue=RMStore.copy(s.queue)}
 end
 local function event(kind,w,c)
+    RMPoison.refresh()
     RMStore.save()
     api().emitState(kind,{actionId=w.actionId,id=w.caseId,source=w.source,target=w.target,
         revision=c and c.revision,after=c,reason=w.review or w.status})
@@ -82,13 +83,19 @@ end
 local function finish(w,status)
     local s=state()
     local c=s.cases[w.caseId]
-    if c and w.ending then s.cases[c.id]=nil end
+    if c and w.ending then
+        if c.turnPoison and c.checked==s.timeline.tick then
+            s.timeline.finished=s.timeline.finished or {}
+            s.timeline.finished[c.id]={name=c.profile.name,target=c.target.ct,dc=c.dc,status=w.ending}
+        end
+        s.cases[c.id]=nil
+    end
     local result={ok=true,actionId=w.actionId,id=w.caseId,status=status,outcome=w.outcome,components=w.applied}
     if w.exposure then s.receipts[(w.immediate and "instant:" or "delivery:")..w.actionId].result=result end
     s.pending=nil
     event(status,w,c)
     ChatManager.SystemMessage(w.profile.name.." | "..w.target.ct.." | "..status..
-        (c and (" | DC "..c.dc.." | saves "..c.successes.." | streak "..c.streak) or ""))
+        (c and not c.level and (" | DC "..c.dc.." | saves "..c.successes.." | streak "..c.streak) or ""))
     local fn=callbacks[w.actionId]
     callbacks[w.actionId]=nil
     if fn then
@@ -117,6 +124,14 @@ local function settle(w)
                 remaining=p.checks,streak=0,successes=0,revision=0,deliveries={},failures=0,
                 onset=p.onset and RMFormula.rounds(p.onset)}
             c.due=w.at+(c.onset or RMFormula.rounds(p.frequency))
+            if RMPoison.managed(p) then
+                c.turnPoison=true
+                if w.turnAt then
+                    c.firstWindow=true
+                    c.due=math.min(c.due,w.turnAt)
+                    c.release=OptionsManager.getOption("PF1RM_POISON")=="start"
+                else c.firstTurn=true end
+            end
             s.cases[c.id]=c
         end
         c.deliveries[#c.deliveries+1]={id=w.actionId,source=w.source,count=w.count}
@@ -129,6 +144,7 @@ local function settle(w)
     elseif w.ending then
         w.status=w.ending
     else
+        if c.turnPoison then c.firstTurn,c.firstWindow,c.release,c.checked=nil,nil,nil,w.at end
         c.onset=nil
         if c.remaining then c.remaining=c.remaining-1 end
         if success then
@@ -153,6 +169,8 @@ local function settle(w)
 end
 
 local function eligible(c,t)
+    if c.level=="permanent" then return false end
+    if c.turnPoison then return not c.suspended and RMPoison.ready(c,t) end
     return not c.suspended and (c.due<t.tick or (c.due==t.tick and
         ((t.turns or {})[c.target.ct] or c.profile.frequency.unit and c.profile.frequency.unit~="round" or t.bulk)))
 end
@@ -178,6 +196,11 @@ local function selectWork()
     elseif first then
         local w=table.remove(s.queue,1)
         local active
+        if w.drain then
+            s.pending=w
+            RMStore.save()
+            return true
+        end
         if w.profile.stacking~="independent" then
             for _,c in pairs(s.cases) do if w.variant==c.variant then active=c; break end end
         end
@@ -192,12 +215,38 @@ local function step()
     if RMRewind and RMRewind.paused() then return false end
     local w=state().pending
     if not w then return selectWork() end
+    if w.drain then
+        if EffectManager.isDelayedUpdate() then return false end
+        local result=RMDrain.deliver(w)
+        local fn=drainCallbacks[w.actionId]
+        drainCallbacks[w.actionId]=nil
+        if fn then
+            local ok,why=pcall(fn,RMStore.copy(result))
+            if not ok then ChatManager.SystemMessage(tostring(why)) end
+        end
+        return true
+    end
     if w.items and w.items[w.index] and EffectManager.isDelayedUpdate() then return false end
     if w.review or w.request then return false end
     if not RMPolicy.valid(w.target) then
         if w.ending=="remove" then finish(w,"remove"); return true end
         review(w,"Target missing or replaced")
         return false
+    end
+    local level=state().cases[w.caseId]
+    if level and level.level then
+        if EffectManager.isDelayedUpdate() then return false end
+        if not RMDrain.check(level) or w.outcome=="success" then
+            RMDrain.remove(level)
+            finish(w,"removed")
+            return true
+        elseif w.outcome=="failure" then
+            level.level="permanent"
+            level.revision=level.revision+1
+            finish(w,"permanent")
+            return true
+        end
+        if not RMPolicy.valid(w.source) then w.source=nil end
     end
     if w.source and not RMPolicy.valid(w.source) then
         review(w,"Source missing. Confirm unopposed source")
@@ -277,6 +326,12 @@ function expose(q,fn,immediate)
     end)
 end
 
+function drain(q,fn)
+    return mutate(function()
+        assert(not RMRewind.paused(),"Restore pending")
+        return RMDrain.enqueue(q,function(key) drainCallbacks[key]=fn end)
+    end)
+end
 function resolve(request,outcome,detail)
     return mutate(function()
         local w=state().pending
@@ -305,7 +360,16 @@ function adjudicate(id,decision)
     return mutate(function()
         local w=state().pending
         assert(w and w.id==id,"Stale occurrence")
-        if decision=="remove" then
+        assert(not w.drain,"Resume the native effect batch")
+        local c=state().cases[w.caseId]
+        if c and c.level and decision=="remove" then RMDrain.remove(c) end
+        if decision=="retry" and c and c.level and w.review and w.request then
+            -- Retire the old request before dispatch. Late callbacks cannot settle the replacement.
+            w.request,w.review=nil,nil
+        elseif decision=="forget" and c and c.level and w.review then
+            w.ending="forget"
+            finish(w,"forgotten")
+        elseif decision=="remove" then
             w.ending="remove"
             finish(w,"remove")
         elseif decision=="source" then
@@ -334,7 +398,15 @@ function control(id,op,value)
         local s=state()
         local c=assert(s.cases[id],"Unknown affliction")
         assert(not s.pending or s.pending.caseId~=id,"Resolve outstanding work first")
-        if op=="cure" or op=="remove" or op=="expire" then
+        if c.level then
+            if op=="remove" then RMDrain.remove(c)
+            elseif op=="forget" and c.suspended then s.cases[id]=nil
+            elseif op=="permanent" then c.level="permanent"
+            elseif op=="temporary" then c.level="temporary"
+            elseif op=="resume" and RMPolicy.valid(c.target) and RMDrain.check(c) then
+                c.suspended,c.problem=nil,nil
+            else error("Invalid level adjustment") end
+        elseif op=="cure" or op=="remove" or op=="expire" then
             assert(not s.pending,"Resolve outstanding work first")
             s.pending={id=RMStore.uid(),caseId=id,target=c.target,profile=c.profile,actionId=RMStore.uid(),ending=op}
         elseif op=="rebind" then
@@ -345,6 +417,8 @@ function control(id,op,value)
             c.variant=RMStore.fingerprint({target=c.target,profile=p})
         elseif op=="pause" then c.suspended=true
         elseif op=="resume" then c.suspended=nil
+        elseif op=="now" and c.turnPoison then
+            return RMPoison.request(c.target.owner,c.id)
         elseif op=="now" then
             c.suspended=nil
             c.due=math.min(c.due,s.timeline.tick)
@@ -359,7 +433,12 @@ function control(id,op,value)
     end)
 end
 function invalidate()
-    callbacks={}
+    callbacks,drainCallbacks={},{}
+    RMDrain.invalidate()
+    for _,c in pairs(state().cases) do
+        if not c.level and RMPoison.managed(c.profile) then c.turnPoison=true end
+    end
+    RMPoison.refresh()
     local w=state().pending
     if w and w.request then review(w,"Unconfirmed native work. Adjudicate without replay.") end
 end

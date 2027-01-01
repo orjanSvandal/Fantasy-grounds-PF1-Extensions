@@ -161,8 +161,12 @@
         <sheetdata>
             <pf1rm_sheet_panel name="sheetpanel" />
             <stringcontrol name="heading">
-                <bounds>24,22,340,22</bounds><font>sheetlabel</font><readonly />
+                <bounds>24,22,198,22</bounds><font>sheetlabel</font><readonly />
             </stringcontrol>
+            <button_text_sm name="poison">
+                <bounds>228,22,136,20</bounds><state text="Poison saves" />
+                <script>function onButtonPress() window.savePoison() end</script>
+            </button_text_sm>
             <button_text_sm name="add">
                 <bounds>374,22,126,20</bounds><state text="New resource" />
                 <script>function onButtonPress() window.edit() end</script>
