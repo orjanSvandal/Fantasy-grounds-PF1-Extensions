@@ -148,4 +148,39 @@ if arg[1]=="PFRPG" then
     emitFinal("onSavePostResolve",pc,nil,roll)
     assert(not rm.getAfflictions().pending)
     print("Minion standard spider, no DB registration, DC override and verified delivery passed")
+    roll=nil
+    -- Pass Minion's unscaled recognition through the real host link builder
+    -- and RM queue. Delay native installation to separate acceptance from completion.
+    local attack={attack={label="Touch"},energyDrain=assert(catalog.energy("Energy drain (1 level, DC 21)"))}
+    local route=assert(links.npc(npc,nil,attack))
+    assert(#route.links==1)
+    local dest=assert(links.nextRoute({route=route},1))
+    local held,installed,finished=true,0,0
+    EffectManager.isDelayedUpdate=function() return held end
+    EffectManager.hasText=function() return false end
+    EffectManager.addEffectByTable=function(actor,e)
+        assert(actor==pc and e.sSource==npc and e.sName:match("NLVL: 1$"))
+        installed=installed+1
+        local node=ct..".effects.ad"..installed
+        DB.setValue(node,"label","string",e.sName)
+        return node
+    end
+    local function deliverDrain()
+        local ticket={source=npc,target=pc,context="context",lease={},route=dest,
+            receipt={attackId="unique-swing",hit=true,critical=true},verdict={}}
+        links.drain(ticket,function() finished=finished+1 end)
+        return ticket
+    end
+    local ticket=deliverDrain()
+    assert(installed==0 and finished==0 and not roll and ticket.lease.exposure)
+    held=false
+    RMAffliction.pump()
+    local result=assert(ticket.verdict.energyDrain)
+    assert(result.status=="applied" and installed==2 and finished==1 and not roll)
+    for _,id in ipairs(result.levelIds) do
+        local level=rm.getAfflictions().cases[id]
+        assert(level.dc==21 and level.due-level.applied==14400 and level.source.ct==npc and level.target.ct==ct)
+    end
+    assert(deliverDrain().verdict.energyDrain.receiptId==result.receiptId and installed==2 and finished==2)
+    print("Minion profile through ordered Energy Drain, real delayed RM receipt and idempotent retry passed")
 end

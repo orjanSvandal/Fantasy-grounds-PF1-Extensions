@@ -222,6 +222,7 @@ end
 
 local function markDamage(previous, actor, action, ...)
     local roll = previous(actor, action, ...)
+    if roll and action and action.nPF1ADReported then roll.nPF1ADReported=action.nPF1ADReported end
     local path = spellActionPath("damage") or (action and (action.pf1adDamageRecord or action.weaponPath))
     if roll and not Session.IsHost and action and action.pf1adDamageRecord then
         roll.sPF1ADLocalDamage = path
@@ -410,6 +411,9 @@ local function playLinkedAction(ticket)
         complete(ticket)
         return
     end
+    if kind=="energyDrain" then
+        return PF1AutoDamageLinks.drain(ticket,function() complete(ticket) end)
+    end
     if kind=="instant" then
         return PF1AutoDamageLinks.immediate(ticket,function() complete(ticket) end)
     end
@@ -541,7 +545,7 @@ local function playLinkedAction(ticket)
 end
 
 local playLink
-local function nextDamage(parent,index)
+local function nextDamage(parent,index,ready)
     if parent.completed or (parent.sequence and rSequence~=parent.sequence) then return end
     if not enabled() or PF1AutoDamageLinks and PF1AutoDamageLinks.restoring() then return complete(parent) end
     local list=parent.route.kind=="links"
@@ -551,6 +555,11 @@ local function nextDamage(parent,index)
         while dest==false do
             index=index+1
             dest=PF1AutoDamageLinks.nextRoute(parent,index)
+        end
+        -- A drain-only touch has no preceding damage child to wait for
+        -- attack-result reactions. Drain those leases before submission.
+        if dest and dest.kind=="energyDrain" and not ready then
+            return Data.afterChildren(parent.lease,function() nextDamage(parent,index,true) end)
         end
         if dest then
             local own=dest==parent.route.base or (dest.kind=="damage" and dest.path==parent.producer)
@@ -824,7 +833,7 @@ local function finishAttack(ticket)
         complete(ticket)
         return
     end
-    ticket.receipt={hit=true}
+    ticket.receipt={hit=true,attackId=ticket.id,critical=bCritical==true}
     ticket.critical = bCritical
     sLastAttack = mode() == "ask" and "Hit confirmed. Waiting for the confirmation window." or "Hit confirmed. Running the action link."
     offerLink(ticket)
@@ -1054,6 +1063,34 @@ local function readCritical(previous, ...)
     return previous(...)
 end
 
+-- 3.5E modAttack and CoreRPG finalizeModRoll both format the generic
+-- dice/modifier summary after applying the numbers. Keep their input intact.
+local reportingRoll
+local function effectOutput(previous,dice,mod)
+    local roll=reportingRoll
+    if not roll or type(mod)~="number" then return previous(dice,mod) end
+    local share=tonumber(roll.nPF1ADReported)
+    if roll.sType=="damage" then
+        if dice~=roll.tEffectDice then return previous(dice,mod) end
+        -- Native flat DMG effects use the first clause's critical multiplier
+        -- once per application, including a combined weapon roll.
+        local first=roll.clauses and roll.clauses[1]
+        if first and roll.bCritical and GameManager.hasOption("critmult") then
+            share=share*(first.mult or 2)
+        end
+    end
+    reportingRoll=nil
+    if mod==share and #(dice or {})==0 then return nil end
+    return previous(dice,mod-share)
+end
+
+local function nativeModifiers(previous, source, target, roll, ...)
+    if type(roll) == "table" and roll.sType == "damage" then
+        return setupAutoCritical(function(r, s, t, ...) return previous(s, t, r, ...) end, roll, source, target, ...)
+    end
+    return previous(source, target, roll, ...)
+end
+
 local function applyModernModifiers(previous, source, target, roll, ...)
     if enabled() and PF1AutoDamagePlayer and source and ActorManager.isPC(source) and type(roll)=="table" then
         local kind,id=marker(roll.sDesc)
@@ -1074,12 +1111,14 @@ local function applyModernModifiers(previous, source, target, roll, ...)
             if not ok then tell("Combat settings unavailable: "..tostring(problem)) end
         end
     end
-    if type(roll) == "table" and roll.sType == "damage" then
-        -- The shared d20 builder uses ActionsManager for modifiers and
-        -- ActionAttackCore for the native per-target critical token.
-        return setupAutoCritical(function(r, s, t, ...) return previous(s, t, r, ...) end, roll, source, target, ...)
-    end
-    return previous(source, target, roll, ...)
+    local outer=reportingRoll
+    local share=type(roll)=="table" and tonumber(roll.nPF1ADReported)
+    if not outer and not share then return nativeModifiers(previous,source,target,roll,...) end
+    reportingRoll=share and roll or nil
+    local ok,result=pcall(nativeModifiers,previous,source,target,roll,...)
+    reportingRoll=outer
+    if not ok then error(result,0) end
+    return result
 end
 
 local function cleanChatRecord(message)
@@ -1485,6 +1524,8 @@ function annotateNPC(roll, offense, weapons)
     local desc = roll.sDesc or ""
     if type(value) == "number" and not desc:find("["..label..":", 1, true) then
         roll.sDesc = desc .. PF1AutoDamagePlayer.note(label, value)
+        local share=item[damage and "representedDamage" or "representedAttack"]
+        if type(share)=="number" and share~=0 then roll.nPF1ADReported=share end
     end
 end
 
@@ -1518,8 +1559,8 @@ local function dispatchNPC(source, target, step, full, callback, options)
             if type(row)~="table" or type(row.value)~="string" then return nil,"Invalid NPC link" end
         end
     end
-    if PF1AutoDamageLinks and not (options and options.replay) then
-        route=PF1AutoDamageLinks.npc(source,route,step,step.links) or route
+    if PF1AutoDamageLinks then
+        route=PF1AutoDamageLinks.npc(source,route,step,step.links,"hit",options and options.replay) or route
     end
     local id, root = Data.acquire(nil, "NPC dispatch")
     local ticket = newAttempt(source, target, route, step.label, nil, id)
@@ -1528,7 +1569,8 @@ local function dispatchNPC(source, target, step, full, callback, options)
         ticket.targetKey=PF1AutoDamageRecords.actorKey(target)
         ticket.step={damageRows=rows}
         -- Replaying the weapon does not authorize another extra attack benefit.
-        ticket.component={attack=step.attack,damage=step.damage,offense=step.offense,label=step.label}
+        ticket.component={attack=step.attack,damage=step.damage,offense=step.offense,label=step.label,
+            energyDrain=step.energyDrain,riders=step.riders,noWeaponDamage=step.noWeaponDamage}
     end
     ticket.replay = options and options.replay
     if options and options.secret then roll.bSecret = true end
@@ -2220,6 +2262,7 @@ local function install()
     if damage == ActionDamageD20 then
         wrap(ActionAttackCore, "getCritState", readCritical)
         wrap(ActionsManager, "applyModifiers", applyModernModifiers)
+        wrap(EffectManager, "buildEffectDiceModOutput", effectOutput)
         -- Current d20 damage is sent as a roll object. The host applies it
         -- through ActionHealthD20 for both weapon and spell damage.
         wrap(ActionHealthD20, "onPostApplyResolve", observeHealth)

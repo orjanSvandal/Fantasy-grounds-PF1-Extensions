@@ -58,7 +58,42 @@ function route(node,stage)
     end
 end
 
-function npc(source,base,component,links,stage)
+-- Trusted NPC input only. Freeze the profile and timeline before rolling.
+energyDrainVersion=1
+local function provider()
+    local rm=PF1ResourceManager
+    if Session.IsHost and rm and rm.API_VERSION==2 and rm.hasCapability
+        and rm.hasCapability("energyDrain") and rm.getDrainEpoch and rm.applyNegativeLevels then
+        return rm
+    end
+end
+
+local function drainRow(profile,replay)
+    local rm=provider()
+    local row={value="energyDrain",name="Energy Drain"}
+    if type(profile)=="table" then
+        row.name,row.protected=profile.name or row.name,not replay and profile.protected==true
+        row.levels,row.dc,row.criticalMultiplier=profile.levels,profile.dc,profile.criticalMultiplier
+    end
+    if rm then row.epoch=rm.getDrainEpoch() end
+    return row
+end
+
+-- An explicit rider selects the position. Otherwise append the recognized
+-- component profile. Never mutate a reusable routine or replay other riders.
+local function consequences(component,replay)
+    local rows,explicit={},false
+    for _,row in ordered(component.riders or {}) do
+        if row.value=="energyDrain" then
+            if not explicit and not row.disabled then rows[#rows+1]=drainRow(row.levels and row or component.energyDrain,replay) end
+            explicit=true
+        elseif not replay then rows[#rows+1]=row end
+    end
+    if component.energyDrain and not explicit then rows[#rows+1]=drainRow(component.energyDrain,replay) end
+    return rows
+end
+
+function npc(source,base,component,links,stage,replay)
     stage=stage or "hit"
     if not Session.IsHost or not component then return end
     local ct=ActorManager.getCTNode(source)
@@ -67,16 +102,20 @@ function npc(source,base,component,links,stage)
     local path=DB.getPath(node)
     local _,linked=DB.getValue(node,"link","","")
     local sheet=linked and linked~="" and DB.findNode(linked) or ActorManager.getCreatureNode(source)
-    local spec=links and list(path..".external",stage,links) or route(node,stage)
-    if not spec and sheet and sheet~=node then spec=route(sheet,stage) end
+    local spec
+    if not replay then
+        spec=links and list(path..".external",stage,links) or route(node,stage)
+        if not spec and sheet and sheet~=node then spec=route(sheet,stage) end
+    end
     -- Append host-provided riders without replacing the GM's list, or
     -- exposing arbitrary consequences through player-editable saved rows.
-    if stage=="hit" and component.riders and #component.riders>0 then
+    local riders=stage=="hit" and (component.riders or component.energyDrain) and consequences(component,replay)
+    if riders and #riders>0 then
         local rows={}
         for _,row in ordered(spec and spec.links or {{value=""}}) do
-            if not (component.noWeaponDamage and row.value=="") then rows[#rows+1]=row end
+            if not ((component.noWeaponDamage or not base) and row.value=="") then rows[#rows+1]=row end
         end
-        for _,row in ordered(component.riders) do
+        for _,row in ordered(riders) do
             local duplicate=false
             for _,prior in ordered(rows) do
                 if row.value=="affliction" and row.key==prior.key and prior.value==row.value and
@@ -85,7 +124,7 @@ function npc(source,base,component,links,stage)
             if not duplicate then rows[#rows+1]=row end
         end
         spec=list(path..".external",stage,rows)
-        spec.trusted=component.riders
+        spec.trusted=riders
     end
     if spec then
         spec.component,spec.base=component,base
@@ -97,9 +136,9 @@ end
 local function resolve(spec,row)
     local records=PF1AutoDamageRecords
     local value=row.value
-    if value=="instant" then
+    if value=="instant" or value=="energyDrain" then
         for _,trusted in ordered(spec.trusted or {}) do
-            if row==trusted then return {kind="instant",spec=row,label=row.name} end
+            if row==trusted then return {kind=value,spec=row,label=row.name} end
         end
         return
     end
@@ -215,6 +254,80 @@ end
 function restoring()
     return (PF1CombatRewind and PF1CombatRewind.isRestoring and PF1CombatRewind.isRestoring())
         or (PF1ResourceManager and PF1ResourceManager.isRewinding and PF1ResourceManager.isRewinding())
+end
+
+-- RM 2.3 owns installation, immunity, persistence and all later saves.
+-- Hold the existing child lease until the matching terminal receipt.
+function drain(ticket,finish)
+    local hit,row=ticket.receipt,ticket.route.spec
+    if not hit or hit.hit~=true or not hit.attackId or hit.drainSent then return finish() end
+    hit.drainSent=true
+    local rm=provider()
+    local function fail(reason)
+        ticket.problem="Energy Drain: "..tostring(reason)
+        PF1AutoDamage.tell(ticket.problem)
+        finish()
+    end
+    if not rm or not row.epoch then
+        PF1AutoDamage.tell("Energy Drain unavailable. Resolve manually with the GM. Requires PFRPG and Resource Manager 2.3.")
+        if ticket.verdict then ticket.verdict.energyDrain={ok=false,status="unavailable"} end
+        return finish()
+    end
+    local data=PF1AutoDamageData
+    local function current()
+        if not data.isActive(ticket.context) then return false end
+        if restoring() or rm.getDrainEpoch()~=row.epoch then
+            data.cancel(ticket.context)
+            return false
+        end
+        return true
+    end
+    if not current() then return end
+    local mult=row.criticalMultiplier or 2
+    if type(row.levels)~="number" or row.levels<1 or row.levels%1~=0
+        or (mult~=1 and mult~=2) or type(row.dc)~="number" or row.dc<1 or row.dc%1~=0 then
+        return fail("Invalid printed level count, critical rule or DC")
+    end
+    local levels=row.levels*(hit.critical and mult or 1)
+    if levels>100 then return fail("Final count exceeds 100 levels") end
+    local source,target=ActorManager.getCTNodeName(ticket.source),ActorManager.getCTNodeName(ticket.target)
+    local delivery=hit.attackId..":"..target..":energyDrain"
+    local request={epoch=row.epoch,deliveryId=delivery,contextId=ticket.context,attackId=hit.attackId,
+        source=source,target=target,profile={kind="energyDrain",name=row.name,levels=levels,
+            dc=row.dc,save="fortitude",delay={amount=24,unit="hour"}},
+        verdict={hit=true,critical=hit.critical,protected=row.protected}}
+    local answer,inline,done
+    local function settled(result)
+        if done or not current() then return end
+        if not answer then inline=result; return end
+        done=true
+        if type(result)~="table" or not result.receiptId or result.receiptId~=answer.receiptId
+            or result.deliveryId~=delivery or result.contextId~=ticket.context or result.attackId~=hit.attackId then
+            return fail("Mismatched receipt. Inspect the tracker before correcting.")
+        end
+        if ticket.verdict then ticket.verdict.energyDrain=result end
+        if not result.ok or result.status=="error" then
+            return fail((result.reason or "Installation failed")..". Inspect the tracker for partial levels.")
+        end
+        if result.status~="applied" and result.status~="immune" and result.status~="cancelled" then
+            return fail("Unknown receipt status")
+        end
+        finish()
+    end
+    ticket.lease.exposure=true
+    local ok,response=pcall(rm.applyNegativeLevels,request,settled)
+    answer=response
+    if not ok or not answer or not answer.ok or not answer.receiptId then
+        done=true
+        return fail(ok and answer and answer.reason or "Submission failed")
+    end
+    if inline or answer.result then return settled(inline or answer.result) end
+    if answer.duplicate then
+        -- RM never calls back a duplicate. Do not release dependent work
+        -- as if the original had succeeded or retry with another ID.
+        done=true
+        return fail("Outstanding duplicate receipt "..answer.receiptId)
+    end
 end
 
 function immediate(ticket,finish)

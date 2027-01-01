@@ -1,5 +1,11 @@
 # Auto Damage changelog
 
+## 1.14.0
+
+- Deliver host-supplied Energy Drain on confirmed hits, including attacks without HP damage. Wait for the matching Resource Manager 2.3 receipt and discard stale continuations after rewind.
+- Keep PA, DA and Point-Blank Shot labels while excluding already reported native PA/DA contributions from EFFECTS. Preserve unrelated dice, modifiers and critical totals.
+- Show the selected Action Links category pressed and the other category raised.
+
 ## 1.13.1
 
 - Use compact executable choices and single-profile lookups with Resource Manager 2.2. Older providers retain their existing catalog path.

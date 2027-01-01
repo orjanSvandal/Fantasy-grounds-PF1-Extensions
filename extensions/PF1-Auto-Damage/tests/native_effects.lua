@@ -150,6 +150,9 @@ dst.specialqualities=nil
 src.list={effect("Power Attack; ATK: -3 melee; DMG: 3 melee")}
 hit()
 assert(damage()[1].modifier==9) -- native +3 still to come
+local named={clauses={{modifier=3,stat="strength",statmult=.5,dmgtype="slashing"}}}
+player.adjustDamage(ticket,named)
+assert(named.nPF1ADReported==3 and table.concat(named.tAddText):find("[PA: +9]",1,true))
 ticket.step={settings={pa="off"}}
 hit()
 assert(damage()[1].modifier==0) -- cancel only identified +3

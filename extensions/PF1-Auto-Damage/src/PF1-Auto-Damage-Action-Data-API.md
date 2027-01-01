@@ -100,7 +100,7 @@ After tabletop initialization, use these on the host. Keep returned tables local
 * `PF1AutoDamageRecords.npcChoices(actor, line)` expands one native CT string into ordered alternatives with label and steps. Each step contains the parser's attack, paired damage and label with counts and iteratives expanded. Reparse after edits.
 * `PF1AutoDamage.npcReady()` checks host dispatch, damage tracking, mode and Full Attack queue availability. `awaitingChoice()` reports host confirmation or retarget decisions across contexts.
 * Optional since 1.8.7, set `step.offense = {powerAttack = result.mechanics.powerAttack}` or `{deadlyAim = result.mechanics.deadlyAim}` from the **current** host-side `PF1AutoDamageMechanics.evaluate` result. Supply one applicable item with `active` (boolean), `attack` and `damage` (signed numbers). Use the aggregate before critical expansion, including any represented effect. The caller still applies just the numerical deltas from `result.attack.modifier` and `result.damage.modifier`. Leave the supplied step unchanged until completion. Evaluate each iterative or Haste step separately. Missing or inactive metadata produces no annotation. Replays without a new evaluation omit the original chat metadata.
-* `PF1AutoDamage.annotateNPC(roll, offense)` is optional for integrations constructing their own local native roll, including Minion’s host-side `grapple` rolls. Pass the same item map before dispatch. Only `roll.sDesc` changes, once per feat. Attack and damage support PA or DA, maneuvers support PA only. Returns no value, retains no state and sends no message. The native roll controls visibility. `executeNPCStep` and `runRoutine` already handle this for supplied NPC steps.
+* `PF1AutoDamage.annotateNPC(roll, offense)` is optional for integrations constructing their own local native roll, including Minion’s host-side `grapple` rolls. Pass the same item map before dispatch. Updates `roll.sDesc` once per feat and carries a private display hint for represented native effects. Attack and damage support PA or DA, maneuvers support PA only. Returns no value, retains no state and sends no message. The native roll controls visibility. `executeNPCStep` and `runRoutine` already handle this for supplied NPC steps.
 * `PF1AutoDamage.executeNPCStep(source, target, step, full, callback)` takes native CT actors, one returned step and a boolean for the FULL tag. The caller validates legality and orders components. Returns nil and reason on rejection, otherwise a context ID. Callback(id, problem) runs once at context cleanup, possibly inline. A problem requires manual review. Native actions already dispatched cannot be recalled. Missing receipts can leave a context pending. Observe independent reaction queues separately.
 
 ## State Change in 1.6.0
@@ -355,3 +355,36 @@ Check `PF1AutoDamageLinks.consequenceVersion == 1`. Supply optional `step.riders
 * `{value="instant",name="Ability loss",items={{kind="abilityDamage",ability="STR",amount="1d6"}}}` takes the Resource Manager 2.1.0 immediate schema, including optional save, dc and tags. Only programmatic rider rows can execute this kind. The chain waits for its callback, never for future affliction ticks.
 
 `PF1AutoDamageCasts.executeTracked(castPath, targetCTPaths, dispatch, done)` runs a synchronous native linked Cast launch on the host. Call after tabletop initialization. Dispatch receives the context ID and must return true on launch. Return is the ID or nil and a reason. The callback `done(id, problem)` can run inline. It reports missing target gates on closure and waits for all child leases. Reject stale callbacks after cancellation. The caller owns targeting, payment and action legality. This API neither targets nor launches by itself.
+
+## Energy Drain and chat reporting in 1.14.0
+
+On the host check `PF1AutoDamageLinks.energyDrainVersion == 1` and `PF1ResourceManager.hasCapability("energyDrain")` after checking that both optional globals and the function exist. Supply one trusted profile on the specific component. This is a programmatic consequence, unavailable in saved player rows.
+
+```lua
+-- step is a fresh prepared NPC step with its native attack.
+step.energyDrain = {levels=1, dc=21, criticalMultiplier=2}
+step.noWeaponDamage = true  -- only for a touch without ordinary damage
+return PF1AutoDamage.executeNPCStep(source, target, step, full, done)
+```
+
+Use CT actor objects and the existing boolean full flag. Keep ordinary damage on a damaging slam. A pure touch may omit step.damage. Use the printed positive integer levels and Fortitude DC, optional display name and criticalMultiplier (default 2, or 1 for a fixed count). Only pass protected=true for an adjudicated interception on this target. A fresh repeat clears that flag. Never pass a preview count already scaled for a critical.
+
+By default the profile follows the ordinary hit list and supplied riders. To position it among riders, insert `{value="energyDrain"}` in step.riders or supply the profile fields directly on that row. The first explicit row takes precedence. One final hit after confirmation and miss chance authorizes one delivery regardless of wounds or number of damage children. Each iterative and repeat has a fresh attempt.
+
+Auto Damage captures getDrainEpoch() at launch. After reaction barriers it calls applyNegativeLevels(request, callback) with epoch, contextId, attackId, deliveryId (attempt:targetCT:energyDrain), source and target CT paths, verdict.hit/critical/protected and profile.kind="energyDrain", name, final levels (1–100), dc, save="fortitude" and delay={amount=24,unit="hour"}. RM owns immunity, installation, each level and future saves. There is no initial save.
+
+Wait for done(contextId, problem, verdict), possibly inline. Check problem first. On delivery verdict.energyDrain holds the matching terminal RM result with ok, status (applied, immune or cancelled), receiptId, deliveryId, contextId, attackId and levelIds where available. Acceptance alone does not release the chain. A completed duplicate reuses the result. An outstanding duplicate, invalid receipt, submission failure or partial installation stops dependent work for GM review. Inspect RM before correcting any levels. Cancellation or epoch rotation invalidates outstanding callbacks. Never retry a stale action. Without support a warning and {ok=false,status="unavailable"} leave unrelated actions operational. No substitute damage is generated.
+
+### Remaining Minion Commander work
+
+- Preserve catalog.energy's unscaled profile from the marked weapon through copies, manual, assisted, automatic, full and out-of-turn dispatch. Keep energyCount for previews. Update recognition-only messaging.
+- Route annotated CT and sheet clicks, drops, AoOs and reactions through executeNPCStep exactly once. In manual.lua flag the reference as carrying riders (ref.riders=true) so native-only and responding paths cannot bypass dispatch. Allow drain-only attacks through the damage-clause checks in manual.lua and stats.lua, with noWeaponDamage=true and zero predicted HP damage. Auto Damage does not infer an unmarked attack from its label.
+- Wait for the existing completion callback in manual.lua and executor.lua. Do not submit levels or request a save independently. Preserve the GM fallback for unsupported providers.
+
+### Native effect summaries
+
+Pass the active step.offense item unchanged, including signed representedAttack and representedDamage from the current evaluation for verified native effect contributions. The dedicated PA or DA tag includes that share. Only the generic EFFECTS display excludes it, using native critical expansion for flat damage. Geo's Point-Blank Shot already modifies the roll directly. Its label never justifies removing an equal unrelated effect. Untagged or unverified effects remain native.
+
+### Live checks
+
+On PFRPG with RM 2.3, use a profiled touch and a damaging attack against two targets. Check a miss, failed confirmation, confirmed critical, Death Ward, reaction delay, repeated attack and rewind. Verify source, count, DC and 24-hour due time in RM. Repeat without RM and check the warning. With Minion and Geo compare a DA longbow and PA melee full attack including critical damage and unrelated effect dice on host and client. Switch On Hit and After Damage repeatedly in light and dark themes, resize the editor and verify new rows enter the pressed category.

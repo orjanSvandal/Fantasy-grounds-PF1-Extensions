@@ -112,7 +112,7 @@ handlers.attack=function(s,t,r)
         ActionsManager.roll(s,{t},{sType="critconfirm",sDesc="Confirmation",nMod=r.nMod,nTotal=40,aDice={{result=17}}})
     end
 end
-handlers.critconfirm=function(_,_,r) r.sResult="crit" end
+handlers.critconfirm=function(_,t,r) r.sResult=t.failedConfirm and "miss" or "crit" end
 CombatManager2={parseAttackLine=function(_,line)
     if line=="pair" then
         return {{label="Claw",range="M",modifier="+18/+13"},{label="Spit",range="R",modifier="+9/+4"}},
@@ -462,6 +462,103 @@ do
     attacks,Session.RulesetName,ActionsManager.applyModifiers=prior,rules,modify
     MGAttack,GeoWeapons,c.wounds,c.hptemp,c.nonlethal=nil,nil,nil,nil,nil
     print("Geo delayed target-specific Point-Blank Shot, confirmed critical and iterative attacks passed")
+end
+do
+    local old,prior,missed=PF1ResourceManager,attacks,removed
+    attacks={}
+    local epoch,calls,completed,follow=1,{},0,0
+    local last,problem,settle,mode
+    local rm={API_VERSION=2,hasCapability=function() return true end,getDrainEpoch=function() return epoch end}
+    PF1ResourceManager=rm
+    rm.resolveImmediate=function(_,fn) follow=follow+1; fn({ok=true}); return {ok=true} end
+    rm.newActionId=ad.nextId
+    rm.applyNegativeLevels=function(q,cb)
+        calls[#calls+1]=q
+        local id="receipt:"..q.deliveryId
+        local result={ok=true,status="applied",receiptId=id,deliveryId=q.deliveryId,attackId=q.attackId,contextId=q.contextId}
+        settle=function() cb(result) end
+        if mode=="rejected" then return {ok=false,reason="invalid"} end
+        if mode=="duplicate" then return {ok=true,duplicate=true,receiptId=id,result=result} end
+        if mode=="pending" then return {ok=true,duplicate=true,receiptId=id} end
+        if mode=="inline" then result.status="immune"; settle(); settle() end
+        return {ok=true,receiptId=id}
+    end
+    local touch=step("Touch","M")
+    touch.damage=nil
+    touch.energyDrain={levels=2,dc=21,criticalMultiplier=2}
+    touch.riders={{value="energyDrain"},{value="instant",name="Next"},{value="energyDrain"}}
+    local function run(part,target)
+        reset()
+        last,problem=nil,nil
+        return assert(ad.executeNPCStep(a,target or b,part,false,function(_,why,v)
+            completed=completed+1; last,problem=v,why
+        end))
+    end
+    b.miss=true; run(touch); b.miss=nil
+    assert(#calls==0 and completed==1 and not last.hit)
+    add("drainGate","before","attack")
+    local id=run(touch)
+    assert(#calls==0 and current("attack","before"))
+    decline(); api.remove("drainGate")
+    local q=assert(calls[1])
+    assert(q.contextId==id and q.source==a.id and q.target==b.id and q.epoch==epoch and q.verdict.hit)
+    assert(q.profile.levels==2 and q.profile.dc==21 and q.profile.save=="fortitude" and q.profile.delay.amount==24)
+    assert(not next(packets) and follow==0 and completed==1 and d.isActive(id))
+    settle(); settle()
+    assert(last.energyDrain.status=="applied" and follow==1 and completed==2)
+    b.threat=true; mode="inline"; run(touch)
+    assert(calls[2].verdict.critical and calls[2].profile.levels==4 and not calls[2].profile.criticalMultiplier)
+    assert(last.energyDrain.status=="immune" and completed==3 and follow==2)
+    touch.energyDrain.criticalMultiplier=1
+    mode="duplicate"; run(touch); b.threat=nil
+    assert(calls[3].profile.levels==2 and completed==4 and follow==3)
+    mode="pending"; run(touch)
+    assert(problem and follow==3)
+    mode="rejected"; run(touch)
+    assert(problem and follow==3)
+    mode=nil; id=run(touch,c)
+    assert(calls[#calls].target==c.id)
+    epoch=epoch+1; settle()
+    assert(not d.isActive(id) and follow==3)
+    local slam=step("Slam","M")
+    slam.energyDrain={levels=1,dc=18}
+    local count=#calls
+    run(slam); epoch=epoch+1; receive()
+    assert(#calls==count and problem)
+    reset(); ad.runRoutine(a,{steps={slam,slam}})
+    b.dr=100; receive()
+    assert(#calls==count+1 and #packets==0)
+    settle(); receive()
+    assert(#calls==count+2 and not ad.npcReady())
+    assert(calls[count+1].deliveryId~=calls[count+2].deliveryId)
+    settle(); assert(ad.npcReady())
+    -- A failed confirmation is still one normal hit. A verified replay
+    -- has a fresh target and ID, and cannot inherit the parent's protection.
+    mode="inline"
+    b.threat,b.failedConfirm=true,true
+    slam.energyDrain.protected=true
+    run(slam); receive()
+    local first=calls[#calls]
+    assert(not first.verdict.critical and first.profile.levels==1 and first.verdict.protected)
+    b.threat,b.failedConfirm=nil,nil
+    local parent,lease=d.acquire(nil,"held reaction")
+    assert(d.rememberAttack(parent,a,"original",nil,slam))
+    local resumed=0
+    assert(ad.repeatAttack(a,c,parent,"original",{},function(_,_,why)
+        assert(not why); resumed=resumed+1
+    end))
+    assert(receive().target==c)
+    local replay=calls[#calls]
+    assert(resumed==1 and replay.deliveryId~=first.deliveryId and replay.target==c.id and not replay.verdict.protected)
+    d.release(lease)
+    count=#calls
+    rm.hasCapability=function(k) return k~="energyDrain" end
+    rm.getDrainEpoch=function() error("old RM") end
+    touch.noWeaponDamage=true; touch.damage=slam.damage
+    run(touch)
+    assert(last.energyDrain.status=="unavailable" and #packets==0 and #calls==count)
+    PF1ResourceManager,attacks,removed=old,prior,missed
+    print("Energy Drain hit, critical, ordered receipts, reaction, DR, epoch, duplicate and fallback passed")
 end
 do
     local oldUtility,oldSet,oldRead,oldPC,oldCreature,oldName=Utility,DB.setValue,DB.isReadOnly,ActorManager.isPC,ActorManager.getCreatureNode,ActorManager.getCreatureNodeName

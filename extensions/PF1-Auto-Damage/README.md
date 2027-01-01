@@ -1,6 +1,6 @@
 # Auto Damage
 
-Current version: 1.13.1
+Current version: 1.14.0
 
 On the PFRPG Weapons row, click **Sneak Attack** to cycle **Auto**, **On**, **Next Hit** and **Off**. Configure damage in Settings. See [Combat Settings](src/Combat-Settings.md) for eligibility, one-use timing and host execution.
 
@@ -57,3 +57,5 @@ Repeat in disposable PFRPG and 3.5E campaigns and record the Unity build and ins
 3. Connect an owning player. Check tower privacy, Ask, automatic decline, GM Decline All, disconnect, delayed receipts and cancellation. Verify CT and PC sheet cross-link timing and that no prompts appear during restoration. Repeat a Combat Minion turn and check that it advances once.
 
 Use compact executable choices and single-profile lookups with Resource Manager 2.2. Older providers retain their existing catalog path.
+
+Energy Drain in PFRPG requires Resource Manager 2.3 or later with energyDrain support and an NPC executor that supplies the recognized attack profile. A hit can drain levels even without wound damage. Check the tracker for individual levels and their later saves. Resolve unsupported attacks manually. See the Energy Drain section of PF1-Auto-Damage-Action-Data-API.md for the caller requirements.

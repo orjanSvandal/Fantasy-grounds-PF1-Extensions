@@ -123,10 +123,18 @@ function note(label,value)
     return " ["..label..": "..string.format("%+d",value).."]"
 end
 
-local function report(input,result,amount)
+local function report(input,result,amount,record,damage)
     local melee=input.attack.mode=="melee"
     local feat=melee and result.mechanics.powerAttack or result.mechanics.deadlyAim
-    if feat.active then return note(melee and "PA" or "DA",amount) end
+    if feat.active then
+        -- Only this part of the dedicated tag is also in native EFFECTS.
+        local share=(damage and feat.representedDamage or feat.representedAttack) or 0
+        if record and share~=0 then
+            record.nPF1ADReported=share
+            amount=amount+share
+        end
+        return note(melee and "PA" or "DA",amount)
+    end
     return ""
 end
 
@@ -158,8 +166,8 @@ function modify(source,target,roll,path,step)
         if result.mechanics[key].active then
             PF1AutoDamageOffense.commitUses(source,input.actor.bonuses and input.actor.bonuses[key],roll)
         end
-        text=text..report(input,result,adjustment-haste)
-    else text=report(input,result,adjustment) end
+        text=text..report(input,result,adjustment-haste,roll,false)
+    else text=report(input,result,adjustment,roll,true) end
     roll.sDesc=(roll.sDesc or "")..text
     roll.nMod=(roll.nMod or 0)+adjustment
 end
@@ -252,9 +260,9 @@ function adjustDamage(ticket,damage)
             if item.active and spec.included~="yes" then bonus=bonus+item.representedDamage end
         end
         local amount=bonus-(row.modifier or 0)-(result.damage.abilityAdjustment or 0)
-        local text=report(input,result,amount)
+        local text=report(input,result,amount,not ticket.combined and damage,true)
         if ticket.summary and text~="" then
-            ticket.summary.amount=(ticket.summary.amount or 0)+amount
+            ticket.summary.amount=(ticket.summary.amount or 0)+amount+(damage.nPF1ADReported or 0)
             ticket.summary.label=input.attack.mode=="melee" and "PA" or "DA"
             text=""
         end

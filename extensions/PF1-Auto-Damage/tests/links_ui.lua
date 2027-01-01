@@ -87,6 +87,7 @@ for name in ("subject hit after delivery dc dc_label resource cost cost_label co
     w.setText=function(v) w.value=v end
     w.setTooltipText=function() end
     w.getValue=function() return w.value end
+    w.setFrame=function(name) w.frame=name end
     w.setValue=w.setText
     ui[name]=w
 end
@@ -96,6 +97,12 @@ PF1ResourceManager={API_VERSION=2,hasCapability=function() return true end,
     listResources=function() return {resources={{resource={id="dose",name="Dose"}}}} end}
 ui.loadLinks(weapon)
 assert(not weapon.pf1ad_links_hit)
+local down,up="pf1ad_dialog_button_pressed_frame","pf1ad_dialog_button_frame"
+assert(ui.hit.frame==down and ui.after.frame==up)
+ui.selectStage("after")
+assert(ui.hit.frame==up and ui.after.frame==down)
+ui.selectStage("hit")
+assert(ui.hit.frame==down and ui.after.frame==up and not weapon.pf1ad_links_hit)
 ui.change(1,"add")
 ui.choose("catalog")
 ui.dc.setValue("19")

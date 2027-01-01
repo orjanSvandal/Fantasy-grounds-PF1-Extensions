@@ -1,4 +1,4 @@
-PF1 and 3.5E Auto Damage 1.13.1
+PF1 and 3.5E Auto Damage 1.14.0
 ===============================
 
 Replace the earlier Auto Damage .ext in the Fantasy Grounds Unity
@@ -205,3 +205,5 @@ For Cleaving Finish use Trigger & Reaction Manager 0.1.16 and choose
 the other enemy inside the reaction window. Normal CT targeting stays intact.
 
 Use compact executable choices and single-profile lookups with Resource Manager 2.2. Older providers retain their existing catalog path.
+
+Energy Drain in PFRPG requires Resource Manager 2.3 or later with energyDrain support and an NPC executor that supplies the recognized attack profile. A hit can drain levels even without wound damage. Check the tracker for individual levels and their later saves. Resolve unsupported attacks manually. See the Energy Drain section of PF1-Auto-Damage-Action-Data-API.md for the caller requirements.

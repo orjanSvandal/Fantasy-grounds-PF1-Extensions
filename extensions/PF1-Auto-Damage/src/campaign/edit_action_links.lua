@@ -57,7 +57,9 @@ function selectStage(key)
     stage,selected=key,1
     text(hit,kind=="cast" and "After Cast" or kind=="effect" and "After Effect" or "On Hit")
     text(after,"After Damage")
-    text(key=="hit" and hit or after,key=="after" and "> After Damage" or kind=="cast" and "> After Cast" or kind=="effect" and "> After Effect" or "> On Hit")
+    local down,up="pf1ad_dialog_button_pressed_frame","pf1ad_dialog_button_frame"
+    hit.setFrame(key=="hit" and down or up)
+    after.setFrame(key=="after" and down or up)
     refresh()
 end
 function loadLinks(source)
