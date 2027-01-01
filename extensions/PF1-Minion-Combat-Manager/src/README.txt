@@ -1,4 +1,4 @@
-PF1 Minion Combat Manager 0.10.2
+PF1 Minion Combat Manager 0.10.3
 For generated abilities add Auto Damage 1.12.0, Resource Manager 2.1.1
 and Spell Targeting 1.34.0. Press A on a host CT row or /mcm abilities
 for the active NPC. Review reported omissions. Use the generated Cast,
@@ -81,3 +81,8 @@ An observed opening grapple can grant the printed Rake pair once.
 Avoid duplicate triggers. See the repository README for supported syntax.
 
 Reuse an equivalent Resource Manager 2.2 standard profile when registering a new NPC rider. Forward the source DC through the existing Auto Damage delivery override. Keep existing campaign profiles and older providers working.
+
+Rapid Shot is optional on verified ranged Full Attacks. Ambiguous printed
+attacks stay as written. Use an exact hostile CT source and one opponent
+for manual options, even out of turn. Energy Drain requires GM handling.
+Provider-triggered attacks may bypass Minion ability damage classification.

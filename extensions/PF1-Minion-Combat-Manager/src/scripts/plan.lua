@@ -131,6 +131,9 @@ end
 
 function routine(n,a)
     for _,ref in ipairs(a.attack.freeRake and {n.grappleRake} or a.attack.rake and n.rakes or a.attack.onlySlot and n.substitutions or n.attacks) do
+        if a.attack.baseKey and ref.key==a.attack.baseKey then
+            ref=assert(ref.alternate,"Rapid Shot eligibility changed")
+        end
         if ref.key==a.attack.key and ref.line==a.attack.line and ref.full==a.attack.full and
             (ref.originalCount or #ref.steps)==(a.attack.originalCount or #a.attack.steps) then
             assert(ref.web==a.attack.web and ref.riders==a.attack.riders,"NPC ability configuration changed")
@@ -315,16 +318,17 @@ local function price(plan,a)
     for i,v in ipairs(variants) do
         if not ref.onlySlot then
             local item=clone(a)
+            if v.alternate then item.attack,item.scenarios=v.alternate,v.scenarios end
             item.order,item.feat,item.outcome,item.bab=i,v.feat,v.outcome,n.bab
             if plan.holding then
                 -- Choosing an ordinary routine releases the hold first.
                 local released={}
-                for j,sc in ipairs(a.scenarios) do
-                    local fx=MCMEffects.snapshot(plan.cache,n,t,ref.profiles[j])
+                for j,sc in ipairs(item.scenarios) do
+                    local fx=MCMEffects.snapshot(plan.cache,n,t,item.attack.profiles[j])
                     released[j]=clone(sc)
                     released[j].penalty=(sc.penalty or 0)+(fx.boundPenalty or 0)
                 end
-                item.outcome=MCMStats.compare(plan.cache,n,ref,t,released,v.feat)
+                item.outcome=MCMStats.compare(plan.cache,n,item.attack,t,released,v.feat)
             end
             if v.outcome.unknown and a.movement=="step" then item.rank=6 end
             if n.generated then MCMActive.utility(plan,t,item) end
@@ -334,7 +338,7 @@ local function price(plan,a)
                 if option then admit(plan,option) end
             end
         end
-        if not ref.web and not v.feat.vital and not v.feat.stun and a.movement~="charge" then
+        if not v.alternate and not ref.web and not v.feat.vital and not v.feat.stun and a.movement~="charge" then
             for _,special in ipairs(MCMSpecial.generate(plan,a,t,v.feat)) do admit(plan,special) end
         end
     end
@@ -359,7 +363,7 @@ local function rank(plan)
     local groups,index={},{}
     for _,item in ipairs(plan.pool) do
         item.score=MCMUtility.score(plan,item)
-        local key=(item.target or "").."/"..(item.attack and item.attack.key or item.kind.."/"..item.movement)
+        local key=(item.target or "").."/"..(item.attack and (item.attack.baseKey or item.attack.key) or item.kind.."/"..item.movement)
         if item.attack and item.movement=="normal" then key=key.."/move" end
         if item.stand then key=key.."/stand" end
         if item.special then key=key.."/"..(item.special.skill or item.special.kind) end
@@ -434,7 +438,7 @@ local function fill(plan,total)
     if report and not report.complete and not report.reason and not plan.extended then
         local groups,count={},0
         for _,item in ipairs(plan.pool) do
-            local key=(item.target or "").."/"..(item.attack and item.attack.key or item.kind)
+            local key=(item.target or "").."/"..(item.attack and (item.attack.baseKey or item.attack.key) or item.kind)
             if not item.provokingShot and not groups[key] then groups[key]=true; count=count+1 end
         end
         if count<plan.template.count then

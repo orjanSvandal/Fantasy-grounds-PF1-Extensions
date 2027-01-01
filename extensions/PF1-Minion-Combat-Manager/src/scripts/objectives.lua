@@ -97,6 +97,23 @@ function variants(plan,t,ref,scenario)
             list[#list+1]={outcome=out,feat=feat,index=i,value=f.rule==2 and i or value}
         end
     end
+    -- Both choices use the same verified weapon positions. Repeat or
+    -- remove the matching scenario alongside slot two, including Haste.
+    if ref.alternate then
+        local other=ref.alternate
+        local sc={}
+        for i,v in ipairs(scenario) do sc[i]=v end
+        if other.rapid then table.insert(sc,2,sc[1]) else table.remove(sc,2) end
+        for i=1,#list do
+            local base=list[i].feat
+            local label=other.rapid and "Rapid Shot" or "Without Rapid Shot"
+            local feat={key=base.key=="" and label or base.key.." + "..label,ranged=base.ranged}
+            local out=MCMStats.compare(plan.cache,plan.npc,other,t,sc,feat)
+            local value=MCMUtility.direct(f,out,plan.base)
+            list[#list+1]={outcome=out,feat=feat,index=#list+1,value=f.rule==2 and list[i].value or value,
+                alternate=other,scenarios=sc}
+        end
+    end
     if #list>1 then
         table.sort(list,function(a,b) return a.value>b.value or a.value==b.value and a.index<b.index end)
     end

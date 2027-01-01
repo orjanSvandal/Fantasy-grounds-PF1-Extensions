@@ -230,9 +230,12 @@ function routine(npc,choice,line,key)
             end
         end
         local d=step.damage
-        if p.category=="natural" or npc.generated or loss then
+        if p.category=="natural" or npc.generated or npc.energyDrain or loss then
             local text=d and d.startpos and d.endpos and line:sub(d.startpos,d.endpos):lower() or ""
             if p.category=="natural" then riders(npc,ref,i,p,text) end
+            if npc.energyDrain and text:find("%f[%a]energy drain%f[%A]") then
+                ref.steps[i].energyDrain=npc.energyDrain
+            end
             if npc.generated then MCMGeneration.attach(npc,ref,ref.steps[i],p,text) end
             -- A native die for Strength damage must never turn into HP
             -- damage because the consequence provider is missing.
@@ -287,6 +290,96 @@ function substitutions(n,ref,out)
                 r.max=hi
                 out[#out+1]=r
             end
+        end
+    end
+end
+
+-- Compare only original printed slots. A provider Haste grant has already
+-- been appended and follows the selected routine, including its penalty.
+local function rapidAlternative(n,r)
+    local p=r.profiles[1]
+    local name=p.name or ""
+    local feats=n.feats or ""
+    local bow=name:gsub("^composite ","")
+    local reload=(name=="light crossbow" or name=="hand crossbow")
+        and feats:find("rapid reload%s*%("..name.."%)")
+    local thrown=p.category=="thrown" and (name=="shuriken" or feats:find("quick draw",1,true))
+        and not name:find("net") and not r.web
+    if not (bow=="bow" or bow=="longbow" or bow=="shortbow" or reload or thrown) then
+        return "weapon or free reload not established"
+    end
+    local count=r.originalCount
+    local top=tonumber(r.steps[1].attack.modifier)
+    if not top or not n.bab or n.bab<0 then return "missing BAB or attack bonus" end
+    local expected=math.min(4,math.max(1,math.ceil(n.bab/5)))
+    local text=r.line:lower()
+    if text:find("%sor%s") then text=r.label:lower() end
+    local marked=text:find("%f[%a]rapid[%s%-]+shot%f[%A]")
+    local combined=text:find("two[%s%-]weapon") or text:find("off[%s%-]hand") or text:find("%f[%a]speed%f[%A]")
+    if combined or text:find("without rapid") or text:find("no rapid") or text:find("%f[%a]haste%f[%A]") or r.printedHaste
+        or (n.effects or ""):find("rapid[%s%-]+shot") then return "other printed or active attack adjustment" end
+    local duplicate=count>1 and tonumber(r.steps[2].attack.modifier)==top
+    if marked then r.rapid=true end
+    if count~=expected+(duplicate and 1 or 0) then return "attack count conflicts with BAB" end
+    for i=1,count do
+        local step=r.steps[i]
+        local a=step.attack
+        if r.profiles[i].weaponKey~=p.weaponKey or r.profiles[i].type~="ranged"
+            or a.offhand or a.haste or a.opportunity or a.bOpportunity or a.spell or a.touch
+            or not (step.damage and step.damage.clauses and step.damage.clauses[1]) then
+            return "mixed weapons or special attack"
+        end
+        if tonumber(a.modifier)~=top-5*math.max(0,i-(duplicate and 2 or 1)) then return "irregular iteratives" end
+    end
+    local single
+    for _,other in ipairs(n.attacks) do
+        if not other.full and other.profiles[1].weaponKey==p.weaponKey then
+            local bonus=tonumber(other.steps[1].attack.modifier)
+            if single and single~=bonus then return "conflicting single attacks" end
+            single=bonus
+        end
+    end
+    if duplicate then
+        if not marked and (single~=top+2 or feats:find("two[%s%-]weapon fighting")) then
+            return "unexplained repeated top bonus"
+        end
+        if single and single~=top+2 then return "printed penalty uncertain" end
+        -- Only collapse identical repetitions of the same native component.
+        local a,b=r.steps[1].damage,r.steps[2].damage
+        if not a.startpos or a.startpos~=b.startpos or a.endpos~=b.endpos then return "distinct damage components" end
+        r.rapid=true
+    elseif marked or single and single~=top then return "printed bonus or annotation ambiguous" end
+
+    local alt=copy(r)
+    alt.baseKey,alt.key=r.key,r.key.."/toggleRapid"
+    alt.rapid=not duplicate
+    if duplicate then
+        table.remove(alt.steps,2)
+        table.remove(alt.profiles,2)
+    else
+        local extra=copy(r.steps[1])
+        extra.rapid=true
+        extra.original=nil
+        table.insert(alt.steps,2,extra)
+        table.insert(alt.profiles,2,copy(p))
+    end
+    alt.originalCount=count+(duplicate and -1 or 1)
+    if r.haste then alt.haste=alt.originalCount+1 end
+    for i,step in ipairs(alt.steps) do
+        local delta=duplicate and 2 or -2
+        step.attack.modifier=tonumber(step.attack.modifier)+delta
+        if step.attack.pf1adFirst then step.attack.pf1adFirst=step.attack.pf1adFirst+delta end
+        alt.profiles[i].id=alt.key.."."..i
+    end
+    r.alternate=alt
+    return duplicate and "printed repeat and penalty verified" or "ordinary iteratives verified"
+end
+
+function rapidShots(n)
+    for _,r in ipairs(n.attacks) do
+        if r.full and not r.hasMelee and (n.abilities.rapid or r.line:lower():find("%f[%a]rapid[%s%-]+shot%f[%A]")) then
+            local reason=rapidAlternative(n,r)
+            if MCMTurn.debugEnabled() then Debug.console("Minions Rapid Shot",n.id,r.line,reason) end
         end
     end
 end

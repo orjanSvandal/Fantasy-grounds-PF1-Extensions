@@ -607,15 +607,15 @@
             <stringcontrol name="pounceLabel"><bounds>348,170,175,22</bounds><invisible /><font>pf1mcm_dialog_body</font><readonly /><static text="Charge (Pounce)" /></stringcontrol>
             <stringcontrol name="rememberLabel"><bounds>46,170,270,22</bounds><font>pf1mcm_dialog_body</font><readonly /><static text="Remember feat choice" /></stringcontrol>
             <stringcontrol name="groupLabel"><bounds>46,195,370,22</bounds><font>pf1mcm_dialog_body</font><readonly /><static text="Share remembered choice with identical NPCs" /></stringcontrol>
-            <pf1mcm_dialog_button name="nextChoices">
-                <anchored to="cancel" position="below" offset="2,0" width="99" height="24" />
-                <state text="More choices" /><invisible />
-                <script>function onButtonPress() MCMManual.nextChoices() end</script>
-            </pf1mcm_dialog_button>
             <stringcontrol name="hint"><bounds>20,219,399,22</bounds><font>pf1mcm_dialog_body</font><readonly /><static text="* Suggested before GM modifiers. Ctrl + double-click to review." /></stringcontrol>
             <pf1mcm_dialog_button name="cancel">
                 <bounds>421,195,99,24</bounds><state text="Cancel" />
                 <script>function onButtonPress() MCMManual.pick() end</script>
+            </pf1mcm_dialog_button>
+            <pf1mcm_dialog_button name="nextChoices">
+                <anchored to="cancel" position="below" offset="2,0" width="99" height="24" />
+                <state text="More choices" /><invisible />
+                <script>function onButtonPress() MCMManual.nextChoices() end</script>
             </pf1mcm_dialog_button>
         </sheetdata>
     </windowclass>

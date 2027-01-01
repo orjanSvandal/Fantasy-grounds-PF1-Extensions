@@ -236,3 +236,7 @@ The last check runs real catalog recognition, resource registration and two inju
 2. With Resource Manager 2.1.1 compare Shadow Strength damage, drain and periodic poison dice with each actual effect. Repeat a secret roll with a player connected. Check dose DC, extra duration, cure and rewind.
 3. Refresh a monk with printed uses and DC. Try both native origins and clicking or dropping a single, a full attack and an explicitly unarmed Flurry. Add Power Attack and Vital Strike, check More choices, Remember and Ctrl review. Miss the declared slot. Check one use spent and no transfer. Repeat on step, move, charge and automated turns.
 4. Inspect conditional descriptions and hover text against immune and ordinary targets, with a replaced attack slot and interrupted full attacks. Check narrow windows and theme scaling.
+
+## 0.10.3
+
+Run tests/tactics.lua from the repository root with the authorized native reference root as its argument. The [release checks](Rapid-Shot-Report.md) distinguish host simulations, live tests and tests awaiting provider support.

@@ -5,7 +5,6 @@ local serial=0
 local function reaction()
     return (ModifierManager and ModifierManager.getRawKey and ModifierManager.getRawKey("ATT_OPP"))
         or (Input and Input.isShiftPressed and Input.isShiftPressed())
-        or (PF1TR and PF1TR.api and PF1TR.api.pending and next(PF1TR.api.pending() or {}))
 end
 local current
 function busy() return current and current.running end
@@ -76,11 +75,11 @@ local function dispatch(job,index)
         return dispatch(job,1)
     end
     local n=MCMActor.read(a.actor)
-    assert(not MCMTurn.suspended() and CombatManager.getActiveCT()==job.node,"Turn changed")
+    assert(not MCMTurn.suspended() and DB.findNode(a.actor)==job.node,"Attack source changed")
     local opponent=MCMActor.opponent(a.target,n.map)
     if index>1 and not opponent then return discard() end
     assert(opponent and (job.explicit or targets(n)==a.target),"Target changed")
-    if index==1 then assert(not reaction(),"Reaction or opportunity attack pending") end
+    if index==1 and not job.reaction then assert(not reaction(),"Reaction or opportunity attack pending") end
     assert(a.pounce or n.x==a.destination.x and n.y==a.destination.y,"Position changed")
     assert(not n.missingVerdict,"NPC verdict API unavailable")
     local r=MCMPlan.routine(n,a)
@@ -156,6 +155,7 @@ function pick(i)
         if j.pounce and j.window.pounce.getValue()==1 then
             j.action.attack,j.action.pounce=j.pounce,true
         end
+        if v.alternate then j.action.attack=v.alternate end
         j.action.feat=v.feat
         j.running=true
         local w=j.window
@@ -180,10 +180,10 @@ function pick(i)
 end
 
 local function offer(node,row,line,combo,kind,explicit)
-    if not Session.IsHost or not MCMActor.hostile(node) or CombatManager.getActiveCT()~=node or not MCMActor.canAct(node)
+    if not Session.IsHost or not MCMActor.hostile(node) or not MCMActor.canAct(node)
         or MCMTurn.suspended() or MCMRun.running() or not PF1AutoDamage or not PF1AutoDamage.npcReady
         or not PF1AutoDamage.npcReady() or not PF1MapGeometry or not PF1AutoDamageMechanics then return false end
-    if reaction() then return false end
+    local responding=reaction()
     if current then return true end
     local n=MCMActor.read(DB.getPath(node))
     if n.missingVerdict then MCMTurn.tell("Auto Damage 1.8.11 required for hit-dependent abilities"); return false end
@@ -215,10 +215,13 @@ local function offer(node,row,line,combo,kind,explicit)
         return false
     end
     local t=MCMActor.target(id,n)
-    local choices=MCMAbilities.choices(n,r,MCMFeats.alternatives(n,r),t)
+    -- Only native control events enter here. A marked opportunity
+    -- attack still needs its damage classification, never a feat prompt.
+    if responding and not r.riders then return false end
+    local choices=responding and {{key=""}} or MCMAbilities.choices(n,r,MCMFeats.alternatives(n,r),t)
     local relevant=r.grab or r.trip or n.abilities.rend or n.abilities.tw or (r.full and n.abilities.gap)
-    local pounce=canPounce(n,r) and pounceRoutine(n,r)
-    local nativeOnly=not r.riders and not r.rangeOverride and not pounce and #choices==1 and not (n.track and relevant) and not r.haste and not r.manyshot and not n.sneak
+    local pounce=not responding and canPounce(n,r) and pounceRoutine(n,r)
+    local nativeOnly=not r.alternate and not r.riders and not r.rangeOverride and not pounce and #choices==1 and not (n.track and relevant) and not r.haste and not r.manyshot and not n.sneak
     if nativeOnly and not n.grappleRake then return false end
     if r.web and not MCMActive.canWeb(n,t) then MCMTurn.tell("Web unavailable"); return true end
     local scenarios=MCMPlan.details(n,r,t,n,MCMPlan.partners(n),nil,nil,true)
@@ -227,7 +230,7 @@ local function offer(node,row,line,combo,kind,explicit)
         return false
     end
     local plan={npc=n,choices={[r.key]=choices},cache={},base=MCMStats.reference(n),template=MCMTemplates.resolve(n)}
-    local list=MCMObjectives.variants(plan,t,r,scenarios or {})
+    local list=responding and {{feat=choices[1]}} or MCMObjectives.variants(plan,t,r,scenarios or {})
     if pounce then
         local charged=manualView(n,pounce,t,true)
         for _,v in ipairs(list) do
@@ -235,14 +238,14 @@ local function offer(node,row,line,combo,kind,explicit)
             if not scenarios then v.outcome={} end
         end
     end
-    if n.grappleRake then
+    if not responding and n.grappleRake then
         for _,v in ipairs(list) do
             v.opening=MCMPlan.openingRake(n,t,{attack=r,feat=v.feat},plan.cache)
             if v.opening then v.outcome=MCMStats.append(t,v.outcome,v.opening.outcome) end
         end
         if nativeOnly and not list[1].opening then return false end
     end
-    local j={node=node,pounce=pounce,explicit=explicit,key=r.full and "full" or "single",list=list,action={actor=n.id,target=id,attack=r,bab=n.bab,
+    local j={node=node,reaction=responding,pounce=pounce,explicit=explicit,key=r.full and "full" or "single",list=list,action={actor=n.id,target=id,attack=r,bab=n.bab,
         destination={x=n.x,y=n.y,size=n.size}}}
     local pref=MCMTemplates.attackPreference(node,j.key)
     current=j
@@ -286,6 +289,7 @@ function refreshChoices()
         w["choice"..i].setVisible(v~=nil)
         if v then
             local label=v.feat.key=="" and "Printed attack" or v.feat.key
+            if not v.alternate and j.action.attack.rapid then label=label..' (printed Rapid Shot)' end
             if v.feat.vital then label="Attack action only - "..label end
             local out=charged and v.charged or v.outcome
             local c=out.components and out.components[1]
@@ -300,21 +304,38 @@ end
 
 function intercept(node,row,line,combo,kind,explicit)
     local ok,handled=pcall(offer,node,row,line,combo,kind,explicit)
-    if ok then return handled end
+    if ok and handled then return true end
+    -- Native damage fallback treats printed ability dice as hit points.
+    -- Never send that fallback when no safe component could be bound.
+    if MCMCatalog.hasLoss({atk=line}) then
+        if not ok and current then discard() end
+        MCMTurn.tell("Ability loss requires a supported NPC attack and target. Check A and the active extensions.")
+        if not ok and MCMTurn.debugEnabled() then Debug.console("Minion ability loss",handled) end
+        return true
+    end
+    if ok then return false end
     local owned=current~=nil
     if owned then discard() end
     if MCMTurn.debugEnabled() then Debug.console("Minion NPC options",handled) end
     return owned
 end
 
--- Use only an exact live CT identity or the active NPC's actual source
--- record. Never choose a copy by display name.
+-- Never guess between CT instances of a shared module record.
 local function source(actor)
     local node=ActorManager.getCTNode(actor)
     if node then return node end
-    local active=CombatManager.getActiveCT()
     local record=ActorManager.getCreatureNode(actor)
-    if record and active and MCMActor.identity(active)==DB.getPath(record) then return active end
+    if not record or not CombatManager.getAllCombatantNodes then return end
+    local path=DB.getPath(record)
+    if not path or path=="" then return end
+    local found
+    for _,candidate in pairs(CombatManager.getAllCombatantNodes("npc")) do
+        if MCMActor.identity(candidate)==path then
+            if found then return end
+            found=candidate
+        end
+    end
+    return found
 end
 
 local marker="sMCMNativeAttack"
@@ -328,9 +349,13 @@ local function tag(drag,value)
 end
 
 function entry(native,actor,row,kind,line,drag,combo)
-    if not Session.IsHost or not combo or not actor or reaction() then return native(drag,combo) end
+    if not Session.IsHost or not combo or not actor then return native(drag,combo) end
     local node=source(actor)
-    if not node or node~=CombatManager.getActiveCT() or not MCMActor.hostile(node) then return native(drag,combo) end
+    if not node and MCMCatalog.hasLoss({atk=line}) then
+        MCMTurn.tell("Use the source NPC's Combat Tracker entry for ability loss.")
+        return true
+    end
+    if not node or not MCMActor.hostile(node) then return native(drag,combo) end
     if not drag then
         if intercept(node,row,line,combo,kind) then return true end
         return native(nil,combo)
@@ -359,6 +384,10 @@ function onTabletopInit()
                 dragRequest=nil
                 local dest=ActorManager.getCTNode(target)
                 if dest and intercept(q.node,q.row,q.line,q.combo,q.kind,DB.getPath(dest)) then return true end
+                if not dest and MCMCatalog.hasLoss({atk=q.line}) then
+                    MCMTurn.tell("Ability loss requires a Combat Tracker target.")
+                    return true
+                end
             end
         end
         return fallback(drag,target,...)

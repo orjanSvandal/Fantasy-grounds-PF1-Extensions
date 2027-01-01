@@ -295,8 +295,41 @@ function attach(n,ref,step,p,text)
             end
         end
     end
-    if #links>0 then step.riders=links; ref.riders=true end
+    if #links>0 then
+        step.riders=step.riders or {}
+        for _,row in ipairs(links) do step.riders[#step.riders+1]=row end
+        step.mcmPrepared=n.id
+        ref.riders=true
+    end
 end
+-- Opt-in host adapter for a provider holding a parsed native NPC step.
+-- No UI, action, target change or persistent state. Call before dispatch.
+function prepareNPCStep(source,step,line)
+    local node=source and ActorManager.getCTNode(source)
+    if not Session.IsHost or not node or ActorManager.isPC(source) or not ActorManager.isRecordType(node,"npc")
+        or (PF1CombatRewind and PF1CombatRewind.isRestoring and PF1CombatRewind.isRestoring()) then
+        return nil,"Missing live NPC source"
+    end
+    local id=DB.getPath(node)
+    if not step or not step.attack or type(line)~="string" then return nil,"Missing native component" end
+    local out=PF1AutoDamageRecords.copy(step)
+    if out and out.mcmPrepared then
+        if out.mcmPrepared~=id then return nil,"Source changed" end
+        return out
+    end
+    local d=step and step.damage
+    if not d or not d.startpos or not d.endpos or d.startpos<1 or d.endpos<d.startpos or d.endpos>#line+1 then
+        return nil,"Missing native component span"
+    end
+    local text=line:sub(d.startpos,d.endpos):lower()
+    local n={id=id,generated=read(node)}
+    local p={name=MCMWeapons.normalize(step.attack.label or "")}
+    attach(n,{},out,p,text)
+    if MCMCatalog.hasLoss({atk=text}) and not out.lossBound then return nil,"Ability loss unavailable" end
+    out.mcmPrepared=id
+    return out
+end
+
 function command(node,text)
     if node and Session.IsHost and text=="abilities escape" then return escape(node) end
     if not allowed(node) then return MCMTurn.tell("Select an active NPC") end

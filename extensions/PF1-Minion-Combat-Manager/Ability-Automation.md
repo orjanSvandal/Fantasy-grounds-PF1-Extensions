@@ -1,4 +1,4 @@
-# PF1 Minion Combat Manager 0.10.1 — NPC ability automation
+# PF1 Minion Combat Manager 0.10.3 — NPC ability automation
 
 **Host test build for PFRPG.** This report covers the changes since `f69541a`, including the provider contracts in `300d065`. The tests used Lua 5.1, selected native ruleset functions, a simulated database and simulated roll transport. No live Fantasy Grounds Unity session was run. Back up the campaign before testing.
 

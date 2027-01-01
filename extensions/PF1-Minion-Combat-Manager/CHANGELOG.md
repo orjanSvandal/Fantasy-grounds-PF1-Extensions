@@ -1,5 +1,12 @@
 # Minion Combat Manager changelog
 
+## 0.10.3
+
+- Compare ordinary and Rapid Shot Full Attacks using shared positions and separate ordered slots. Preserve uncertain printed routines.
+- Bind manual options and ability loss to the source CT record across initiative. Fix Cancel and More initialization order.
+- Recognize printed Energy Drain for GM review only. Resource Manager 2.2.0 cannot manage the delayed per-level lifecycle.
+- Add a detached NPC step preparation adapter for provider integrations. External replay and reaction dispatch still need provider wiring.
+
 ## 0.10.2
 
 - Reuse an equivalent Resource Manager 2.2 standard profile when registering a new NPC rider. Forward the source DC through the existing Auto Damage delivery override. Keep existing campaign profiles and older providers working.

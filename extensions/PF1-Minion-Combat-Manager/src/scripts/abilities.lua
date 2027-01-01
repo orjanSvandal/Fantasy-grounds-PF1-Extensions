@@ -46,6 +46,9 @@ register("devastating","damage",function(n,f,text,r)
     if r.vital and f["devastating strike"] and n.bab>=9 then return 2*r.vital end
 end)
 -- The printed feat is authoritative, including class-granted bonus feats.
+register("rapid","ranged full attack",function(n,f)
+    return f["rapid shot"]==true
+end)
 register("manyshot","first bow attack of a full attack",function(n,f)
     return f.manyshot==true
 end)

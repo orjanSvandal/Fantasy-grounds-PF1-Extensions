@@ -124,6 +124,7 @@ function describe(a)
         if m.follow then text=text.." | Rapid Grappler (swift)" end
         if m.provokes then text=text.." | Provokes" end
     end
+    if a.attack and a.attack.rapid and not a.attack.baseKey then text=text..' | Rapid Shot (printed)' end
     if a.attack and a.attack.manyshot and not (a.special and (a.special.alone or a.special.slot==a.attack.manyshot)) then
         text=text.." | Manyshot"
     end

@@ -1,4 +1,4 @@
-# Tactical scoring in 0.10.1
+# Tactical scoring in 0.10.3
 
 ## Decision order
 
@@ -132,3 +132,7 @@ The free Rake pair uses the printed native attack and damage distribution. The p
 The planner prices a clear cone or line from the caster and existing step or move destinations, up to 32 distinct position and aim pairs per plan. For save bonus B and DC D the estimate of failure is clamp((D - B - 1) / 20, 0.05, 0.95). For each rolled damage value use full damage on failure and floor(damage / 2) or zero on success. Apply known resistance and immunity to each result. Sum raw and effective means over the affected enemies. Use the selected primary enemy for defeat probability (damage greater than remaining HP). Save effects, conditional defenses and evasion can change live results. No per-target independent area rolls are dispatched by Minion.
 
 An immediate rider adds control value based on hit chance, applicable save failure, estimated nonzero injury for injury links, known doses, and either expected ability loss capped at the plan baseline or one baseline for a new condition. No forecast of recurring saves. An existing matching disease or an onset receives no immediate benefit. Rage uses a bounded estimate of two additional points of Strength modifier across Strength-based melee hits. It omits temporary HP, AC risk and changes to accuracy. These preferences do not change printed weapon damage, kill distributions or existing critical calculations.
+
+## Rapid Shot
+
+Compare eligible ranged Full Attacks with and without the extra shot. Duplicate the first verified position scenario for the second slot, then evaluate the changed hit, confirmation and damage distributions for every slot, including a live Haste grant. Only the first slot can carry Manyshot. Both variants share a tactical group and Geo search, with separate attack keys for prediction. There is no fixed preference for the extra arrow.

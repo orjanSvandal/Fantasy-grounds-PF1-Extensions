@@ -1,4 +1,4 @@
-# Host integration contracts for 0.10.1
+# Host integration contracts for 0.10.3
 
 Auto Damage 1.8.7 adds optional roll annotations. At dispatch Minion passes the active evaluated item under `step.offense.powerAttack` or `step.offense.deadlyAim`. Its signed attack and damage totals include native effects. Only the existing deltas enter numerical execution. For CMB the host calls `PF1AutoDamage.annotateNPC(roll, mechanics)` when available. Older providers ignore these fields and keep the previous chat output.
 
@@ -147,3 +147,7 @@ With Resource Manager 2.2, registration first checks campaign profiles with
 `listDefinitions(true)`. For a new rider, `matchDefinition(profile)` can supply a
 standard key and `overrides.baseDC` for the Auto Damage link. The fallback is the
 existing generated profile registration. See the [host catalog API](../PF1-Resource-Manager/API.md#host-catalog-api).
+
+## 0.10.3 detached host adapter
+
+Feature-test `MCMGeneration.prepareNPCStep`. Call on the host with a live CT NPC actor, one original PF1AutoDamageRecords.npcChoices step and its exact native line, before creating a damage route. It returns a disposable copy with enabled generated riders and corrected HP clauses, or nil and a reason. Abort unsupported ability loss. Never substitute the active CT node. Use a fresh step per attack and after restoration. A second call with the same prepared step and CT source is idempotent. The caller owns target binding, dispatch and completion. This helper does not schedule a roll or register a global hook. Current external reaction and replay callers do not invoke it. See [provider requirements](Rapid-Shot-Report.md).

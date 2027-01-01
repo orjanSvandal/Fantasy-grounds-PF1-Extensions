@@ -242,6 +242,7 @@ end
 
 local function entries(npc,node,specialAttacks)
     local sa=(specialAttacks or field(node,"specialattacks")):lower():gsub("\194\160"," ")
+    npc.energyDrain=MCMCatalog.energy(sa)
     npc.rockThrowing=sa:find("%f[%a]rock%s+throwing%f[%A]")~=nil
     if npc.rockThrowing then
         npc.rockIncrement=tonumber(sa:gsub("%(ex%)",""):match("%f[%a]rock%s+throwing%s*%(%s*(%d+)%s*ft%.?%s*%)"))
@@ -403,6 +404,7 @@ function read(id)
     npc.state=MCMEconomy.state(npc)
     npc.generated=MCMGeneration.read(node)
     entries(npc,node,text[1])
+    MCMWeapons.rapidShots(npc)
     MCMAbilities.bind(npc)
     for _,r in ipairs(npc.attacks) do
         if r.grab then npc.hasGrab=true end

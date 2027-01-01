@@ -7,7 +7,7 @@ local families={
     {"rend","Rend","routine"},{"grab","Grab","routine"},{"trip","Trip","routine"},
     {"constrict","Constrict","routine"},{"pounce","Pounce","routine"},{"rake","Rake","routine"},
     {"rock","Rock Throwing","routine"},{"staggered","Staggered","native"},
-    {"manyshot","Manyshot","routine"},{"vital","Vital Strike","routine"},{"sneak","Sneak Attack","routine"},
+    {"rapid","Rapid Shot","routine"},{"manyshot","Manyshot","routine"},{"vital","Vital Strike","routine"},{"sneak","Sneak Attack","routine"},
     {"power","Power Attack","routine"},{"aim","Deadly Aim","routine"},{"tw","Two-Weapon Rend","routine"}
 }
 local ability={str="STR",strength="STR",dex="DEX",dexterity="DEX",con="CON",constitution="CON",
@@ -181,11 +181,37 @@ local function describe(id,name,text,owner)
     return a
 end
 
+-- Static metadata only. NLVL application, saves and removal require a
+-- level-specific Resource Manager transaction that API v2 does not expose.
+function energy(text)
+    text=clean(text)
+    local spec=text:match("%f[%a]energy drain%s*%([es][xu]%)%s*(%b())") or text:match("%f[%a]energy drain%s*(%b())")
+    if not spec or text:find("energy drain.-energy drain") then return end
+    local levels=tonumber(spec:match("^%(%s*(%d+)%s+levels?%f[%A]") or spec:match("^%(%s*(%d+)%s+negative levels?%f[%A]"))
+    local dc=tonumber(spec:match("dc%s*(%d+)"))
+    if not levels or levels<1 or not dc or dc<1 or spec:find("immediate") or spec:find("negates") then return end
+    local fixed=spec:find("not doubled") or spec:find("does not double") or spec:find("no critical")
+    if spec:find("crit") and not fixed then return end
+    return {levels=levels,dc=dc,criticalMultiplier=fixed and 1 or 2}
+end
+
+function energyCount(step,verdict)
+    local a=step.energyDrain
+    if not a or not verdict or verdict.hit~=true then return 0 end
+    return a.levels*(verdict.critical==true and a.criticalMultiplier or 1)
+end
+
 function scan(fields)
     local result={}
     local text=clean(table.concat({fields.specialattacks or "",fields.specialqualities or "",
         fields.defensiveabilities or "",fields.sq or "",fields.feats or "",fields.atk or "",
         fields.fullatk or "",fields.ranged or "",fields.melee or ""}," "))
+    if text:find("%f[%a]energy drain%f[%A]") then
+        local spec=energy(fields.specialattacks)
+        local description=spec and (spec.levels.." per hit, DC "..spec.dc) or "check levels and DC"
+        result.energy={id="energy",name="Energy Drain",profile=spec,owner="review",
+            reason="GM only - "..description..", negative level lifecycle unavailable"}
+    end
     local body=clean(fields.details)
     local spells=clean((fields.spells or "").." "..(fields.spelllike or ""))
     if text:find("%f[%a]sr%s+%d+") then text=text.." spell resistance "..text:match("%f[%a]sr%s+(%d+)") end

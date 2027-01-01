@@ -195,6 +195,7 @@ Interface={openWindow=function(name)
     assert(name=="mcm_manual")
     dialogs=dialogs+1
     window={heading=button,remember={getValue=function() return 0 end},group={getValue=function() return 0 end},close=manager.closed}
+    window.nextChoices={setVisible=function(v) window.moreVisible=v end}
     window.pounce={setVisible=function(v) window.canPounce=v end,
         setValue=function(v) window.charged=v end,getValue=function() return window.charged end}
     window.pounceLabel={setVisible=function(v) window.pounceLabelVisible=v end}
@@ -228,6 +229,8 @@ end
 -- used by CoreRPG for both CT and map destinations.
 local f=assert(io.open("extensions/PF1-Minion-Combat-Manager/src/windows.xml"))
 local xml=f:read("*a")
+local dialog=assert(xml:find('<windowclass name="mcm_manual"',1,true))
+assert(xml:find('name="cancel"',dialog,true)<xml:find('name="nextChoices"',dialog,true))
 f:close()
 local function request(sheet,full,method,combo)
     local field=sheet and (full and "fullatk" or "atk") or "value"
@@ -364,6 +367,32 @@ if private then
     request(true,false,"click")
     assert(sent[#sent].step.noWeaponDamage,"Native Shadow sheet delivery")
     receipt(true)
+    local turn=CombatManager.getActiveCT
+    CombatManager.getActiveCT=function() return target end
+    local manualCount=dialogs
+    for _,method in ipairs({"click","ct","token"}) do
+        opportunity=method=="ct"
+        request(method=="click",false,method)
+        assert(#queue==1 and sent[#sent].step.noWeaponDamage and dialogs==manualCount)
+        receipt(true)
+    end
+    opportunity=false
+    local raw=PF1AutoDamageRecords.npcChoices(mover,mover.atk)[1].steps[1]
+    local bound=assert(MCMGeneration.prepareNPCStep(mover,raw,mover.atk))
+    assert(bound.noWeaponDamage and not raw.noWeaponDamage and #bound.riders==1)
+    assert(#MCMGeneration.prepareNPCStep(mover,bound,mover.atk).riders==1)
+    assert(not MCMGeneration.prepareNPCStep(target,bound,mover.atk))
+    mover.fullatk="2 slams +8 melee (1d8+2 plus 1d4 Constitution drain)"
+    mover.attacks[2]={id="b",value=mover.fullatk}
+    request(false,true,"click")
+    for i=1,2 do
+        local mixed=sent[#sent].step
+        assert(not mixed.noWeaponDamage and #mixed.damage.clauses==1 and mixed.damage.clauses[1].modifier==2)
+        assert(mixed.riders[1].items[1].kind=="abilityDrain")
+        receipt(true)
+    end
+    assert(#queue==0)
+    mover.fullatk,mover.attacks[2]="",nil
     local data={web={id="web",price={id="web"},attack=7,increment=10,link={value="instant",name="Web DC 14"}}}
     Utility.decodeJSON=function(s) return data[s] end
     mover.mcmabilities={{definition="web"}}
@@ -387,6 +416,7 @@ if private then
     request(false,false,"token")
     assert(dialogs==priorDialogs and #queue==1 and sent[#sent].step.riders[1].key=="spider")
     receipt(true)
+    CombatManager.getActiveCT=turn
     data.stunning={id="stunning",price={id="stun"},dc=17,link={value="instant",name="Stunning Fist",items={{kind="condition",name="Stunned"}}}}
     mover.mcmabilities={{definition="stunning"}}
     mover.atk="unarmed strike +8 melee (1d6+3)"
@@ -426,6 +456,7 @@ if private then
     target.fortitudesave=nil
     mover.feats="Power Attack, Vital Strike"
     request(false,false,"click")
+    assert(window.moreVisible)
     local top=window[1]
     manager.nextChoices()
     assert(window[1]~=top and window[4]:find("Stunning Fist"))
@@ -444,6 +475,125 @@ if private then
     mover.mcmabilities=nil
     for k,v in pairs(prior) do mover[k]=v end
     Utility,PF1ResourceManager,PF1AutoDamageLinks=saved,rm,links
+end
+if private then
+    local prior=copy(mover)
+    local function archer(full,feats,weapon)
+        mover.babgrp="+6"
+        mover.feats=feats or "Rapid Shot"
+        weapon=weapon or "longbow"
+        mover.atk=weapon.." +12 ranged (1d8+4)"
+        mover.fullatk=weapon.." "..full.." ranged (1d8+4)"
+        mover.attacks={{id="a",value=mover.atk},{id="b",value=mover.fullatk}}
+        local src=MCMActor.read("m")
+        assert(not src.attacks[1].alternate)
+        return src.attacks[2],src
+    end
+    local function bonuses(ref,line)
+        local result={}
+        for i,step in ipairs(ref.steps) do
+            assert(step.damage.clauses[1].modifier==4)
+            result[i]=step.attack.modifier
+        end
+        assert(table.concat(result,",")==line,table.concat(result,","))
+    end
+    local printed=archer("+10/+10/+5")
+    assert(printed.rapid and printed.alternate)
+    bonuses(printed.alternate,"12,7")
+    bonuses(printed,"10,10,5")
+    assert(not archer("+12/+12/+7").alternate)
+    assert(not archer("+10/+10/+5","Rapid Shot, Two-Weapon Fighting").alternate)
+    assert(not archer("+12/+7","Rapid Shot","heavy crossbow").alternate)
+    assert(not archer("+12/+7","Manyshot").alternate)
+    local base,shooter=archer("+12/+7")
+    for _,ac in ipairs({14,30}) do
+        local defender={id="test",ac=ac,hp=100}
+        local before=MCMStats.compare({},shooter,base,defender,{})
+        local after=MCMStats.compare({},shooter,base.alternate,defender,{})
+        assert((after.expected>before.expected)==(ac==14) and after.expected~=before.expected)
+    end
+    local normal,src=archer("+12/+7","Rapid Shot, Manyshot, Deadly Aim")
+    bonuses(normal,"12,7")
+    bonuses(normal.alternate,"10,10,5")
+    assert(normal.alternate.manyshot==1 and normal.alternate.steps[2].rapid)
+    local victim=MCMActor.target("victim",src)
+    local view=MCMPlan.details(src,normal,victim,src,{})
+    local plan={npc=src,choices={[normal.key]=MCMFeats.alternatives(src,normal)},cache={},base=10,template=MCMTemplates.get("High")}
+    local variants=MCMObjectives.variants(plan,victim,normal,view)
+    assert(#variants==4)
+    local h=copy(normal)
+    h.alternate=nil
+    src.grants={{key="haste",count=1}}
+    MCMWeapons.sequence(src,h)
+    src.attacks[2]=h
+    MCMWeapons.rapidShots(src)
+    assert(h.alternate.haste==4 and h.alternate.manyshot==1)
+    bonuses(h.alternate,"10,10,5,10")
+    local currentTurn=CombatManager.getActiveCT
+    CombatManager.getActiveCT=function() return target end
+    local function fire(sheet,method,rapid)
+        selected={target}
+        local before=dialogs
+        request(sheet,true,method)
+        assert(dialogs==before+1 and window[2] and not window[3] and window.moreVisible==false)
+        manager.pick(window[1]:find("Rapid Shot") and 1 or 2)
+        for i,bonus in ipairs({10,10,5}) do
+            local slot=sent[#sent].step
+            assert(slot.attack.modifier==bonus and #queue==1)
+            assert((slot.extraDamage~=nil)==(rapid and i==1))
+            receipt(i~=1)
+        end
+        assert(not manager.busy())
+    end
+    for _,sheet in ipairs({true,false}) do
+        for _,method in ipairs({"click","ct","token"}) do
+            archer("+12/+7")
+            fire(sheet,method,false)
+        end
+    end
+    archer("+12/+7","Rapid Shot, Manyshot")
+    fire(false,"click",true)
+    CombatManager.getActiveCT=currentTurn
+    local ref,npc=archer("+12/+7")
+    for _,auto in ipairs({false,true}) do
+        local result=MCMPlan.generate(npc,{id=321,auto=auto},MCMTemplates.get("Ranged"))
+        local step,ordinary,rapid
+        for _,v in ipairs(result.pool) do
+            if v.attack and v.attack.rapid then
+                assert(v.attack.full and (not v.path or v.movement=="step"))
+                assert(MCMUI.describe(v):find("Rapid Shot"))
+                if v.path then step=true else rapid=true end
+            elseif v.attack and v.attack.full then ordinary=true end
+        end
+        assert(ordinary and rapid and step)
+        assert(result.actions[1].attack.rapid)
+        for i,bonus in ipairs({10,10,5}) do
+            local _,slot=MCMPlan.dispatchStep(MCMActor.read("m"),result.actions[1],i)
+            assert(slot.attack.modifier==bonus)
+        end
+    end
+    for k,v in pairs(prior) do mover[k]=v end
+    print("Rapid Shot native routines, tactical selection, manual paths and grants passed")
+end
+if private then
+    local prior=copy(mover)
+    mover.specialattacks="energy drain (1 level, DC 21), rock throwing (180 ft.)"
+    mover.feats=""
+    for _,line in ipairs({"mwk spiked chain +26/+21/+16 (2d6+18/19-20 plus energy drain)",
+        "2 slams +25 (1d8+12 plus energy drain)","rock +16 ranged (1d8+12/19-20 plus energy drain)",
+        "touch +12 melee (energy drain)"}) do
+        mover.atk,mover.fullatk="slam +12 melee (1d8+12)",line
+        mover.attacks={{id="a",value=mover.atk},{id="b",value=line}}
+        local n=MCMActor.read("m")
+        assert(not n.attacks[1].steps[1].energyDrain and n.attacks[2],line)
+        for _,slot in ipairs(n.attacks[2].steps) do
+            assert(slot.energyDrain and slot.energyDrain.dc==21 and not slot.riders,line)
+            assert(MCMCatalog.energyCount(slot,{hit=false})==0)
+            assert(MCMCatalog.energyCount(slot,{hit=true,threat=true,critical=false})==1)
+            assert(MCMCatalog.energyCount(slot,{hit=true,critical=true})==2)
+        end
+    end
+    for k,v in pairs(prior) do mover[k]=v end
 end
 local function giant(feats,feet)
     mover.feats=feats or ""
