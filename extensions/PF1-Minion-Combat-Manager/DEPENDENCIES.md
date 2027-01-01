@@ -1,4 +1,4 @@
-# Host integration contracts for 0.10.0
+# Host integration contracts for 0.10.1
 
 Auto Damage 1.8.7 adds optional roll annotations. At dispatch Minion passes the active evaluated item under `step.offense.powerAttack` or `step.offense.deadlyAim`. Its signed attack and damage totals include native effects. Only the existing deltas enter numerical execution. For CMB the host calls `PF1AutoDamage.annotateNPC(roll, mechanics)` when available. Older providers ignore these fields and keep the previous chat output.
 

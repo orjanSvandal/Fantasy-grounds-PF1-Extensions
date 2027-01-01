@@ -58,7 +58,7 @@ end
 -- The GM adjudicates the approach. Retain actual positional bonuses
 -- when available, but a melee reach miss cannot veto a declared charge.
 local function manualView(n,r,t,charge)
-    local view=MCMPlan.details(n,r,t,n,MCMPlan.partners(n)) or {}
+    local view=MCMPlan.details(n,r,t,n,MCMPlan.partners(n),nil,nil,true) or {}
     for i in ipairs(r.steps) do
         view[i]=view[i] or {denied=t.denied}
         view[i].charge=charge
@@ -102,7 +102,7 @@ local function dispatch(job,index)
         end
     else
         local ignored
-        ignored,t,scenarios=MCMPlan.recheck(n,a,index)
+        ignored,t,scenarios=MCMPlan.recheck(n,a,index,true)
     end
     if r.freeRake then
         if not (MCMResolve.held(n,t) or MCMResolve.controller(t,n)) then return discard() end
@@ -151,6 +151,7 @@ function pick(i)
     if not j or j.running then return end
     if not i then return discard() end
     protect(j,function()
+        i=i+(j.offset or 0)
         local v=assert(j.list[i])
         if j.pounce and j.window.pounce.getValue()==1 then
             j.action.attack,j.action.pounce=j.pounce,true
@@ -213,14 +214,14 @@ local function offer(node,row,line,combo,kind,explicit)
         MCMTurn.tell("Manyshot requires Auto Damage 1.9.0. Using native attack.")
         return false
     end
-    local choices=MCMAbilities.choices(n,r,MCMFeats.alternatives(n,r))
+    local t=MCMActor.target(id,n)
+    local choices=MCMAbilities.choices(n,r,MCMFeats.alternatives(n,r),t)
     local relevant=r.grab or r.trip or n.abilities.rend or n.abilities.tw or (r.full and n.abilities.gap)
     local pounce=canPounce(n,r) and pounceRoutine(n,r)
     local nativeOnly=not r.riders and not r.rangeOverride and not pounce and #choices==1 and not (n.track and relevant) and not r.haste and not r.manyshot and not n.sneak
     if nativeOnly and not n.grappleRake then return false end
-    local t=MCMActor.target(id,n)
     if r.web and not MCMActive.canWeb(n,t) then MCMTurn.tell("Web unavailable"); return true end
-    local scenarios=MCMPlan.details(n,r,t,n,MCMPlan.partners(n))
+    local scenarios=MCMPlan.details(n,r,t,n,MCMPlan.partners(n),nil,nil,true)
     if not scenarios and not pounce then
         if MCMTurn.debugEnabled() then Debug.console("MCM manual fallback","position",r.key,id) end
         return false
@@ -265,13 +266,23 @@ local function offer(node,row,line,combo,kind,explicit)
     return true
 end
 
+function nextChoices()
+    local j=current
+    if not j or j.running then return end
+    j.offset=(j.offset or 0)+4
+    if j.offset>=#j.list then j.offset=0 end
+    refreshChoices()
+end
+
 function refreshChoices()
     local j=current
     if not j or j.running or not j.window then return end
     local w=j.window
     local charged=j.pounce and w.pounce.getValue()==1
+    if w.nextChoices then w.nextChoices.setVisible(#j.list>4) end
     for i=1,4 do
-        local v=j.list[i]
+        local index=i+(j.offset or 0)
+        local v=j.list[index]
         w["choice"..i].setVisible(v~=nil)
         if v then
             local label=v.feat.key=="" and "Printed attack" or v.feat.key
@@ -281,7 +292,7 @@ function refreshChoices()
             if c and c.adjust then
                 w["choice"..i].setTooltipText(string.format("First attack %+g net, %.1f%% hit, %.1f damage per hit. Excludes GM modifiers.",c.adjust,c.hit*100,c.perHit or 0))
             else w["choice"..i].setTooltipText("") end
-            local prefix=j.remembered==i and "Saved: " or i==1 and not charged and "* " or ""
+            local prefix=j.remembered==index and "Saved: " or index==1 and not charged and "* " or ""
             w["choice"..i].setStateText(0,prefix..label..(out.expected and string.format("   %.1f expected damage",out.expected) or ""))
         end
     end

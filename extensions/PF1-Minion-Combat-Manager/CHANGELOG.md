@@ -1,5 +1,11 @@
 # Minion Combat Manager changelog
 
+## 0.10.1
+
+- Keep native manual NPC attacks and their riders together outside normal reach. Retain tactical reach validation and live defensive checks.
+- Bind Stunning Fist to the first qualifying unarmed component in singles, Full Attacks and Flurry. Support combined feat choices and manual paging.
+- Show eligible conditional riders in tactical descriptions. Resource Manager 2.1.1 displays sampled ability dice.
+
 ## 0.10.0
 
 - Add host CT ability generation, the A refresh control and per-NPC review, enable and disable commands. Preserve source records and existing native actions.

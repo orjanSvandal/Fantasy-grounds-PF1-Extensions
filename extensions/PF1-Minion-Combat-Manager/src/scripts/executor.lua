@@ -301,10 +301,10 @@ local attack,afterEscape
 local function maneuver(e,n,index,m,continueHit)
     local a=e.action
     local t
-    if m.pair then t=MCMActor.target(a.target,n)
+    if m.pair or m.afterHit then t=MCMActor.target(a.target,n)
     else
         local ignored
-        ignored,t=MCMPlan.recheck(n,a,m.afterHit and m.slot or nil)
+        ignored,t=MCMPlan.recheck(n,a)
     end
     assert(not MCMSpecial.redundant(m,t),"Condition already active")
     if m.provokes and not e.provoked and t.state.react and MCMDanger.available(t.id)

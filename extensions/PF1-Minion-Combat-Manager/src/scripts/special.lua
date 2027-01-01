@@ -500,7 +500,7 @@ function followHits(a,index,read,dispatch,done)
                 local r=MCMPlan.routine(n,a)
                 local t=MCMActor.target(a.target,n)
                 local view={key=r.key,full=r.full,steps={r.steps[index]},profiles={r.profiles[index]}}
-                local sc=MCMPlan.details(n,view,t,n,MCMPlan.partners(n))
+                local sc=MCMPlan.details(n,view,t,n,MCMPlan.partners(n),nil,nil,true)
                 if not sc then break end
                 local m=check(n,r,index,t,sc[1])
                 if m then

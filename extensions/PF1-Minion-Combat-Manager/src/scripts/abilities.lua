@@ -174,7 +174,7 @@ function vital(n,r)
     if base and base.dice and #base.dice>0 and not r.steps[1].attack.touch then return tier,vitalNames[tier] end
 end
 
-function choices(n,r,list)
+function choices(n,r,list,target)
     local tier,name=vital(n,r)
     if tier then
         local size=#list
@@ -183,7 +183,15 @@ function choices(n,r,list)
             list[#list+1]={key=v.key=="" and name or v.key.." + "..name,melee=v.melee,ranged=v.ranged,vital=tier}
         end
     end
-    if #list<4 and MCMActive.canStun(n,r) then list[#list+1]={key="Stunning Fist",stun=true} end
+    if MCMActive.canStun(n,r) and (not target or MCMActive.eligible(target,n)) then
+        local slot=MCMActive.stunSlot(r)
+        for i=1,#list do
+            local v=list[i]
+            local label="Stunning Fist"..(#r.steps>1 and (" #"..slot) or "")
+            list[#list+1]={key=v.key=="" and label or v.key.." + "..label,
+                melee=v.melee,ranged=v.ranged,vital=v.vital,stun=true,stunSlot=slot}
+        end
+    end
     return list
 end
 

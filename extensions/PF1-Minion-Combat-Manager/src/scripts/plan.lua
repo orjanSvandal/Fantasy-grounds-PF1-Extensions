@@ -72,7 +72,7 @@ function current(plan,n)
         and collect(n,plan.template,plan.owner).signature==plan.signature
 end
 
-function details(n,ref,t,destination,allies,cache,candidate)
+function details(n,ref,t,destination,allies,cache,candidate,adjudicated)
     cache=cache or {}
     -- The tactical row already certifies a single component. Mixed routines
     -- and execution rechecks still require fresh per-component legality.
@@ -89,9 +89,9 @@ function details(n,ref,t,destination,allies,cache,candidate)
     local worst,flank,penalty=nil,false,0
     for i,p in ipairs(ref.profiles) do
         local r=info.profiles[p.id]
-        if not r or (r~=candidate and not r.valid) or r.cover.kind=="total" then return end
+        if not r or (not adjudicated and r~=candidate and not r.valid) or (r.cover and r.cover.kind=="total") then return end
         local shot=p.weapon and MCMWeapons.shot(cache,n,t,p,destination)
-        if shot and not MCMWeapons.usable(shot) then return end
+        if not adjudicated and shot and not MCMWeapons.usable(shot) then return end
         local attack=ref.steps[i].attack
         local touch=attack.touch or (shot and shot.touch) or false
         local key=table.concat({t.id,ref.key,p.type,p.min or 0,p.max or 0,destination.x,destination.y,
@@ -144,7 +144,7 @@ function routine(n,a)
     error("Native CT attack changed")
 end
 
-function recheck(n,a,index)
+function recheck(n,a,index,adjudicated)
     local ref=routine(n,a)
     local t=MCMActor.target(a.target,n)
     local view=ref
@@ -152,7 +152,7 @@ function recheck(n,a,index)
         -- Earlier slots, including the paid maneuver, are already history.
         view={key=ref.key,full=ref.full,steps={assert(ref.steps[index])},profiles={assert(ref.profiles[index])}}
     end
-    local scenarios=assert(details(n,view,t,a.destination,partners(n)),"Attack position no longer legal")
+    local scenarios=assert(details(n,view,t,adjudicated and n or a.destination,partners(n),nil,nil,adjudicated),"Attack position no longer legal")
     if index then scenarios={[index]=scenarios[1]} end
     return ref,t,scenarios
 end

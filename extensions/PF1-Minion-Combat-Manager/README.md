@@ -1,6 +1,6 @@
 # PF1 Minion Combat Manager
 
-Current version: 0.10.0
+Current version: 0.10.1
 
 Host automation for hostile PFRPG NPCs. This is a test build. Back up the campaign and run the [live checks](TESTING.md) before using it in play.
 
@@ -14,9 +14,15 @@ Choose Manual, Semi-automatic or Fully automatic when a hostile NPC first become
 
 ## Generating special abilities
 
-Use **Auto Damage 1.12.0**, **Resource Manager 2.1.0** and **Spell Targeting 1.34.0** together for the new abilities. Older minimums elsewhere in this guide refer to ordinary combat. No new provider is needed just to load Minion.
+Use **Auto Damage 1.12.0**, **Resource Manager 2.1.1** and **Spell Targeting 1.34.0** together for the new abilities. Older minimums elsewhere in this guide refer to ordinary combat. No new provider is needed just to load Minion.
 
 Enable **Generate abilities on NPC add** or press **A** in a host CT entry to refresh that NPC and inspect availability. Open its CT spell list under **NPC abilities**. Use the Cast button for Breath Weapon. Clicking Damage directly bypasses the targeting, save and resource workflow. Automatic attack consequences need no extra button. They require supported Minion NPC dispatch, including in Manual mode. Commands and opt-in mechanics are in the [ability guide and verification report](Ability-Automation.md).
+
+### Manual attacks and conditional effects
+
+The GM adjudicates weapon reach on a supported manual attack. Tactical search and automated dispatch still require legal positions. Cover, target checks, the ranged Sneak Attack limit and rider prerequisites remain in force. A resolved hit can trigger eligible follow-ups even if ordinary reach has changed. Injury poison still requires actual injury.
+
+A generated Stunning Fist with a known DC and uses can accompany compatible feats. Full attacks show the first qualifying unarmed slot. Flurry must identify an unarmed strike, since a weapon flurry alone is insufficient. The attempt is paid before that slot, even on a miss. More choices cycles through pages. Ctrl opens review for remembered choices. The picker labels possible automatic follow-ups separately from chosen feats. Use Resource Manager 2.1.1 to see the sampled ability dice in chat.
 
 ## NPC combat abilities
 

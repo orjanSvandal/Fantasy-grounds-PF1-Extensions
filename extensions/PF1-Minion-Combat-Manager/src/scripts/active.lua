@@ -24,10 +24,18 @@ function canWeb(n,t)
     return a and a.price and t.sizeCategory and n.sizeCategory and t.sizeCategory<=n.sizeCategory+1
         and not MCMEconomy.condition(t,"Entangled") and ready(n,a)
 end
-function canStun(n,r)
+function stunSlot(r)
+    for i,p in ipairs(r.profiles) do
+        local step=r.steps[i]
+        if p.name=="unarmed strike" and p.type~="ranged" and step and not step.grant then return i end
+    end
+end
+function canStun(n,r,slot)
     local a=n.generated and n.generated.stunning
-    return a and a.link and a.price and PF1AutoDamageLinks and PF1AutoDamageLinks.consequenceVersion
-        and PF1ResourceManager and PF1ResourceManager.resolveImmediate and r.profiles[1].name=="unarmed strike"
+    if not a then return false end
+    local first=stunSlot(r)
+    return a.link and a.price and PF1AutoDamageLinks and PF1AutoDamageLinks.consequenceVersion
+        and PF1ResourceManager and PF1ResourceManager.resolveImmediate and first and (not slot or slot==first)
         and DB.getValue(DB.findNode(n.id),"mcm.stunRound",-1)~=DB.getValue("combattracker.round",0)
         and ready(n,a)
 end
@@ -56,8 +64,8 @@ function declare(n,t,r,index,choice)
         pay(n,n.generated.web)
         return
     end
-    if index~=1 or not (choice and choice.stun) then return end
-    assert(canStun(n,r) and eligible(t,n),"Stunning Fist no longer eligible")
+    if not (choice and choice.stun) or index~=(choice.stunSlot or 1) then return end
+    assert(canStun(n,r,index) and eligible(t,n),"Stunning Fist no longer eligible")
     local a=n.generated.stunning
     pay(n,a)
     DB.setValue(DB.findNode(n.id),"mcm.stunRound","number",DB.getValue("combattracker.round",0))
@@ -91,7 +99,7 @@ function utility(plan,t,a)
     for i,step in ipairs(a.attack.steps) do
         local c=a.outcome.components[i]
         if c then
-            if i==1 and a.feat.stun then
+            if a.feat.stun and i==(a.feat.stunSlot or 1) then
                 local stun=n.generated.stunning
                 price(stun.link.items[1],c.hit*(chance(t,"fortitude",stun.dc) or 0))
             end
@@ -101,7 +109,7 @@ function utility(plan,t,a)
                     local def=n.generated.poison
                     if not def or not def.link or def.link.key~=row.key then def=n.generated.disease end
                     local profile=def and def.profile
-                    if profile and not profile.onset then
+                    if profile then
                         if not plan.cases then
                             local rm=PF1ResourceManager
                             plan.cases=rm and rm.getAfflictions and rm.getAfflictions().cases or {}
@@ -122,8 +130,13 @@ function utility(plan,t,a)
                         end
                         if row.delivery=="injury" then p=math.min(p,1-(c.damage[0] or 0)) end
                         local fx=MCMEffects.snapshot(plan.cache,n,t,a.attack.profiles[i])
-                        if not fx.immune.all and not fx.immune[profile.kind] then
-                            for _,item in ipairs(profile.effects.failure) do price(item,p*(chance(t,profile.save,dc) or 0)) end
+                        if p>0 and not fx.immune.all and not fx.immune[profile.kind] then
+                            a.delivery=a.delivery or {}
+                            local label=profile.kind=="poison" and "Poison" or "Disease"
+                            a.delivery[label..(row.delivery=="injury" and " (injury, save)" or " (save)")]=true
+                            if not profile.onset then
+                                for _,item in ipairs(profile.effects.failure) do price(item,p*(chance(t,profile.save,dc) or 0)) end
+                            end
                         end
                     end
                 elseif row.value=="instant" then

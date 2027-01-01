@@ -182,7 +182,7 @@ function dispatch(e,n,t,m,callback)
         assert(samePair(controller(t,n),m.pair),"Grapple ended")
     else
         local ignored
-        ref,ignored,s=MCMPlan.recheck(n,e.action,m.afterHit and m.slot or nil)
+        ref,ignored,s=MCMPlan.recheck(n,e.action,m.afterHit and m.slot or nil,m.afterHit)
     end
     local base,stat=MCMCMB.base(n,ref,m,MCMEconomy.options())
     MCMTurn.log(e,"Native CMB",m.kind.." base="..base.." stat="..stat.." planned="..m.bonus)

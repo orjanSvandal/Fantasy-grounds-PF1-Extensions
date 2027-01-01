@@ -215,7 +215,7 @@ function append(t,prior,extra)
     local cap=t.hp and t.hp+1 or math.huge
     local dist=combine(prior.distribution,extra.distribution,cap)
     local kill=t.hp and (dist[cap] or 0)
-    return {expected=prior.expected+extra.expected,effective=mean(dist)-(kill or 0),distribution=dist,
+    return {riders=prior.riders,expected=prior.expected+extra.expected,effective=mean(dist)-(kill or 0),distribution=dist,
         kill=kill,partial=prior.partial or extra.partial,sneak=prior.sneak or extra.sneak,components=prior.components}
 end
 
@@ -239,6 +239,11 @@ function constrict(ctx,n,t,prior)
     return append(t,prior,extra)
 end
 
+local function note(out,name)
+    out.riders=out.riders or {}
+    out.riders[name]=true
+end
+
 function evaluate(ctx,n,ref,t,scenarios,without,feat)
     ctx.dice,ctx.parts=ctx.dice or {},ctx.parts or {}
     local cap=t.hp and t.hp+1 or math.huge
@@ -252,6 +257,20 @@ function evaluate(ctx,n,ref,t,scenarios,without,feat)
             c={hit=0,critical=0,mean=0,damage={[0]=1}}
         else
             local fx=MCMEffects.snapshot(ctx,n,t,ref.profiles[i])
+            if ref.steps[i].riders then
+                for _,row in ipairs(ref.steps[i].riders) do
+                    if row.value=="instant" and not fx.immune.all then
+                        for _,item in ipairs(row.items or {}) do
+                            local label=({abilityDamage="damage",abilityDrain="drain",abilityPenalty="penalty"})[item.kind]
+                            if label and not fx.immune[label=="drain" and "ability drain" or "ability damage"] then
+                                note(out,item.ability.." "..label..(row.save and " (save)" or ""))
+                            elseif item.name and not fx.immune[item.name:lower()] and not MCMEconomy.condition(t,item.name) then
+                                note(out,item.name)
+                            end
+                        end
+                    end
+                end
+            end
             local result=MCMFeats.evaluate(n,ref,i,t,s,fx,feat,without)
             bonus=result.damage.precision
             ambiguous=result.mechanics.sneakAttack.status=="ambiguous"
@@ -273,11 +292,15 @@ function evaluate(ctx,n,ref,t,scenarios,without,feat)
                 c={damage={},mean=0,hit=0,critical=0,adjust=0,sneak=not not bonus}
                 local trip=not s.prone and ref.trip and MCMSpecial.onHitTrip(n,ref,i,t,s,feat,ctx)
                 local grab=not s.grip and ref.grab and MCMSpecial.onHitGrab(n,ref,i,t,s,feat,ctx)
+                if trip then note(out,"Trip") end
+                if grab then note(out,n.abilities.constrict and "Grab + Constrict" or "Grab") end
                 for _,row in pairs(states) do
                     if row.state.grip and not MCMEconomy.usableBound(ref,i) then
                         merge(row.state,row.dist)
                     else
                         local h,rider,gap=MCMAbilities.transition(n,ref,i,row.state,true)
+                        if rider then note(out,rider.name) end
+                        if gap and gap>0 then note(out,"Hammer the Gap") end
                         local pos=s
                         if h.prone and not s.prone then
                             pos={}
@@ -400,9 +423,15 @@ end
 
 function mix(a,b,p)
     local d={}
+    local riders
+    if a.riders or b.riders then
+        riders={}
+        if p<1 then for k in pairs(a.riders or {}) do riders[k]=true end end
+        if p>0 then for k in pairs(b.riders or {}) do riders[k]=true end end
+    end
     add(d,a.distribution,1-p)
     add(d,b.distribution,p)
-    return {expected=a.expected*(1-p)+b.expected*p,effective=a.effective*(1-p)+b.effective*p,
+    return {riders=riders,expected=a.expected*(1-p)+b.expected*p,effective=a.effective*(1-p)+b.effective*p,
         kill=a.kill and b.kill and a.kill*(1-p)+b.kill*p,distribution=d,
         sneak=a.sneak or b.sneak,partial=a.partial or b.partial}
 end

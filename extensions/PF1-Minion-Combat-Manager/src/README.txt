@@ -1,5 +1,5 @@
-PF1 Minion Combat Manager 0.10.0
-For generated abilities add Auto Damage 1.12.0, Resource Manager 2.1.0
+PF1 Minion Combat Manager 0.10.1
+For generated abilities add Auto Damage 1.12.0, Resource Manager 2.1.1
 and Spell Targeting 1.34.0. Press A on a host CT row or /mcm abilities
 for the active NPC. Review reported omissions. Use the generated Cast,
 not the separate damage button, for Breath Weapon. See Ability-Automation.md

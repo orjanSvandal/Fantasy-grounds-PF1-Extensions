@@ -357,6 +357,9 @@ if private then
     put("victim",6,5)
     local shadow=MCMActor.read("m")
     local step=shadow.attacks[1].steps[1]
+    local enemy=MCMActor.target("victim",shadow)
+    local out=MCMStats.compare({},shadow,shadow.attacks[1],enemy,{}, {key=""})
+    assert(out.riders["STR damage"])
     assert(step.noWeaponDamage and step.riders[1].items[1].amount=="1d6","Shadow rider")
     request(true,false,"click")
     assert(sent[#sent].step.noWeaponDamage,"Native Shadow sheet delivery")
@@ -368,6 +371,76 @@ if private then
     mover.attacks[1].value=mover.atk
     local web=MCMActor.read("m").attacks[1]
     assert(web and web.web and web.profiles[1].maxRange==50 and web.steps[1].noWeaponDamage)
+    -- Native lines, actual XML delegates, and attacks beyond melee reach.
+    put("victim",10,5)
+    data.poison={id="poison",profile={kind="poison",baseDC=14,save="fortitude",effects={failure={}}},link={value="affliction",key="spider",delivery="injury"}}
+    mover.mcmabilities={{definition="poison"}}
+    mover.atk="bite +7 melee (1d6 plus poison)"
+    mover.attacks[1].value=mover.atk
+    local spider=MCMActor.read("m")
+    local dst=MCMActor.target("victim",spider)
+    assert(not MCMPlan.details(spider,spider.attacks[1],dst,spider,MCMPlan.partners(spider)))
+    local result={target="victim",attack=spider.attacks[1],feat={key=""},outcome={components={{hit=.5,damage={[0]=.5}}}}}
+    MCMActive.utility({npc=spider,cache={}},dst,result)
+    assert(MCMUI.describe(result):find("Poison"))
+    local priorDialogs=dialogs
+    request(false,false,"token")
+    assert(dialogs==priorDialogs and #queue==1 and sent[#sent].step.riders[1].key=="spider")
+    receipt(true)
+    data.stunning={id="stunning",price={id="stun"},dc=17,link={value="instant",name="Stunning Fist",items={{kind="condition",name="Stunned"}}}}
+    mover.mcmabilities={{definition="stunning"}}
+    mover.atk="unarmed strike +8 melee (1d6+3)"
+    mover.fullatk="flurry of blows unarmed strikes +8/+8/+3 melee (1d6+3)"
+    mover.attacks={{id="a",value=mover.atk},{id="b",value=mover.fullatk}}
+    local paid=0
+    PF1ResourceManager.getAvailability=function() return {ok=true,ready=true,available=4} end
+    PF1ResourceManager.newActionId=function() return "mock" end
+    PF1ResourceManager.reserveUse=function() return {reserved=true,ticket=1} end
+    PF1ResourceManager.commitUse=function() paid=paid+1; return {committed=true} end
+    for _,full in ipairs({false,true}) do
+        MCMTemplates.attackPreference(mover,full and "full" or "single","",false)
+        for _,sheet in ipairs({false,true}) do
+            for _,method in ipairs({"click","ct","token"}) do
+                local before=dialogs
+                selected={target}
+                request(sheet,full,method)
+                assert(dialogs==before+1 and window[2]:find("Stunning Fist"),method..tostring(full))
+                manager.pick()
+            end
+        end
+    end
+    put("victim",6,5)
+    target.fortitudesave=4
+    mover.feats="Power Attack"
+    for _,auto in ipairs({false,true}) do
+        local plan=MCMPlan.generate(MCMActor.read("m"),{id=210,auto=auto},MCMTemplates.get("High"))
+        local combo
+        for _,option in ipairs(plan.pool) do
+            if option.target=="victim" and option.attack and option.attack.full and option.feat and option.feat.stun and option.feat.melee then
+                assert(option.riderValue>0 and MCMUI.describe(option):find("Stunning Fist",1,true))
+                combo=true
+            end
+        end
+        assert(combo and paid==0)
+    end
+    target.fortitudesave=nil
+    mover.feats="Power Attack, Vital Strike"
+    request(false,false,"click")
+    local top=window[1]
+    manager.nextChoices()
+    assert(window[1]~=top and window[4]:find("Stunning Fist"))
+    manager.nextChoices()
+    assert(window[1]==top)
+    manager.pick()
+    mover.feats="Power Attack"
+    request(false,true,"ct")
+    assert((window[1]..window[2]..window[3]..window[4]):find("Power Attack + Stunning Fist",1,true))
+    for i=1,4 do if window[i]:find("^Stunning Fist") or window[i]:find("^%* Stunning Fist") then manager.pick(i); break end end
+    assert(paid==1 and sent[#sent].step.riders[1].name=="Stunning Fist",messages[#messages])
+    receipt(false)
+    for i=2,3 do assert(not sent[#sent].step.riders); receipt(true) end
+    assert(paid==1 and not manager.busy())
+    mover["mcm.stunRound"]=nil
     mover.mcmabilities=nil
     for k,v in pairs(prior) do mover[k]=v end
     Utility,PF1ResourceManager,PF1AutoDamageLinks=saved,rm,links

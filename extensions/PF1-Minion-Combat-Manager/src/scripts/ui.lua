@@ -88,6 +88,15 @@ local function name(id)
     return node and DB.getValue(node,"name",id) or "-"
 end
 
+local function automatic(a)
+    local out=a.outcome
+    if not out or not (out.riders or a.delivery) then return end
+    local names={}
+    for name in pairs(out.riders or {}) do names[#names+1]=name end
+    for name in pairs(a.delivery or {}) do names[#names+1]=name end
+    if #names>0 then table.sort(names); return "Hit may trigger "..table.concat(names,", ") end
+end
+
 function describe(a)
     if a.kind=="breath" then
         return (a.path and ("Move "..a.cost.." ft and ") or "").."Breath Weapon toward "..name(a.target).." ("..#a.area.." targets)"
@@ -125,6 +134,8 @@ function describe(a)
     if a.release then text="Release grapple and "..text end
     if a.opening then text="Rake + "..text end
     if a.feat and a.feat.key~="" then text=text.." | "..a.feat.key end
+    local riders=automatic(a)
+    if riders then text=text.." | "..riders end
     if a.unknownRisk then text=text.." | Incomplete threats" end
     if not a.checks and a.movementRisk and next(a.movementRisk) then text=text.." | Unsafe - movement AoO" end
     if a.attackRisk and next(a.attackRisk) then text=text.." | Attack AoO" end
@@ -141,6 +152,7 @@ end
 function detail(a)
     if a.kind=="end" then return "Advance without another action" end
     local parts={}
+    local riders=automatic(a)
     if a.score then parts[1]=string.format("Score %.1f",a.score) end
     if a.special then
         local m=a.special
@@ -149,6 +161,8 @@ function detail(a)
             parts[#parts+1]=string.format("Damage on success %.1f / failure %.1f",m.onSuccess,m.onFailure)
         end
     end
+    if a.feat and a.feat.stun then parts[#parts+1]="Declared Stunning Fist #"..(a.feat.stunSlot or 1).." (Fort negates)" end
+    if riders then parts[#parts+1]=riders end
     if a.availability then parts[#parts+1]=a.availability end
     if a.area then
         for _,id in ipairs(a.area) do parts[#parts+1]=name(id) end

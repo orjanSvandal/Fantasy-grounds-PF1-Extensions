@@ -166,6 +166,7 @@ t.sizeCategory,t.effects=0,"entangled"
 assert(not ai.canWeb(actor,t))
 t.effects=nil
 local ref={profiles={{name="unarmed strike"}},steps={{},{}}}
+assert(ai.stunSlot({profiles={{name="staff"},{name="unarmed strike"}},steps={{},{}}})==2)
 db["combattracker.round"]={[0]=1}
 rm.reserveUse=function(q) assert(q.uses[1].id=="stun");return {reserved=true,ticket=2} end
 assert(ai.canStun(actor,ref))

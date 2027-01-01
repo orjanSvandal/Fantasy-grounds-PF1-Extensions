@@ -37,6 +37,7 @@ function normalize(label)
         if not modifiers[w] then out[#out+1]=w end
     end
     local raw=table.concat(words," ")
+    if raw:find("%f[%a]unarmed strikes?%f[%A]") then return "unarmed strike" end
     local key=table.concat(out," ")
     if catalog[raw] then return raw end
     return aliases[key] or key

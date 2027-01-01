@@ -229,3 +229,10 @@ lua5.1 tests/auto_damage.lua "$FG_NATIVE"
 ```
 
 The last check runs real catalog recognition, resource registration and two injury exposures with simulated injury evidence and native save transport. See [the prioritized live checks](Ability-Automation.md#live-fantasy-grounds-checklist) before campaign use.
+
+## 0.10.1 live checks
+
+1. Confirm automatic search still requires movement at 15 feet for a 5-foot bite. Manually hit from there with a spider and a wolf. Verify one injury save or one Trip, then repeat against blocked injury and Prone. Check extended reach, cover and ranged precision at 30 and 35 feet.
+2. With Resource Manager 2.1.1 compare Shadow Strength damage, drain and periodic poison dice with each actual effect. Repeat a secret roll with a player connected. Check dose DC, extra duration, cure and rewind.
+3. Refresh a monk with printed uses and DC. Try both native origins and clicking or dropping a single, a full attack and an explicitly unarmed Flurry. Add Power Attack and Vital Strike, check More choices, Remember and Ctrl review. Miss the declared slot. Check one use spent and no transfer. Repeat on step, move, charge and automated turns.
+4. Inspect conditional descriptions and hover text against immune and ordinary targets, with a replaced attack slot and interrupted full attacks. Check narrow windows and theme scaling.

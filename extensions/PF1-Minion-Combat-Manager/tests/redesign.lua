@@ -383,7 +383,12 @@ do
         MCMAbilities.clear()
         start()
         for i,a in ipairs(selected.plan.actions) do
-            if not a.special and a.attack and a.attack.full then MCMRun.choose(selected.id,i); break end
+            if not a.special and a.attack and a.attack.full then
+                if a.attack.trip then
+                    assert((MCMUI.describe(a):find("Hit may trigger Trip")~=nil)==(#t.effects==0),MCMUI.describe(a))
+                end
+                MCMRun.choose(selected.id,i); break
+            end
         end
         assert(#errors==0,errors[1])
     end
@@ -487,6 +492,18 @@ do
     ActionDamageD20.getRoll=damageRoll
     assert(count==14 and #n.effects==1 and not MCMRun.running(),errors[1] or count)
     MCMResolve.release(MCMActor.read("a"))
+    routine("trip")
+    n.specialattacks=""
+    put("x",11,5)
+    local previous=#checks
+    ActorManager.getCTNode=function(v) return v end
+    TargetingManager={getFullTargets=function() return {t} end}
+    MCMAbilities.clear()
+    assert(MCMManual.intercept(n,n.attacks[2],n.attacks[2].value,{1,2}))
+    assert(#checks==previous+1 and #t.effects==1 and count==16,errors[1] or count)
+    ActorManager.getCTNode,TargetingManager=oldCT,oldT
+    t.effects={}
+    put("x",6,5)
     local r=actor.attacks[2]
     assert(MCMEconomy.usableBound(r,2))
     r.steps[2].attack.twohanded=true
