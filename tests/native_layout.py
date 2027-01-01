@@ -74,6 +74,8 @@ def check_targets(root, ruleset):
                         continue  # Horizontal chains checked for each provider order.
                     if key == "pf1_attackcheck_open" or (key == "pf1ad_damage_link_open" and name != "power_action_editor_damage"):
                         continue
+                    if name == "char_weapon_editor_main" and key == "pf1rm_link":
+                        continue  # Checked with the other attacks buttons below.
                     if key == "mg_nearest_label":
                         continue
                     check_edge(anchor, "top", "columnanchor", "bottom")
@@ -90,6 +92,13 @@ def check_targets(root, ruleset):
         assert {"type", "main"} <= names("power_action_editor")
         assert {"label", "apply"} <= names("power_action_editor_effect")
         check_routines(templates, windows["char_weapon"][0])
+        assert templates["frame_char"].find("frame").get("name") == "groupbox"
+        assert RESOURCE_UI.find("template[@name='pf1rm_sheet_panel']/frame_char") is not None
+        for name in ("pf1rm_list", "pf1rm_editor", "pf1rm_links", "pf1rm_gm"):
+            dialog = RESOURCE_UI.find(f"windowclass[@name='{name}']")
+            assert dialog.findtext("frame") == "charsheethelper"
+            assert dialog.find("sheetdata")[0].tag == "pf1rm_sheet_panel"
+        assert not RESOURCE_UI.findall(".//color") and not RESOURCE_UI.findall(".//backcolor")
     check_map(map_fields)
     check_orders(providers, windows)
     print(ruleset, "native targets checked")
@@ -123,6 +132,10 @@ def check_edge(anchor, side, parent, edge, relation="relative"):
     assert node.get("anchor", side) == edge
 
 
+RESOURCE_UI = ET.parse("extensions/PF1-Resource-Manager/src/campaign/windows.xml")
+RESOURCE_WIDTH = int(RESOURCE_UI.find("windowclass[@name='char_weapon_editor']/sizelimits/minimum").get("width"))
+
+
 def check_compact(name, native, seen):
     """Model insertbefore and native left stacks, including missing providers."""
     cast = name == "power_action_editor_cast"
@@ -145,6 +158,10 @@ def check_compact(name, native, seen):
         return x
 
     buttons = ("pf1_attackcheck_open", "pf1ad_damage_link_open")
+    if not cast and "pf1rm_link" in seen:
+        buttons += ("pf1rm_link",)
+        # Native helper side margins (10) plus the framed subwindow (15).
+        minimum = RESOURCE_WIDTH - 2 * (10 + 15)
     for key in buttons:
         if key in seen:
             assert seen[key].tag == "button_text_sm"

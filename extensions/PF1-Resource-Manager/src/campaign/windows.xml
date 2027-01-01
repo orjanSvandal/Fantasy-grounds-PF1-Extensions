@@ -18,12 +18,19 @@
             </list_charweapon>
         </sheetdata>
     </windowclass>
+    <!-- The three buttons end at 424. The helper and groupbox reserve 50 pixels. -->
+    <windowclass name="char_weapon_editor" merge="join">
+        <sizelimits merge="join">
+            <minimum merge="replace" width="480" height="450" />
+        </sizelimits>
+    </windowclass>
     <windowclass name="char_weapon_editor_main" merge="join">
         <sheetdata>
-            <button_text_sm name="pf1rm_link" insertbefore="header_damage">
-                <anchored width="112" height="20">
-                    <top parent="columnanchor" anchor="bottom" relation="relative" offset="6" />
-                    <right offset="-8" />
+            <!-- Native insertion point after header_damage keeps this last regardless of load order. -->
+            <button_text_sm name="pf1rm_link" insertbefore="list_iedit">
+                <anchored to="attacks" width="84" height="20">
+                    <top />
+                    <left anchor="right" relation="relative" offset="9" />
                 </anchored>
                 <state text="Resources" />
                 <script>
@@ -113,12 +120,23 @@
             </button_text_sm>
         </sheetdata>
     </windowclass>
+    <!-- Keep sheet fonts, fields and list rows on the same surface as native character editors. -->
+    <template name="pf1rm_sheet_panel">
+        <frame_char>
+            <anchored>
+                <top offset="10" /><bottom offset="-10" />
+                <left offset="10" /><right offset="-10" />
+            </anchored>
+            <disabled />
+        </frame_char>
+    </template>
     <windowclass name="pf1rm_list">
-        <frame>utilitybox</frame>
+        <frame>charsheethelper</frame>
         <placement><size width="626" height="360" /><nosave /></placement>
         <sizelimits><minimum width="626" height="360" /></sizelimits>
         <script file="campaign/list.lua" />
         <sheetdata>
+            <pf1rm_sheet_panel name="sheetpanel" />
             <stringcontrol name="heading">
                 <bounds>24,22,340,22</bounds><font>sheetlabel</font><readonly />
             </stringcontrol>
@@ -182,11 +200,12 @@
         </sheetdata>
     </windowclass>
     <windowclass name="pf1rm_editor">
-        <frame>utilitybox</frame>
+        <frame>charsheethelper</frame>
         <placement><size width="552" height="488" /><nosave /></placement>
         <sizelimits><minimum width="552" height="488" /></sizelimits>
         <script file="campaign/editor.lua" />
         <sheetdata>
+            <pf1rm_sheet_panel name="sheetpanel" />
             <stringcontrol name="heading">
                 <bounds>24,22,296,24</bounds><font>sheetlabel</font><readonly />
             </stringcontrol>
@@ -278,11 +297,12 @@
         </sheetdata>
     </windowclass>
     <windowclass name="pf1rm_links">
-        <frame>utilitybox</frame>
+        <frame>charsheethelper</frame>
         <placement><size width="680" height="418" /><nosave /></placement>
         <sizelimits><minimum width="680" height="418" /></sizelimits>
         <script file="campaign/links.lua" />
         <sheetdata>
+            <pf1rm_sheet_panel name="sheetpanel" />
             <stringcontrol name="heading">
                 <bounds>26,22,280,24</bounds><font>sheetlabel</font><readonly />
             </stringcontrol>
@@ -349,11 +369,12 @@
         </sheetdata>
     </windowclass>
     <windowclass name="pf1rm_gm">
-        <frame>utilitybox</frame>
+        <frame>charsheethelper</frame>
         <placement><size width="760" height="556" /><nosave /></placement>
         <sizelimits><minimum width="760" height="556" /></sizelimits>
         <script file="campaign/gm.lua" />
         <sheetdata>
+            <pf1rm_sheet_panel name="sheetpanel" />
             <stringcontrol name="chosen"><bounds>24,20,628,22</bounds><font>sheetlabel</font><readonly /></stringcontrol>
             <button_text_sm name="done">
                 <bounds>658,20,76,22</bounds><state text="Close" />

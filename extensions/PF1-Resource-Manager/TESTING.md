@@ -13,6 +13,10 @@ Omit the second command without the private reference tree. The optional run loa
 
 ## Manual Unity checklist
 
+- [ ] In both rulesets, check a light and a dark theme with Resource Manager alone, with each of Skill Checks and Auto Damage separately, then with both. Open an individual PC weapon. Confirm Attack Check, Action Links and Resources appear in that order with absent providers skipped. Resize to minimum and wider sizes at 75%, 100%, 125%, 150% and 200%. Check label clipping, hit areas and the native attack and damage rows.
+- [ ] Check the overview, resource editor and recovery rows, action links and operation rows, and all GM tabs. Verify heading, hint, numeric value, checkbox, input, selection, focus, dropdown, button and disabled-state contrast. Check the native spell editor buttons and verify unrelated windows still use their own theme styles.
+
+
 Use disposable campaigns in **both** PFRPG and 3.5E. Record Unity build, ruleset versions, extensions, host and client roles, expected and observed balances and console errors. Start with only Resource Manager. Repeat with the repository extensions enabled together. Do not use production campaigns for rewind or disconnect tests.
 
 - [ ] Open Actions on a PC and an NPC. Verify the PC button and absence of NPC tracking UI. Check narrow sheet sizing, editor overlap, list scrolling, checkboxes, themes and close/reopen.

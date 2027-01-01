@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.0.1
+
+- Place Resources after Attack Check and Action Links in the native weapon attack row. Widen the minimum editor width to fit all three labels.
+- Use the native character helper and groupbox background behind sheet text, lists and fields in the overview, editor, action links and GM panel.
+
 ## 2.0.0
 
 First Forge alpha candidate. Adds host registrations, phase tickets, recharge, a GM panel, serial afflictions with tagged saves and native effects, partner receipts and coordinated rewind. API v2 supersedes the unpublished prototype.

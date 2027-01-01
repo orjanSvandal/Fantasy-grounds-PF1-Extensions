@@ -23,7 +23,7 @@ The compact builder adds a 64-unit column before Linked Weapon. Read-only **Atta
 | Native window | Conflict or constraint | Placement after review |
 |---|---|---|
 | Actions detail, `char_actions_details` | Resources and PA occupied the same left edge. Adding DA or a longer heading also left little space for right-side commands. | Auto Damage and Resource Manager each insert a row before `weaponlist` on the relative bottom of `header_weapon`. Both apply the same current top anchor to the list. PA and DA flow from the left, Full Attack and Settings from the right. Routines advance the weapon list bottom and spell classes consume its current position. |
-| Weapon editor, `char_weapon_editor_main` | Separate editor commands and three Geo rows displaced the native attack fields. | Attack Check and Action Links stack to the right of `attacks`. The native Stat, Bonus, Per Atk Bonus and Crit row stays intact. Clear shot and Max. (ft) share one row before Attack. Resources stays before Damage and the multiplier follows the list. |
+| Weapon editor, `char_weapon_editor_main` | Separate editor commands and three Geo rows displaced the native attack fields. | Attack Check and Action Links stack to the right of `attacks`. The native Stat, Bonus, Per Atk Bonus and Crit row stays intact. Clear shot and Max. (ft) share one row before Attack. Resources joins the same chain last. The multiplier follows the list. |
 | Cast editor, `power_action_editor_cast` | Separate setup rows consumed space. Fixed offsets had previously put the modifier at risk. | Attack Check and Action Links stack after `atkmod`. Area Targets and Activate Rewind share one row before Attack. Resources retains its own native column row. |
 | Damage editor, `power_action_editor_damage` | Action Links claimed a fixed corner that could cover a wider native field. | Action Links and Resources both stack before the damage header. |
 | Heal and Effect editors, `power_action_editor_heal`, `power_action_editor_effect` | Resource links can disappear for non-PC records. | Keep the native relative column before the Heal and Label headers. |
@@ -39,7 +39,7 @@ The compact builder adds a 64-unit column before Linked Weapon. Read-only **Atta
 
 ## Compact editor rows
 
-Skill Checks and Auto Damage each own a native `button_text_sm` on the same right-edge chain. Different native insertion points determine the order. Skill Checks inserts before `header_clc` or `attackstat`, Auto Damage before `header_save` or `header_damage`. Neither button needs to reference the other.
+Skill Checks and Auto Damage each own a native `button_text_sm` on the same right-edge chain. Different native insertion points determine the order. Skill Checks inserts before `header_clc` or `attackstat`, Auto Damage before `header_save` or `header_damage`. Resource Manager inserts its weapon button before the native list_iedit, following header_damage. The combined row ends at 424 logical pixels. The 480-pixel editor minimum leaves 430 for content after native insets. No button references an optional provider.
 
 Spell Targeting and Combat Rewind declare the same disabled `pf1_cast_tools` anchor with a named join. It reserves one line by default and grows when needed. Area Targets joins its left edge before the Attack header in XML order. Activate Rewind joins that edge after the header in XML order, with its own checkbox and setup button attached. Without Area Targets, the label starts at the row origin. Install both updated packages together if using both features.
 

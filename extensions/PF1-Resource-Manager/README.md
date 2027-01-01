@@ -1,6 +1,6 @@
 # PF1 Resource Manager
 
-Current version: 2.0.0
+Current version: 2.0.1
 
 First Forge alpha candidate. Adds host registrations, phase tickets, recharge, a GM panel, serial afflictions with tagged saves and native effects, partner receipts and coordinated rewind. API v2 supersedes the unpublished prototype.
 
@@ -8,7 +8,7 @@ First Forge alpha candidate. Adds host registrations, phase tickets, recharge, a
 
 Standalone Fantasy Grounds Unity extension for PFRPG and 3.5E. The GM and character owner can track pools on a PC, gate native rolls and automate recovery. NPCs have no added resource sheet. Extensions can use the host API for arbitrary pools and delayed action costs.
 
-Copy `PF1-Resource-Manager-v2.0.0.ext` from `dist/` to the Fantasy Grounds data folder under `extensions/`. Enable **PF1 Resource Manager** when loading the campaign. No other extension is required. Back up the campaign before the first tabletop test.
+Copy `PF1-Resource-Manager-v2.0.1.ext` from `dist/` to the Fantasy Grounds data folder under `extensions/`. Enable **PF1 Resource Manager** when loading the campaign. No other extension is required. Back up the campaign before the first tabletop test.
 
 Use `/pf1rm` as GM for the combatant, resource, affliction and pending-work panel. This alpha uses native round progression and requires no calendar extension. The five sample profiles are original examples. The design report in ARCHITECTURE.md records earlier proposals. The guide and API describe the shipped behavior.
 
