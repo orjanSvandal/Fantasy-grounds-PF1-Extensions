@@ -300,3 +300,52 @@ effects={rage}
 src.list[2]=effect("Rage")
 assert(opening("grapple").nMod==6)
 print("First attack, nested dispatch, direct damage, AoO and CMB checks passed")
+
+-- A multi-target hit with ordered links, delivered out of order. Use real
+-- CoreRPG effect queries and Auto Damage's normal route and precision code.
+load("PF1AutoDamageRecords","extensions/PF1-Auto-Damage/src/scripts/manager_auto_damage_records")
+load("PF1AutoDamageLinks","extensions/PF1-Auto-Damage/src/scripts/links")
+local mode="pf1ad_combat.sneakmode"
+src.list,dst.list,effects,flank={},{},{},false
+sheet["pf1ad_combat.dice"]="2d6"
+local other={id="other",list={}}
+local route={kind="links",stage="hit",origin=weapon.id,active=true,
+    links={{value="off"},{value="",disabled=true},{value=""},{value=""}}}
+local native={{dmgtype="slashing"}}
+CharManager={getWeaponDamageRollStructures=function(n) assert(n==weapon); return src,{clauses=native} end}
+local function confirm(target,action)
+    local t={source=src,target=target,openingRoll=roll,producer=weapon.id,route=action or route}
+    t.offense=assert(player.entitlement(t))
+    return t
+end
+local function apply(t)
+    local d={clauses={{dmgtype="slashing",modifier=0}}}
+    player.adjustDamage(t,d)
+    return d.clauses[2]
+end
+sheet[mode]="on"
+assert(apply(confirm(dst)) and sheet[mode]=="on")
+sheet[mode]="off"
+dst.list={effect("Flat-Footed")}
+assert(not apply(confirm(dst)))
+sheet[mode]="next"
+dst.list={effect("IMMUNE: precision")}
+assert(not apply(confirm(dst)) and sheet[mode]=="next")
+dst.list={}
+native[2]={dmgtype="precision"}
+assert(not confirm(dst).sneakClaimed and sheet[mode]=="next")
+native[2]=nil
+local first=confirm(dst)
+assert(sheet[mode]=="auto" and player.entitlement(first)==first.offense)
+local second=confirm(other)
+assert(not apply(second))
+local extra=assert(apply(first))
+assert(extra.mult==1 and #extra.dice==2 and not apply(first))
+sheet[mode]="next"
+local conditional=confirm(dst,{kind="roll"})
+assert(sheet[mode]=="next" and apply(conditional) and sheet[mode]=="auto" and not apply(conditional))
+sheet[mode]="next"
+local late=confirm(dst)
+src.list={effect("DMG: 1d6 precision")}
+assert(not apply(late))
+print("Native precision, modes, delayed links, two targets and one claim passed")

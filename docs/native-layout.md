@@ -7,7 +7,7 @@ The ten extensions were checked against the private CoreRPG release 8, 3.5E rele
 The reported off-window groups shared a geometry error. A relative horizontal chain used a control spanning the whole row as its starting point. That allowed the first item to start at the far side. The previous arithmetic checks incorrectly assumed that the cursor began at the near boundary regardless of the anchor width. CoreRPG list anchors have zero width, so the two edges of each starting point coincide.
 
 - **Cast** uses one zero-width `pf1_cast_tools` point below Name. Area Targets advances right first. Rewind follows or starts at that same left origin alone. A separate control measures the available span. Below 402 logical units with both providers present, Rewind starts a second line and the column reservation grows from 23 to 50. The Rewind group itself needs 259 units.
-- **Weapons** retains its full-width vertical reservation. Separate zero-width points at the left and right feed PA then DA to the right, and Full Attack then Settings to the left. Visibility and size changes recalculate whether the right group needs a second line. With all controls visible the single line needs 277 units. The right group needs 159 units. Resources uses the same vertical chain independently.
+- **Weapons** uses one shared vertical reservation with zero-width cursors. PA, DA and Sneak Attack advance from the left. Resources, + Full Attack and Settings advance from the right. The full set needs 559 logical units. When the groups meet, the commands move together to the next line. At still narrower widths the two groups can split internally. The state buttons retain native text contrast and use CoreRPG palette colors for their indicators.
 - **Map targeting** had the same full-width starting point for relative height and spacing fields. Its origin now has zero width at the left of the status panel. The attack buttons, Clear shot, tracker and toolbar either follow the intended preceding field or use native edge anchors. Their working layouts are unchanged.
 
 ### Full Attack display
@@ -22,10 +22,10 @@ The compact builder adds a 64-unit column before Linked Weapon. Read-only **Atta
 
 | Native window | Conflict or constraint | Placement after review |
 |---|---|---|
-| Actions detail, `char_actions_details` | Resources and PA occupied the same left edge. Adding DA or a longer heading also left little space for right-side commands. | Auto Damage and Resource Manager each insert a row before `weaponlist` on the relative bottom of `header_weapon`. Both apply the same current top anchor to the list. PA and DA flow from the left, Full Attack and Settings from the right. Routines advance the weapon list bottom and spell classes consume its current position. |
+| Actions detail, `char_actions_details` | Resources and PA occupied the same left edge. Adding DA or a longer heading also left little space for right-side commands. | Auto Damage and Resource Manager jointly reserve one row before `weaponlist` on the relative bottom of `header_weapon`. Both apply the same current top anchor to the list. Resources occupies the right edge when installed. Routines advance the weapon list bottom and spell classes consume its current position. |
 | Weapon editor, `char_weapon_editor_main` | Separate editor commands and three Geo rows displaced the native attack fields. | Attack Check and Action Links stack to the right of `attacks`. The native Stat, Bonus, Per Atk Bonus and Crit row stays intact. Clear shot and Max. (ft) share one row before Attack. Resources joins the same chain last. The multiplier follows the list. |
-| Cast editor, `power_action_editor_cast` | Separate setup rows consumed space. Fixed offsets had previously put the modifier at risk. | Attack Check and Action Links stack after `atkmod`. Area Targets and Activate Rewind share one row before Attack. Resources retains its own native column row. |
-| Damage editor, `power_action_editor_damage` | Action Links claimed a fixed corner that could cover a wider native field. | Action Links and Resources both stack before the damage header. |
+| Cast editor, `power_action_editor_cast` | Separate setup rows consumed space. Fixed offsets had previously put the modifier at risk. | Attack Check, Action Links and Resources stack after `atkmod`. Area Targets and Activate Rewind share one row before Attack. |
+| Damage editor, `power_action_editor_damage` | Action Links claimed a fixed corner that could cover a wider native field. | One shared right-edge point before the damage header stacks Resources then Action Links toward the left. |
 | Heal and Effect editors, `power_action_editor_heal`, `power_action_editor_effect` | Resource links can disappear for non-PC records. | Keep the native relative column before the Heal and Label headers. |
 | Combat tab, `charsheet_combat` | Three attack-frame offsets assumed a fixed base bonus field and extended past the estimated minimum frame width. Reactions assumed a fixed save frame origin. | Reach, Profile and Mount follow the right edge of Base Attack Bonus in sequence. Reach and Mount are each six units narrower. Reactions follows the top of the Fortitude label. |
 | NPC record, `npc` | A right-corner Mount button shared the centered type selector's footer. | Mount consumes its own relative row on the tabbed record's bottom anchor, aligned with the controls area. |
@@ -49,8 +49,8 @@ Geo's Increments control is retired. `MGRanged.limit` still reads positive `mg_r
 
 | Extension | Version | Layout changes |
 |---|---|---|
-| Auto Damage | 1.8.6 | Weapons anchors, saved routines and builder numbering |
-| Resource Manager | 1.0.1 | Weapons resource row and list anchor |
+| Auto Damage | 1.13.0 | Framed Weapons controls, ability indicators and shared Damage row |
+| Resource Manager | 2.1.2 | Shared Weapons, Cast and Damage commands |
 | Skill Checks | 1.6.4 | Framed Attack Check on both native attack rows |
 | Combat Rewind | 1.6.3 | Cast origin and narrow layout |
 | Map & Geometry Manager | 0.10.5 | Single Clear shot row with numeric distance and legacy preview support |
@@ -67,11 +67,11 @@ Minion Combat Manager and Wall Draw already use native stacks or image-bound ove
 
 ## Evidence and live checklist
 
-Run `python3 tests/native_layout.py /path/to/private/rulesets` with a directory containing the four extracted rulesets. The test checks named anchor targets and insertion points, duplicate controls across per-window provider subsets and orders (433 PFRPG, 432 3.5E, 13 applicable 5E), and selected layout arithmetic. It exercises a synthetic Weapons row, visibility combinations, widths and scaling. These are XML and geometry checks, not an engine merge or rendering test.
+Run `python3 tests/native_layout.py /path/to/private/rulesets` with a directory containing the four extracted rulesets. The test checks named anchor targets and insertion points, duplicate controls across per-window provider subsets and orders (443 PFRPG, 438 3.5E, 24 applicable 5E), and selected layout arithmetic. It exercises a synthetic Weapons row, visibility combinations, widths and scaling. These are XML and geometry checks, not an engine merge or rendering test.
 
 Run `lua5.1 tests/native_resize.lua` for actual resize callbacks with simulated controls and `lua5.1 extensions/PF1-Auto-Damage/tests/builder_ui.lua` for component numbering and bonus refresh.
 
-The release check passed 52 Lua regression invocations including both Resource Manager rulesets, native-script simulations and map projection at 75–200% scale. XML and Lua validation, builds and archive verification passed for all targets. The only changed custom classes are the saved routine entry, its bonus cell and the compact builder and component row.
+Check light and dark themes in FGU. Compare native text contrast, pressed frames and the PA, DA and Sneak Attack indicators. Confirm that Settings, + Full Attack, Action Links and Resources stay neutral. Check the full Next Hit label and hidden Resources on NPCs.
 
 1. Record the FGU build, ruleset revisions, theme, scale and extension versions. In PFRPG and 3.5E test each changed extension alone, then together on GM and owning client. Use the supported providers for optional integrations. Reopen windows at minimum, default and expanded widths and repeat at 75%, 100%, 125%, 150% and 200%.
 2. Test each Weapons provider alone and both together. Toggle PA and DA, switch characters, and add or remove weapons, routines and spells. Verify the heading, list order, scrolling, drag targets and focus. Try 1, 4, 12 and 40 bonuses, check the first spell below the last routine, toggle the lock and test edit, delete, sword click and drop. Move, add and delete rows past Attack #10 and reopen with Haste enabled. Try an extra relative control before the weapon list and each shared editor header.

@@ -769,7 +769,7 @@ local function finishAttack(ticket)
         ticket.verdict = { hit = not not bHit, critical = not not (bHit and bCritical) }
     end
     -- Freeze the opening before synchronous resolved listeners can move actors.
-    if bHit and not uncertain and ticket.route and PF1AutoDamagePlayer and ticket.producer and ActorManager.isPC(ticket.source) then
+    if bHit and not uncertain and mode() ~= "off" and ticket.route and PF1AutoDamagePlayer and ticket.producer and ActorManager.isPC(ticket.source) then
         local ok, input = pcall(PF1AutoDamagePlayer.entitlement, ticket)
         if ok then ticket.offense = input else tell("Combat settings unavailable: "..tostring(input)) end
     end

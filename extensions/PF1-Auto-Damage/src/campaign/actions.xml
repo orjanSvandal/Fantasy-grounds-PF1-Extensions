@@ -2,64 +2,72 @@
 <root>
     <windowclass name="char_actions_details" merge="join">
         <sheetdata>
-            <genericcontrol name="pf1ad_weapon_row" insertbefore="weaponlist">
-                <anchored height="20">
+            <!-- Either provider supplies this row. The right stack grows inward from a point. -->
+            <genericcontrol name="pf1ad_weapon_row" merge="join" insertbefore="weaponlist">
+                <anchored height="20" merge="replace">
                     <top parent="header_weapon" anchor="bottom" relation="relative" offset="10" />
                     <left parent="header_weapon" />
                     <right parent="header_weapon" />
                 </anchored>
                 <disabled />
-                <script file="campaign/weapon_layout.lua" />
             </genericcontrol>
-            <!-- Native list cursors start with zero width at opposite edges. -->
+            <genericcontrol name="pf1ad_right" merge="join" insertbefore="weaponlist">
+                <anchored to="pf1ad_weapon_row" position="insidebottomright" width="0" height="20" merge="replace" />
+                <disabled />
+            </genericcontrol>
             <genericcontrol name="pf1ad_left">
                 <anchored to="pf1ad_weapon_row" position="insidetopleft" width="0" height="0" />
                 <disabled />
             </genericcontrol>
-            <genericcontrol name="pf1ad_right">
-                <anchored to="pf1ad_weapon_row" position="insidetopright" width="0" height="0" />
-                <disabled />
-            </genericcontrol>
-            <buttoncontrol name="pf1ad_pa">
-                <anchored to="pf1ad_left" width="55" height="20">
+            <button_text_sm name="pf1ad_pa">
+                <anchored to="pf1ad_left" width="66" height="20">
                     <top />
-                    <left anchor="right" relation="relative" postoffset="4" />
+                    <left anchor="right" relation="relative" postoffset="6" />
                 </anchored>
-                <font>sheetlabel</font>
                 <state text="PA" />
                 <tooltip text="PA" />
                 <script>function onButtonPress() PF1AutoDamagePlayer.toggle(ActorManager.resolveActor(window.getDatabaseNode()),"POWERATTACK") end</script>
-            </buttoncontrol>
-            <buttoncontrol name="pf1ad_da">
-                <anchored to="pf1ad_left" width="55" height="20">
+            </button_text_sm>
+            <button_text_sm name="pf1ad_da">
+                <anchored to="pf1ad_left" width="66" height="20">
                     <top />
-                    <left anchor="right" relation="relative" postoffset="4" />
+                    <left anchor="right" relation="relative" postoffset="6" />
                 </anchored>
-                <font>sheetlabel</font>
                 <state text="DA" />
                 <tooltip text="DA" />
                 <script>function onButtonPress() PF1AutoDamagePlayer.toggle(ActorManager.resolveActor(window.getDatabaseNode()),"DEADLYAIM") end</script>
-            </buttoncontrol>
-            <buttoncontrol name="pf1ad_add">
+            </button_text_sm>
+            <button_text_sm name="pf1ad_sneak">
+                <anchored to="pf1ad_left" width="158" height="20">
+                    <top />
+                    <left anchor="right" relation="relative" />
+                </anchored>
+                <state text="Sneak Attack: Auto" />
+                <script>function onButtonPress() PF1AutoDamagePlayer.cycleSneak(window.getDatabaseNode()) end</script>
+            </button_text_sm>
+            <button_text_sm name="pf1ad_add">
                 <anchored to="pf1ad_right" width="90" height="20">
                     <top />
-                    <right anchor="left" relation="relative" postoffset="-4" />
+                    <right anchor="left" relation="relative" postoffset="-6" />
                 </anchored>
-                <font>sheetlabel</font>
                 <state text="+ Full Attack" />
                 <tooltip text="+ Full Attack" />
                 <script>function onButtonPress() PF1AutoDamageUI.add(window.getDatabaseNode()) end</script>
-            </buttoncontrol>
-            <buttoncontrol name="pf1ad_settings">
-                <anchored to="pf1ad_right" width="65" height="20">
+            </button_text_sm>
+            <button_text_sm name="pf1ad_settings">
+                <anchored to="pf1ad_add" width="65" height="20">
                     <top />
-                    <right anchor="left" relation="relative" postoffset="-4" />
+                    <right anchor="left" offset="-6" />
                 </anchored>
-                <font>sheetlabel</font>
                 <state text="Settings" />
                 <tooltip text="Settings" />
                 <script file="campaign/header.lua" />
-            </buttoncontrol>
+            </button_text_sm>
+            <genericcontrol name="pf1ad_layout">
+                <anchored to="pf1ad_weapon_row" position="over" />
+                <disabled />
+                <script file="campaign/weapon_layout.lua" />
+            </genericcontrol>
             <windowlist name="pf1ad_routines" insertbefore="spellclasslist">
                 <anchored>
                     <top parent="weaponlist" anchor="bottom" relation="relative" offset="2" />

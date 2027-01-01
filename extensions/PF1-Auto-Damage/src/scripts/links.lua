@@ -166,7 +166,7 @@ function save(node,stages)
     return true
 end
 
-function nextRoute(ticket,index)
+function nextRoute(ticket,index,preview)
     local spec=ticket.route
     local row=spec.links[index]
     if not row then return end
@@ -182,7 +182,7 @@ function nextRoute(ticket,index)
     if target and target.kind=="affliction" then
         target.once=spec.origin..":"..spec.stage..":"..index
     end
-    if not target then PF1AutoDamage.tell("Missing action in link "..index) end
+    if not target and not preview then PF1AutoDamage.tell("Missing action in link "..index) end
     return target or false
 end
 
@@ -379,7 +379,17 @@ function request(source,rolls,targets)
         if hit and hit.active or after and after.active then configured=true end
         table.insert(q.actions,{path=path,slot=tonumber(roll.sPF1ADSlot or roll.nOrder) or 1})
     end
-    if not configured then return end
+    -- Serialize tracked Next Hit requests with GM attacks and routines.
+    -- Only transmit references. The host reads the current mode at resolution.
+    if not configured and PF1AutoDamagePlayer.pf() and ActorManager.getCTNode(source)
+        and PF1AutoDamageMechanics.sneakMode(sheet)=="next" then
+        for _,ref in ordered(q.actions) do
+            local node=DB.findNode(ref.path)
+            if PF1AutoDamageRecords.recordKind(node)~="weapon" or DB.getValue(node,"type",0)==2 then return end
+        end
+        q.sneak=true
+    end
+    if not configured and not q.sneak then return end
     local function collect(t)
         if type(t)~="table" then return end
         if t[1] then for _,v in ordered(t) do collect(v) end
@@ -423,6 +433,10 @@ local function execute(sheet,q)
             if roll.bSelfTarget then targets={{actor}} end
             roll.sPF1ADEffect=ref.path
         elseif kind=="weapon" and ref.slot>=1 and ref.slot<=10 and ref.slot%1==0 then
+            -- An earlier queued hit may already have reset the mode. Still
+            -- run this owned attack, without trusting a client eligibility flag.
+            if q.sneak==true and PF1AutoDamagePlayer.pf()
+                and DB.getValue(sheet,"pf1ad_combat.sneakmode","")~="" then configured=true end
             local action=records.weaponAttack(node,ref.slot)
             if not action or action.cm then return end
             roll=records.attackManager().getRoll(actor,action)
@@ -458,6 +472,31 @@ local function receive(node)
         Comm.deliverOOBMessage({type=message,id=q.id,body=Utility.encodeJSON(catalog(sheet,q.kind))},user)
     end
 end
+-- Extend the existing participant. Only tracked PCs belong to a checkpoint.
+local function captureState()
+    local data={pending=PF1AutoDamage.linksBusy(),modes={}}
+    local list=DB.findNode("combattracker.list")
+    if list and PF1AutoDamagePlayer.pf() then
+        for _,ct in ordered(DB.getChildList(list)) do
+            local actor=ActorManager.resolveActor(ct)
+            local sheet=actor and ActorManager.isPC(actor) and ActorManager.getCreatureNode(actor)
+            if sheet then data.modes[DB.getPath(sheet)]=PF1AutoDamageMechanics.sneakMode(sheet) end
+        end
+    end
+    return data
+end
+local function restoreState(data)
+    for path,value in pairs(data and data.modes or {}) do
+        local sheet=DB.findNode(path)
+        if not sheet then return false end
+        if PF1AutoDamageMechanics.sneakMode(sheet)~=value then
+            DB.setValue(sheet,"pf1ad_combat.sneakmode","string",value)
+            if PF1AutoDamageMechanics.sneakMode(sheet)~=value then return false end
+        end
+    end
+    return true
+end
+
 local function added(_,node) if DB.getName(node)=="body" then receive(node) end end
 function onTabletopInit()
     if Session.IsHost then
@@ -466,10 +505,10 @@ function onTabletopInit()
         local rw=PF1CombatRewind
         if rw and rw.registerParticipant then
             rw.registerParticipant("pf1ad",{
-                capture=function() return {pending=PF1AutoDamage.linksBusy()} end,
+                capture=captureState,
                 busy=PF1AutoDamage.linksBusy,
                 validate=function(data) return not data.pending,"Checkpoint has unfinished Action Links" end,
-                restore=function() return true end})
+                restore=restoreState})
         end
     elseif OOBManager then
         OOBManager.registerOOBMsgHandler(message,function(msg)

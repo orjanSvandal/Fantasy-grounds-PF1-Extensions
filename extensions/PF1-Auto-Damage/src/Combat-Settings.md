@@ -1,12 +1,18 @@
 # Combat Settings and Full Attack
 
-Auto Damage 1.12.0 • PFRPG and 3.5E
+Auto Damage 1.13.0 • PFRPG and 3.5E
 
 On the PC’s **Actions** tab, find **Weapons**. Set **Auto Damage on Hit** to Always or Ask. Off disables automation. Add the PC to the Combat Tracker. Select one target and click the sword beside a saved routine, or drag the sword onto a tracker entry or map token. A drop uses that target for the whole sequence without changing the selected targets. Client drops require a visible tracker entry. The owning player requests execution through that character’s sheet. The host resolves the references and handles rolls, prompts and the modifier stack. Only one scheduled routine can run at once.
 
 ## Character settings in PFRPG
 
-Open **Settings** below the heading. Enter Sneak Attack Damage such as `4d6+4`, `3d8` or `10`. Blank disables automatic Sneak Attack. Save and Close applies the character setting to all weapons. Both is the default category. The 30-foot limit applies to ranged attacks. Zero removes the distance test. Ranged attacks still need a denied-Dexterity opening. Current host Geo evidence is required for flanking and finite distance. A local player roll without that evidence cannot establish either. Use host execution for those checks.
+Open **Settings** below the heading. Enter Sneak Attack Damage such as `4d6+4`, `3d8` or `10`. Blank disables automatic Sneak Attack. Save and Close applies the character setting to all weapons. Both is the default category. The 30-foot limit applies to ranged attacks. Zero removes the distance test. In Auto, ranged attacks still need a denied-Dexterity opening. Current host Geo evidence is required for flanking and finite distance. A local player roll without that evidence cannot establish either. Use host execution for those checks.
+
+Click **Sneak Attack** to cycle through four modes. Auto uses normal openings. On supplies an opening without requiring flanking or denied Dexterity. Next Hit supplies that opening once and returns to Auto. Off suppresses the automatic addition and leaves native damage alone. Green marks Auto and On, yellow marks Next Hit and red marks Off. The same green and red indicators show PA and DA activation.
+
+The GM or sheet owner can change the mode. Set damage first. Category, range, component exclusions, concealment, immunity and duplicate checks still apply. A miss or unresolved attack leaves Next Hit armed. A qualifying hit spends it before an Ask prompt, even if you later decline. When a Roll & Link result alone determines whether weapon damage occurs, the first eligible damage resolves the choice. Multiple damage rows share one precision addition. Other targets and later swings use their own openings. Supported Combat Rewind checkpoints include tracked characters’ selections.
+
+While Next Hit is armed, tracked player weapon requests with visible tracker targets use the existing host Action Links channel. Host prompts and modifiers apply. Check client-only modifiers before rolling.
 
 The confirmed hit retains its opening through intervening reactions. Each subsequent attack checks again. Concealment, immunity, existing precision or ambiguous dice can suppress the addition. Native fortification and mitigation still resolve. Automatic dice and flat damage share one precision clause with a critical multiplier of one. Rolling damage directly does not establish a Sneak Attack opening.
 

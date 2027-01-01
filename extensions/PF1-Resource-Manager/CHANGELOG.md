@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.1.2
+
+- Place Resources after Action Links in Cast and Damage editors and at the right of the shared Weapons commands. Keep the individual weapon editor, resource operations and API v2 unchanged.
+
 ## 2.1.1
 
 - Present sampled ability damage, drain and penalty dice in native action chat for immediate and periodic consequences. Apply the same samples to the existing STACK effect without another roll.

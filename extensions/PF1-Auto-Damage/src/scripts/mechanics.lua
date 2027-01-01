@@ -28,6 +28,14 @@ local function nativeContributions(source, filter, facts)
     end
 end
 
+-- The optional mode is part of the detached hit snapshot. Prediction never
+-- consumes it, and NPCs and older callers continue to default to Auto.
+function sneakMode(sheet)
+    local value=sheet and DB.getValue(sheet,"pf1ad_combat.sneakmode","auto")
+    if value=="next" or value=="on" or value=="off" then return value end
+    return "auto"
+end
+
 function snapshot(source, target, opt)
     opt = opt or {}
     local q = EffectManager
@@ -42,6 +50,9 @@ function snapshot(source, target, opt)
         deadlyAim=has("DEADLYAIM") or has("Deadly Aim"),
         haste=has("Haste") or has("PF1ADHASTE"), represented={}}
     nativeContributions(source,a,f)
+    if opt.precision and ActorManager and ActorManager.isPC and ActorManager.isPC(source) then
+        f.sneakMode=sneakMode(ActorManager.getCreatureNode(source))
+    end
     if not target or not opt.precision then return f end
     if not q.getBonusData or not q.getCompsDataByTag or not q.hasCondition or not q.getMaxMod then return f end
     local function dst(tag) return q.hasTextOrTag(target,tag,b) end
@@ -91,7 +102,9 @@ end
 
 local function precision(input, f, attack)
     local s, g, dmg = input.sneakAttack or {}, input.geometry or {}, input.damage or {}
-    local item = {scope="hit",active=false}
+    local mode=f.sneakMode or s.mode or "auto"
+    local item = {scope="hit",active=false,mode=mode}
+    if mode=="off" then return reject(item,"disabled") end
     if not s.requested or not s.available or dmg.precisionApplicable==false then return reject(item,"disabled") end
     local dice = s.dice
     if type(dice)~="table" or type(dice.count)~="number" or type(dice.sides)~="number" or dice.count%1~=0 or dice.sides%1~=0
@@ -105,7 +118,7 @@ local function precision(input, f, attack)
         if type(g.distance)~="number" or g.distance<0 or g.freshness and g.freshness~="valid" then return reject(item,"unknown_distance","unknown") end
         if g.distance>(s.maxRange or 30) then return reject(item,"out_of_range") end
     end
-    if not (s.manual or f.denied or g.denied) then
+    if not (mode=="on" or mode=="next" or s.manual or f.denied or g.denied) then
         if not ranged and (g.flanking==nil or g.freshness and g.freshness~="valid") then return reject(item,"missing_geometry","unknown") end
         if ranged or not g.flanking or f.noFlank or g.noFlank then return reject(item,"no_opening") end
     end
@@ -117,7 +130,7 @@ local function precision(input, f, attack)
     local kind = base.dmgtype or ""
     for _,clause in ordered(clauses) do
         local k = (clause.dmgtype or ""):lower()
-        if k:find("precision") or clause~=base and #(clause.dice or {})>0 and (k=="" or k==kind:lower()) then
+        if k:find("precision") or k:find("sneak%s*attack") or clause~=base and #(clause.dice or {})>0 and (k=="" or k==kind:lower()) then
             return reject(item,"ambiguous_precision","ambiguous")
         end
     end

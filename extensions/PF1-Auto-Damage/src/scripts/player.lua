@@ -6,6 +6,14 @@ function pf()
     return DataCommon and DataCommon.isPFRPG and DataCommon.isPFRPG()
 end
 
+local cycle={auto="on",on="next",next="off",off="auto"}
+function cycleSneak(sheet)
+    if not pf() or not sheet or DB.isReadOnly(sheet) or not (Session.IsHost or DB.isOwner(sheet)) then return end
+    if PF1AutoDamageLinks and PF1AutoDamageLinks.restoring() then return end
+    local mode=PF1AutoDamageMechanics.sneakMode(sheet)
+    DB.setValue(sheet,"pf1ad_combat.sneakmode","string",cycle[mode])
+end
+
 function settings(node)
     local result={}
     if node then
@@ -156,10 +164,60 @@ function modify(source,target,roll,path,step)
     roll.nMod=(roll.nMod or 0)+adjustment
 end
 
-function entitlement(ticket)
-    if pf() and ticket.producer and ticket.openingRoll and ticket.openingRoll.sType~="grapple" then
-        return profile(ticket.source,ticket.target,ticket.producer,ticket.step,ticket.openingRoll,true)
+-- Inspect the configured weapon damage without rolling or dispatching a link.
+-- A non-damage link, disabled row or precision-excluded extra cannot spend Next.
+local function qualifies(ticket,input)
+    local function check(route,settings)
+        if not route then return false end
+        if route.kind=="links" then
+            for i in ordered(route.links) do
+                local dest=PF1AutoDamageLinks.nextRoute({route=route},i,true)
+                if dest and dest.kind=="damage" and dest.path==ticket.producer and check(dest,settings) then
+                    return true
+                end
+            end
+            return false
+        end
+        if route.kind~="damage" or not route.path or not route.path:match("%.weaponlist%.[^.]+$") then return false end
+        local node=weapon(ticket.source,route.path)
+        if not node then return false end
+        local _,action=CharManager.getWeaponDamageRollStructures(node)
+        return action and action.clauses and evaluate(input,overlay(input.settings,settings),action.clauses).damage.precision~=nil
     end
+    if ticket.step and ticket.step.damageRows then
+        for _,row in ordered(ticket.step.damageRows) do
+            if not row.extra and check(row.route,row.settings) then return true end
+        end
+        return false
+    end
+    return check(ticket.route)
+end
+
+local function claim(source)
+    local sheet=ActorManager.getCreatureNode(source)
+    if not sheet or not (Session.IsHost or DB.isOwner(sheet))
+        or PF1AutoDamageMechanics.sneakMode(sheet)~="next" then return false end
+    DB.setValue(sheet,"pf1ad_combat.sneakmode","string","auto")
+    return PF1AutoDamageMechanics.sneakMode(sheet)=="auto"
+end
+
+function entitlement(ticket)
+    if ticket.sneakClaimed then return ticket.sneakClaimed end
+    if not pf() or not ticket.producer or not ticket.openingRoll or ticket.openingRoll.sType=="grapple" then return end
+    local input=profile(ticket.source,ticket.target,ticket.producer,ticket.step,ticket.openingRoll,true)
+    if input and input.facts.sneakMode=="next" then
+        -- Claim before resolved listeners, prompts or the next target can run.
+        -- All damage children retain the same hit snapshot and precisionSpent flag.
+        if qualifies(ticket,input) then
+            if claim(ticket.source) then ticket.sneakClaimed=input
+            else input.sneakAttack.requested=false end
+        else
+            -- Roll & Link can select a weapon only after rolling. A skipped
+            -- outcome must not consume Next or use another hit's claim.
+            input.pendingNext=true
+        end
+    end
+    return input
 end
 
 function adjustDamage(ticket,damage)
@@ -185,6 +243,7 @@ function adjustDamage(ticket,damage)
         if now then
             facts.represented=now.represented
             facts.precision=facts.precision or now.precision
+            if now.noPrecision then facts.noPrecision=true end
         end
         local result=evaluate(overlay(input,{facts=facts}),spec,clauses,ability)
         bonus=bonus+(spec.included=="yes" and (result.damage.abilityAdjustment or 0) or result.damage.modifier)
@@ -199,7 +258,8 @@ function adjustDamage(ticket,damage)
             ticket.summary.label=input.attack.mode=="melee" and "PA" or "DA"
             text=""
         end
-        if result.damage.precision and not input.precisionSpent then
+        if result.damage.precision and not input.precisionSpent
+            and (not input.pendingNext or claim(ticket.source)) then
             clauses[#clauses+1]=result.damage.precision
             input.precisionSpent=true
             text=text.." [Sneak Attack: "..input.sneakAttack.dice.text.."]"

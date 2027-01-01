@@ -13,7 +13,25 @@ end
 local function eligible() return api.evaluate(input).damage.precision~=nil end
 input.geometry.flanking=false
 assert(not eligible())
+for _,mode in ipairs({"on","next"}) do
+    input.sneakAttack.mode=mode
+    assert(eligible() and eligible() and api.evaluate(input).mechanics.sneakAttack.mode==mode)
+    for _,k in ipairs({"noPrecision","precision","conceal"}) do
+        local old=f[k]; f[k]=k=="conceal" and .2 or true; assert(not eligible()); f[k]=old
+    end
+    input.damage.clauses[2]={dmgtype="Sneak Attack"}
+    assert(not eligible())
+    input.damage.clauses[2]=nil
+    input.attack.mode="ranged"
+    assert(not eligible())
+    input.geometry.distance=31
+    assert(not eligible())
+    input.attack.mode,input.geometry.distance="melee",nil
+end
+f.sneakMode="off"
 f.denied=true
+assert(not eligible())
+f.sneakMode,input.sneakAttack.mode=nil,nil
 assert(eligible())
 input.attack.mode="ranged"
 assert(not eligible() and api.evaluate(input).damage.modifier==6)

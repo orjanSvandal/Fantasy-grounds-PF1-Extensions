@@ -2,15 +2,28 @@
 <root>
     <windowclass name="char_actions_details" merge="join">
         <sheetdata>
-            <button_text_sm name="pf1rm_open" insertbefore="weaponlist">
-                <anchored width="92" height="20">
+            <!-- Either provider supplies this row. The right stack grows inward from a point. -->
+            <genericcontrol name="pf1ad_weapon_row" merge="join" insertbefore="weaponlist">
+                <anchored height="20" merge="replace">
                     <top parent="header_weapon" anchor="bottom" relation="relative" offset="10" />
                     <left parent="header_weapon" />
+                    <right parent="header_weapon" />
+                </anchored>
+                <disabled />
+            </genericcontrol>
+            <genericcontrol name="pf1ad_right" merge="join" insertbefore="weaponlist">
+                <anchored to="pf1ad_weapon_row" position="insidebottomright" width="0" height="20" merge="replace" />
+                <disabled />
+            </genericcontrol>
+            <button_text_sm name="pf1rm_open" insertbefore="weaponlist">
+                <anchored to="pf1ad_right" width="84" height="20">
+                    <top />
+                    <right anchor="left" relation="relative" postoffset="-6" />
                 </anchored>
                 <state text="Resources" />
                 <script>function onButtonPress() RMBridge.open(window.getDatabaseNode(), "pf1rm_list") end</script>
             </button_text_sm>
-            <!-- Each provider advances the heading's bottom. Only consume the final cursor here. -->
+            <!-- Consume the final heading cursor after all rows. -->
             <list_charweapon name="weaponlist" merge="join">
                 <anchored merge="join">
                     <top merge="replace" parent="header_weapon" anchor="bottom" relation="current" offset="5" />
@@ -46,10 +59,10 @@
     </windowclass>
     <windowclass name="power_action_editor_cast" merge="join">
         <sheetdata>
-            <button_text_sm name="pf1rm_link" insertbefore="header_attack">
-                <anchored width="112" height="20">
-                    <top parent="columnanchor" anchor="bottom" relation="relative" offset="6" />
-                    <right offset="-8" />
+            <button_text_sm name="pf1rm_link" insertbefore="header_onmiss">
+                <anchored to="atkmod" width="84" height="20">
+                    <top />
+                    <left anchor="right" relation="relative" offset="9" />
                 </anchored>
                 <state text="Resources" />
                 <script>
@@ -65,10 +78,17 @@
     </windowclass>
     <windowclass name="power_action_editor_damage" merge="join">
         <sheetdata>
-            <button_text_sm name="pf1rm_link" insertbefore="header_damage">
-                <anchored width="112" height="20">
+            <genericcontrol name="pf1_damage_tools" merge="join" insertbefore="header_damage">
+                <anchored width="0" height="20" merge="replace">
                     <top parent="columnanchor" anchor="bottom" relation="relative" offset="6" />
                     <right offset="-8" />
+                </anchored>
+                <disabled />
+            </genericcontrol>
+            <button_text_sm name="pf1rm_link" insertbefore="header_damage">
+                <anchored to="pf1_damage_tools" width="84" height="20">
+                    <top />
+                    <right anchor="left" relation="relative" postoffset="-9" />
                 </anchored>
                 <state text="Resources" />
                 <script>
@@ -76,6 +96,9 @@
                         super.onInit()
                         local node=window.getDatabaseNode()
                         setVisible(node and DB.getPath(node):match("^charsheet%.id%-%d+%.")~=nil or false)
+                        if not isVisible() and not window.pf1ad_damage_link_open then
+                            window.pf1_damage_tools.setVisible(false)
+                        end
                     end
                     function onButtonPress() RMBridge.open(window.getDatabaseNode(), "pf1rm_links") end
                 </script>

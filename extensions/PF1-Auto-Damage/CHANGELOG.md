@@ -1,5 +1,11 @@
 # Auto Damage changelog
 
+## 1.13.0
+
+- Share the Weapons and Damage rows with Resource Manager. Use native framed buttons and theme state indicators for PA, DA and Sneak Attack.
+- Add PFRPG Auto, On, Next Hit and Off choices to the existing precision evaluator. Preserve the confirmed opening through ordered damage and restore tracked PC modes with Combat Rewind.
+- Add optional mode facts to mechanics v1. Prediction remains read-only.
+
 ## 1.12.0
 
 - Host NPC steps may append trusted immediate or affliction riders to the normal hit list, including attacks without weapon HP damage.

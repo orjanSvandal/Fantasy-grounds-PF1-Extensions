@@ -72,9 +72,9 @@ def check_targets(root, ruleset):
                 if name.endswith("_editor_main") or name.startswith("power_action_editor_"):
                     if key in ("pf1rw_available", "pf1at_target_setup", "pf1rw_cast_label", "pf1rw_cast", "pf1rw_setup", "mg_distance"):
                         continue  # Horizontal chains checked for each provider order.
-                    if key == "pf1_attackcheck_open" or (key == "pf1ad_damage_link_open" and name != "power_action_editor_damage"):
+                    if key in ("pf1_attackcheck_open", "pf1ad_damage_link_open"):
                         continue
-                    if name == "char_weapon_editor_main" and key == "pf1rm_link":
+                    if name in ("char_weapon_editor_main", "power_action_editor_cast", "power_action_editor_damage") and key == "pf1rm_link":
                         continue  # Checked with the other attacks buttons below.
                     if key == "mg_nearest_label":
                         continue
@@ -117,9 +117,24 @@ def check_orders(providers, windows):
                     for control in packages[package]:
                         key = control.get("name")
                         if key in seen:
-                            assert key in ("weaponlist", "pf1_cast_tools"), (name, key, order)
+                            assert key in ("weaponlist", "pf1_cast_tools", "pf1ad_weapon_row", "pf1ad_right", "pf1_damage_tools"), (name, key, order)
                             assert ET.tostring(control).strip() == ET.tostring(seen[key]).strip()
                         seen[key] = control
+                if name == "power_action_editor_damage" and "pf1_damage_tools" in seen:
+                    point = seen["pf1_damage_tools"].find("anchored")
+                    assert point.get("width") == "0" and point.find("right") is not None
+                    native = [c.get("name") for c in windows[name][0].findall("sheetdata/*")]
+                    last, used = -1, 8
+                    for key in ("pf1rm_link", "pf1ad_damage_link_open"):
+                        if key in seen:
+                            button = seen[key]
+                            index = native.index(button.get("insertbefore"))
+                            assert index > last and button.tag == "button_text_sm"
+                            last = index
+                            a = button.find("anchored")
+                            check_edge(a, "right", "pf1_damage_tools", "left")
+                            used += int(a.get("width")) - int(a.find("right").get("postoffset"))
+                    assert used <= 350
                 if name in ("power_action_editor_cast", "char_weapon_editor_main"):
                     check_compact(name, windows[name][0], seen)
     print(count, "per-window provider orders checked")
@@ -157,9 +172,8 @@ def check_compact(name, native, seen):
             x += int(a.find("left").get("postoffset", 0))
         return x
 
-    buttons = ("pf1_attackcheck_open", "pf1ad_damage_link_open")
+    buttons = ("pf1_attackcheck_open", "pf1ad_damage_link_open", "pf1rm_link")
     if not cast and "pf1rm_link" in seen:
-        buttons += ("pf1rm_link",)
         # Native helper side margins (10) plus the framed subwindow (15).
         minimum = RESOURCE_WIDTH - 2 * (10 + 15)
     for key in buttons:
@@ -224,14 +238,18 @@ def check_map(fields):
 def check_weapons(controls):
     """Model the shared vertical cursor, a third provider and independent button visibility."""
     anchors = {key: c.find("anchored") for key, c in controls.items()}
-    for key in ("pf1ad_weapon_row", "pf1rm_open"):
-        assert controls[key].get("insertbefore") == "weaponlist"
-        check_edge(anchors[key], "top", "header_weapon", "bottom")
+    assert controls["pf1ad_weapon_row"].get("insertbefore") == "weaponlist"
+    check_edge(anchors["pf1ad_weapon_row"], "top", "header_weapon", "bottom")
+    # Link the resize callback doubles in native_resize.lua to actual template sizes.
+    for key, width in {"pf1ad_pa": 66, "pf1ad_da": 66, "pf1ad_sneak": 158,
+                       "pf1ad_add": 90, "pf1ad_settings": 65, "pf1rm_open": 84}.items():
+        assert controls[key].tag == "button_text_sm"
+        assert anchors[key].get("height") == "20" and int(anchors[key].get("width")) == width
     check_edge(anchors["weaponlist"], "top", "header_weapon", "bottom", "current")
     check_edge(anchors["pf1ad_routines"], "top", "weaponlist", "bottom")
     check_edge(anchors["spellclasslist"], "top", "weaponlist", "bottom", "current")
-    for count in (1, 2, 3):
-        for order in permutations(("pf1ad_weapon_row", "pf1rm_open", "extra"), count):
+    for count in (1, 2):
+        for order in permutations(("pf1ad_weapon_row", "extra"), count):
             bottom = 30
             for key in order:
                 if key == "extra":
@@ -242,31 +260,17 @@ def check_weapons(controls):
                 assert top >= bottom
                 bottom = top + int(row.get("height"))
             assert bottom + int(anchors["weaponlist"].find("top").get("offset")) >= bottom
-    visibility = list(product((False, True), repeat=3))
-    for width, scale, (pa, da, settings) in product((175, 260, 277, 440, 720), (.75, 1, 1.25, 1.5, 2), visibility):
-        edges = {}
-        for side in ("left", "right"):
-            point = anchors["pf1ad_" + side]
-            assert point.get("to") == "pf1ad_weapon_row" and point.get("position") == "insidetop" + side
-            assert int(point.get("width")) == 0
-            edges[side] = 0 if side == "left" else width
-        boxes = []
-        for key, visible, side in (("pa", pa, "left"), ("da", da, "left"),
-                                   ("add", True, "right"), ("settings", settings, "right")):
-            if visible:
-                a = anchors["pf1ad_" + key]
-                edge = "right" if side == "left" else "left"
-                check_edge(a, side, "pf1ad_" + side, edge)
-                sign = 1 if side == "left" else -1
-                start = edges[side] + int(a.find(side).get("offset", 0))
-                end = start + sign * int(a.get("width"))
-                edges[side] = end + int(a.find(side).get("postoffset"))
-                boxes.append((min(start, end), max(start, end), side))
-        wrap = edges["left"] > edges["right"] + 4
-        for i, (x, end, side) in enumerate(boxes):
-            assert 0 <= round(x * scale) < round(end * scale) <= round(width * scale)
-            for x2, end2, side2 in boxes[:i]:
-                assert (wrap and side != side2) or end <= x2 or end2 <= x
+    for side, position, keys in (("left", "insidetopleft", ("pf1ad_pa", "pf1ad_da", "pf1ad_sneak")),
+                                 ("right", "insidebottomright", ("pf1rm_open", "pf1ad_add"))):
+        point = anchors["pf1ad_" + side]
+        assert point.get("to") == "pf1ad_weapon_row" and point.get("position") == position
+        assert int(point.get("width")) == 0
+        for key in keys:
+            check_edge(anchors[key], side, "pf1ad_" + side, "right" if side == "left" else "left")
+    assert controls["pf1rm_open"].get("insertbefore") == "weaponlist"
+    assert not controls["pf1ad_add"].get("insertbefore")
+    assert anchors["pf1ad_settings"].get("to") == "pf1ad_add"
+    assert anchors["pf1ad_settings"].find("right").get("anchor") == "left"
 
 
 def check_routines(templates, weapon):

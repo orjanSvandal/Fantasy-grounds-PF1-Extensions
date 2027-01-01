@@ -50,6 +50,35 @@ local pending=participant.capture()
 assert(participant.busy() and not participant.validate(pending))
 busy=false
 assert(participant.validate(participant.capture()) and not participant.validate(pending) and participant.restore())
+-- Only tracked characters participate. Reading, previewing or missing the
+-- owner permission must not mutate the saved state.
+DataCommon={isPFRPG=function() return true end}
+PF1AutoDamagePlayer=loadScript("scripts/player.lua")
+PF1AutoDamageMechanics=loadScript("scripts/mechanics.lua")
+nodes["combattracker.list"]={}
+DB.getChildList=function() return {target,sheet} end
+local function mode() return PF1AutoDamageMechanics.sneakMode(sheet) end
+local function cycle() PF1AutoDamagePlayer.cycleSneak(sheet) end
+local original=participant.capture()
+assert(mode()=="auto")
+Session.IsHost,owned=false,false
+cycle(); assert(mode()=="auto")
+owned=true
+cycle(); assert(mode()=="on")
+cycle(); assert(mode()=="next")
+Session.IsHost=true
+local armed=participant.capture()
+assert(armed.modes[sheet.id]=="next" and not armed.modes[target.id])
+cycle(); assert(mode()=="off")
+cycle(); assert(mode()=="auto")
+restoring=true
+assert(participant.restore(armed))
+cycle(); assert(mode()=="next")
+assert(participant.restore(original) and mode()=="auto")
+restoring=false
+nodes["combattracker.list"]=nil
+DB.getChildList=function() return {} end
+print("Sneak Attack owner, cycle and rewind participant passed")
 local ui={entries={closeAll=function() end,createWindow=function() return {bind=function() end} end,
     applySort=function() end},close=function() end}
 for name in ("subject hit after delivery dc dc_label resource cost cost_label consume status save_success filter_attack edit_damage"):gmatch("%S+") do
@@ -123,3 +152,15 @@ data[tonumber(inbox.body)].actions[1].path="charsheet.id-00003.weaponlist.id-000
 functions.onUpdate(inbox)
 assert(dispatch==1)
 print("Action Links drafts, migration, ownership, replay and rewind guards passed")
+
+-- A plain tracked owner attack uses the host while Next is armed. A second
+-- queued attack is still valid after the first has spent the selection.
+weapon.pf1ad_links_hit=nil
+assert(not request())
+sheet["pf1ad_combat.sneakmode"]="next"
+assert(request())
+functions.onUpdate(inbox)
+assert(dispatch==2 and request())
+sheet["pf1ad_combat.sneakmode"]="auto"
+functions.onUpdate(inbox)
+assert(dispatch==3 and not request())

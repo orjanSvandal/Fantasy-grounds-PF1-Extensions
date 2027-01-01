@@ -1700,8 +1700,20 @@ do
             assert(h2.context.damageIndex==2 and h2.context.attackRoll==h.context.attackRoll)
             assert(h2.context.damageRoll~=h.context.damageRoll and h2.key~=h.key and not next(packets))
         end
+        -- Without an automatic opening, only the first successful hit
+        -- gets the override. Neither a miss nor preview consumes it.
+        local condition=EffectManager.hasCondition
+        EffectManager.hasCondition=function() return false end
+        pc["pf1ad_combat.sneakmode"]="next"
+        b.miss=true
+        assert(ad.runBuilder(a,routine) and ad.npcReady())
+        b.miss=nil
+        assert(pc["pf1ad_combat.sneakmode"]=="next")
         launch()
+        assert(pc["pf1ad_combat.sneakmode"]=="auto")
         decline()
+        assert(#packets[1].roll.clauses==1)
+        EffectManager.hasCondition=condition
         assert(#packets==1 and attacks[#attacks].roll.nMod==-4)
         receive()
         assert(links[#links][3]==attacks[#attacks].roll)
