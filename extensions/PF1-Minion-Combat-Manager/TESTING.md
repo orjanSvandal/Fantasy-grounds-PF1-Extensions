@@ -240,3 +240,10 @@ The last check runs real catalog recognition, resource registration and two inju
 ## 0.10.3
 
 Run tests/tactics.lua from the repository root with the authorized native reference root as its argument. The [release checks](Rapid-Shot-Report.md) distinguish host simulations, live tests and tests awaiting provider support.
+
+## 0.10.4 live PFRPG checks
+
+1. Install Auto Damage 1.14.0 and Resource Manager 2.3.0. Test a marked slam, pure touch and unmarked weapon against living, undead and Death Ward targets in all modes. Include CT and sheet drops, out-of-turn attacks and marked AoOs. Verify one level on a hit, two on confirmed critical, none on a miss and no HP damage for a pure touch. Check independent saves after 24 game hours, reaction completion and rewind.
+2. Drag mwk composite longbow +6/+6 (1d8+1/x3) with printed single +8, Rapid Shot and Deadly Aim. Verify exactly two attacks with Deadly Aim on or off, one activation, no second Rapid Shot penalty and no lost dialog. Clear remembered choices first.
+3. Check BAB +6, recorded CMB +9, STR 14, DEX 20 and Weapon Finesse on a Medium NPC. With STR: 2, DEX: 4, ATK: -1 and CMB: 1, expect +13 on the first attack and +8 on the second, with no weapon bonus added.
+4. Inspect grouped Trip and Feint choices for longsword +11/+6/+1, rapier +11/+6 and dagger +11, bite with two claws, and longsword +11/+6 with bite +6. Expect 3, 3, 0 and 2 eligible replacements. Confirm one consumed slot and normal independent Grab and Trip on a hit.

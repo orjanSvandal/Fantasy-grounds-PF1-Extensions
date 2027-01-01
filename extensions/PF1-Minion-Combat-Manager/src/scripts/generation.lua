@@ -324,6 +324,9 @@ function prepareNPCStep(source,step,line)
     local text=line:sub(d.startpos,d.endpos):lower()
     local n={id=id,generated=read(node)}
     local p={name=MCMWeapons.normalize(step.attack.label or "")}
+    if text:find("energy%s+drain") then
+        MCMCatalog.bindEnergy(out,text,MCMActor.energyProfile(node))
+    end
     attach(n,{},out,p,text)
     if MCMCatalog.hasLoss({atk=text}) and not out.lossBound then return nil,"Ability loss unavailable" end
     out.mcmPrepared=id

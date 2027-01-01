@@ -136,6 +136,9 @@ function routine(n,a)
         end
         if ref.key==a.attack.key and ref.line==a.attack.line and ref.full==a.attack.full and
             (ref.originalCount or #ref.steps)==(a.attack.originalCount or #a.attack.steps) then
+            if a.special and a.special.cost=="replace" then
+                assert(MCMWeapons.replaceable(ref,a.special.slot),"Maneuver requires a manufactured weapon slot")
+            end
             assert(ref.web==a.attack.web and ref.riders==a.attack.riders,"NPC ability configuration changed")
             assert(ref.manyshot==a.attack.manyshot,"Manyshot eligibility changed")
             for i=1,ref.originalCount or #ref.steps do

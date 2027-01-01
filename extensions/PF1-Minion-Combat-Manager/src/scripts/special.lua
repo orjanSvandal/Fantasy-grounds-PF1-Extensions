@@ -242,6 +242,7 @@ local function proposals(plan,a,t,feat,follow,grabHit)
     local c=t.applied or t.state.conditions
     local traits=t.traits or ""
     local function offer(kind,cost,slot)
+        if cost=="replace" and not MCMWeapons.replaceable(r,slot) then return end
         if not follow and r.onlySlot and not (cost=="replace" and slot==r.onlySlot or cost=="standard" and not r.full) then return end
         if kind=="Feint" and feat and feat.key~="" and (cost=="standard" or cost=="replace" and #r.steps==1) then return end
         if not follow and slot and r.steps[slot].grant then return end
@@ -293,6 +294,7 @@ local function proposals(plan,a,t,feat,follow,grabHit)
         local improved=has(n,"improved feint") and n.state.full and not a.stand and a.movement~="normal"
         if improved then offer("Feint","move") end
         if plan.rules.replace then
+            if not improved and not r.full and not MCMWeapons.replaceable(r,1) then offer("Feint","standard") end
             for i,p in ipairs(r.profiles) do
                 if p.type=="melee" then offer("Feint","replace",i) end
             end
@@ -349,6 +351,7 @@ local function proposals(plan,a,t,feat,follow,grabHit)
     local grab=canGrip
         and a.scenarios[1].distance<=(n.baseReach or n.reach or 0)
     if r.melee then
+        if trip and not r.full and not MCMWeapons.replaceable(r,1) then offer("Trip","standard") end
         if blind then offer("Blind","standard") end
         if grab then offer("Grapple","standard") end
     end

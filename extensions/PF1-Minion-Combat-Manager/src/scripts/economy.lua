@@ -66,6 +66,7 @@ function weapon(st,ref,stand,first,paid)
 end
 
 function legal(st,a)
+    if a.special and a.special.cost=="replace" and not MCMWeapons.replaceable(a.attack,a.special.slot) then return false end
     if st.blocked then return false end
     if a.stand and not st.stand then return false end
     if a.movement=="step" and not (st.step or a.stand and st.speed>5) then return false end

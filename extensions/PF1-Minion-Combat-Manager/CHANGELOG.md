@@ -1,5 +1,12 @@
 # Minion Combat Manager changelog
 
+## 0.10.4
+
+- Route marked Energy Drain components through Auto Damage 1.14.0 and Resource Manager 2.3.0, including pure touches, manual drops and marked opportunities. Score expected levels separately from weapon damage.
+- Recognize unmarked bows through Geo. Keep printed Rapid Shot fixed in manual choices while retaining Deadly Aim and independent modifiers.
+- Restrict individual maneuver and Feint substitutions to manufactured melee weapon slots, including iteratives and off-hand attacks. Preserve standalone actions and natural follow-ups.
+- Verify the existing Finesse CMB selection with simultaneous STR, DEX, ATK and CMB effects against native PFRPG attack scripts.
+
 ## 0.10.3
 
 - Compare ordinary and Rapid Shot Full Attacks using shared positions and separate ordered slots. Preserve uncertain printed routines.

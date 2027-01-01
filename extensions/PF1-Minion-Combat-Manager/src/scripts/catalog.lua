@@ -181,8 +181,19 @@ local function describe(id,name,text,owner)
     return a
 end
 
--- Static metadata only. NLVL application, saves and removal require a
--- level-specific Resource Manager transaction that API v2 does not expose.
+function energyReady()
+    return PF1AutoDamageLinks and PF1AutoDamageLinks.energyDrainVersion==1
+        and PF1ResourceManager and PF1ResourceManager.hasCapability
+        and PF1ResourceManager.hasCapability("energyDrain")
+end
+
+-- Supply the printed, unscaled profile. Only the provider resolves hits.
+function bindEnergy(step,text,profile)
+    if not profile or not text:find("%f[%a]energy%s+drain%f[%A]") then return end
+    step.energyDrain={levels=profile.levels,dc=profile.dc,criticalMultiplier=profile.criticalMultiplier}
+    if not (step.damage and step.damage.clauses and step.damage.clauses[1]) then step.noWeaponDamage=true end
+    return true
+end
 function energy(text)
     text=clean(text)
     local spec=text:match("%f[%a]energy drain%s*%([es][xu]%)%s*(%b())") or text:match("%f[%a]energy drain%s*(%b())")
@@ -209,8 +220,12 @@ function scan(fields)
     if text:find("%f[%a]energy drain%f[%A]") then
         local spec=energy(fields.specialattacks)
         local description=spec and (spec.levels.." per hit, DC "..spec.dc) or "check levels and DC"
-        result.energy={id="energy",name="Energy Drain",profile=spec,owner="review",
-            reason="GM only - "..description..", negative level lifecycle unavailable"}
+        local entry={id="energy",name="Energy Drain",profile=spec,owner="routine"}
+        if not spec or not energyReady() then
+            entry.owner="review"
+            entry.reason="GM only - "..description..", check Auto Damage 1.14 and Resource Manager 2.3"
+        end
+        result.energy=entry
     end
     local body=clean(fields.details)
     local spells=clean((fields.spells or "").." "..(fields.spelllike or ""))

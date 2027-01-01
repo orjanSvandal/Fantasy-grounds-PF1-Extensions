@@ -1,4 +1,4 @@
-# Host integration contracts for 0.10.3
+# Host integration contracts for 0.10.4
 
 Auto Damage 1.8.7 adds optional roll annotations. At dispatch Minion passes the active evaluated item under `step.offense.powerAttack` or `step.offense.deadlyAim`. Its signed attack and damage totals include native effects. Only the existing deltas enter numerical execution. For CMB the host calls `PF1AutoDamage.annotateNPC(roll, mechanics)` when available. Older providers ignore these fields and keep the previous chat output.
 
@@ -151,3 +151,9 @@ existing generated profile registration. See the [host catalog API](../PF1-Resou
 ## 0.10.3 detached host adapter
 
 Feature-test `MCMGeneration.prepareNPCStep`. Call on the host with a live CT NPC actor, one original PF1AutoDamageRecords.npcChoices step and its exact native line, before creating a damage route. It returns a disposable copy with enabled generated riders and corrected HP clauses, or nil and a reason. Abort unsupported ability loss. Never substitute the active CT node. Use a fresh step per attack and after restoration. A second call with the same prepared step and CT source is idempotent. The caller owns target binding, dispatch and completion. This helper does not schedule a roll or register a global hook. Current external reaction and replay callers do not invoke it. See [provider requirements](Rapid-Shot-Report.md).
+
+## Energy Drain in 0.10.4
+
+Host PFRPG requires [Auto Damage 1.14.0](../PF1-Auto-Damage/src/PF1-Auto-Damage-Action-Data-API.md) with PF1AutoDamageLinks.energyDrainVersion 1 and [Resource Manager 2.3.0](../PF1-Resource-Manager/API.md) with hasCapability("energyDrain"). Manual and tactical executors pass the marked slot's unscaled step.energyDrain (levels, dc, criticalMultiplier) to PF1AutoDamage.executeNPCStep. A drain-only step sets noWeaponDamage. The detached prepareNPCStep adapter supplies the same data. No Minion save, effect, extra damage child or deduplication ledger is created.
+
+Wait for the final callback and inspect any reported problem before continuing. Review incomplete installations in Resource Manager before manual correction. A provider that dispatches an original unannotated link without using the prepared step cannot infer this profile. Minion does not intercept external programmatic dispatch globally.

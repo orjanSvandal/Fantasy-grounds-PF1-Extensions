@@ -208,7 +208,7 @@ local function offer(node,row,line,combo,kind,explicit)
         return false
     end
     for _,step in ipairs(r.steps) do
-        if not (step.damage and step.damage.clauses and step.damage.clauses[1]) then return false end
+        if not step.noWeaponDamage and not (step.damage and step.damage.clauses and step.damage.clauses[1]) then return false end
     end
     if r.manyshot and (PF1AutoDamageMechanics.extraDamageVersion~=1 or not PF1AutoDamageMechanics.damageApplications) then
         MCMTurn.tell("Manyshot requires Auto Damage 1.9.0. Using native attack.")
@@ -221,7 +221,9 @@ local function offer(node,row,line,combo,kind,explicit)
     local choices=responding and {{key=""}} or MCMAbilities.choices(n,r,MCMFeats.alternatives(n,r),t)
     local relevant=r.grab or r.trip or n.abilities.rend or n.abilities.tw or (r.full and n.abilities.gap)
     local pounce=not responding and canPounce(n,r) and pounceRoutine(n,r)
-    local nativeOnly=not r.alternate and not r.riders and not r.rangeOverride and not pounce and #choices==1 and not (n.track and relevant) and not r.haste and not r.manyshot and not n.sneak
+    -- A printed Rapid Shot routine is fixed for this manual request.
+    -- Keep all independent optional choices, such as Deadly Aim.
+    local nativeOnly=(not r.alternate or r.rapid) and not r.riders and not r.rangeOverride and not pounce and #choices==1 and not (n.track and relevant) and not r.haste and not r.manyshot and not n.sneak
     if nativeOnly and not n.grappleRake then return false end
     if r.web and not MCMActive.canWeb(n,t) then MCMTurn.tell("Web unavailable"); return true end
     local scenarios=MCMPlan.details(n,r,t,n,MCMPlan.partners(n),nil,nil,true)
@@ -230,7 +232,7 @@ local function offer(node,row,line,combo,kind,explicit)
         return false
     end
     local plan={npc=n,choices={[r.key]=choices},cache={},base=MCMStats.reference(n),template=MCMTemplates.resolve(n)}
-    local list=responding and {{feat=choices[1]}} or MCMObjectives.variants(plan,t,r,scenarios or {})
+    local list=responding and {{feat=choices[1]}} or MCMObjectives.variants(plan,t,r,scenarios or {},true)
     if pounce then
         local charged=manualView(n,pounce,t,true)
         for _,v in ipairs(list) do

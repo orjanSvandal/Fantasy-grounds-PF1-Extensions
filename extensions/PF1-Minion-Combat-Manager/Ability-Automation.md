@@ -1,4 +1,4 @@
-# PF1 Minion Combat Manager 0.10.3 — NPC ability automation
+# PF1 Minion Combat Manager 0.10.4 — NPC ability automation
 
 **Host test build for PFRPG.** This report covers the changes since `f69541a`, including the provider contracts in `300d065`. The tests used Lua 5.1, selected native ruleset functions, a simulated database and simulated roll transport. No live Fantasy Grounds Unity session was run. Back up the campaign before testing.
 
@@ -84,3 +84,9 @@ Priorities for remaining development are ordered traversal through eligible occu
 3. **Rewind and reload.** Restore before and after poison, recharge, Rage upkeep, pending Web escape and a held victim. Verify balances, effects, timing, single reminders and no duplicate delivery or stale roll. Re-evaluate explicitly. Test missing providers in a disposable campaign.
 4. **Choices and UI.** Check CT controls under narrow and themed layouts, resource messages, manual targeting, Reset, Back, More, End Turn, Pause and Abort. Check Stunning Fist on miss, save and immunity, Web size and escape, Rage fatigue and target isolation for Smite.
 5. **GM-assisted cases.** Check both Trample defenses, immunity and aversion decisions, bite hold established this turn versus previous turn, damage while swallowed, exit and removal. Check native regeneration suppression and fast healing exactly once. Repeat ordinary Pounce, Rake, Rend and giant rock attacks.
+
+## Energy Drain
+
+The 0.10.3 recognition-only limitation is superseded. With the [required providers](DEPENDENCIES.md), a marked hit can deliver levels even when all weapon damage was absorbed. A drain-only touch has zero predicted weapon damage. Auto Damage handles confirmed criticals and delivery once per attempt, then waits for Resource Manager's receipt. Each level has its own delayed Fortitude save. No immediate save is requested. The existing rewind and callback guards still apply. Inspect the tracker after restoration.
+
+Verify missing providers, ambiguous data, explicit immediate saves, variable level counts and unusual exceptions manually. A disabled Energy Drain entry is respected. Unmarked attacks do not inherit drain from another attack in the line.

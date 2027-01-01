@@ -87,7 +87,7 @@ end
 
 -- Feats share geometry. Price every legal combination across the entire
 -- routine before ordering objectives, then repeat with effective modifiers.
-function variants(plan,t,ref,scenario)
+function variants(plan,t,ref,scenario,manual)
     local f=plan.template
     local list={}
     for i,feat in ipairs(plan.choices[ref.key]) do
@@ -99,7 +99,7 @@ function variants(plan,t,ref,scenario)
     end
     -- Both choices use the same verified weapon positions. Repeat or
     -- remove the matching scenario alongside slot two, including Haste.
-    if ref.alternate then
+    if ref.alternate and not (manual and ref.rapid) then
         local other=ref.alternate
         local sc={}
         for i,v in ipairs(scenario) do sc[i]=v end

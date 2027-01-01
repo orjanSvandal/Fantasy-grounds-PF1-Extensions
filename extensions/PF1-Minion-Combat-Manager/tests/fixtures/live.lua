@@ -489,14 +489,50 @@ if private then
         assert(not src.attacks[1].alternate)
         return src.attacks[2],src
     end
-    local function bonuses(ref,line)
+    local function bonuses(ref,line,damage)
         local result={}
         for i,step in ipairs(ref.steps) do
-            assert(step.damage.clauses[1].modifier==4)
+            assert(step.damage.clauses[1].modifier==(damage or 4))
             result[i]=step.attack.modifier
         end
         assert(table.concat(result,",")==line,table.concat(result,","))
     end
+    mover.babgrp="+4"
+    mover.feats="Rapid Shot, Deadly Aim"
+    mover.atk="mwk composite longbow +8 (1d8+1/x3)"
+    mover.fullatk="mwk composite longbow +6/+6 (1d8+1/x3)"
+    mover.attacks={{id="a",value=mover.atk},{id="b",value=mover.fullatk}}
+    local probe=MCMActor.read("m")
+    assert(probe.attacks[2].rapid and probe.attacks[2].alternate)
+    bonuses(probe.attacks[2],"6,6",1)
+    local opened=dialogs
+    request(false,true,"token")
+    assert(dialogs==opened+1 and window[2] and not window[3])
+    assert((window[1]..window[2]):find("Deadly Aim") and not (window[1]..window[2]):find("Without Rapid Shot"))
+    manager.pick(window[1]:find("Printed attack") and 1 or 2)
+    for i=1,2 do
+        assert(#queue==1 and sent[#sent].step.attack.modifier==6)
+        receipt(true)
+    end
+    assert(#queue==0)
+    request(true,true,"ct")
+    assert(dialogs==opened+2 and window[2] and not window[3])
+    local oldAdd,oldEffects=EffectManager.addEffectByTable,mover.effects
+    local count=0
+    EffectManager.addEffectByTable=function(src,e)
+        assert(src==mover and e.sName=="Deadly Aim; ATK: -2 ranged; DMG: 4 ranged")
+        count=count+1
+        mover.effects={{label=e.sName}}
+        return mover.effects[1]
+    end
+    manager.pick(window[1]:find("Deadly Aim") and 1 or 2)
+    for i=1,2 do
+        local shot=sent[#sent].step
+        assert(#queue==1 and shot.attack.modifier==6 and shot.offense.deadlyAim.active)
+        receipt(true)
+    end
+    assert(count==1 and #queue==0)
+    EffectManager.addEffectByTable,mover.effects=oldAdd,oldEffects
     local printed=archer("+10/+10/+5")
     assert(printed.rapid and printed.alternate)
     bonuses(printed.alternate,"12,7")
@@ -577,6 +613,10 @@ if private then
 end
 if private then
     local prior=copy(mover)
+    local adLinks,rm=PF1AutoDamageLinks,PF1ResourceManager
+    PF1AutoDamageLinks={energyDrainVersion=1}
+    PF1ResourceManager={hasCapability=function(key) return key=="energyDrain" end}
+    put("victim",6,5)
     mover.specialattacks="energy drain (1 level, DC 21), rock throwing (180 ft.)"
     mover.feats=""
     for _,line in ipairs({"mwk spiked chain +26/+21/+16 (2d6+18/19-20 plus energy drain)",
@@ -587,12 +627,67 @@ if private then
         local n=MCMActor.read("m")
         assert(not n.attacks[1].steps[1].energyDrain and n.attacks[2],line)
         for _,slot in ipairs(n.attacks[2].steps) do
+            assert((not not slot.noWeaponDamage)==(line:find("^touch")~=nil))
+            assert(slot.energyDrain.levels==1 and slot.energyDrain.criticalMultiplier==2)
             assert(slot.energyDrain and slot.energyDrain.dc==21 and not slot.riders,line)
             assert(MCMCatalog.energyCount(slot,{hit=false})==0)
             assert(MCMCatalog.energyCount(slot,{hit=true,threat=true,critical=false})==1)
             assert(MCMCatalog.energyCount(slot,{hit=true,critical=true})==2)
         end
     end
+    mover.atk=mover.fullatk
+    mover.attacks[1].value=mover.atk
+    local n=MCMActor.read("m")
+    local enemy=MCMActor.target("victim",n)
+    local ref=n.attacks[1]
+    local out=MCMStats.compare({},n,ref,enemy,{},{key=""})
+    assert(out.expected==0 and out.levels>0 and out.riders["Energy Drain"])
+    assert(math.abs(out.levels-out.components[1].hit-out.components[1].critical)<1e-6)
+    assert(MCMUtility.direct(MCMTemplates.get("High"),out,10)>0)
+    local prepared=assert(MCMGeneration.prepareNPCStep(mover,PF1AutoDamageRecords.npcChoices(mover,mover.atk)[1].steps[1],mover.atk))
+    assert(prepared.energyDrain.dc==21 and prepared.noWeaponDamage)
+    local manualCount=dialogs
+    for _,full in ipairs({false,true}) do
+        request(full,full,full and "ct" or "click")
+        assert(#queue==1 and sent[#sent].step.noWeaponDamage and sent[#sent].step.energyDrain.dc==21 and dialogs==manualCount)
+        receipt(true)
+    end
+    for _,auto in ipairs({false,true}) do
+        local result=MCMPlan.generate(n,{id=322,auto=auto},MCMTemplates.get("High"))
+        local action=result.actions[1]
+        assert(action.attack and action.outcome.levels>0)
+        local _,slot=MCMPlan.dispatchStep(MCMActor.read("m"),action,1)
+        assert(slot.noWeaponDamage and slot.energyDrain.levels==1)
+    end
+    local turn=CombatManager.getActiveCT
+    CombatManager.getActiveCT=function() return target end
+    opportunity=true
+    request(false,false,"token")
+    assert(#queue==1 and sent[#sent].step.energyDrain and dialogs==manualCount)
+    receipt(false)
+    opportunity=false
+    mover.fullatk="2 slams +25 (1d8+12 plus energy drain)"
+    mover.attacks[2].value=mover.fullatk
+    request(true,true,"click")
+    for i=1,2 do
+        assert(#queue==1 and sent[#sent].step.energyDrain.levels==1 and not sent[#sent].step.noWeaponDamage)
+        receipt(true)
+    end
+    assert(#queue==0 and dialogs==manualCount)
+    CombatManager.getActiveCT=turn
+    local priorType=target.type
+    target.type="Undead"
+    assert(not MCMStats.compare({},n,ref,enemy,{},{key=""}).levels)
+    target.type=priorType
+    mover.atk="slam +12 melee (1d8+2 plus energy drain)"
+    mover.attacks[1].value=mover.atk
+    request(false,false,"token")
+    local slam=sent[#sent].step
+    assert(#queue==1 and slam.energyDrain and not slam.noWeaponDamage and slam.damage.clauses[1].modifier==2)
+    receipt(true)
+    PF1ResourceManager=nil
+    assert(not MCMStats.compare({},n,ref,enemy,{},{key=""}).levels)
+    PF1AutoDamageLinks,PF1ResourceManager=adLinks,rm
     for k,v in pairs(prior) do mover[k]=v end
 end
 local function giant(feats,feet)

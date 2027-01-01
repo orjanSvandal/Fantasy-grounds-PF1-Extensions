@@ -1,4 +1,4 @@
-PF1 Minion Combat Manager 0.10.3
+PF1 Minion Combat Manager 0.10.4
 For generated abilities add Auto Damage 1.12.0, Resource Manager 2.1.1
 and Spell Targeting 1.34.0. Press A on a host CT row or /mcm abilities
 for the active NPC. Review reported omissions. Use the generated Cast,
@@ -84,5 +84,8 @@ Reuse an equivalent Resource Manager 2.2 standard profile when registering a new
 
 Rapid Shot is optional on verified ranged Full Attacks. Ambiguous printed
 attacks stay as written. Use an exact hostile CT source and one opponent
-for manual options, even out of turn. Energy Drain requires GM handling.
+for manual options, even out of turn. Energy Drain uses Auto Damage
+1.14.0 and Resource Manager 2.3.0. Mark the attack and supply levels
+and DC in Special Attacks. Manual printed Rapid Shot keeps Deadly Aim
+available. Only manufactured melee slots accept maneuver replacements.
 Provider-triggered attacks may bypass Minion ability damage classification.

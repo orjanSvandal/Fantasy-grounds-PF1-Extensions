@@ -10,9 +10,11 @@ end
 
 function direct(f,out,b)
     if not out or out.unknown then return 0 end
-    if f.rule==1 then return out.expected/b end
+    -- Price the five-HP capacity loss separately from actual weapon damage.
+    local drain=5*(out.levels or 0)
+    if f.rule==1 then return (out.expected+drain)/b end
     local p=out.kill or 0
-    return (out.expected+(out.effective-out.expected)*f.eff/100)/b+
+    return (out.expected+drain+(out.effective-out.expected)*f.eff/100)/b+
         f.finish/100*p*math.min(1,p*100/f.knee)
 end
 
@@ -69,7 +71,7 @@ function score(plan,a)
     local survive=1-(a.fall or 0)
     local directValue=direct(f,out,b)
     if out and not out.unknown and f.rule==0 then
-        directValue=direct(f,{expected=out.expected*survive,effective=out.effective*survive,kill=p*survive},b)
+        directValue=direct(f,{levels=(out.levels or 0)*survive,expected=out.expected*survive,effective=out.effective*survive,kill=p*survive},b)
     end
     a.direct=directValue*100
     -- Value recovery while a move is available. The discount reflects a

@@ -203,6 +203,8 @@ do
     end
     -- 6 BAB + 5 Dex + 1 Large + 2 feat - 5 iterative + 2 Dex + 1 size + 3 - 2
     test(1,2,"weapon finesse, improved dirty trick","DEX: 4; ATK: 3; CMB: -2",13,"dexterity")
+    -- BAB 6 + DEX 5 - 5 iterative + 2 DEX effect. STR 2 and STR effect must contribute nothing.
+    test(0,0,"weapon finesse","STR: 2; DEX: 4; ATK: -1; CMB: 1",8,"dexterity")
     test(0,-1,"","STR: 4; ATK: -3; CMB: 2",4,"strength")
     test(-2,-2,"weapon finesse","DEX: -2; ATK: -1; CMB: -1",1,"dexterity")
     test(0,0,"","ATK: -1",3,"strength")

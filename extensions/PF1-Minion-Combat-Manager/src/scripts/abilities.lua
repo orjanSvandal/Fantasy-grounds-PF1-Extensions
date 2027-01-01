@@ -294,7 +294,7 @@ function prepare(n,target,r,i,choice)
         -- Snapshot before hit-only riders. Auto Damage removes precision.
         step.extraDamage=arrow(step,n.track and PF1AutoDamageRecords.copy(step.damage) or nil)
     end
-    if not n.track then return end
+    if not n.track or not (clauses and clauses[1]) and step.noWeaponDamage then return end
     assert(clauses and clauses[1],"Missing damage for hit-dependent ability")
     local h=initial(n,target)
     local success,rider,gap=transition(n,r,i,h,true)

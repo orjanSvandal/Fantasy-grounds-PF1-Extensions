@@ -115,7 +115,12 @@ function classify(npc,attack,line)
     end
     local prefix=attack.startpos and line:sub(1,attack.startpos-1):lower() or ""
     local marked=label:find("%f[%a]ranged%f[%A]") or prefix:find("%f[%a]ranged%s*:%s*$")
-    if attack.range=="R" or marked or rock then
+    -- Native NPC parsing defaults unmarked bows to M. Require a bow
+    -- identity and let Geo supply the actual projectile profile.
+    local bow=name:gsub("^composite ","")
+    local implicit=(bow=="longbow" or bow=="shortbow" or bow=="bow")
+        and not line:sub(attack.startpos or 1,attack.endpos or -1):lower():find("%f[%a]melee%f[%A]")
+    if attack.range=="R" or marked or rock or implicit then
         return ranged(npc,attack,line,rock)
     end
     local rend=npc.abilities and npc.abilities.rend
@@ -233,9 +238,7 @@ function routine(npc,choice,line,key)
         if p.category=="natural" or npc.generated or npc.energyDrain or loss then
             local text=d and d.startpos and d.endpos and line:sub(d.startpos,d.endpos):lower() or ""
             if p.category=="natural" then riders(npc,ref,i,p,text) end
-            if npc.energyDrain and text:find("%f[%a]energy drain%f[%A]") then
-                ref.steps[i].energyDrain=npc.energyDrain
-            end
+            if MCMCatalog.bindEnergy(ref.steps[i],text,npc.energyDrain) then ref.riders=true end
             if npc.generated then MCMGeneration.attach(npc,ref,ref.steps[i],p,text) end
             -- A native die for Strength damage must never turn into HP
             -- damage because the consequence provider is missing.
@@ -265,13 +268,24 @@ function routine(npc,choice,line,key)
     return ref
 end
 
+-- Replacing an attack spends an original manufactured melee slot.
+-- A body-reach proxy is created only from an already eligible weapon.
+function replaceable(ref,i)
+    local p,step=ref.profiles[i],ref.steps[i]
+    if not p or not step or p.type~="melee" or step.grant or step.rapid or step.noWeaponDamage then return false end
+    if ref.onlySlot then return ref.onlySlot==i and ref.manufacturedSlot==i end
+    return p.category~="natural" and not naturalKind(p.name or "") and not step.attack.touch
+        and step.role~="primary" and step.role~="secondary"
+        and not step.attack.natural and not step.attack.spell
+end
+
 -- A reach weapon can have a dead zone where a body-reach maneuver is
 -- legal. Request a second Geo profile only if substituting changes legality.
 function substitutions(n,ref,out)
     local reach=n.baseReach
     if not reach or reach<=0 then return end
     for slot,p in ipairs(ref.profiles) do
-        if p.type=="melee" and not ref.steps[slot].grant and
+        if replaceable(ref,slot) and
             (p.min>0 or p.max<reach or n.state and n.state.bound and
                 (ref.steps[slot].attack.twohanded or MCMFeats.multiplier(ref,slot)==3)) then
             local lo,hi=0,reach
@@ -284,7 +298,7 @@ function substitutions(n,ref,out)
             if lo<=hi then
                 local r=copy(ref)
                 r.key=ref.key.."/body/"..slot
-                r.onlySlot=slot
+                r.onlySlot,r.manufacturedSlot=slot,slot
                 r.profiles[slot]={type="melee",name="unarmed strike",min=0,max=reach,id=r.key}
                 r.profile={type="melee",min=lo,max=hi,id=r.key}
                 r.max=hi

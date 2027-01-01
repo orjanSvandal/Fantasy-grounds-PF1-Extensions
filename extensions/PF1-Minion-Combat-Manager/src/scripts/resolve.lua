@@ -149,6 +149,9 @@ local function native(e,n,t,roll,callback)
 end
 
 function dispatch(e,n,t,m,callback)
+    if m.cost=="replace" then
+        assert(MCMWeapons.replaceable(e.action.attack,m.slot),"Invalid maneuver substitution")
+    end
     if m.skill=="Escape Artist" then
         assert(n.escapeArtist==m.bonus and samePair(controller(t,n),m.pair),"Escape changed")
         local done=false

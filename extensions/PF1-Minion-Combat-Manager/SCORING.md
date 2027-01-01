@@ -1,4 +1,4 @@
-# Tactical scoring in 0.10.3
+# Tactical scoring in 0.10.4
 
 ## Decision order
 
@@ -136,3 +136,9 @@ An immediate rider adds control value based on hit chance, applicable save failu
 ## Rapid Shot
 
 Compare eligible ranged Full Attacks with and without the extra shot. Duplicate the first verified position scenario for the second slot, then evaluate the changed hit, confirmation and damage distributions for every slot, including a live Haste grant. Only the first slot can carry Manyshot. Both variants share a tactical group and Geo search, with separate attack keys for prediction. There is no fixed preference for the extra arrow.
+
+## Energy Drain and attack replacement
+
+For each eligible slot, expected levels equal printed levels times [hit probability + (critical multiplier − 1) × confirmed critical probability]. Hits already include criticals. Paid slots contribute zero. Branches mix in proportion to maneuver success and failure. Known protections and absent providers receive no drain credit. The score and reference scale count five points of HP capacity per expected level. This tactical approximation leaves weapon damage and HP defeat probability unchanged. It does not predict death from reaching a level threshold or the outcome of later saves.
+
+Eligible replacements use original manufactured melee slots only. Two longsword iteratives plus a bite provide two slots. A bite and two claws provide none. A maneuver can still be a separate action. The house Finesse comparison selects recorded CMB or BAB + DEX modifier + maneuver size and applies the winning ability's live adjustment once. Both abilities can affect the opponent's CMD.

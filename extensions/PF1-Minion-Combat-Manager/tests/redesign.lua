@@ -754,6 +754,48 @@ do
     assert(not find("Feint",1,true))
     MCMRun.cancel("test")
     rules.MCM_REPLACE="on"
+    -- Inspect the whole pool, including grouped and lower-ranked options.
+    for _,case in ipairs({
+        {{"longsword","longsword","longsword"},{11,6,1},3},
+        {{"rapier","rapier","dagger"},{11,6,11},3},
+        {{"bite","claw","claw"},{11,11,11},0},
+        {{"longsword","longsword","bite"},{11,6,6},2}
+    }) do
+        CombatManager2.parseAttackLine=function(actor,line)
+            local _,damage=prior(actor,line)
+            local weapons,order={},{}
+            for i,label in ipairs(case[1]) do
+                if line=="swords" or i==1 then
+                    weapons[i]={label=label,range="M",count=1,modifier=case[2][i],offhand=label=="dagger"}
+                    damage[i]=damage[1]
+                    order[i]=i
+                end
+            end
+            return weapons,damage,{order}
+        end
+        start()
+        local slots={}
+        for _,item in ipairs(selected.plan.pool) do
+            local m=item.special
+            if m and m.cost=="replace" and item.attack.full then
+                assert(m.slot<=case[3],case[1][m.slot])
+                slots[m.kind]=slots[m.kind] or {}
+                slots[m.kind][m.slot]=true
+            end
+        end
+        for i=1,case[3] do
+            assert(slots.Trip and slots.Trip[i] and slots.Feint and slots.Feint[i],case[1][i])
+        end
+        if case[3]==0 then
+            local _,standalone=find("Trip")
+            assert(standalone and standalone.special.cost=="standard")
+            local fake={cost="replace",kind="Feint",slot=1}
+            assert(not MCMEconomy.legal(selected.npc.state,{attack=standalone.attack,special=fake}))
+            local ok,why=pcall(MCMResolve.dispatch,{action=standalone},selected.npc,{},fake,function() error("rolled") end)
+            assert(not ok and why:find("Invalid maneuver substitution"))
+        end
+        MCMRun.cancel("test")
+    end
     CombatManager2.parseAttackLine=function(actor,line)
         local weapons,damage,order=prior(actor,line)
         if line=="swords" then

@@ -1,6 +1,6 @@
 # PF1 Minion Combat Manager
 
-Current version: 0.10.3
+Current version: 0.10.4
 
 Host automation for hostile PFRPG NPCs. This is a test build. Back up the campaign and run the [live checks](TESTING.md) before using it in play.
 
@@ -30,7 +30,9 @@ See the [ability report and rules index](Combat-Minion-Ability-Expansion-Report.
 
 On the host, double-click a single attack or Full Attack on a hostile NPC’s tracker entry or creature sheet with one opposing target selected. Alternatively, drag the attack onto an opposing CT entry or map token. A drop uses the receiving actor even with no target or a different preselection. A supported optional choice opens a compact dialog with expected damage and a suggested alternative. Hover for first-attack details. Choose Vital Strike only when spending an Attack action. Close or Cancel to roll nothing. Remember saves the selected combination separately for single or full attacks. Share applies the preference to the NPC identity. Hold Ctrl while double-clicking to review. Vital Strike always needs an explicit choice. Automatic riders alone need no prompt. Manual rolls retain GM modifiers. This path never advances initiative. The NPC may be out of turn. Use its CT entry or uniquely linked sheet with a matching routine and a valid map position. Marked opportunity attacks bypass optional choices. Damage clicks, unsupported routines and multiple targets normally stay native. Minion blocks recognized ability loss when a manual request cannot safely bind its rider. Provider-dispatched reactions can bypass this protection.
 
-**Rapid Shot** appears alongside other choices for verified ranged Full Attacks. Expand the tactical group in Semi-automatic mode to compare alternatives. Minion preserves ambiguous printed sequences. **Energy Drain** requires manual adjudication, including delayed saves. See the [release report](Rapid-Shot-Report.md) for eligibility, exceptions and integration tests.
+**Rapid Shot** remains optional for verified ordinary ranged Full Attacks. When the selected printed routine already includes Rapid Shot, manual choices keep it intact. Deadly Aim and other eligible choices remain available. Hold Ctrl while double-clicking to review a remembered choice. Tactical comparisons still include both variants when reliable.
+
+**Energy Drain** requires Auto Damage 1.14.0 and Resource Manager 2.3.0 with PFRPG. Mark the specific attack with `plus energy drain` or `(energy drain)` and include a Special Attacks profile such as `energy drain (1 level, DC 21)`. Use the Resource Manager tracker to inspect levels and delayed saves. See [ability notes](Ability-Automation.md).
 
 **Charge (Pounce)** appears for a Pounce-capable NPC's manual melee Full Attack even with no other optional feats or a saved choice. Check it before clicking the desired attack. The GM handles movement and charge legality. Minion gives +2 on each attack, adds the eligible printed Rake pair and applies −2 AC once for one round. It never moves the token or requires a charge route. The box always reopens unchecked, including when Remember or Share is active. Outside current reach, the estimate omits unavailable positional bonuses.
 
@@ -74,7 +76,7 @@ The planner considers replacing a melee attack with Trip, using Dirty Trick to i
 
 Use the campaign options under **Minion Combat Manager - Homebrew**. Existing saved values take precedence over defaults.
 
-* **Maneuver and Feint replacements with Finesse CMB** defaults to On. This single switch preserves the existing MCM_REPLACE setting. Dirty Trick, grapple initiation and Bluff Feint can replace individual melee attacks. Trip already permits replacement. Weapon Finesse compares recorded CMB to BAB + Dexterity modifier + maneuver size for all CMB checks. Turn it off for standard PF1 substitutions. Improved Feint can still use the move action. Grapple maintenance uses its own action.
+* **Maneuver and Feint replacements with Finesse CMB** defaults to On. This single switch preserves the existing MCM_REPLACE setting. Trip, Dirty Trick, grapple initiation and Bluff Feint can replace individual manufactured melee attacks, including iteratives and off-hand attacks. Natural attacks and extra Haste slots are excluded. Standalone maneuvers and hit-triggered Grab and Trip remain separate. Weapon Finesse compares recorded CMB to BAB + Dexterity modifier + maneuver size for all CMB checks. Turn it off for standard PF1 substitutions. Improved Feint can still use the move action. Grapple maintenance uses its own action.
 * **Ignore special maneuver failure consequences** defaults to Off and suppresses reverse Trip on failure by ten. The original failed action still costs its slot. Ordinary opportunity attacks, failed maintenance and reaction processing continue.
 
 ## Checking Acrobatics

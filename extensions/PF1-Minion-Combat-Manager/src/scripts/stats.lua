@@ -139,7 +139,7 @@ local function component(ctx,n,ref,t,i,s,bonus,fx,offense,tier,rider,gap)
     if touch then ac=t.touch
     elseif flat then ac=t.flat or t.ac end
     local modifier=tonumber(a.modifier)
-    if not ac or not modifier or not (step.damage and step.damage.clauses and step.damage.clauses[1]) then return end
+    if not ac or not modifier or not (step.noWeaponDamage or step.damage and step.damage.clauses and step.damage.clauses[1]) then return end
     ac=ac+(touch and fx.touchAC or flat and fx.flatAC or fx.ac)
     local flank=s.flank and not fx.noFlank and not t.noFlank and ref.profiles[i].type=="melee"
     local amount=(tier and n.abilities.devastating or 0)+offense.damage.modifier+(not n.printedPBSDamage and s.damageBonus or 0)+(gap or 0)
@@ -215,7 +215,7 @@ function append(t,prior,extra)
     local cap=t.hp and t.hp+1 or math.huge
     local dist=combine(prior.distribution,extra.distribution,cap)
     local kill=t.hp and (dist[cap] or 0)
-    return {riders=prior.riders,expected=prior.expected+extra.expected,effective=mean(dist)-(kill or 0),distribution=dist,
+    return {levels=(prior.levels or 0)+(extra.levels or 0),riders=prior.riders,expected=prior.expected+extra.expected,effective=mean(dist)-(kill or 0),distribution=dist,
         kill=kill,partial=prior.partial or extra.partial,sneak=prior.sneak or extra.sneak,components=prior.components}
 end
 
@@ -244,6 +244,22 @@ local function note(out,name)
     out.riders[name]=true
 end
 
+-- Conservative, read-only screening. Resource Manager adjudicates delivery.
+local function drainable(n,t,fx)
+    if fx.immune.all then return false end
+    if fx.drainable==nil then
+        local kind=t.native and DB.getValue(DB.findNode(t.id),"type",""):lower() or ""
+        local ward=EffectManager and EffectManager.hasText and t.native and EffectManager.hasText(t.native,"Death Ward",
+            {bIgnoreExpire=true,rTarget=n.native,tActionTags={"energydrain","negative"}})
+        fx.drainable=not (ward or kind:match("%f[%a]undead%f[%A]") or kind:match("%f[%a]construct%f[%A]"))
+        for tag in pairs(fx.immune) do
+            local k=tag:gsub("[^a-z]","")
+            if k=="energydrain" or k=="negativeenergy" or k:match("^negativelevels?$") then fx.drainable=false end
+        end
+    end
+    return fx.drainable
+end
+
 function evaluate(ctx,n,ref,t,scenarios,without,feat)
     ctx.dice,ctx.parts=ctx.dice or {},ctx.parts or {}
     local cap=t.hp and t.hp+1 or math.huge
@@ -252,11 +268,11 @@ function evaluate(ctx,n,ref,t,scenarios,without,feat)
     if n.track and (ref.grab or ref.trip or n.abilities.rend or n.abilities.tw or ref.full and n.abilities.gap) then states={{state=MCMAbilities.initial(n,t.id),dist={[0]=1}}} end
     for i=1,#ref.steps do
         local s=scenarios[i] or scenarios
-        local c,bonus,ambiguous
+        local c,bonus,ambiguous,fx
         if s.skip then
             c={hit=0,critical=0,mean=0,damage={[0]=1}}
         else
-            local fx=MCMEffects.snapshot(ctx,n,t,ref.profiles[i])
+            fx=MCMEffects.snapshot(ctx,n,t,ref.profiles[i])
             if ref.steps[i].riders then
                 for _,row in ipairs(ref.steps[i].riders) do
                     if row.value=="instant" and not fx.immune.all then
@@ -356,6 +372,15 @@ function evaluate(ctx,n,ref,t,scenarios,without,feat)
             end
         end
         if not c then out.unknown=true; out.partial=true; return out end
+        local drain=ref.steps[i].energyDrain
+        if drain and not s.skip then
+            if ctx.drainReady==nil then ctx.drainReady=not not MCMCatalog.energyReady() end
+            if ctx.drainReady and drainable(n,t,fx) then
+                -- Confirmed critical probability is already included in hit.
+                out.levels=(out.levels or 0)+drain.levels*(c.hit+(drain.criticalMultiplier-1)*c.critical)
+                note(out,"Energy Drain")
+            elseif not ctx.drainReady then out.partial=true end
+        end
         out.components[i]=c
         out.sneak=out.sneak or not not bonus
         out.expected=out.expected+c.mean
@@ -404,7 +429,7 @@ function reference(n)
         if top then
             local t={id="base/"..ref.key,ac=top+9,touch=top+9}
             local out=evaluate(ctx,neutral,ref,t,ref.haste and {[ref.haste]={skip=true}} or {},true)
-            if not out.unknown then best=math.max(best,out.expected) end
+            if not out.unknown then best=math.max(best,out.expected+5*(out.levels or 0)) end
         end
     end
     return best>0 and best or 1
@@ -431,7 +456,7 @@ function mix(a,b,p)
     end
     add(d,a.distribution,1-p)
     add(d,b.distribution,p)
-    return {riders=riders,expected=a.expected*(1-p)+b.expected*p,effective=a.effective*(1-p)+b.effective*p,
+    return {levels=(a.levels or 0)*(1-p)+(b.levels or 0)*p,riders=riders,expected=a.expected*(1-p)+b.expected*p,effective=a.effective*(1-p)+b.effective*p,
         kill=a.kill and b.kill and a.kill*(1-p)+b.kill*p,distribution=d,
         sneak=a.sneak or b.sneak,partial=a.partial or b.partial}
 end

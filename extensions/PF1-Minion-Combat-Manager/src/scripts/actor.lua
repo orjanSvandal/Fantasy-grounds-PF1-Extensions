@@ -240,9 +240,15 @@ function target(id,actor)
     return t
 end
 
+function energyProfile(node,sa)
+    if DB.getValue(node,"mcmabilities.energy.disabled",0)~=1 then
+        return MCMCatalog.energy(sa or field(node,"specialattacks"))
+    end
+end
+
 local function entries(npc,node,specialAttacks)
     local sa=(specialAttacks or field(node,"specialattacks")):lower():gsub("\194\160"," ")
-    npc.energyDrain=MCMCatalog.energy(sa)
+    npc.energyDrain=energyProfile(node,sa)
     npc.rockThrowing=sa:find("%f[%a]rock%s+throwing%f[%A]")~=nil
     if npc.rockThrowing then
         npc.rockIncrement=tonumber(sa:gsub("%(ex%)",""):match("%f[%a]rock%s+throwing%s*%(%s*(%d+)%s*ft%.?%s*%)"))
