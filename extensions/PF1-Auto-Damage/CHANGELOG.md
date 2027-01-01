@@ -1,5 +1,10 @@
 # Auto Damage changelog
 
+## 1.12.0
+
+- Host NPC steps may append trusted immediate or affliction riders to the normal hit list, including attacks without weapon HP damage.
+- Add tracked native Cast dispatch with per-target completion checks and context closure.
+
 ## 1.11.0
 
 - Edit ordered On Hit, After Cast, After Effect and After Damage lists on native actions and NPCs. Single links load as one row and remain intact until saved.

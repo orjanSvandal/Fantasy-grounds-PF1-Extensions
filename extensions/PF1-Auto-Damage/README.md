@@ -1,6 +1,6 @@
 # Auto Damage
 
-Current version: 1.11.0
+Current version: 1.12.0
 
 [Ordered Action Links](src/Action-Links.md) can run a weapon’s damage, wait for a Resource Manager v2 affliction save and immediate consequences, then continue with another action. The [provider contract](src/PF1-Auto-Damage-Action-Data-API.md#ordered-action-links-in-1110) covers NPC components, injury evidence and payment timing.
 

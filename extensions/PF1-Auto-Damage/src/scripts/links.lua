@@ -1,5 +1,6 @@
 -- Ordered lists are source-local. No live tickets, receipts or actors are serialized.
 version=1
+consequenceVersion=1
 local ordered=ipairs or function(t) return PF1AutoDamageRecords.ordered(t) end
 local function field(stage) return "pf1ad_links_"..stage end
 local function read(node,stage)
@@ -68,6 +69,24 @@ function npc(source,base,component,links,stage)
     local sheet=linked and linked~="" and DB.findNode(linked) or ActorManager.getCreatureNode(source)
     local spec=links and list(path..".external",stage,links) or route(node,stage)
     if not spec and sheet and sheet~=node then spec=route(sheet,stage) end
+    -- Append host-provided riders without replacing the GM's list, or
+    -- exposing arbitrary consequences through player-editable saved rows.
+    if stage=="hit" and component.riders and #component.riders>0 then
+        local rows={}
+        for _,row in ordered(spec and spec.links or {{value=""}}) do
+            if not (component.noWeaponDamage and row.value=="") then rows[#rows+1]=row end
+        end
+        for _,row in ordered(component.riders) do
+            local duplicate=false
+            for _,prior in ordered(rows) do
+                if row.value=="affliction" and row.key==prior.key and prior.value==row.value and
+                    (not prior.attack or prior.attack=="" or prior.attack==component.attack.label) then duplicate=true end
+            end
+            if not duplicate then rows[#rows+1]=row end
+        end
+        spec=list(path..".external",stage,rows)
+        spec.trusted=component.riders
+    end
     if spec then
         spec.component,spec.base=component,base
         spec.attack=component.attack and component.attack.label
@@ -78,6 +97,12 @@ end
 local function resolve(spec,row)
     local records=PF1AutoDamageRecords
     local value=row.value
+    if value=="instant" then
+        for _,trusted in ordered(spec.trusted or {}) do
+            if row==trusted then return {kind="instant",spec=row,label=row.name} end
+        end
+        return
+    end
     if value=="affliction" then return {kind="affliction",spec=row,label="Affliction"} end
     if value=="roll" then
         local config=PF1AutoDamageRoll.decode(row.roll or "")
@@ -190,6 +215,26 @@ end
 function restoring()
     return (PF1CombatRewind and PF1CombatRewind.isRestoring and PF1CombatRewind.isRestoring())
         or (PF1ResourceManager and PF1ResourceManager.isRewinding and PF1ResourceManager.isRewinding())
+end
+
+function immediate(ticket,finish)
+    local rm=manager()
+    local row=ticket.route.spec
+    local done=false
+    local function settled(result)
+        if done or not PF1AutoDamageData.isActive(ticket.context) then return end
+        done=true
+        if not result.ok then ticket.problem=result.reason or "Consequence failed" end
+        finish()
+    end
+    if restoring() or not rm or not rm.resolveImmediate then
+        return settled({reason="Immediate consequence provider unavailable"})
+    end
+    local result=rm.resolveImmediate({actionId=rm.newActionId(),source=ActorManager.getCTNodeName(ticket.source),
+        target=ActorManager.getCTNodeName(ticket.target),name=row.name,items=row.items,save=row.save,
+        dc=row.dc,tags=row.tags,verified=true},settled)
+    if not result.ok or result.duplicate then settled({reason=result.reason}) end
+    if not done and ticket.lease then ticket.lease.exposure=true end
 end
 
 function expose(ticket,finish)

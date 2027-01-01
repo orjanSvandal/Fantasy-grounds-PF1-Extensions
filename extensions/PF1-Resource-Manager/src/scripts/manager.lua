@@ -1,5 +1,5 @@
 API_VERSION = 2
-local features = {afflictions=true,recharge=true,registeredResources=true,stateEvents=true,transactions=true,pools=true,native=true,actions=true,snapshots=true}
+local features = {immediateConsequences=true,afflictions=true,recharge=true,registeredResources=true,stateEvents=true,transactions=true,pools=true,native=true,actions=true,snapshots=true}
 local pending, terminal, identities, held, listeners = {}, {}, {}, {}, {}
 local busy, notifying, rewinding = false, false, false
 local function failure(reason,id)
@@ -771,6 +771,8 @@ end
 
 function defineAffliction(spec) return RMAffliction.define(spec) end
 function listDefinitions() return RMAffliction.definitions() end
+-- One native save (optional) and an ordered consequence list. No persistent case.
+function resolveImmediate(q,fn) return RMAffliction.expose(q,fn,true) end
 function exposeAffliction(q,fn) return RMAffliction.expose(q,fn) end
 function getAfflictions() return RMAffliction.inspect() end
 function controlAffliction(id,op,value) return RMAffliction.control(id,op,value) end

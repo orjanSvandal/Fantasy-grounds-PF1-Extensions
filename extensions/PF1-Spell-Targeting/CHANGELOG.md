@@ -1,5 +1,9 @@
 # Spell Targeting changelog
 
+## 1.34.0
+
+- Provide a detached square-grid query for cone and line targets using the same shape tests as native area placement.
+
 ## 1.33.0
 
 Active native area previews can carry a shared execution identifier and release an optional hold on cancellation. Preview dispatch resumes at most once.

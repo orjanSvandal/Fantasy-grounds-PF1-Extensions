@@ -1,4 +1,4 @@
-PF1 Resource Manager v2.0.1
+PF1 Resource Manager v2.1.0
 Enable in PFRPG or 3.5E. On the PC Actions tab choose Resources below
 Weapons. Create a resource, then open Resources in a weapon or spell action
 editor. Require checks availability. Consume spends. Restore grants points.

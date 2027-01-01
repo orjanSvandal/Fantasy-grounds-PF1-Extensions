@@ -410,6 +410,9 @@ local function playLinkedAction(ticket)
         complete(ticket)
         return
     end
+    if kind=="instant" then
+        return PF1AutoDamageLinks.immediate(ticket,function() complete(ticket) end)
+    end
     if kind=="affliction" then
         return PF1AutoDamageLinks.expose(ticket,function() complete(ticket) end)
     end

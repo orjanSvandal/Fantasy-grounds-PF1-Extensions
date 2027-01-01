@@ -64,7 +64,32 @@ local function ctActor(path)
     end
 end
 
+-- A caller owns only the outer lease. Gate receipts and native child
+-- damage retain their original leases through asynchronous resolution.
+local tracked={}
+function executeTracked(path,targets,dispatch,done)
+    if not bReady or not Session.IsHost or not PF1AutoDamage.enabled() or not targets[1] then return nil,"Cast unavailable" end
+    local id,lease=Data.acquire(nil,"Tracked cast")
+    local remaining={}
+    for _,ct in ipairs(targets) do remaining[ct]=true end
+    tracked[id]={path=path,remaining=remaining}
+    Data.onContextClosed(id,function(_,problem)
+        tracked[id]=nil
+        done(id,problem or (next(remaining) and "Missing native cast receipt" or nil))
+    end)
+    local ok,result=pcall(Data.dispatch,id,dispatch,id)
+    if not ok or not result then
+        tracked[id]=nil
+        Data.cancel(id)
+        return nil,ok and "Cast rejected" or tostring(result)
+    end
+    Data.release(lease)
+    return id
+end
+
 local function finishGate(gate, source, target, key)
+    local watch=tracked[gate.context]
+    if watch and watch.path==gate.path then watch.remaining[PF1AutoDamageRecords.actorKey(target)]=nil end
     gate.done = true
     tOrder[#tOrder + 1] = gate.key
     if #tOrder > 512 then tGates[table.remove(tOrder, 1)] = nil end

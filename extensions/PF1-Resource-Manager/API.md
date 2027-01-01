@@ -272,3 +272,21 @@ end)
 Callbacks receive detached host records with kind and eventId. Balance fields match the original transaction event. Registered and updated include the row. Recharge carries deadline when set. Exposure, contracted, progress, review, suspended, cure, expire and remove identify the target and current case where available. An exposure event may precede assignment of the case ID. Release identifies the transaction. Always revalidate at execution. Do not mutate RM synchronously from a listener.
 
 The RM adapter calls `PF1CombatRewind.registerParticipant("pf1rm",provider)` at tabletop initialization. Checkpoints include temporary pools, managed bindings, deadlines, samples, definitions, active cases, queue, cure progress, clock and durable receipts. Native health and effects belong to Combat Rewind. Unresolved external work blocks restore. Rollback uses the captured recovery copy. No action or effect is submitted during restore. Old v1 standalone snapshots replace only records and combat. Keep the campaign backup and avoid downgrading the ledger.
+
+## Immediate consequences
+
+In 2.1.0, check API v2 and `rm.hasCapability("immediateConsequences")`. Host scripts only. Use a unique, durable action ID for a verified event.
+
+```lua
+local request = {
+    actionId=rm.newActionId(), source=attackerCT, target=victimCT, verified=true,
+    name="Ability loss", items={{kind="abilityDamage",ability="STR",amount="1d6"}}
+}
+local accepted = rm.resolveImmediate(request, function(result)
+    -- result.status is applied, resisted or immune following resolution
+end)
+```
+
+Use the ordinary affliction item schema. Include both `save` and `dc` for a native negating save, or omit both to apply directly. Optional `tags` carry descriptors. No delivery roll, recurring schedule, family or case is created. The host serializes the request, samples each amount once and applies the same native consequences as afflictions. The caller checks eligibility and immunities before requesting an unsaved consequence. Never accept untrusted item lists from players.
+
+The callback can be inline. Inspect `ok`, `reason` and `duplicate` immediately. An identical replay returns its stored result if available without invoking a new callback. A conflicting replay fails. Queue review and rewind rules are identical to afflictions. In-memory callbacks do not survive a reload.

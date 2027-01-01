@@ -1,6 +1,6 @@
 # Spell Targeting
 
-Current version: 1.33.0
+Current version: 1.34.0
 
 Active native area previews can carry a shared execution identifier and release an optional hold on cancellation. Preview dispatch resumes at most once.
 

@@ -9,7 +9,7 @@ function submit(w)
     local origin=w.source and ActorManager.resolveActor(w.source.ct)
     local p=w.profile
     local descriptors=tags(p)
-    if w.exposure then
+    if w.exposure and not w.immediate then
         local comps=EffectManager.getCompsDataByTag(victim,"IMMUNE",
             {rTarget=origin,tActionTags=descriptors,tFilter=descriptors,bFilterAllDesc=true})
         for _,comp in RMStore.ordered(comps) do

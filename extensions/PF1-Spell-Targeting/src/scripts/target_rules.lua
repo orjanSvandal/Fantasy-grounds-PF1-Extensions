@@ -501,3 +501,24 @@ function pickArea(area, source, tokens, settings, excluded, passesWalls, picks)
     for i = 1, math.min(#eligibleTokens, settings.cap or #eligibleTokens) do selected[i] = eligibleTokens[i] end
     return selected, #eligibleTokens, blocked
 end
+
+-- Detached, coplanar square-grid query. x/y are top-left cell indices.
+-- Caller supplies combatant footprints and checks line of effect separately.
+function directionalTargets(shape,feet,origin,aim,actors,unit)
+    if (shape~="line" and shape~="cone") or not unit or unit<=0 or feet<=0 then return end
+    local function center(actor)
+        local size=actor.size or 1
+        return {x=actor.x+size/2,y=actor.y+size/2,cells=size,half=size/2}
+    end
+    local from,to=center(origin),center(aim)
+    local corner={x=from.x+(to.x>=from.x and from.half or -from.half),
+        y=from.y+(to.y>=from.y and from.half or -from.half)}
+    local area=template(shape,corner,to,feet/unit,90,1)
+    if not area then return end
+    local ids={}
+    for id,actor in pairs(actors) do
+        if id~=origin.id and inside(area,center(actor)) then ids[#ids+1]=id end
+    end
+    table.sort(ids)
+    return ids
+end

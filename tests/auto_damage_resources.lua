@@ -43,3 +43,29 @@ assert(done==2 and rm.getResource(pc,id).value==0)
 save("failure")
 assert(done==3 and not rm.getAfflictions().pending and next(rm.getAfflictions().cases))
 print("Auto Damage + RM v2 ledger, delayed saves and future disease progression passed")
+
+-- Immediate effects use the same native queue without scheduling another case.
+local added={}
+EffectManager.isDelayedUpdate=function() return false end
+EffectManager.addEffectByTable=function(_,e)
+    added[#added+1]=e.sName
+    return DB.findNode(ct)
+end
+local before=next(rm.getAfflictions().cases)
+local row={value="instant",name="Touch",items={{kind="abilityDamage",ability="STR",amount="1d6"},
+    {kind="abilityDrain",ability="CHA",amount=2}}}
+local t={source=pc,target=pc,context="context",route={spec=row}}
+links.immediate(t,finish)
+assert(done==4 and #added==2 and added[1]:match("STACK; Touch; Ability Damage; STR: %-([1-6])$") and added[2]:match("CHA: %-2$"))
+row.save,row.dc="will",17
+for _,result in ipairs({"success","failure"}) do
+    links.immediate(t,finish)
+    local pending=assert(roll)
+    roll=nil
+    pending.sResult=result
+    emitFinal("onSavePostResolve",pc,nil,pending)
+    emitFinal("onSavePostResolve",pc,nil,pending)
+    assert(#added==(result=="success" and 2 or 4))
+end
+assert(done==6 and next(rm.getAfflictions().cases)==before and not rm.getAfflictions().pending)
+print("Immediate STACK links, saved and unsaved, passed")

@@ -1,4 +1,4 @@
-# Spell Targeting 1.32.0 integration
+# Spell Targeting 1.34.0 integration
 
 ## Public save eligibility API v1
 
@@ -35,3 +35,9 @@ Host-only validatePlayerWall(action, sheet, request, profile, geometry) takes li
 ## Native preview execution in 1.33.0
 
 PF1SpellTargeting.attachExecution(actionPath,id,onCancel) returns true only for a matching active native area preview without another attached execution. Cancellation invokes onCancel(id). Submission carries sPF1ATExecution on the first roll and resumes the captured group once. The fourth argument is reserved for Resource Manager's managed hold. Use PF1ResourceManager.reserveTargeting(actionPath) on the host for that workflow. The ordinary unreserved workflow remains free until execution. Filtered castsave targets are recorded in rolls.tPF1ATExempt during targeting for result consumers. This hook excludes wall placement, teleport and manual targeting.
+
+## Detached directional queries
+
+In 1.34.0 feature-test `PF1SpellTargetRules.directionalTargets(shape, feet, origin, aim, actors, unit)`. Supply cone or line, length and units per cell in the same units, top-left grid positions with size in cells, an origin ID and a map of ID to position. Returns sorted IDs, excluding the origin, or nil for unsupported shapes or invalid dimensions. Uses the facing corner, a 90 degree cone or one-cell line and normal footprint intersection. Pure local calculation with no preview, target edits or payment. The caller must validate freshness, walls, elevation, factions and actual selection before casting. No new client messages.
+
+Host callers can dispatch an existing native action with `PF1SpellTargeting.castNative(path,nil,{source=ctPath,actors=confirmedActors})`. The explicit target override is synchronous. A true return acknowledges launch only.

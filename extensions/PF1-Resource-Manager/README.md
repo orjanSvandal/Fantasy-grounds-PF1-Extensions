@@ -1,8 +1,8 @@
 # PF1 Resource Manager
 
-Current version: 2.0.1
+Current version: 2.1.0
 
-First Forge alpha candidate. Adds host registrations, phase tickets, recharge, a GM panel, serial afflictions with tagged saves and native effects, partner receipts and coordinated rewind. API v2 supersedes the unpublished prototype.
+Host integrations can now request one immediate save and an ordered set of consequences through [resolveImmediate](API.md#immediate-consequences). Adds host registrations, phase tickets, recharge, a GM panel, serial afflictions with tagged saves and native effects, partner receipts and coordinated rewind. API v2 supersedes the unpublished prototype.
 
 [Native layout and compatibility checks](../../docs/native-layout.md)
 

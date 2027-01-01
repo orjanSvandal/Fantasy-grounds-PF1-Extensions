@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.1.0
+
+- Add optional immediate ordered consequences to API v2. Use the existing serial native save and effect machinery with durable delivery IDs, without adding an affliction case or another clock.
+
 ## 2.0.1
 
 - Place Resources after Attack Check and Action Links in the native weapon attack row. Widen the minimum editor width to fit all three labels.

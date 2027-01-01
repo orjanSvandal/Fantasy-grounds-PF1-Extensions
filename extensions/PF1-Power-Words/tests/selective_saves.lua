@@ -297,7 +297,7 @@ PF1AutoDamage = {enabled=function() return true end,
     end}
 PF1AutoDamageRecords = {actorKey=path, characterRoute=function() return {} end,
     addToChain=function() return "chain" end}
-PF1AutoDamageData = {contextOf=function() return "ctx-2" end, acquire=identity,
+PF1AutoDamageData = {contextOf=function() return "ctx-2" end, acquire=identity, onContextClosed=noop,
     release=noop, acknowledge=noop, rollKey=noop, read=noop, publish=noop}
 links.onTabletopInit()
 local previousRoll = ActionsManager.roll

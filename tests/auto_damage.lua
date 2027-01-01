@@ -540,6 +540,19 @@ do
     run(); receive()
     assert(#queue==0 and count==5)
     links.clear(a,"after")
+    part.noWeaponDamage=true
+    part.riders={{value="instant",name="Ability loss",items={{kind="abilityDamage",amount="1d6",ability="STR"}}}}
+    rm.resolveImmediate=function(q,fn)
+        assert(q.verified and q.items[1].ability=="STR")
+        queue[#queue+1]=fn
+        return {ok=true}
+    end
+    run()
+    assert(#queue==1 and #packets==0 and count==5)
+    local finish=table.remove(queue,1)
+    finish({ok=true}); finish({ok=true})
+    assert(count==6)
+    part.noWeaponDamage,part.riders=nil,nil
     -- The next swing must stay queued through the first save. A stale
     -- completion from that save cannot launch the next swing twice.
     local n=#attacks
@@ -650,6 +663,18 @@ do
         assert(receive().roll.sDesc:match("^Blade"))
         assert(#packets==0)
     end
+    local finished=0
+    local ctx=assert(PF1AutoDamageCasts.executeTracked(cast.id,{b.id},function()
+        local rolls={{sType="cast",sDesc="Spell",aDice={}},{sType="castsave",sDesc="[FORT DC 17]",aDice={}}}
+        PF1AutoDamageCasts.prepare(a,rolls,cast.id)
+        ActionsManager.actionDirect(a,"cast",rolls,{{b}})
+        return true
+    end,function(_,problem) assert(not problem,problem);finished=finished+1 end))
+    assert(d.isActive(ctx) and save and finished==0)
+    GameManager.callEventFunctions("onSavePostResolve",b,a,{sSaveDesc=save,sResult="failure",nTotal=6})
+    assert(receive().roll.sDesc:match("^Fire") and finished==0)
+    assert(receive().roll.sDesc:match("^Other"))
+    assert(finished==1 and not d.isActive(ctx))
     SpellManager,EffectManager.isDelayedUpdate=oldSpell,nil
     assert(links.save(weapon,{hit={{value=""},curse,{value="weaponlist.other"}},after={poison}}))
     PF1ResourceManager=nil

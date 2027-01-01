@@ -78,7 +78,7 @@ local function finish(w,status)
     local c=s.cases[w.caseId]
     if c and w.ending then s.cases[c.id]=nil end
     local result={ok=true,actionId=w.actionId,id=w.caseId,status=status,outcome=w.outcome,components=w.applied}
-    if w.exposure then s.receipts["delivery:"..w.actionId].result=result end
+    if w.exposure then s.receipts[(w.immediate and "instant:" or "delivery:")..w.actionId].result=result end
     s.pending=nil
     event(status,w,c)
     ChatManager.SystemMessage(w.profile.name.." | "..w.target.ct.." | "..status..
@@ -100,6 +100,12 @@ local function settle(w)
     w.items,w.applied,w.index={}, {},1
     if w.exposure then
         if success then return finish(w,w.immune and "immune" or "resisted") end
+        if w.immediate then
+            append(w,"failure")
+            w.status="applied"
+            RMStore.save()
+            return
+        end
         if not c then
             c={id=w.caseId,profile=p,target=w.target,source=w.source,variant=w.variant,doses=0,dc=p.baseDC,
                 remaining=p.checks,streak=0,successes=0,revision=0,deliveries={},failures=0,
@@ -223,22 +229,34 @@ function advance(ct,delta)
     if next(state().cases) then RMStore.save() end
     pump()
 end
-function expose(q,fn)
+function expose(q,fn,immediate)
     return mutate(function()
         local s=state()
         assert(type(q.actionId)=="string" and q.actionId~="","Missing delivery ID")
-        local key="delivery:"..q.actionId
+        local key=(immediate and "instant:" or "delivery:")..q.actionId
         local signature=RMStore.fingerprint(q)
         if s.receipts[key] then
             assert(s.receipts[key].signature==signature,"Conflicting delivery")
             return {ok=true,duplicate=true,result=RMStore.copy(s.receipts[key].result)}
         end
-        local spec=assert(definitions().definitions[q.key],"Unknown definition")
-        for k,v in pairs(q.overrides or {}) do spec[k]=v end
+        local spec
+        if immediate then
+            assert(type(q.items)=="table" and #q.items>0 and #q.items<=16,"Missing or excessive consequences")
+            assert((not q.save and not q.dc) or (q.save and q.dc),"Save and DC must be paired")
+            spec={name=q.name,key="instant",kind="custom",stacking="independent",save=q.save,
+                baseDC=q.dc or 1,effects={failure=q.items},tags=q.tags}
+        else
+            spec=assert(definitions().definitions[q.key],"Unknown definition")
+            for k,v in pairs(q.overrides or {}) do spec[k]=v end
+        end
         local p=profile(spec)
         assert(q.verified==true,"Delivery must be verified by the host")
         local w={id=RMStore.uid(),actionId=q.actionId,target=RMPolicy.identify(q.target,true),
             source=q.source and RMPolicy.identify(q.source,true),profile=p,count=q.count or 1,exposure=true,at=s.timeline.tick}
+        if immediate then
+            w.immediate=true
+            if not q.save then w.outcome="failure" end
+        end
         assert(positive(w.count),"Invalid doses")
         RMPolicy.exposureDC(p,nil,w.count)
         local variant=RMStore.copy(p)
