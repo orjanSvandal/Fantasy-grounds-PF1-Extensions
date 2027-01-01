@@ -188,6 +188,12 @@
             <pf1tr_dialog_button name="done">
                 <bounds>601,19,74,26</bounds>
                 <text>Close</text>
+                <script>function onButtonPress() window.finishEdit() end</script>
+            </pf1tr_dialog_button>
+            <pf1tr_dialog_button name="cancelnew">
+                <bounds>601,599,74,26</bounds>
+                <invisible />
+                <text>Cancel</text>
                 <script>function onButtonPress() window.close() end</script>
             </pf1tr_dialog_button>
             <stringcontrol name="desc">

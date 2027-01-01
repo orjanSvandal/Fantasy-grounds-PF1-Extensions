@@ -93,14 +93,16 @@ function new(env)
         end
         local ready=ok and true or nil
         if env.status and not remove then env.status(r,why or "Disabled") end
-        local group=a.available[r.event]
-        if ready and not group then group={}; a.available[r.event]=group end
+        -- Linked rows use the producer's exact ID set, never native buckets.
+        local group=not r.external and a.available[r.event]
+        if ready and not r.external and not group then group={}; a.available[r.event]=group end
         if group then
             set(group,r.phase,r.id,ready and r)
             if not next(group) then a.available[r.event]=nil end
         end
         if r.ready~=ready then
             r.ready=ready
+            if r.external and env.linkReady then env.linkReady(r,ready) end
             if r.event=="state" and env.stateReady then env.stateReady(r,ready) end
             if env.reach then env.reach(r,ready) end
         end
@@ -215,6 +217,10 @@ function new(env)
     local filters={"source","target"}
     function a.eligible(r,e,token)
         if a.saved[r.id]~=r or not r.enabled or (not r.ready and not token) then return false,"disabled, changed or exhausted" end
+        if r.external then
+            local ok,why=TRExternal.eligible(r,e)
+            if not ok then return false,why end
+        end
         if e.event=="state" then
             if not e.candidates or e.candidates[r.id]~=r then return false,"not a state candidate" end
         elseif e.candidates and not e.candidates[r.id] then return false,"outside active reach" end
@@ -235,7 +241,7 @@ function new(env)
         if not ok then return false,why end
         for _,c in TRSpace.ordered(r.conditions or {}) do
             local def=a.conditions[c.kind]
-            if not def or (def.events and not def.events[e.event]) then return false,"unsupported "..c.kind end
+            if not def or (def.events and not def.events[e.event] and not (r.external and c.kind=="powerwords_state")) then return false,"unsupported "..c.kind end
             local pass,detail=def.test(c,r,e)
             if def.reportErrors then
                 if pass==nil and detail then
@@ -269,8 +275,17 @@ function new(env)
     end
     function a.query(e,seen)
         local list={}
-        if not a.has(e.event,e.phase) then return list end
-        local bucket=a.available[e.event][e.phase]
+        if not e.linkRows and not a.has(e.event,e.phase) then return list end
+        local group=a.available[e.event]
+        local bucket=group and group[e.phase]
+        if e.linkRows then
+            local merged={}
+            if not e.candidates then
+                for id,r in pairs(bucket or {}) do merged[id]=r end
+            end
+            for id,r in pairs(e.linkRows) do merged[id]=r end
+            bucket=merged
+        end
         for id in pairs(e.candidates or bucket) do
             local r=bucket[id]
             if r and not (seen and seen[id]) then

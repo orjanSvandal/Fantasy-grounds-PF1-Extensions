@@ -52,6 +52,10 @@ local function record(path,value)
     return path.."."..value:gsub("^%a+:","")
 end
 function unavailable(r)
+    if r.external then
+        if not r.draft then return TRExternal.problem(r) end
+        return
+    end
     if r.event=="mcm_provoke" and r.phase=="stand" and not (PF1TR.catalog.mcm_provoke and PF1TR.catalog.mcm_provoke.stand) then return "Needs Minion stand event" end
     if r.event=="state" then
         if r.category=="condition" and not r.property then return "Enter a condition name" end
@@ -106,6 +110,19 @@ function captureCheck(_,_,check)
     end
 end
 local function execute(r,e,job,begin,done)
+    if r.external then
+        local child
+        local function start(context)
+            if context and (type(context)~="string" or context=="" or parents[context]) then return false end
+            if not begin() then return false end
+            if context then child=context; parents[context]=e.id end
+            return true
+        end
+        return TRExternal.execute(r,e,job,start,function(value,err)
+            if child and parents[child]==e.id then parents[child]=nil end
+            return done(value,err)
+        end)
+    end
     if r.afterrecord then
         if not begin() then return "After Damage reservation failed" end
         e.approvedRoute=r.id
@@ -360,6 +377,7 @@ function onTabletopInit()
     PF1TR.api=api
     env.stateActor=TRRecords.ct
     TRState.install(api,env)
+    if TRExternal then TRExternal.install(api,env) end
     api.afterDamageRule=TRRecords.afterDamageRule
     if TRState.hasHistory() and PF1StatHistory and PF1StatHistory.register then PF1StatHistory.register() end
     TRStateDB.install(api,env)

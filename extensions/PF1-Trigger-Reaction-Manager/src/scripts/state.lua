@@ -148,9 +148,13 @@ function install(a,env)
         return h,changed
     end
     local live={}
+    env.copyAction=copy
+    env.attachAction=function(id,h,owners)
+        snapshots[id]={data=h,owners=owners,changed={}}
+    end
     env.releaseState=function(id)
         if snapshots[id] then
-            live[snapshots[id].receipt]=nil
+            if snapshots[id].receipt then live[snapshots[id].receipt]=nil end
             snapshots[id]=nil
         end
     end

@@ -326,14 +326,19 @@ function new(env)
         pump(e)
         return true
     end
+    local function claim(id)
+        if recent[id] or pending[id] then return false end
+        cursor=cursor%2048+1
+        if ring[cursor] then recent[ring[cursor]]=nil end
+        ring[cursor]=id
+        recent[id]=true
+        return true
+    end
+    env.claimLink=claim
     function a.publish(e,continuation)
         a.stats.published=a.stats.published+1
         e.id=e.id or uid()
-        if recent[e.id] or pending[e.id] then return nil,"Duplicate event" end
-        cursor=cursor%2048+1
-        if ring[cursor] then recent[ring[cursor]]=nil end
-        ring[cursor]=e.id
-        recent[e.id]=true
+        if not claim(e.id) then return nil,"Duplicate event" end
         e.action=e.action or e.id
         if pending[e.parent] then e.parentAction=pending[e.parent].action end
         e.originalResult=e.result
@@ -353,7 +358,7 @@ function new(env)
             finish(e)
             return e.id
         end
-        if not a.has(e.event,e.phase) or a.state and a.state.suppressed() then
+        if (not e.linkRows and not a.has(e.event,e.phase)) or a.state and a.state.suppressed() then
             a.stats.empty=a.stats.empty+1
             finish(e)
             return e.id

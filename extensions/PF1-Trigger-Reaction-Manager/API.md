@@ -170,3 +170,62 @@ Host call `PF1TR.api.opportunity(kind,id,ownerPath[,link])` returns a disabled d
 ## Optional Resource Manager v2 payments in 0.2.0
 
 Trusted host registrations may add resourceUse={uses={{owner=poolOwner,id=resourceId}},operations=conditions} to a reaction definition. The registry resolves TRRecords.ct(owner), validates, reserves one RM ticket, commits a declare or dispatch cost at begin and releases it on refusal or cancellation. Use require operations without uses for conditions. Specify a price only once and leave the reaction's native action unbound. Provider-specific counters remain independent. Native save overrides still flow through ActionSave.applySave. A discarded RM request calls PF1ResourceManager.cancelNativeRequest for manual settlement.
+
+## External Action Links v1
+
+Feature-test the optional global `TRExternal and TRExternal.version==1`. The provider owns execution and persists a conditional marker. Trigger Manager owns the definition under the actor's normal `pf1tr` collection. It never reads provider-private link JSON. The host rechecks the provider and exact registered record before spending usage. A plain native notification or ordinary `PF1TR.api.publish` cannot activate these rows.
+
+### Reference and editor
+
+```lua
+local ref = {
+    provider="pf1ad", owner="charsheet.id-00001", origin="weaponlist.id-00003",
+    stage="hit", linkId="l-842", label="Bite → Hooves"
+}
+```
+
+Use the PC sheet path or an NPC's live `combattracker.list.<id>` as owner. The host maps the PC to the attacking CT actor. Use a stable exact provider origin (weapon, NPC component, spell action or other action key), independent of the optional display label. Provider names and link IDs are 1–64 ASCII alphanumeric or hyphen characters. Allocate a fresh, permanent link ID per row across **all** of that actor's records and stages. Preserve it on rename and reorder. Never reuse a deleted ID. Keys are scoped by actor and provider. Changing the origin or stage requires a new binding.
+
+| Call | Result and behaviour |
+|---|---|
+| `TRExternal.register(name, callbacks)` | Boolean. Install or replace this provider on each peer. Required functions are bind, check and dispatch. Register once when both scripts are loaded. |
+| `TRExternal.unregister(name)` | Remove callbacks. Existing records remain and fail closed. |
+| `TRExternal.open(ref,true)` | GM or owner. Return the editor window or nil, reason. A new draft under pf1trdraft stays out of the registry. Save invokes bind before committing. Cancel/window close discards. A stale draft is replaced on next open. |
+| `TRExternal.create(ref)` | Same permissions and defaults, immediate bind without a window. Return trigger ID or nil, reason. |
+| `TRExternal.open(ref,false)` | Return existing editor or nil, reason. Never create a replacement on lookup failure. Existing records auto-save, including edits via Reactions. |
+| `TRExternal.status(ref)` | Return {id,enabled,active,event,phase,problem} or nil, reason. enabled is the checkbox, active additionally requires compatible definition and successful provider check. This is local configuration status, independent of event eligibility or remaining uses. |
+| `TRExternal.enable(ref,on)`, `TRExternal.delete(ref)` | Owner/GM, boolean success. These change only the trigger. |
+| `TRExternal.publish(batch,resume)` | Host only. Return opaque event ID or nil, reason. An accepted event invokes resume() once, possibly inline, even when skipped or declined. A rejected call does not invoke resume. Ignore duplicate deliveries without advancing the original caller twice. |
+
+### Provider callbacks
+
+Callbacks are plain functions, without an implicit self. Treat references and native arguments as read-only.
+
+- `bind(ref,id) -> true` or `false,reason` runs synchronously on the saving peer. Persist an exclusive conditional latch plus trigger ID **before** returning true. Verify ownership, source and stored link. If the subsequent trigger write fails, keep the link blocked. Never dispatch from bind.
+- `check(ref,id) -> true` or `false,reason` is a pure, repeatable validation. Check the exact actor, origin, row ID, stage, bound ID, conditional mode and route availability. Clients can request status. Only the host authorizes dispatch.
+- Optional host `changed(ref,id,kind)` receives saved, modified, enabled, disabled or deleted. DB writes can produce multiple notifications. Re-read authoritative state and handle idempotently. No callback is required on initial scan or during suppression/restoration. Never infer Always from an absent row. After direct deletion show a blocked link until explicit confirmation. Owner deletes the trigger while it still knows the old reference on source/link removal. Copied records with a foreign owner or mismatched path are inert. On reload or rewind reconcile both sides by ID and reject stale tickets.
+- Optional host `attack(sourceActor,targetActor,roll) -> nil` or `{origin,action,links,targets?,context?,before?}` identifies an exact host attack at native resolution. Do not execute. Only one provider may claim a roll. The adapter fills owner, provider, stage, phase and native comparison data. Matching links join the existing attack/preliminary queue, sharing ordering, changed-result checks and the native continuation. No extra publish. This gate requires a supported host-side comparison. A result already printed by another peer cannot be paused retroactively.
+- Host `dispatch(ref,payload,begin,done)` receives a detached copy of the batch with opaque eventId, current result, parent and ancestors including this trigger. Validate and prepare one child only. Call `begin(childContextId)` synchronously just before irreversible execution. The optional fresh Auto Damage child context ID connects native ancestry. A false return forbids execution. A refusal before begin can return a reason string. After successful begin, call `done()` or `done(nil,errorString)` exactly once when the whole child chain settles, including delayed saves. Duplicate completion returns false. Do not retry partial work. No result override is authorized. GM recovery uses the ordinary pending queue.
+
+### Batch and timing
+
+```lua
+local id, why = TRExternal.publish({
+    provider="pf1ad", owner="charsheet.id-00001", origin="weaponlist.id-00003",
+    stage="damage", phase="final", links={"l-843","l-844"}, action="application-95",
+    source="combattracker.list.id-00002", target="combattracker.list.id-00006",
+    targets={"combattracker.list.id-00006"}, secret=true,
+    before={hp=12,max=20}, after={hp=6,max=20},
+    context={DAMAGEAPPLIED=6,HPBEFORE=12,HPAFTER=6}
+}, continueSequence)
+```
+
+| stage | Event | phase values | Owner's interception point |
+|---|---|---|---|
+| hit | attack | preliminary | Hit or miss before chat, pinned to hit. For a separate producer's own equivalent gate supply result="hit" or "miss". |
+| damage | damage | before, apply, final (default) | Before rolling, before HP application, after actual resolution. The producer must hold its operation. Native notifications alone do not provide these barriers. |
+| cast | spell | final | After Cast, once per verified recipient after all required gates, before closing the cast lease. |
+
+Each batch requires provider, owner, origin, stage, phase, links (array of link IDs), action (unique string per swing, application or cast), source and target (actual CT IDs). Send one complete batch per target and phase. Optional targets is the original ordered CT ID array including target. It defaults to that single recipient. No artificial recipient for an untargeted area. Pass area metadata in context or map and location. Preserve secret (defaults true), parent (pending TR event ID), ancestors (set of trigger IDs), result, attack, critical, types (lowercase damage type set), level, dice, modifier, total and defense when known. Use detached data only, no callbacks, cycles or actor objects. Reuse the same action ID across damage timings. IDs for successive applications must differ even inside one full attack. Keep the provider's own durable replay/rewind guards. TR uses the engine's bounded recent-key ring and pending batch protection, not a permanent transaction ledger.
+
+The standard Power Words State condition uses the existing state.history/read interface during the batch. before and after are recipient property maps. Optional actors is keyed by CT path with before/after maps at final. context uses the existing case-sensitive ACTION keys. Early phases withhold after, actors and applied outcomes. ACTION.TOTAL and ACTION.MODIFIER require a known roll. ACTION.VALUE and committed application keys require final. Missing facts fail closed. For example `[ACTION.DAMAGEAPPLIED] * 100 >= [BEFORE.T.HPMAX] * 30` compares actual damage to 30% of maximum HP. Use ordinary Power Words Condition for live values. No synthetic State Change is emitted.

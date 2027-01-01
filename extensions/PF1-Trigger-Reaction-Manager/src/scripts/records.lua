@@ -86,6 +86,13 @@ end
 function readReaction(node)
     local id=DB.getPath(node)
     local r={id=id,owner=id:match("^(.-)%.pf1tr%."),conditions={},costs={}}
+    if id:find("%.pf1trdraft%.") then
+        r.owner=id:match("^(.-)%.pf1trdraft%.")
+        r.draft=true
+    end
+    if r.draft or id:find("%.pf1tr%.trx_") or DB.getValue(node,"ext_provider","")~="" then
+        TRExternal.read(node,r)
+    end
     for k,v in pairs({name="Reaction",description="",event="manual",phase="test",source="all",target="all",
         outcome="",mode="none",pass="unchanged",fail="unchanged",link="",executor="",producer="",pool="",
         destination="source",range="unlimited",stat="",rate="1",endpoint="source",base=0,minimum=0,priority=0,order=0}) do
@@ -199,10 +206,14 @@ function conditions(a)
         end})
     end
 end
-local function update(node)
+local function update(node,scanning)
     local id=DB.getPath(node)
     local root=id:match("^(.-%.pf1tr%.[^.]+)")
-    if root and DB.findNode(root) then api.register(readReaction(DB.findNode(root))) end
+    if root and DB.findNode(root) then
+        local old=api.saved[root]
+        local r=api.register(readReaction(DB.findNode(root)))
+        if r.external and scanning~=true then TRExternal.changed(old,r) end
+    end
 end
 -- A converted row authorizes only its own producer-held route. The original
 -- roll table, chain guard, target, visibility and lease stay with Auto Damage.
@@ -258,7 +269,7 @@ end
 local function scan(path)
     local ok,why=pcall(migrate,path)
     if not ok then TRManager.report("After Damage migration: "..tostring(why)) end
-    for _,node in TRSpace.ordered(DB.getChildList(path..".pf1tr") or {}) do update(node) end
+    for _,node in TRSpace.ordered(DB.getChildList(path..".pf1tr") or {}) do update(node,true) end
 end
 local lastHealth={}
 local function health(node)
@@ -306,7 +317,12 @@ function install(a)
         local list=base..".pf1tr"
         DB.addHandler(list,"onChildAdded",function(_,node) update(node) end)
         DB.addHandler(list..".*","onChildUpdate",update)
-        DB.addHandler(list..".*","onDelete",function(node) a.remove(DB.getPath(node)) end)
+        DB.addHandler(list..".*","onDelete",function(node)
+            local id=DB.getPath(node)
+            local old=a.saved[id]
+            a.remove(id)
+            if old and old.external then TRExternal.changed(old,nil) end
+        end)
         DB.addHandler(base,"onDelete",function(node)
             local id=DB.getPath(node)
             for key in pairs(a.owners[id] or {}) do a.remove(key) end

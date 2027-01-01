@@ -14,6 +14,7 @@ function refresh()
     local phases=PF1TR.catalog[r.event]
     local label,flow=TRNative.triggerLabel(r.event,r.phase,phases and phases[r.phase])
     trigger.setTooltipText(label.."   /   "..flow)
+    if r.external then info="Linked Action — "..r.external.label.."  /  "..info end
     summary.setValue(info)
     summary.setTooltipText(info)
 end
@@ -29,7 +30,9 @@ function click(action)
     local node=getDatabaseNode()
     if not ActorManager.isOwner(DB.getChild(node,"...")) then return end
     if action=="edit" then Interface.openWindow("pf1tr_edit",node)
-    elseif action=="copy" then windowlist.window.add(node)
+    elseif action=="copy" then
+        if TRRecords.readReaction(node).external then return TRManager.report("Duplicate the Action Link at its source.") end
+        windowlist.window.add(node)
     elseif action=="remove" then DB.deleteNode(node)
     elseif action=="reset" and Session.IsHost then
         for _,kind in TRSpace.ordered({"day","round","turn","once"}) do PF1TR.api.reset(kind,nil,DB.getPath(node)) end

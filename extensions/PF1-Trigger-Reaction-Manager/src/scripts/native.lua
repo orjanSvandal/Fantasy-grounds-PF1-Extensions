@@ -170,8 +170,8 @@ local function override(e,r)
     r.aMessages=messages
 end
 
-local function canCompare(kind,t,r)
-    return api.has(kind,"preliminary") and canSplit[r.sType] and t
+local function canCompare(kind,t,r,links)
+    return (links or api.has(kind,"preliminary")) and canSplit[r.sType] and t
         and (kind~="cmb" or DataCommon.isPFRPG())
         and not r.sPF1ACPath and not (r.sDesc or ""):find("[PF1AC ",1,true)
 end
@@ -186,7 +186,7 @@ local function final(result,kind,s,t,r)
     else notify(kind,"final",s,t,r) end
 end
 
-local function gate(previous,kind,phase,s,t,r,...)
+local function gate(links,previous,kind,phase,s,t,r,...)
     if waiting[r] then return end
     waiting[r]=true
     local args={...}
@@ -238,6 +238,7 @@ local function gate(previous,kind,phase,s,t,r,...)
         e.validate=allow
         r.sTRAction=e.action or api.id()
         e.action=r.sTRAction
+        if links and stage=="preliminary" then TRExternal.includeAttack(e,links) end
         local id=api.publish(e,callback)
         if lease and data.bindReaction and not started and api.context(id) then data.bindReaction(lease,id) end
     end
@@ -245,7 +246,7 @@ local function gate(previous,kind,phase,s,t,r,...)
         if started then return end
         if lease and data.bindReaction and not data.bindReaction(lease,nil) then return resume() end
         if e.minimumAC and t and kind=="attack" then minimumAC[r]=e.minimumAC end
-        if e.abort or not canCompare(kind,t,r) then return resume() end
+        if e.abort or not canCompare(kind,t,r,links) then return resume() end
         if (s and not DB.findNode(actor(s) or "")) or not DB.findNode(actor(t) or "") then return resume() end
         publish("preliminary",resume)
     end
@@ -332,13 +333,15 @@ function install(a)
             return old(s,t,r,...)
         end
         if kind=="attack" or kind=="cmb" then
-            if not api.available.attack and not api.available.cmb then return old(s,t,r,...) end
+            local links=kind=="attack" and TRExternal and TRExternal.matchAttack(s,t,r)
+            if not api.available.attack and not api.available.cmb and not links then return old(s,t,r,...) end
             kind=attackKind(r)
+            if kind~="attack" then links=nil end
             if api.has(kind,"before") then
-                return gate(old,kind,"before",s,t,r,...)
+                return gate(links,old,kind,"before",s,t,r,...)
             end
-            if canCompare(kind,t,r) then
-                return gate(old,kind,"preliminary",s,t,r,...)
+            if canCompare(kind,t,r,links) then
+                return gate(links,old,kind,"preliminary",s,t,r,...)
             end
             if kind=="cmb" and not DataCommon.isPFRPG() and api.has(kind,"final") then
                 old(s,t,r,...)
@@ -348,7 +351,7 @@ function install(a)
             return old(s,t,r,...)
         end
         local phase=kind=="spell" and "casting" or "rolled"
-        if api.has(kind,phase) then return gate(old,kind,phase,s,t,r,...) end
+        if api.has(kind,phase) then return gate(nil,old,kind,phase,s,t,r,...) end
         if kind=="confirmation" or not api.has(kind,"final") then return old(s,t,r,...) end
         old(s,t,r,...)
         notify(kind,"final",s,t,r)
@@ -362,7 +365,7 @@ function install(a)
     local function apply(old,s,t,r,...)
         local kind=kinds[r.sType] or "damage"
         local phase=kind=="save" and "preliminary" or "apply"
-        if api.has(kind,phase) then return gate(old,kind,phase,s,t,r,...) end
+        if api.has(kind,phase) then return gate(nil,old,kind,phase,s,t,r,...) end
         if not api.has(kind,"final") then return old(s,t,r,...) end
         local result=old(s,t,r,...)
         final(result,kind,s,t,r)

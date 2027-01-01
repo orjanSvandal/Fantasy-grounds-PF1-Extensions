@@ -138,3 +138,14 @@ Run lua5.1 extensions/PF1-Trigger-Reaction-Manager/tests/opportunities.lua from 
 Run `lua5.1 tests/reaction_targets.lua` from the repository root. The simulated map exercises a 10 ft minimum and maximum, adjacent elevated enemies, overlapping Large bodies, departures, ranged attacks and standing up.
 
 Live PFRPG and 3.5E checks remain pending. On a 5 ft grid set the reactor's minimum and maximum to 10 ft. Put an adjacent enemy at 0, +10 and +15 ft in turn. Only +10 should appear in Other enemy in reach or provoke for a normal departure, ranged attack or declared Stand Up. Repeat with a Large enemy two squares away at -5, -15 and -20 ft. Expect the first two only. Check a step, total cover and a blocked effect line separately. Verify declining costs nothing and movement resumes once on both host and client.
+
+### Conditional Action Links, 0.3.0
+
+From the repository root run `lua5.1 extensions/PF1-Trigger-Reaction-Manager/tests/external.lua` and `lua5.1 extensions/PF1-Trigger-Reaction-Manager/tests/pause.lua`. The former uses real Power Words and TR with a simulated DB and provider. It covers exact identity, per-target delivery, draft cancellation and save, enable/delete, missing references, phase selection, percentage boundaries, early unknowns, nested events, decline, limits and replay. The latter also exercises the native split with an injected weapon resolver, held completion and higher priority parry. Set FG_NATIVE for the private ruleset harness. The provider is a fixture, not a released Auto Damage adapter.
+
+Live checks still required after the provider ships
+
+1. In both primary rulesets test host NPC and owned PC, at normal and enlarged UI scale. Check Save, Cancel, close, reopen and the damage timing picker. Verify the label and existing editor controls remain readable.
+2. Confirm direct deletion blocks a link, reordering preserves IDs, copies stay inert, and reload plus Combat Rewind restore bindings without firing. Repeat without the provider and without Power Words.
+3. Use two links on one attack, an identical weapon name on another, two full attack swings, a miss and a critical. Verify one child per eligible link and one native result. Repeat with defender reactions, a disconnected player and GM decline.
+4. Check the three damage barriers against actual target HP with resistance, temporary HP and healing. Check an area cast with two targets and mixed saves and SR. Inspect chat privacy, target lists and per-target lease completion.

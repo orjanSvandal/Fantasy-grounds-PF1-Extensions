@@ -11,7 +11,7 @@ local function loadScript(name,path)
     return env
 end
 for name,file in pairs({TRRegistry="registry",PF1TR="engine",TRNative="native",TRSpace="space",
-    TRState="state",TRStateDB="state_db",TRManager="manager",TRConditions="conditions",TRRecords="records",TRPrompt="prompt"}) do loadScript(name,root.."scripts/"..file) end
+    TRExternal="external",TRState="state",TRStateDB="state_db",TRManager="manager",TRConditions="conditions",TRRecords="records",TRPrompt="prompt"}) do loadScript(name,root.."scripts/"..file) end
 local source={id="combattracker.list.enemy"}
 local defender={id="combattracker.list.guard",aoo=0,aoomax=1}
 local blade={id=source.id..".weaponlist.blade",name="Blade",pf1ad_damage_link=""}
@@ -221,6 +221,38 @@ for _,name in ipairs({"PFRPG","3.5E"}) do
     guard.auto=false
     api.remove("guard")
 end
+-- A provider resolves only its own weapon. The ordinary preliminary
+-- queue runs even with no standalone reactions, before native publication.
+local linked=source.id..".pf1tr.trx_ad_bite"
+local serial,waiting=0,nil
+assert(TRExternal.register("ad",{
+    bind=noop,check=function() return true end,
+    attack=function(s,t,roll)
+        assert(s==source and t==defender and roll.sDesc:find(blade.id,1,true))
+        serial=serial+1
+        return {origin=blade.id,action="attack"..serial,links={"bite"}}
+    end,
+    dispatch=function(x,b,begin,done)
+        assert(x.origin==blade.id and b.target==defender.id and b.result=="hit" and begin())
+        waiting=done
+    end}))
+api.register({id=linked,owner=source.id,event="attack",phase="preliminary",enabled=true,
+    source="self",destination="target",outcome="hit",mode="none",link="",auto=true,committed=true,
+    external={owner=source.id,provider="ad",origin=blade.id,stage="hit",linkId="bite"}})
+local c,m=chat,comparisons
+attack()
+assert(waiting and chat==c and comparisons==m+1)
+assert(waiting() and not waiting() and chat==c+1 and comparisons==m+1)
+waiting=nil
+api.register({id="deflect",owner=defender.id,event="attack",phase="preliminary",enabled=true,
+    name="Deflect",priority=20,outcome="hit",mode="conditional",pass="miss"})
+attack()
+answer("deflect",true)
+dialogs.pf1tr_manual.submit("success")
+assert(not waiting and chat==c+2 and not next(api.pending()))
+api.remove("deflect")
+api.remove(linked)
+TRExternal.unregister("ad")
 print("Host attack pause, CT AoO, manual UI, comparison, completion and Auto Damage passed")
 
 -- Drive the merged geometry provider with a synthetic map. The enemy's

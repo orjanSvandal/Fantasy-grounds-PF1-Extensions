@@ -179,3 +179,26 @@ for _,name in ipairs({"PFRPG","3.5E"}) do
     assert(maximum()==22)
     print(name.." editor, phase order, legacy search, conditional fields and dynamic ranges passed")
 end
+
+TRExternal=load(root.."scripts/external")
+for _,key in ipairs({"sourcelabel","source","targetlabel","conditionhint","done","cancelnew"}) do editor[key]=control() end
+rec={ext_provider="ad",ext_stage="damage",ext_label="Bite → Hooves",event="damage",phase="final",source="self",destination="target"}
+DB.getPath=function() return owner..".pf1trdraft.trx_ad_row" end
+editor.onInit()
+assert(editor.done.v=="Save" and editor.cancelnew.visible and editor.eventbutton.visible)
+assert(not editor.source.visible and not editor.destination.visible and not editor.actionbutton.visible)
+assert(editor.linkname.v:find(rec.ext_label,1,true))
+for i,phase in ipairs({"before","apply","final"}) do
+    editor.triggerPicker()
+    assert(#rows==3 and rows[i].item.phase==phase)
+    picker.pick(rows[i].item)
+    editor.onInit()
+    assert(rec.phase==phase and editor.selected.v==TRNative.triggerLabel("damage",phase))
+end
+rec.ext_stage,rec.event="cast","spell"
+editor.onInit()
+assert(not editor.eventbutton.visible and editor.selected.v:find("After Cast"))
+rec.ext_stage,rec.event,rec.phase="hit","attack","preliminary"
+editor.onInit()
+assert(not editor.outcome.visible and not editor.mode.visible and editor.selected.v:find("Hit only"))
+print("External draft controls, persisted timing picker and pinned link identity passed")

@@ -1,5 +1,11 @@
 # Trigger & Reaction Manager changelog
 
+## 0.3.0
+
+- Add optional TRExternal v1 for individual weapon, damage and spell Action Links. Create or cancel a draft, edit it in Reactions, and notify the owner of changes without defaulting a broken link to Always.
+- Merge verified On Hit rows into the host's preliminary attack queue. Accept per-target damage and completed cast batches from cooperating providers with exact origin IDs, replay protection, existing prompts, costs, ancestry and scoped Power Words data.
+- This release supplies the Trigger Manager side. Auto Damage still needs to register the adapter, publish its receipts and implement the buttons.
+
 ## 0.2.0
 
 Host reactions can reserve and commit Resource Manager v2 costs. Discarded managed saves and damage requests enter GM review.

@@ -65,7 +65,7 @@ end
 local function showResults(r)
     local phases=PF1TR.catalog[r.event]
     local ops=phases and phases[r.phase]
-    local allow=r.event=="attack" and r.phase=="before" or type(ops)=="table" and next(ops)~=nil
+    local allow=not r.external and (r.event=="attack" and r.phase=="before" or type(ops)=="table" and next(ops)~=nil)
     resultlabels.setVisible(allow)
     mode.setVisible(allow)
     local conditional=allow and r.mode=="conditional"
@@ -136,7 +136,30 @@ function refresh()
     actionbutton.setVisible(not r.afterrecord)
     targeting.setVisible(not r.afterrecord)
     destination.setVisible(not r.afterrecord)
-    if r.afterrecord then link="After Damage link / "..r.afterrecord
+    if r.external then
+        local x=r.external
+        link="Linked Action — "..x.label
+        source.setVisible(false)
+        sourcelabel.setValue("Source: Self")
+        destination.setVisible(false)
+        targeting.setValue("Event target")
+        actionbutton.setVisible(false)
+        eventbutton.setVisible(x.stage=="damage")
+        original.setVisible(false)
+        origlabel.setVisible(false)
+        outcome.setVisible(false)
+        local timing=x.stage=="hit" and "Hit only / before chat" or x.stage=="cast" and "After Cast / per target" or label
+        selected.setValue(timing)
+        selected.setTooltipText(timing.."   /   "..x.origin)
+        if x.stage=="damage" then
+            conditionhint.setValue(r.phase=="final" and "Power Words State: [ACTION.DAMAGEAPPLIED] and [AFTER.T.HP]"
+                or "Applied damage and AFTER values require After resolution.")
+        end
+        if r.draft then
+            done.setText("Save","Save","Save")
+            cancelnew.setVisible(true)
+        end
+    elseif r.afterrecord then link="After Damage link / "..r.afterrecord
     elseif r.link=="@attack" then link="Repeat source weapon attack"
     elseif r.link~="" then
         for _,item in TRSpace.ordered(actions(r,true)) do
@@ -148,7 +171,7 @@ function refresh()
     linkname.setTooltipText(link)
     producername.setValue(value)
     producername.setTooltipText(value)
-    notice.setValue(TRManager.unavailable(r) or (defense and "Decision before comparison. Use one linked check for AC." or allow and "Override requires one designated verdict" or "No outcome changes for this phase"))
+    notice.setValue(TRManager.unavailable(r) or (r.external and "Runs this link for the current event target." or defense and "Decision before comparison. Use one linked check for AC." or allow and "Override requires one designated verdict" or "No outcome changes for this phase"))
 end
 function refreshProperty()
     if ready then refresh() end
@@ -167,7 +190,7 @@ end
 function changeOutcome(value)
     if not ready then return end
     local r=TRRecords.readReaction(getDatabaseNode())
-    if r.event~="attack" then return end
+    if r.external or r.event~="attack" then return end
     if r.phase=="preliminary" and value=="always" or
         r.phase=="before" and (value=="hit" or value=="miss") then
         ready=false
@@ -177,7 +200,29 @@ function changeOutcome(value)
         refresh()
     end
 end
+function finishEdit()
+    local n=getDatabaseNode()
+    if DB.getPath(n):find("%.pf1trdraft%.") then
+        local id,why=TRExternal.save(n)
+        if not id then return TRManager.report(why) end
+    end
+    close()
+end
+function onClose()
+    local n=getDatabaseNode()
+    if n and DB.getPath(n):find("%.pf1trdraft%.") then DB.deleteNode(n) end
+end
 function triggerPicker()
+    local r=TRRecords.readReaction(getDatabaseNode())
+    if r.external then
+        if r.external.stage~="damage" then return end
+        local timings={}
+        for _,phase in TRSpace.ordered({"before","apply","final"}) do
+            local label=TRNative.triggerLabel("damage",phase)
+            timings[#timings+1]={label=label,phase=phase,flow="Linked action",sort=tostring(#timings)}
+        end
+        return choose("Damage timing",timings,function(item) set("phase",item.phase); refresh() end)
+    end
     local rows=TRState.options()
     for kind,phases in pairs(PF1TR.catalog) do
         for phase,ops in pairs(kind~="state" and phases or {}) do
@@ -226,7 +271,7 @@ function addCondition()
     local rows={}
     for k,def in pairs(PF1TR.conditions) do
         local outcomeField=k=="result" or k=="originalResult"
-        if (not def.events or def.events[r.event]) and (not outcomeField or not beforeResult(r.phase) and outcome.isVisible())
+        if (not def.events or def.events[r.event] or r.external and k=="powerwords_state" and TRState.hasHistory()) and (not outcomeField or not beforeResult(r.phase) and outcome.isVisible())
             and (not TRState.factLabels()[k] or k=="mechanism" or TRState.hasProducer())
             and (not def.available or def.available())
             and not (k=="critical" and beforeResult(r.phase)) then

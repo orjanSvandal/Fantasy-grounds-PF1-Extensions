@@ -1,4 +1,4 @@
-PF1 Trigger & Reaction Manager 0.2.0
+PF1 Trigger & Reaction Manager 0.3.0
 
 Preview for PFRPG and 3.5E. Place this .ext in the Fantasy Grounds extensions
 folder, enable it and add the reaction owner to the Combat Tracker. Open Combat
@@ -57,3 +57,7 @@ One enemy is preselected without ticking the row. No choice means no prompt.
 With Geometry, Add Trigger offers Movement and Ranged Attack AoOs.
 Minion Commander adds Stand Up from Prone for its declared actions.
 Choose an owner melee attack and enable. Each uses the native AoO tracker.
+
+External Action Links require an adapter in the owning extension. New
+linked drafts have Save and Cancel. Existing rows use live edits. Disable
+or delete to block dispatch, never to authorize unconditional execution.
