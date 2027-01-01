@@ -290,3 +290,32 @@ end)
 Use the ordinary affliction item schema. Include both `save` and `dc` for a native negating save, or omit both to apply directly. Optional `tags` carry descriptors. No delivery roll, recurring schedule, family or case is created. The host serializes the request, samples each amount once and applies the same native consequences as afflictions. The caller checks eligibility and immunities before requesting an unsaved consequence. Never accept untrusted item lists from players.
 
 The callback can be inline. Inspect `ok`, `reason` and `duplicate` immediately. An identical replay returns its stored result if available without invoking a new callback. A conflicting replay fails. Queue review and rewind rules are identical to afflictions. In-memory callbacks do not survive a reload.
+
+## Host catalog API
+
+Resource Manager 2.2 retains API_VERSION 2. Check `rm.hasCapability("catalogSearch")` where `rm=PF1ResourceManager`. Calls are synchronous host reads returning detached data. A failure returns `ok=false, reason=...`. Clients cannot query the host catalog. Installed PF1 rows are available only under PFRPG. The original examples and campaign entries work in both rulesets.
+
+| Call | Result on success |
+| --- | --- |
+| `rm.searchDefinitions(query,offset,limit)` | `ok,total,offset,rows`. Zero-based offset, 30 rows by default, up to 100. Match all normalized words. Filters include standard, custom, example, poison, disease, variant, automated and manual. Each summary has key, name, label, kind, origin and optional method, variant, manual reason, baseDC and matched creature. |
+| `rm.getReference(key)` | `origin,reference,definition`. Standard references include name, kind, method, save, source and effect, plus applicable onset, frequency, secondary, cure, aliases, creatures, special and manual fields. A creature has name and baseDC. Manual entries omit definition. Their partial fields are for inspection only. For campaign and example entries the reference is the profile. |
+| `rm.getDefinition(key)` | One executable `definition`. Unknown and manual keys fail. Use this for frequent lookups. |
+| `rm.listDefinitionChoices()` | `definitions[key]` contains only name (variant label), kind and method for executable choices. Auto Damage uses this to build its picker. |
+| `rm.listDefinitions(campaignOnly)` | Existing executable profile map in `definitions`. Pass true to omit packaged profiles. |
+| `rm.matchDefinition(profile)` | `key,overrides={baseDC=...}` for one equivalent executable standard profile. The supplied positive integer DC travels with delivery. Matching requires normalized name or alias, method, save, schedule, cure, ordered effects and other mechanical settings. No fuzzy stat-only matches. |
+
+For a generated NPC rider, check existing campaign profiles first. Minion Combat Manager 0.10.2 calls the matcher and builds the following Auto Damage spec on a match.
+
+```lua
+local found = rm.matchDefinition(profile)
+if found.ok then
+    local spec = {value="affliction", key=found.key, dc=found.overrides.baseDC,
+        delivery=profile.method=="injury" and "injury" or "hit"}
+    -- Attach spec to the attack's normal Auto Damage rider list.
+    return spec
+end
+```
+
+Auto Damage passes that DC through the existing injury receipt or verified exposure path. A direct host caller may pass `found.overrides` to `rm.exposeInjury(receipt,found.key,found.overrides,callback)` after verified injury. A miss from the matcher does not validate a generator's proposed mechanics. Review incomplete recognitions separately. Neither search nor matching registers anything or spends resources.
+
+Keys beginning with `pf1:` identify the standard library. Use your own prefix for new campaign definitions. Existing campaign keys take precedence on collision. Reference metadata stays outside the executable profile. Queued work, active cases and snapshots keep the profile captured at delivery.

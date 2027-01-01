@@ -385,6 +385,7 @@ ok(api.deleteResource(pc,points))
 bad(api.consumeResource(pc,points))
 dofile("tests/alpha.lua")
 module("RMRewind","rewind")
+module("RMStandard","standard")
 module("RMCatalog","catalog")
 module("RMConsequences","consequences").onInit()
 module("RMSaves","saves").onInit()
@@ -401,4 +402,5 @@ if native then
 end
 emitFinal=emit
 dofile("tests/afflictions.lua")
+dofile("tests/catalog.lua")
 print("Resource Manager checks passed",arg[1] or "PFRPG",native and "native scripts + simulated FG" or "simulated FG")

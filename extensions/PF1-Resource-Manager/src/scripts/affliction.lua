@@ -46,15 +46,21 @@ end
 function define(spec)
     return mutate(function()
         local p=profile(spec)
-        assert(not (RMCatalog and RMCatalog.get(p.key)),"Packaged definition is immutable")
+        assert(state().catalog[p.key] or not (RMCatalog and RMCatalog.contains(p.key)),"Packaged definition is immutable")
         state().catalog[p.key]=p
         RMStore.save()
         return {ok=true,key=p.key}
     end)
 end
-function definitions()
+function lookup(key)
+    if not Session.IsHost then return nil end
+    local p=state().catalog[key]
+    if p then return RMStore.copy(p) end
+    if RMCatalog then return RMCatalog.get(key) end
+end
+function definitions(campaignOnly)
     if not Session.IsHost then return fail("Host required") end
-    local list=RMCatalog and RMCatalog.list() or {}
+    local list=campaignOnly~=true and RMCatalog and RMCatalog.list() or {}
     for key,p in pairs(state().catalog) do list[key]=RMStore.copy(p) end
     return {ok=true,definitions=list}
 end
@@ -246,7 +252,7 @@ function expose(q,fn,immediate)
             spec={name=q.name,key="instant",kind="custom",stacking="independent",save=q.save,
                 baseDC=q.dc or 1,effects={failure=q.items},tags=q.tags}
         else
-            spec=assert(definitions().definitions[q.key],"Unknown definition")
+            spec=assert(lookup(q.key),"Unknown or manual-only definition")
             for k,v in pairs(q.overrides or {}) do spec[k]=v end
         end
         local p=profile(spec)

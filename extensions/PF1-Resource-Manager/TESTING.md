@@ -49,3 +49,16 @@ Use disposable campaigns for PFRPG and 3.5E. Record Unity and ruleset builds, en
 - [ ] Try an Auto Damage miss, full DR, temp HP absorption, a fire rider with blocked piercing, ambiguous multi-channel damage and a verified piercing injury. Only a fresh receipt may expose. Test Spell Targeting cancellation, target exemptions and timeout.
 - [ ] Take paired checkpoints before and after a dose and recharge. Reject rewind during native work. Restore health, effects, receipt, cure progress and deadline together. Inject a participant restore failure and verify rollback. Check no duplicate saves, chat, triggers or effects.
 - [ ] Run standalone, with each partner, then together. Check Power Words references when present and absent. Test all managed operations before distributing the Forge alpha.
+
+## PF1 standard library
+
+From this package run `python3 tools/catalog.py --check` and `python3 tests/catalog_data.py`. The Lua harness above also validates every executable definition, manual isolation, indexed lookups, collision precedence, host permissions, paging and repeated exposures. Run `lua5.1 ../../tests/auto_damage_resources.lua PFRPG` and repeat for 3.5E. These are simulated checks. The reference scripts used for 2.2.0 carry the 2026-10-06 CoreRPG, 3.5E and PFRPG announcements.
+
+### Live Unity checklist
+
+- [ ] Back up an existing campaign. With RM alone, open the GM catalog in both rulesets. Check the new library appears only for PFRPG. Confirm old examples, custom keys, existing active cases and queued work after reloading.
+- [ ] Check native dark and light themes, non-default scaling, long names, scrolling reference text and keyboard editing. Try paging, clearing Find, a query with no hits and switching targets. Verify manual references never expose a target.
+- [ ] Search for Dire Rat and check DC 11. Clear the filter, select standard Filth Fever at DC 12, check randomized onset, both ability effects, cure and persistent damage. Copy to a GM key, change the copy during an active infection and verify the original case stays frozen.
+- [ ] Fail two Wyvern Poison exposures. Confirm immediate Constitution loss each time, DC 17 then 19, six then nine remaining periodic checks before turns advance, and no repeated effect on replay. Verify two consecutive successes cure. Check Shadow Essence drain followed by damage.
+- [ ] Compare both Bloodroot and Purple Worm variants and review Liquid Leprosy and Dream Crystal Toxin as manual references. Verify unsupported effects never reach Action Links.
+- [ ] With Minion and Auto Damage, generate a Giant Spider using a modified DC. Verify the host keeps that DC, a blocked hit creates no save and an injury resolves exactly once. Also try an old campaign profile, a connected client choosing a variant and a rewind with active cases. Check host/client chat, native modifiers and screen responsiveness on a large encounter.

@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.2.0
+
+- Add the PFRPG poison and disease library with sources, creature DCs, searchable variants, manual references and bundled OGL notices.
+- Page the host catalog and separate reference text from editable profile JSON. Keep installed profiles out of the campaign ledger.
+- Add host API v2 lookups, compact action choices and conservative matching for generated profiles. Keep the existing save, exposure, stacking and consequence paths.
+
 ## 2.1.2
 
 - Place Resources after Action Links in Cast and Damage editors and at the right of the shared Weapons commands. Keep the individual weapon editor, resource operations and API v2 unchanged.

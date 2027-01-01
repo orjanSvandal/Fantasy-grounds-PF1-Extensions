@@ -1,0 +1,650 @@
+key	name	kind	method	save	onset	frequency	effect	secondary	cure	special	aliases	source
+pf1:disease-aklo-submission	Aklo Submission	disease	injury or contact	Fort DC 19	1 day	1/day	1d2 Wis drain (can't drain Wis below 0) plus susceptibility to Aklo		2 consecutive saves	Infection affects social checks in Aklo; see source		Pathfinder #88: Valley of the Brain Collectors p.88
+pf1:disease-arcane-decay	Arcane Decay	disease	inherited	Fort DC 15		1/week	gain one runescar		none; check source		Runeslave Hill Giant Disease|Runeslave Disease	Rise of the Runelords Anniversary Edition p.412
+pf1:disease-arcane-fever	Arcane Fever	disease	injury	Fort DC 13	1d3 days	1/day	1d3 Dex damage and 1d3 Int damage		2 consecutive saves		Familiar Automaton Disease	Construct Handbook p.24
+pf1:disease-ash-leprosy	Ash Leprosy	disease	injury	Fort DC 23	1 minute	1/day	1d2 Con damage, 1d2 Cha drain		2 consecutive saves		Ash Giant Disease	Bestiary 3 p.126
+pf1:disease-atrophic-plague	Atrophic Plague	disease	injury	Fort DC 26		1/day	1d4 Dex drain and 1d4 Con damage		2 consecutive saves		Plague Giant Disease	Bestiary 6 p.134
+pf1:disease-basidirond-disease	Basidirond Disease	disease	inhaled	Fort DC 16		1/round for 6 rounds	1d2 Con damage		1 save			Pathfinder RPG Bestiary p.28
+pf1:disease-black-apoxia	Black Apoxia	disease	inhaled	Fort DC 18	1 day	1/day	1d3 Con damage and exhausted		2 consecutive saves		Kurobozu Disease	Bestiary 5 p.153
+pf1:disease-blightburn-sickness	Blightburn Sickness	disease	contact	Fort DC 22	1 day	1/day	1d6 Con damage and 1d6 Cha damage		2 consecutive saves	60 ft automatic exposure except through lead, 1 ft stone or force		Undead Unleashed p.15, Mythic Realms p.21
+pf1:disease-blightburn-sickness-item	Blightburn Sickness	disease	contact	Fort DC 22		1/day	1d6 Con damage and 1d6 Cha damage		2 consecutive saves	60 ft automatic exposure except through lead, 1 ft stone or force; item lists no onset		Kobolds of Golarion p.29
+pf1:disease-blinding-sickness	Blinding Sickness	disease	ingested	Fort DC 16	1d3 days	1/day	1d4 Str damage		2 consecutive saves	Over 2 Str lost: extra Fort vs permanent blindness		PRPG Core Rulebook p.557
+pf1:disease-blood-veil	Blood Veil	disease	contact or injury	Fort DC 16	1 day	1/day	1d4 Con damage and 1d4 Cha damage			First exposure: 5% immunity for specified humanoid ancestry; check source for cure		Curse of the Crimson Throne (PFRPG) p.431
+pf1:disease-bloodfire-fever	Bloodfire Fever	disease	injury	Fort DC 14	1 day	1/day	1d3 Str damage, 1d3 Dex damage, and fatigued		2 consecutive saves		Trollhound Disease	Bestiary 3 p.274, Pathfinder #32: Rivers Run Red p.88
+pf1:disease-bog-rot	Bog Rot	disease	slam	Fort DC 15	1 minute	1/day	1d6 Con and 1d6 Dex		remove curse then magical disease cure	Combined curse and disease; check healing restrictions	Swamp Mummy Disease	Bestiary 5 p.178
+pf1:disease-bogwid-fever	Bogwid Fever	disease	injury	Fort DC 16	1 day	1/day	1d2 Str damage and shaken		2 consecutive saves		Bogwid Disease	Pathfinder #62: Curse of the Lady's Light p.84
+pf1:disease-bonechill	Bonechill	disease	injury	Fort DC 16	1 day	1/day	1d4 Dex damage		2 consecutive saves	Environmental cold nonlethal damage becomes lethal		Pathfinder #51: The Hungry Storm p.67
+pf1:disease-bonecrusher-dengue	Bonecrusher (Dengue)	disease	injury	Fort DC 12	1 week	1/day	1d4 Dex damage		2 consecutive saves			Heart of the Jungle p.6
+pf1:disease-boot-soup	Boot Soup	disease	contact	Fort DC 16	1 day	1/day	1d3 Dex damage		2 consecutive saves or skin/burn area (1d8 damage)	Speed -5 ft; permanent paralysis at speed 0		Heart of the Jungle p.7
+pf1:disease-brainworms	Brainworms	disease	contact or injury	Fort DC 14	1 day	1/day	1d3 Wis and 1d3 Int damage		2 consecutive saves	Combat damage: Fort or confused for encounter		Heart of the Jungle p.7
+pf1:disease-bubonic-plague	Bubonic Plague	disease	injury or inhaled	Fort DC 17	1 day	1/day	1d4 Con and 1 Cha damage and fatigued		2 consecutive saves			PRPG Core Rulebook p.557
+pf1:disease-bubonic-plague-drekavac-disease	Bubonic Plague	disease	injury	Fort DC 15	1 day	1/day	1d4 Con and 1 Cha damage and fatigued		2 consecutive saves		Drekavac Disease|Pairaka Disease=17|Tick Swarm Disease=21	Pathfinder #31: Stolen Land p.78 | Bestiary 3 p.88 | Bestiary 2 p.265
+pf1:disease-bubonic-plague-ghole-disease	Bubonic Plague	disease	injury	Fort DC 23		2/day	1d4 Con and 1 Cha damage and fatigued		-		Ghole Disease	Bestiary 6 p.132
+pf1:disease-bubonic-plague-rat-king-disease	Bubonic Plague	disease	inhaled or injury	Fort DC 19	1d3 days	1/day	1d4 Str damage, 1 Cha damage, and fatigue		2 consecutive saves		Rat King Disease	Bestiary 4 p.225
+pf1:disease-bubonic-plague-rat-plague-swarm-disease	Bubonic Plague	disease	injury	Fort DC 19		1/day	1d4 Con and 1 Cha damage and fatigued		2 consecutive saves	Swarm lycanthropy grants immunity	Rat Plague Swarm Disease	Bestiary 5 p.192
+pf1:disease-bubonic-plague-undead-herald-disease	Bubonic Plague	disease	injury	Fort DC 20		1/day	1d4 Con and 1 Cha damage and fatigued		2 consecutive saves		Undead Herald Disease	Inner Sea World Guide p.309
+pf1:disease-bubonic-plague-vrykolakas-disease	Bubonic Plague	disease	aura	Fort DC 21	1 day	1/day	1d4 Con and 1 Cha damage and fatigued		2 consecutive saves	Check aura exposure and 24 hour protection	Vrykolakas Disease	Bestiary 6 p.273, Pathfinder #29: Mother of Flies p.88
+pf1:disease-cackle-fever	Cackle Fever	disease	inhaled	Fort DC 16	1 day	1/day	1d6 Wis damage		2 consecutive saves			PRPG Core Rulebook p.557
+pf1:disease-cacodaemon-disease	Cacodaemon Disease	disease	injury	Fort DC 12	1 day	1/day	1d2 Wis damage		2 consecutive saves			Bestiary 2 p.64
+pf1:disease-carrion-fever	Carrion Fever	disease	injury	Fort DC 17	1 day	1/day	2 Con damage		2 consecutive saves		Cynosphinx Disease	Pathfinder #82: Secrets of the Sphinx p.84
+pf1:disease-chillbane-fever	Chillbane Fever	disease	inhaled, injury	Fort DC 17	1 day	1/day	1d4 Con damage and sickened and fatigued		2 consecutive saves			Irrisen - Land of Eternal Winter p.48
+pf1:disease-chillbane-fever-khala-disease	Chillbane Fever	disease	injury	Fort DC 27	1 day	1/day	1d4 Con damage, sickened, and fatigued		2 consecutive saves		Khala Disease	Bestiary 5 p.151, Irrisen - Land of Eternal Winter p.59
+pf1:disease-crypt-fever	Crypt Fever	disease	contact or inhaled	Fort DC 22	1 minute	1/day	1d6 Str damage, 1d6 Cha damage, and exhausted		remove curse and remove disease within 1 minute			Tomb of the Iron Medusa p.13
+pf1:disease-daemonic-wasting	Daemonic Wasting	disease	contact	Fort DC 23	1 day	1/day	1d4 Con damage and 1d4 Cha damage		2 consecutive saves			Pathfinder #54: The Empty Throne p.28
+pf1:disease-demon-fever	Demon Fever	disease	injury	Fort DC 18	1 day	1/day	1d6 Con damage		2 consecutive saves	Second Fort or convert 1 Con damage to drain		PRPG Core Rulebook p.557
+pf1:disease-demon-fever-night-hag-disease	Demon Fever	disease	injury	Fort DC 20		1/day	1d6 Con damage		2 consecutive saves	Second Fort or convert 1 Con damage to drain	Night Hag Disease	Pathfinder RPG Bestiary p.215
+pf1:disease-demonplague	Demonplague	disease	injury or ingested	Fort DC 18	1 day	1/day	1d3 Con and 1d6 Wis damage		3 consecutive saves	Fatigue on damage; death may animate; outside region +4 saves, restricted contagion		The Worldwound p.29
+pf1:disease-demonplague-horse	Demonplague	disease	injury	Fort DC 13	1 day	1/day	1d3 Con and 1d6 Wis damage		3 consecutive saves	Fatigue on damage; check transformation	Demon Plague|Plagued Horse Disease	Bestiary 5 p.194, The Worldwound p.56
+pf1:disease-devil-chills	Devil Chills	disease	injury	Fort DC 14	1d4 days	1/day	1d4 Str damage		3 consecutive saves		Accuser Devil (Zebub) Disease|Bearded Devil (Barbazu) Disease=17	PRPG Core Rulebook p.557 | Bestiary 2 p.84 | Pathfinder RPG Bestiary p.73
+pf1:disease-devil-chills-pit-fiend-disease	Devil Chills	disease	injury	Fort DC 32		1/day	1d4 Str damage		3 consecutive saves		Pit Fiend Disease	Pathfinder RPG Bestiary p.80
+pf1:disease-druj-nasu-disease	Druj Nasu Disease	disease	injury	Fort DC 20	1 hour	1/day	1d3 Con damage plus sickened and shaken		2 consecutive saves			Pathfinder #113: What Grows Within p.84
+pf1:disease-dvezda-plague	Dvezda Plague	disease	ingested or inhaled	Fort DC 16	1d4 days	1/day	1d4 Con damage and 1 Dex damage		2 consecutive saves			Pathfinder #69: Maiden, Mother, Crone p.71
+pf1:disease-dysentery	Dysentery	disease	contact or injury	Fort DC 16	1d3 days	1/day	1d6 nonlethal damage and fatigued and staggered		2 consecutive saves		Dysentary	Heart of the Jungle p.7
+pf1:disease-ergia	Ergia	disease	contact	Fort DC 20	1 day	1/day	1d4 Str and 1d4 Con damage		2 consecutive saves	Second Fort or convert 1 damage to drain and faerie fire glow		Pathfinder #51: The Hungry Storm p.67
+pf1:disease-fear-eater-disease	Fear Eater Disease	disease	injury	Fort DC 17	1 round	1/minute	Cumulative -1 saves vs emotion manipulation (max -5)		2 consecutive saves			Occult Bestiary p.27
+pf1:disease-filth-fever	Filth Fever	disease	injury	Fort DC 12	1d3 days	1/day	1d3 Dex damage and 1d3 Con damage		2 consecutive saves		Akaname Disease=13|Carrion Golem Disease=14|Dire Rat Disease=11|Ghonhatine Disease=25|Giant Fly Disease=14|Giant Scarab Disease=17|Winged Scavenger Disease=19|Otyugh Disease=14|Rat Swarm Disease|Sarcovalt Disease=15|Scarab Swarm Disease=13|Wererat (Hybrid Form) Disease=14|Hivemind Rat Swarm Disease=16	PRPG Core Rulebook p.557 | Bestiary 5 p.16 | Bestiary 2 p.136 | Pathfinder RPG Bestiary p.232 | Bestiary 4 p.102 | Bestiary 2 p.124 | Bestiary 5 p.221 | Rise of the Runelords Anniversary Edition p.411 | Pathfinder RPG Bestiary p.223 | Inner Sea Gods p.313 | Pathfinder #79: The Half-Dead City p.89 | Pathfinder RPG Bestiary p.197 | Bestiary 6 p.156
+pf1:disease-filth-fever-huecuva-disease	Filth Fever	disease	injury	Fort DC 12	1d3 days	1/day	1d3 Dex damage and 1d3 Str damage		2 consecutive saves		Huecuva Disease	Bestiary 3 p.150, Bonus Bestiary p.12
+pf1:disease-firegut	Firegut	disease	injury or inhaled	Fort DC 17	1 day	1/day	staggered		3 consecutive saves			Heart of the Jungle p.7
+pf1:disease-flesh-ripen-fever	Flesh Ripen Fever	disease	injury or contact	Fort DC 19	1d4 days	1/day	1d3 Con damage plus stench		2 consecutive saves	Sickens self and within 10 ft; Fort DC 14 exception		Pathfinder #88: Valley of the Brain Collectors p.88
+pf1:disease-forsaken-agony	Forsaken Agony	disease	injury	Fort DC 29		1/day	1d6 Wis drain plus sensory loss		2 consecutive saves	Each failure permanent sensory loss per d6 table		Bestiary 6 p.244
+pf1:disease-fungal-rot	Fungal Rot	disease	contact	Fort DC 16	1 day	1/day	1d2 Str damage and 1 Con damage and fatigue		1 save	Also exposed on unarmed/natural contact	Slime Mold Disease	Bestiary 2 p.249
+pf1:disease-ghast-delectation	Ghast Delectation	disease	injury	Fort DC 15	1 day	1/day	1d3 Con and 1d3 Wis damage		2 consecutive saves	Daily Will vs attacking weakest humanoid; dead humanoid becomes ghast next midnight		Pathfinder #58: Island of Empty Eyes p.67
+pf1:disease-ghast-delectation-inhaled	Ghast Delectation	disease	inhaled	Fort DC 28	1 day	1/day	1d4 Con and 1d4 Wis damage		2 consecutive saves	Daily Will vs attacking weakest humanoid; dead humanoid becomes ghast next midnight		Inner Sea Bestiary p.32
+pf1:disease-ghoul-fever	Ghoul Fever	disease	injury	Fort DC 13	1 day	1/day	1d3 Con and 1d3 Dex damage		2 consecutive saves	Dead humanoid rises next midnight: ghoul or ghast (4+ HD)	Ghoul Disease|Skaveling Disease=16|Mythic Ghoul Disease=21	Pathfinder RPG Bestiary p.146 | Bestiary 2 p.42 | Mythic Realms p.54
+pf1:disease-ghoul-fever-ghoulish-creature-disease	Ghoul Fever	disease	injury	Fort DC 10 + 1/2 HD + Cha modifier	1 day	1/day	1d3 Con damage and 1d3 Dex damage		2 consecutive saves	Dead humanoid rises next midnight: ghoul or ghast (4+ HD)	Ghoulish Creature Disease	Horror Adventures p.248
+pf1:disease-giant-flea-disease	Giant Flea Disease	disease	injury	Fort DC 11	1d3 days	1/day	1 Con damage		1 save			Bestiary 4 p.99
+pf1:disease-glacier-plague	Glacier Plague	disease	contact or injury	Fort DC 15	1 day	1/day	1d6 Dex damage		2 consecutive saves	Exhausted; half speed; mute; immobile at Dex <5		Irrisen - Land of Eternal Winter p.48
+pf1:disease-gravebound-disease	Gravebound Disease	disease	injury	Fort DC 15	1 day	1/day	1d4 Cha damage		2 consecutive saves			Bestiary 5 p.128
+pf1:disease-gray-pox	Gray Pox	disease	injury	Fort DC 14	1 day	1/day	1d6 Str damage		2 consecutive saves		Schir Disease	Bestiary 3 p.74
+pf1:disease-green-haze	Green Haze	disease	contact	Fort DC 13	1 day	1/day	-4 on Perception checks, permanently blinded if it fails 3 saves		2 consecutive saves			Heart of the Jungle p.7
+pf1:disease-greenscale	Greenscale	disease	injury	Fort DC 15	1d6 days	1/week	1d2 Cha damage and 1d2 Dex damage		2 consecutive saves	Second Fort or convert 1 Cha damage to drain		Heart of the Jungle p.7
+pf1:disease-heartrot-disease	Heartrot Disease	disease	contact	Fort DC 25		1/round for 5 rounds	1d2 Wis damage and nauseated	1d3 Con drain	3 consecutive saves		Heartrot Tree Disease	Pathfinder #119: Prisoners of the Blight p.86
+pf1:disease-hungry-flesh-disease	Hungry Flesh Disease	disease	injury	Fort DC 17	1 minute	1/day	1d2 Con and 1d2 Cha		2 consecutive saves	Death: hungry flesh after 1d4 hours		Bestiary 4 p.152
+pf1:disease-implant-rejection-syndrome	Implant Rejection Syndrome	disease	injury or contact	Fort DC 19	1d4 days	1/day	1d2 Con drain plus 1d2 Int drain plus implant rejection		2 consecutive saves	Cybernetics: -2 saves; 2d6 additional damage and implant rules		Pathfinder #88: Valley of the Brain Collectors p.88
+pf1:disease-insidious-mummy-rot	Insidious Mummy Rot	disease	slam, natural or melee weapon	Fort DC 10 + 1/2 the mummy lord's Hit Dice + its Charisma modifier	1 minute	1/day	2d4 Con and 2d4 Cha damage		remove curse then magical disease cure	Combined curse and disease; check healing restrictions	Mummy Lord Disease	Bestiary 5 p.176
+pf1:disease-korir-kokembe-disease	Korir-Kokembe Disease	disease	injury	Fort DC 20	1 round	1/day	1d3 Dex damage and 1d3 Str damage		2 consecutive saves			Inner Sea Bestiary p.23
+pf1:disease-leprosy	Leprosy	disease	contact, inhaled, or injury	Fort DC 12 negates, Fortitude DC 20 to avoid effects	2d4 weeks	1/week	1d2 Cha damage		2 consecutive saves			PRPG Core Rulebook p.557
+pf1:disease-leprosy-boilborn	Leprosy	disease	injury	Fort DC 12	2d4 weeks	1/week	1d2 Cha damage		2 consecutive saves		Boilborn Disease	Bestiary 4 p.22
+pf1:disease-living-rot	Living Rot	disease	contact, inhaled or injury	Fort DC 17		1/day	Physical disease track; weakened -2 Str/Dex checks and skills; impaired 50% miss, half speed (min 5 ft), objects contagious		2 consecutive saves	Heal/regenerate for lasting penalties. In haunt skip latent stage, DC 20 every round, no immunity on success		Horror Adventures p.177
+pf1:disease-malaria	Malaria	disease	injury	Fort DC 17	1d3 days	1/day	1d3 Con damage and 1d3 Wis Damage		2 consecutive saves		Giant Mosquito Disease	Bestiary 2 p.1933
+pf1:disease-malaria-jungle-fever	Malaria	disease	injury	Fort DC 18	1d3 days	1/day	1d3 Str damage and 1d3 Con damage and fatigued		2 consecutive saves		Jungle Fever	Heart of the Jungle p.7
+pf1:disease-malaria-ritual	Malaria	disease	ritual	DC 18		1/day	1d3 Str and 1d3 Con damage plus fatigue		2 saves	Immediate on ritual failure		Occult Realms p.58
+pf1:disease-mammoth-flea-disease	Mammoth Flea Disease	disease	injury	Fort DC 13	1d3 days	1/day	1 Con damage		2 consecutive saves			Bestiary 4 p.99
+pf1:disease-mana-fever	Mana Fever	disease	injury	Fort DC 10 + 1/2 HD + Con modifier	1d4 minutes	1/day	1d2 Con damage and 1d2 Cha drain		2 consecutive saves	At 8+ HD use 1d3 for both; after 1 week check immunity and mutation	Mana Wastes Mutant (Gnoll) Disease|Mana Wastes Mutant Disease	Inner Sea Bestiary p.28
+pf1:disease-mark-of-the-prophet	Mark of the Prophet	disease	contact	Fort DC 10 + wearer HD + Cha modifier	1 day	1/day	1d4 damage to highest ability of wearer (wearer breaks ties)		2 consecutive saves	Wearer immune, senses hosts; daily 300 ft cure or extra save at -5. Death of wearer or ring removal cures all		Artifacts and Legends p.10
+pf1:disease-meladaemon-disease	Meladaemon Disease	disease	injury	Fort DC 22	1 day	1/day	1d4 Con and 1d4 Cha damage		2 consecutive saves			Bestiary 2 p.69
+pf1:disease-mindfire	Mindfire	disease	inhaled	Fort DC 12	1 day	1/day	1d4 Int damage		2 consecutive saves			PRPG Core Rulebook p.557
+pf1:disease-morgodea-disease	Morgodea Disease	disease	variable	Will DC 15	1 day	1/day	-2 Wis and Cha penalty		3 consecutive saves	No natural healing of jelly damage		Pathfinder #99: Dance of the Damned p.86
+pf1:disease-mummy-rot	Mummy Rot	disease	slam	Fort DC 16	1 minute	1/day	1d6 Con and 1d6 Cha		remove curse then magical disease cure	Combined curse and disease; check healing restrictions	Mummy Disease|Mythic Mummy Disease=18	Pathfinder RPG Bestiary p.110 | Mythic Adventures p.211
+pf1:disease-mummy-rot-core	Mummy Rot	disease	curse	Fort DC 16	1 minute	1/day	1d6 Con and 1d6 Cha damage		remove curse and remove disease within 1 minute	Core curse variant of monster disease		PRPG Core Rulebook p.557
+pf1:disease-necrocraft-disease	Necrocraft Disease	disease	injury	Fort DC 13	1 day	1/day	1d3 Con damage and 1d3 Dex damage		2 consecutive saves			Bestiary 4 p.200
+pf1:disease-necrotic-boils	Necrotic Boils	disease	contact	Fort DC 11	1 day	1/day	1d4 Con		1 save		Festrog Disease	Bestiary 3 p.115
+pf1:disease-nekomata-disease	Nekomata Disease	disease	injury	Fort DC 17	1d6 hours	1/day	1 Con damage and 1d4 Wis damage		2 consecutive saves			Bestiary 6 p.201
+pf1:disease-nuckelavee-disease	Nuckelavee Disease	disease	contact	Fort DC 21		1/day	1d4 Con and fatigued		2 consecutive saves			Bestiary 3 p.203, Pathfinder #34: Blood for Blood p.88
+pf1:disease-nucol-disease	Nucol Disease	disease	injury or contact	Fort DC 15		1/day	1 Wis damage			While Wis damaged: -1 AC, ability and skill checks; see source		Book of the Damned p.253
+pf1:disease-old-wulunga-disease	Old Wulunga Disease	disease	injury	Fort DC 17	1 day	1/day	1d4 Con and 1d4 Str damage		2 consecutive saves			Mystery Monsters Revisited p.9
+pf1:disease-pallid-gift	Pallid Gift	disease	melee attack	Fort DC 10 + 1/2 the pallid vector's Hit Dice + its Con modifier		1/day	1d6 Con and 1d6 Wis damage		2 consecutive saves	Fatigue; no healing damage/removing fatigue while infected; undead by HD on death (nonhumanoid plague zombie in 2d6 hours)	Pallid Vector Disease	Villain Codex p.68
+pf1:disease-parasitic-soul	Parasitic Soul	disease	curse and disease	Will DC 30		1/day	1d6 Int damage		prevent mental control and remove curse	Artifact possession rules		Artifacts and Legends p.61
+pf1:disease-phycomid-disease	Phycomid Disease	disease	injury or ingested	Fort DC 15		1/round for 6 rounds	1d2 Con damage		1 save			Bestiary 2 p.210
+pf1:disease-pulsing-puffs	Pulsing Puffs	disease	injury	Fort DC 16	1 day	1/day	1d4 Dex damage		2 consecutive saves			Heart of the Jungle p.8
+pf1:disease-pulsing-puffs-polevik	Pulsing Puffs	disease	injury	Fort DC 18	1 minute	1/day	1d6 Dex damage		2 consecutive saves		Polevik Disease|Spore Infusion	Pathfinder #63: The Asylum Stone p.90 | Ultimate Wilderness p.60, Psychic Anthology p.21
+pf1:disease-purple-pox	Purple Pox	disease	inhaled or injury	Fort DC 15	1 minute	1/day	1d2 Wis and 1d2 Con damage		2 consecutive saves	Death spawns myceloid after 24 hours; at 7 Wis lost daily Will DC 15, see source	Myceloid Disease	Bestiary 3 p.196
+pf1:disease-rabies	Rabies	disease	injury	Fort DC 14	2d6 weeks	1/day	1 Con damage plus 1d3 Wis damage (minimum reduction to 1 Wis)		2 consecutive saves		Dog Disease	Pathfinder RPG Bestiary p.87
+pf1:disease-red-ache	Red Ache	disease	injury	Fort DC 15	1d3 days	1/day	1d6 Str damage		2 consecutive saves		Giant Tick Disease=13	PRPG Core Rulebook p.557 | Bestiary 2 p.265
+pf1:disease-red-drip	Red Drip	disease	contact	Fort DC 18	1 day	1/day	1d4 Dex damage and 1d2 Cha damage		2 consecutive saves or amputation of infected limb			Undead Unleashed p.63, Heart of the Jungle p.8
+pf1:disease-red-plague	Red Plague	disease	injury	Fort DC 15	1 day	1/day	1d3 Con damage and 1d3 Int damage		2 consecutive saves	Death releases larval urhags	Urhag Disease	Bestiary 6 p.269
+pf1:disease-scarlet-leprosy	Scarlet Leprosy	disease	contact	Fort DC 20	1 day	1/day	1d6 Con and 1d6 Cha damage		2 consecutive saves	Convert 1 Con damage to permanent drain each time		Undead Unleashed p.15
+pf1:disease-scarlet-tetanus	Scarlet Tetanus	disease	injury	Fort DC 23		1/day	1d4 Dex damage and 1 Con drain		2 consecutive saves		Rust Devil (Ferrugon) Disease	Pathfinder #101: The Kintargo Contract p.82
+pf1:disease-seaside-rot	Seaside Rot	disease	injury	Fort DC 21	1 minute	1/day	1d4 Str and 1d4 Dex		2 consecutive saves		Gholdako Disease	Bestiary 4 p.125, Isles of the Shackles p.49
+pf1:disease-seedborne-consumption	Seedborne Consumption	disease	natural or touch attack	Fort DC 10 + 1/2 the seeded one's HD + the seeded one's Charisma modifier	1 month	1/month	1d2 Cha damage (this damage cannot be healed while the creature is infected)		3 consecutive saves		Seeded Lamia Disease	Pathfinder #113: What Grows Within p.90
+pf1:disease-seeded-infestation	Seeded Infestation	disease	failed nightmare save	Fort DC 41		1/day	1d4 Con drain		magic only	Con 0: death and seeded transformation after 1d4 rounds		Pathfinder #113: What Grows Within p.86
+pf1:disease-sepsidaemon-disease	Sepsidaemon Disease	disease	injury	Fort DC 18		1/day	1 Con damage and 1d3 Dex damage		2 consecutive saves			Book of the Damned p.243
+pf1:disease-sha-disease	Sha Disease	disease	injury	Fort DC 15	1d3 days	1/day	1d4 Wis damage and 1d4 Cha damage		2 consecutive saves			Bestiary 5 p.226, Pathfinder #80: Empty Graves p.86
+pf1:disease-shadow-blight	Shadow Blight	disease	curse and disease	Fort DC 16	1 minute	1/day	1d8 Str damage		remove curse and remove disease within 1 minute	Death: plague shadow	Shadow Disease	Pathfinder RPG Bestiary p.245
+pf1:disease-shakes	Shakes	disease	contact	Fort DC 13	1 day	1/day	1d8 Dex damage		2 consecutive saves		Pairaka Disease=17	PRPG Core Rulebook p.557 | Bestiary 3 p.88
+pf1:disease-shuck-s-kiss	Shuck's Kiss	disease	injury	Fort DC 18	1 day	1/hour for 6 hours	1d4 Con and 1d4 Str damage		2 consecutive saves		Black Shuck Disease	Pathfinder #129: The Twilight Child p.82
+pf1:disease-sleeping-sickness	Sleeping Sickness	disease	injury	Fort DC 14	1d2 days	1/day	1d4 Wis damage and fatigued		2 consecutive saves or arsenic (survival: cumulative 30% cure)		Bloodhaze Mosquito Swarm Disease=17|Bloodhaze	Heart of the Jungle p.8 | Pathfinder #38: Racing to Ruin p.84
+pf1:disease-slimy-doom	Slimy Doom	disease	contact	Fort DC 14	1 day	1/day	1d4 Con damage		2 consecutive saves	Second Fort or convert 1 Con damage to drain		PRPG Core Rulebook p.557
+pf1:disease-soul-plague	Soul Plague	disease	injury	Fort DC 42		1/day	1d8 Con drain and nauseated for 24 hours		magic only	Death claims soul; no cure by rest		Bestiary 6 p.160
+pf1:disease-spellscar-fever	Spellscar Fever	disease	ingested or inhaled	Fort DC 15 +1 per prior save	2d6+1 days	1/day	1d2 Con damage and 1d2 Cha drain		2 consecutive saves	Ongoing DC per failed save; after week immunity to both fevers and mutation		Pathfinder #119: Prisoners of the Blight p.63
+pf1:disease-telgrodradt-disease	Telgrodradt Disease	disease	injury	Fort DC 17	1d3 days	1/day	1 Con damage		2 consecutive saves			Pathfinder #100: A Song of Silver p.120
+pf1:disease-tetanus	Tetanus	disease	injury	Fort DC 12	1d6 days	1/day	1d4 Dex damage		2 consecutive saves		Junk Golem Disease|Toy Golem Disease=13	Bestiary 4 p.132 | Tombs of Golarion p.23
+pf1:disease-the-scales	The Scales	disease	contact or injury	Fort DC 16	1d4 days	1/2 days	1d2 Dex damage and 1d2 Cha damage		2 consecutive saves	Reptilian: -2 saves and 3 consecutive successes		Lost Cities of Golarion p.8
+pf1:disease-tursas	Tursas	disease	injury	Fort DC 20	1 minute	1/day	1d3 Wis damage and 1d6 Cha drain		2 consecutive saves	Water breathing while damaged; Cha 0 transforms to iku-turso	Iku-Turso Disease	Bestiary 3 p.153
+pf1:disease-ubashki-fever	Ubashki Fever	disease	injury	Fort DC 13	1d3 days	1/day	1d2 Str damage and 1d2 Wis damage		2 consecutive saves		Ubashki Swarm Disease	Lost Kingdoms p.19
+pf1:disease-ubashki-lynx-disease	Ubashki Lynx Disease	disease	bite	Fort DC 16	1 hour	1/day	1d6 Str and 1d6 Wis		remove curse then magical disease cure	Combined curse and disease; check healing restrictions		Lost Kingdoms p.20
+pf1:disease-viridium-golem-disease	Viridium Golem Disease	disease	injury	Fort DC 24		1/day	1d6 Cha damage and 1d6 Con damage		3 consecutive saves			Bestiary 6 p.143
+pf1:disease-void-death	Void Death	disease	injury	Fort DC 12	1 hour	1/day	1d2 Dex and 1d2 Con damage		2 consecutive saves	On death void zombie in 2d4 hours	Akata Disease	Bestiary 2 p.22
+pf1:disease-waste-trembles	Waste Trembles	disease	injury	Fort DC 18	1d3 days	1/day	1d3 Str and 1d3 Dex damage		2 consecutive saves	Extra Fort or convert 1 each to drain; secondary save excluded from cure	Capramace Disease	Bestiary 5 p.50, Wardens of the Reborn Forge p.61
+pf1:disease-wormpox	Wormpox	disease	injury	Fort DC 12	1 day	1/day	1 Con damage		2 consecutive saves		Death Dog Disease	Bestiary 4 p.44
+pf1:disease-wormrot	Wormrot	disease	contact	Fort DC 20	1 minute	1/day	sickened plus 1d3 Con damage		2 consecutive saves		Benaioh (Clay Vessel) Disease|Benaioh (Ooze Form) Disease	Pathfinder #93: Forge of the Giant God p.84
+pf1:disease-zombie-rot	Zombie Rot	disease	injury	Fort DC 12	1d4 days	1/day	1d2 Con, this damage cannot be healed while the creature is infected		2 consecutive saves	Death while infected: apocalypse zombie after 2d6 hours	Apocalypse Zombie Disease	Pathfinder #45: Broken Moon p.90
+pf1:disease-zombie-rot-apocalypse-zombie-disease	Zombie Rot	disease	slam	Fort DC 10 + 1/2 the zombie's Hit Dice + the zombie's Cha modifier	1d4 days	1/day	1d2 Con, this damage cannot be healed while the creature is infected		2 consecutive saves	Death while infected: apocalypse zombie after 2d6 hours	Apocalypse Zombie Disease|Giant Zombie Disease|Human Zombie Disease|Zombie Wolf Disease|Zombie Disease	Pathfinder #45: Broken Moon p.90 | Pathfinder RPG Bestiary p.288 | Classic Horrors Revisited p.25
+pf1:disease-zombie-rot-wamp-disease	Zombie Rot	disease	injury	Fort DC 19	1 round	12 hours	1d2 Con, this damage cannot be healed while the creature is infected		2 consecutive saves	Death: check zombie transformation	Wamp Disease	Pathfinder #111: Dreams of the Yellow King p.90
+pf1:poison-abysium-powder	Abysium Powder	poison	ingested	Fort DC 18	10 minutes	1/minute for 6 minutes	1d4 Con plus nausea		2 saves			Pathfinder #61: Shards of Sin p.70
+pf1:poison-abyssal-arsenic	Abyssal Arsenic	poison	ingested	Fort DC 13	10 minutes	1/minute for 4 minutes	1d2 Con damage		1 save	Spell rider: disfiguring touch Will DC 13		Black Markets p.12
+pf1:poison-abyssal-breath-poison	Abyssal Breath Poison	poison	contact	Fort DC 41		1/round for 6 rounds	1d6 Con drain and confused for 1 round		3 consecutive saves			Bestiary 4 p.46
+pf1:poison-accomplice-devil-hesperian-poison	Accomplice Devil (Hesperian) Poison	poison	injury	Fort DC 13		1/round for 4 rounds	1d2 Con		1 save			Inner Sea Gods p.279
+pf1:poison-aconite-root	Aconite root	poison	ingested	Fort DC 25	1 minute	1/round for 5 rounds	1d3 Dex damage, 1 Con damage, and nauseated for 1 round		2 saves			Guide to the River Kingdoms p.14
+pf1:poison-adaro-poison	Adaro Poison	poison	injury	Fort DC 15		1/minute for 4 minutes	paralyzed for 1 minute		2 consecutive saves			Bestiary 3 p.7, Pathfinder #38: Racing to Ruin p.80
+pf1:poison-addlemind	Addlemind	poison	ingested	Fort DC 15	1 minute	1/minute for 10 minutes	1d2 Wis damage		2 saves	While damaged: -5 Knowledge and Perception		Dirty Tactics Toolbox p.9
+pf1:poison-aghasura-poison	Aghasura Poison	poison	injury	Fort DC 23		1/round for 6 rounds	1d4 Con damage		2 consecutive saves			Bestiary 3 p.22
+pf1:poison-alchemical-isolation	Alchemical isolation	poison	inhaled	Fort DC 13		1/minute for 2 minutes	deafened for 10 minutes	blinded for 10 minutes	1 save			Alchemy Manual p.9
+pf1:poison-amphisbaena-poison	Amphisbaena Poison	poison	injury	Fort DC 14		1/round for 6 rounds	1d3 Con		1 save			Bestiary 2 p.25
+pf1:poison-apocalypse-locust-poison	Apocalypse Locust Poison	poison	injury	Fort DC 15		1/round for 6 rounds	1 Con plus abyssal torment		2 consecutive saves	Resolve torment separately		Bestiary 4 p.12
+pf1:poison-aranea-poison	Aranea Poison	poison	injury	Fort DC 14		1/round for 6 rounds	1d3 Str		1 save			Bestiary 2 p.30
+pf1:poison-archdevil-intellect-poison	Archdevil Intellect Poison	poison	injury	Fort DC 43		1/round for 6 rounds	1d6 Int drain		3 saves			Bestiary 6 p.24
+pf1:poison-arsenic	Arsenic	poison	ingested	Fort DC 13	10 minutes	1/minute for 4 minutes	1d2 Con damage		1 save			PRPG Core Rulebook / Glossary / Poisons | Ultimate Equipment p.111
+pf1:poison-ascomoid-poison	Ascomoid Poison	poison	inhaled	Fort DC 16		1/round for 6 rounds	1d2 Str damage		2 saves			Bestiary 3 p.20, Bonus Bestiary p.6
+pf1:poison-asp-poison	Asp Poison	poison	injury	Fort DC 15		1/round for 6 rounds	1d2 Con		2 consecutive saves			Osirion, Legacy of the Pharaohs p.55
+pf1:poison-assassin-salt	Assassin Salt	poison	ingested	Fort DC 17	10 minutes	1/minute for 6 minute	1d2 Con and 1d3 bleed		2 saves			Potions and Poisons p.24
+pf1:poison-asurendra-poison	Asurendra Poison	poison	injury	Fort DC 33		1/round for 6 rounds	1d6 Con		2 consecutive saves			Bestiary 3 p.23
+pf1:poison-athach-poison	Athach Poison	poison	injury	Fort DC 24		1/round for 6 rounds	1d4 Str		2 consecutive saves			Bestiary 2 p.33
+pf1:poison-atuikakura-poison	Atuikakura Poison	poison	injury	Fort DC 25		1/round for 6 rounds	1d6 Con and assaulted by visions of the past and blinded for 1 round		2 consecutive saves			Bestiary 6 p.32
+pf1:poison-auwaz-couatl-poison	Auwaz Couatl Poison	poison	injury	Fort DC 17		1/minute for 10 minutes	1d2 Dex damage		1 save			Pathfinder #140: Eulogy for Roslar's Coffer p.82
+pf1:poison-azure-lily-pollen	Azure lily pollen	poison	inhaled	Fort DC 15		1/minute for 2 minutes	nauseated 1 minute	paralyzed 2d4 hours	1 save			Ultimate Equipment p.111
+pf1:poison-bandersnatch-poison	Bandersnatch Poison	poison	injury	Fort DC 29		1/minute for 6 minutes	confused for 1 minute		2 consecutive saves			Bestiary 3 p.32
+pf1:poison-baneberry	Baneberry	poison	ingested or injury	Fort DC 15	1 round (injury), 30 minutes (ingested)	1/minute for 5 minutes	1d3 Str damage, 1 Con damage, paralyzed for 1d3 rounds		2 saves			Guide to the River Kingdoms p.14
+pf1:poison-bee-man-poison	Bee-Man Poison	poison	injury	Fort DC 23		1/round for 6 rounds	1d4 Str		2 consecutive saves			Andoran, Birthplace of Freedom p.51
+pf1:poison-belladonna	Belladonna	poison	ingested	Fort DC 14	10 minutes	1/minute for 6 minutes	1d2 Str damage		1 save	One cure save vs lycanthropy contracted within 1 hour		Ultimate Equipment p.111, PRPG Core Rulebook p.558
+pf1:poison-black-adder-venom	Black Adder Venom	poison	injury	Fort DC 11		1/round for 6 rounds	1d2 Con damage		1 save			PRPG Core Rulebook / Glossary / Poisons | Ultimate Equipment p.111
+pf1:poison-black-lotus-extract	Black Lotus Extract	poison	contact	Fort DC 20	1 minute	1/round for 6 rounds	1d6 Con damage		2 consecutive saves			PRPG Core Rulebook / Glossary / Poisons | Ultimate Equipment p.111 (table: 2 saves)
+pf1:poison-black-scorpion-poison	Black Scorpion Poison	poison	injury	Fort DC 27		1/round for 6 rounds	1d4 Str, 1d4 Dex, and 1d4 Con		3 saves			Bestiary 2 p.240
+pf1:poison-black-smear	Black Smear	poison	injury	Fort DC 15		1/round for 6 rounds	1d2 Str		1 save		Dark Stalker Poison|Dark Creeper Poison	Pathfinder RPG Bestiary p.54 | Pathfinder RPG Bestiary p.53
+pf1:poison-black-spider-marsh-poison	Black spider marsh poison	poison	injury	Fort DC 14		1/round for 6 rounds	1d4 Dex and confused for 1 round		2 consecutive saves			Advanced Race Guide p.1
+pf1:poison-black-whinnis	Black whinnis	poison	injury	Fort DC 14		1/round for 2 rounds	1 Con damage	nausea for 1d4 rounds	1 save			Pathfinder #105: The Inferno Gate p.18
+pf1:poison-blackfrost	Blackfrost	poison	contact	Fort DC 15	1 minute	1/minute for 6 minutes	2d6 hp damage (half acid, half cold)	1d2 Con damage	2 consecutive saves			Pathfinder #51: The Hungry Storm p.67
+pf1:poison-blightspawn-poison	Blightspawn Poison	poison	injury	Fort DC 16		1/round for 6 rounds	1d4 Wis damage and confusion for 1 round		2 saves			Bestiary 5 p.43 | Feast of Ravenmoor p.29
+pf1:poison-blistercap-spore	Blistercap spore	poison	contact	Fort DC 20		1/round for 6 rounds	1d2 Dex drain and 1 Con drain	sickened for 1 minute	2 consecutive saves		Blistercap Spore Poison	Ultimate Wilderness p.143 | Heroes of the Wild p.20
+pf1:poison-blood-caterpillar-poison	Blood Caterpillar Poison	poison	injury	Fort DC 15		1/round for 6 rounds	1d4 Str		1 save			Bestiary 5 p.51
+pf1:poison-blood-lily-poison	Blood Lily Poison	poison	injury	Fort DC 23		1/round for 6 rounds	1d4 Con damage and sickened		2 consecutive saves	Each failure also sickens		Pathfinder #124: City in the Deep p.84
+pf1:poison-bloodbrain-venom	Bloodbrain Venom	poison	injury	Fort DC 17		1/round for 6 rounds	1d6 Str damage and scented for 10 minutes	1d3 Str damage	1 save	Scent even on success, morlocks detect at 100 ft; full-round removal		Pathfinder #118: Siege of Stone p.16
+pf1:poison-bloodbrush-poison	Bloodbrush Poison	poison	injury	Fort DC 14		1/round for 4 rounds	dazed		1 save	Mind-affecting immunity negates		Numeria, Land of Fallen Stars p.47
+pf1:poison-bloodpyre	Bloodpyre	poison	contact	Fort DC 14		1/round for 6 rounds	1 Cha, Int and Wis damage and 2d6 fire damage		1 save	Each failure +1 alchemical Str, maximum +6		Agents of Evil p.22
+pf1:poison-bloodroot	Bloodroot	poison	injury	Fort DC 12	1 round	1/round for 4 rounds	1 Con damage and 1 Wis damage		1 save			PRPG Core Rulebook / Glossary / Poisons
+pf1:poison-bloodroot-ue	Bloodroot	poison	injury	Fort DC 12	1 round	1/round for 4 rounds	1 Con and 1 Wis and confusion 1 round		1 save			Ultimate Equipment p.111
+pf1:poison-bloodwine	Bloodwine	poison	ingested	Fort DC 25		1/minute for 6 minutes	sickened for 1d4 hours	1d3 Wis damage	2 consecutive saves			Pathfinder #41: The Thousand Fangs Below p.42
+pf1:poison-blue-lily-extract	Blue lily extract	poison	contact or ingested	Fort DC 14 (18 ingested)	1 minute	1/hour for 6 hours	1d4 Wis damage		2 saves	-4 Sense Motive and saves vs sleep for 1 hour		Horror Realms p.29
+pf1:poison-blue-ringed-octopus-poison	Blue-Ringed Octopus Poison	poison	injury	Fort DC 10		1/round for 6 rounds	1 Str		1 save			Ultimate Magic p.117
+pf1:poison-blue-star	Blue star	poison	ingested	Fort DC 15	10 minutes	1/minute for 6 minutes	1d2 Con damage		2 consecutive saves	-2 poison saves for 1 week		Ultimate Wilderness p.143
+pf1:poison-blue-whinnis	Blue Whinnis	poison	injury	Fort DC 14		1/round for 2 rounds	1 Con damage	unconscious for 1d3 hours	1 save			PRPG Core Rulebook / Glossary / Poisons | Ultimate Equipment p.111
+pf1:poison-bluetip-eurypterid-poison	Bluetip Eurypterid Poison	poison	injury	Fort DC 16		1/round for 6 rounds	1d4 Con		2 consecutive saves			Pathfinder #37: Souls for Smuggler's Shiv p.78
+pf1:poison-bone-devil-poison	Bone Devil Poison	poison	injury	Fort DC 20		1/round for 6 rounds	1d3 Str damage		2 consecutive saves		Bone Devil (Osyluth) Poison	Pathfinder RPG Bestiary p.72 | Pathfinder RPG Bestiary p.74
+pf1:poison-bountiful-feast-poison	Bountiful Feast Poison	poison	contact	Fort DC 20		1/round for 10 rounds	Paralyzed 1 round		2 consecutive saves	Check haunt consequences		Pathfinder #144: Midwives to Death p.65
+pf1:poison-brain-blot	Brain blot	poison	inhaled	Fort DC 13	1 minute	1/minute for 6 minutes	-5 on concentration checks for 1 hour	1 Int damage	1 save			Champions of Corruption p.27
+pf1:poison-bramblelash-poison	Bramblelash Poison	poison	injury	Fort DC 12		1/round for 6 rounds	1d2 Dex damage		1 save			Pathfinder #115: Trail of the Hunted p.84
+pf1:poison-breath-of-the-mantis-god	Breath of the mantis god	poison	inhaled	Fort DC 21		1/minute for 6 minutes	1d4 bleed	1d3 Con damage	2 saves	Failed initial and dies while poisoned: raise requires CL check DC 10 + HD		Adventurer's Guide p.158, Inner Sea Intrigue p.50
+pf1:poison-burning-heart	Burning Heart	poison	ingested	Fort DC 14	10 minutes	1/minute for 6 minutes	1d2 Str damage		1 save	One cure save vs lycanthropy contracted within 1 hour; touch of combustion Reflex DC 11		Black Markets p.13
+pf1:poison-burnt-othur-fumes	Burnt Othur Fumes	poison	inhaled	Fort DC 18		1/round for 6 rounds	1 Con drain	1d3 Con damage	2 consecutive saves			PRPG Core Rulebook p.558 | Ultimate Equipment p.111 (table: 2 saves)
+pf1:poison-cairn-linnorm-poison	Cairn Linnorm Poison	poison	injury	Fort DC 28		1/round for 10 rounds	4d6 acid damage and 1d6 Con drain		2 consecutive saves			Bestiary 3 p.182
+pf1:poison-calotropis	Calotropis	poison	ingested	Fort DC 14	1 hour	1/minute for 6 minutes	1 Wis damage and 1d3 Dex damage		1 save			Guide to the River Kingdoms p.14
+pf1:poison-canopy-troll-poison	Canopy Troll Poison	poison	injury	Fort DC 15		1/round for 3 rounds	sickened for 2d4 days		special	Daily Fort to ignore sickness; Heal DC 20 removes tumor		Pathfinder #116: Fangs of War p.90
+pf1:poison-carrionstorm-poison	Carrionstorm Poison	poison	injury	Fort DC 12		1/round for 6 rounds	permanent blindness		2 consecutive saves		Kakuen-Taka Poison	Inner Sea Bestiary p.20
+pf1:poison-cataboligne-poison	Cataboligne Poison	poison	injury	Fort DC 26		1/round for 6 rounds	1d4 Con drain plus stunned for 1 round		2 consecutive saves			Bestiary 6 p.225
+pf1:poison-catoblepas-poison	Catoblepas Poison	poison	contact	Fort DC 23		1/round for 6 rounds	1d6 Con damage		3 consecutive saves			Bestiary 2 p.52
+pf1:poison-caustic-stalker-poison	Caustic Stalker Poison	poison	inhaled	Fort DC 18		1/round for 4 rounds	1d4 Con		2 consecutive saves			The Emerald Spire Superdungeon p.153
+pf1:poison-cave-scorpion-poison	Cave Scorpion Poison	poison	injury	Fort DC 12		1/round for 4 rounds	1d2 Str		1 save			Bestiary 2 p.240
+pf1:poison-centipede-swarm-poison	Centipede Swarm Poison	poison	injury	Fort DC 13		1/round for 6 rounds	1d4 Dex damage		1 save			Pathfinder RPG Bestiary p.43
+pf1:poison-cerberus-worm-poison	Cerberus Worm Poison	poison	inhaled	Fort DC 26		1/round for 6 rounds	1d2 Con damage		2 consecutive saves			Cheliax, the Infernal Empire p.58
+pf1:poison-ceru-poison	Ceru Poison	poison	injury	Fort DC 13		1/round for 6 rounds	1d2 Con		2 consecutive saves			Inner Sea Bestiary p.9
+pf1:poison-chelarac-broodling-poison	Chelarac Broodling Poison	poison	injury	Fort DC 14		1/round for 6 rounds	1 Int damage		1 save			Pathfinder #144: Midwives to Death p.80
+pf1:poison-chelarac-poison	Chelarac Poison	poison	injury	Fort DC 21		1/round for 6 rounds	1d6 damage and 1 Int damage		1 save			Pathfinder #144: Midwives to Death p.80
+pf1:poison-chernobue-poison	Chernobue Poison	poison	injury	Fort DC 23		1/round for 6 rounds	1d2 Con drain		1 save			Bestiary 2 p.220
+pf1:poison-chicome-poison	Chicome Poison	poison	injury	Fort DC 27		1/minute for 10 minutes	2d4 Str		2 consecutive saves			Pathfinder #143: Borne by the Sun's Grace p.82
+pf1:poison-chills	Chills	poison	injury	Fort DC 32		1/round for 10 rounds	1d6 Con damage		3 consecutive saves		Pit Fiend Poison	Pathfinder RPG Bestiary p.80
+pf1:poison-cloudthorn-venom	Cloudthorn venom	poison	injury	Fort DC 14	1d4 rounds	1/hour for 3 hours	1d3 Str and Dex damage		1 save	Pain immunity 1 hour; hidden damage and opposed Sleight of Hand		Ultimate Wilderness p.144
+pf1:poison-cockatrice-spit	Cockatrice spit	poison	contact, injury, ingested	Fort DC 12		1/round for 4 rounds	1d2 Dex damage		1 save	Petrification when poison damage equals Dex; check source		Rival Guide p.53
+pf1:poison-coffin-anemone-poison	Coffin Anemone Poison	poison	injury	Fort DC 12		1/round for 4 rounds	1d2 Str damage		1 save			Bestiary 6 p.248
+pf1:poison-common-eurypterid-poison	Common Eurypterid Poison	poison	injury	Fort DC 12		1/round for 4 rounds	1d2 Con		1 save			Pathfinder #37: Souls for Smuggler's Shiv p.78, Bestiary 6 p.122
+pf1:poison-compsognathus-poison	Compsognathus Poison	poison	injury	Fort DC 12		1/round for 4 rounds	1d2 Str		1 save			Bestiary 2 p.90
+pf1:poison-concentrated-laxative	Concentrated laxative	poison	ingested	Fort DC 12	10 minutes	1/minute for 2 minutes	Sickened 1 minute	Nauseated 1 minute	1 save	Second failure escalation		Antihero's Handbook p.28
+pf1:poison-confabulation-powder	Confabulation powder	poison	inhaled	Fort DC 18		1/minute for 2 minutes	staggered for 1 minute	If staggered/stunned/unconscious: false memories; Will DC 18 first recall; restoration/heal clears	1 save			Alchemy Manual p.11
+pf1:poison-confusing-horror-poison	Confusing Horror Poison	poison	contact	Fort DC 38		1/round for 6 rounds	1d6 Wis damage plus confused for 1 round		2 consecutive saves			Bestiary 6 p.234
+pf1:poison-copsewight-poison	Copsewight Poison	poison	contact	Fort DC 22		1/round for 2 rounds	1d2 Con damage		1 save		Distilled Copsewight Poison=18	Pathfinder #119: Prisoners of the Blight p.80
+pf1:poison-corbayrant-poison	Corbayrant Poison	poison	injury	Fort DC 26		1/round for 6 rounds	1d4 Con		2 consecutive saves			Pathfinder #132: The Six-Legend Soul p.84
+pf1:poison-couatl-poison	Couatl Poison	poison	injury	Fort DC 16		1/minute for 10 minutes	1d4 Str		2 consecutive saves			Pathfinder RPG Bestiary p.49
+pf1:poison-crag-linnorm-poison	Crag Linnorm Poison	poison	injury	Fort DC 24		1/round for 10 rounds	2d6 fire damage and 1d4 Con drain		2 consecutive saves			Pathfinder RPG Bestiary p.190
+pf1:poison-crimson-jellyfish-poison	Crimson Jellyfish Poison	poison	contact	Fort DC 15		1/round for 6 rounds	1d4 Str damage		2 consecutive saves			Bestiary 6 p.169
+pf1:poison-crone-s-curse	Crone's curse	poison	inhaled	Fort DC 16	1d4 hours	1/day for 6 days	1 Dex and Wis damage		2 consecutive saves	While damaged: -4 saves vs extreme temperatures, +50% cold/fire damage		Ultimate Wilderness p.144
+pf1:poison-crypt-flower-poison	Crypt Flower Poison	poison	contact	Fort DC 18		1/round for 6 rounds	1d4 Dex damage		2 consecutive saves			Bestiary 6 p.67
+pf1:poison-cultist-troop-poison	Cultist Troop Poison	poison	injury	DC 13		1/minute for 2 minutes	unconscious 1 minute/2d4 hours		1 save			Bestiary 6 p.266
+pf1:poison-cyanide	Cyanide	poison	contact	Fort DC 20	1 minute	1/round for 6 rounds	1d4 Con damage		2 saves	Second Fort or convert 1 Con damage to drain		Heroes of the Darklands p.31
+pf1:poison-cytillesh-extract	Cytillesh extract	poison	ingested	Fort DC 18		1/hour for 8 hours	Forget preceding hour; no new memories while affected		2 saves	Restore memories with restoration or heal; possible dreams		Alchemy Manual p.11, Classic Horrors Revisited p.8, Pathfinder #61: Shards of Sin p.64, No Response from Deepmar p.21
+pf1:poison-cytillipede-poison	Cytillipede Poison	poison	injury	Fort DC 20		1/round for 6 rounds	1d3 Dex, dazed, and the effects of memory lapse		1 save			Bestiary 5 p.65, No Response from Deepmar p.29
+pf1:poison-dark-naga-poison	Dark Naga Poison	poison	injury	Fort DC 19		1 round	sleep for 2d4 minutes		1 save			Pathfinder RPG Bestiary p.211
+pf1:poison-dark-reaver-powder	Dark Reaver Powder	poison	ingested	Fort DC 18	10 minutes	1/minute for 6 minutes	1d3 Con damage and 1 Str damage		2 consecutive saves			PRPG Core Rulebook / Glossary / Poisons | Ultimate Equipment p.111 (table: 2 saves)
+pf1:poison-deadfall-dweller-poison	Deadfall Dweller Poison	poison	injury	Fort DC 16		1/round for 6 rounds	1d3 Dex damage		1 save			Tears at Bitter Manor p.58
+pf1:poison-deadfall-scorpion-poison	Deadfall Scorpion Poison	poison	injury	Fort DC 20		1/round for 6 rounds	1d4 Str damage		2 consecutive saves		Demonic Deadfall Scorpion Poison=21	Bestiary 3 p.237 | The Worldwound p.52
+pf1:poison-death-s-head-jellyfish-poison	Death's Head Jellyfish Poison	poison	injury	Fort DC 14		1/round for 6 rounds	1 Con and 1 Cha		2 consecutive saves	Two consecutive failures: mute until Cha damage healed		Bestiary 3 p.155
+pf1:poison-death-worm-leviathan-poison	Death Worm Leviathan Poison	poison	injury	Fort DC 22		1/round for 6 rounds	1d4 Con		2 consecutive saves			Mystery Monsters Revisited p.21
+pf1:poison-death-worm-poison	Death Worm Poison	poison	injury	Fort DC 17		1/round for 6 rounds	1d2 Con damage		2 saves			Bestiary 2 p.76
+pf1:poison-deathapple	Deathapple	poison	ingested	Fort DC 23	1 minute	1/minute for 2 minutes	Unconscious 1 minute	remain in this deathlike trance for 8 hours	1 save	Deathlike trance: Heal DC 25 to detect life; wake with magical healing only		Inner Sea Intrigue p.50
+pf1:poison-deathblade	Deathblade	poison	injury	Fort DC 20		1/round for 6 rounds	1d3 Con damage		2 consecutive saves			PRPG Core Rulebook / Glossary / Poisons | Ultimate Equipment p.111 (table: 2 saves)
+pf1:poison-deathsnatcher-poison	Deathsnatcher Poison	poison	injury	Fort DC 28		1/round for 6 rounds	1d4 Con drain		2 consecutive saves			Bestiary 6 p.81
+pf1:poison-deathspore-toxin	Deathspore Toxin	poison	injury	Fort DC 14		1/round for 6 rounds	1 Con drain	1d3 Dex damage	2 saves		Deathspore Zombie Poison|Yellow Musk Creeper Poison|Zombie Poison	Pathfinder RPG Bestiary p.285 | Classic Horrors Revisited p.25
+pf1:poison-deathweb-poison	Deathweb Poison	poison	injury	Fort DC 17		1/round for 6 rounds	1d4 Str damage		2 consecutive saves			Bestiary 3 p.65
+pf1:poison-debilitating-venom-level-1	Debilitating Venom	poison	injury	Fort DC 10 + 1/2 ranger level + Wis modifier		1/round for 4 rounds	1d3 Dex damage		1 save	Poison darter level 1	Poison darter level 1	Blood of the Beast p.9
+pf1:poison-debilitating-venom-level-10	Debilitating Venom	poison	injury	Fort DC 10 + 1/2 ranger level + Wis modifier		1/round for 6 rounds	1d4 Dex damage and sickened 1 round		2 saves	Poison darter level 10	Poison darter level 10	Blood of the Beast p.9
+pf1:poison-debilitating-venom-level-15	Debilitating Venom	poison	injury	Fort DC 10 + 1/2 ranger level + Wis modifier		1/round for 6 rounds	1d4 Str, Dex or Con damage and sickened 1 round		2 saves	Poison darter level 15; choose at creation	Poison darter level 15	Blood of the Beast p.9
+pf1:poison-debilitating-venom-level-20	Debilitating Venom	poison	injury	Fort DC 10 + 1/2 ranger level + Wis modifier		1/round for 6 rounds	1d6 Str, Dex or Con damage and sickened 1 round		2 saves	Poison darter level 20; choose at creation	Poison darter level 20	Blood of the Beast p.9
+pf1:poison-debilitating-venom-level-5	Debilitating Venom	poison	injury	Fort DC 10 + 1/2 ranger level + Wis modifier		1/round for 6 rounds	1d3 Dex damage and sickened 1 round		1 save	Poison darter level 5	Poison darter level 5	Blood of the Beast p.9
+pf1:poison-demon-lord-paralytic-poison	Demon Lord Paralytic Poison	poison	injury	Fort DC 44		1/round for 6 rounds	1d4 Wis drain plus paralysis for 1 round			Two consecutive failures: permanent blindness		Pathfinder #76: The Midnight Isles p.86
+pf1:poison-demon-nettle-sap	Demon nettle sap	poison	injury	Fort DC 21		1/round for 6 rounds	1d2 Wis drain					The Moonscar p.7
+pf1:poison-derakni-poison	Derakni Poison	poison	injury	Fort DC 21		1/round for 6 rounds	1d4 Con		2 consecutive saves			The Worldwound p.43
+pf1:poison-devilfish-poison	Devilfish Poison	poison	injury	Fort DC 15		1/round for 6 rounds	1d2 Str		2 consecutive saves			Bestiary 2 p.88
+pf1:poison-dhirgiska-poison	Dhirgiska Poison	poison	injury	Fort DC 21		1/round for 6 rounds	1d3 Str damage and sickened for 1 minute		2 consecutive saves			Mythical Monsters Revisited p.32
+pf1:poison-dimorphodon-poison	Dimorphodon Poison	poison	injury	Fort DC 12		1/round for 4 rounds	1d2 Str		1 save			Bestiary 4 p.58, Pathfinder #37: Souls for Smuggler's Shiv p.82
+pf1:poison-diplopic-serum	Diplopic serum	poison	injury	Fort DC 15		1/round for 6 rounds	1d2 Wis damage		1 save	50% miss chance unless blind		Potions and Poisons p.24
+pf1:poison-dominating-venom	Dominating Venom	poison	injury	Fort DC 32		1/minute for 10 minutes	1d6 Wis damage		2 consecutive saves	Dominate monster while poisoned		Druma, Profit and Prophecy p.58
+pf1:poison-doru-poison	Doru Poison	poison	injury	Fort DC 11		1/round for 6 rounds	1d2 Wis		2 consecutive saves			Bestiary 3 p.86
+pf1:poison-dorvae-poison	Dorvae Poison	poison	injury	DC 20		1/round for 12 rounds	1d4 Wis damage		3 saves	First failure: susceptibility to lesser geas		Bestiary 4 p.62
+pf1:poison-dragon-bile	Dragon Bile	poison	contact	Fort DC 26		1/round for 6 rounds	1d3 Str damage					PRPG Core Rulebook p.558 | Ultimate Equipment p.111
+pf1:poison-drain-spider-poison	Drain Spider Poison	poison	injury	Fort DC 10		1/round for 4 rounds	1 Str		1 save			Curse of the Crimson Throne (PFRPG) p.477
+pf1:poison-drakainia-poison	Drakainia Poison	poison	contact	Fort DC 10 + 1/2 the creature's HD + its Constitution modifier		1/round for 6 rounds	1d3 Con damage		1 save			Bestiary 4 p.76
+pf1:poison-draughtcap-fungus	Draughtcap fungus	poison	ingested	Fort DC 16	4d6 hours	1/hour for 8 hours	1d2 Str damage		2 consecutive saves	Dehydration despite liquids; each failure +1 hour without water		Ultimate Wilderness p.144
+pf1:poison-dream-crystal-toxin	Dream crystal toxin	poison	ingested or injury	Will DC 20		1/hour for 6 hours	1d2 Int drain		3 consecutive saves	Requires both poison and curse immunity; with dream curse mutate at 6 Int lost or Int 1		Doom Comes to Dustpawn p.18
+pf1:poison-dream-naga-poison	Dream Naga Poison	poison	injury	Will DC 21		1/round for 4 rounds	daze 1 round		1 save			Bestiary 6 p.198, Occult Bestiary p.35
+pf1:poison-dream-spider-poison	Dream Spider Poison	poison	injury	Fort DC 11		1/round for 4 rounds	1d2 Wis		1 save			Curse of the Crimson Throne (PFRPG) p.477
+pf1:poison-dreaming-death	Dreaming death	poison	inhaled	Fort DC 16	10 minutes	1/10 minutes for 1 hour	Sleep 10 minutes		1 save	Bypass magical sleep immunity; extend 10 min/failure; wake on cure/end; Will DC 14+2/10 min vs self coup de grace each round; retry +2 per damaging round		Agents of Evil p.22
+pf1:poison-drider-poison	Drider Poison	poison	injury	Fort DC 18		1/round for 6 rounds	1d2 Str		1 save			Pathfinder RPG Bestiary p.113
+pf1:poison-drow-poison	Drow Poison	poison	injury	Fort DC 13		1/minute for 2 minutes	unconscious for 1 minute	unconscious for 2d4 hours	1 save			PRPG Core Rulebook / Glossary / Poisons | Ultimate Equipment p.111 | Pathfinder RPG Bestiary p.114
+pf1:poison-drowning-devil-sarglagon-poison	Drowning Devil (Sarglagon) Poison	poison	injury	Fort DC 20		1/round for 6 rounds	1d4 Str		2 consecutive saves			Bestiary 4 p.52, Pathfinder #60: From Hell's Heart p.80
+pf1:poison-duneshaker-poison	Duneshaker Poison	poison	contact	Fort DC 30		1/round for 6 rounds	1d4 Con damage plus permanent blindness		2 consecutive saves			Bestiary 6 p.256
+pf1:poison-dust-of-eox	Dust of Eox	poison	ingested	Fort DC 13	10 minutes	1/minute for 6 minutes	1d3 Str damage		2 consecutive saves	Spell rider: dispel magic		Black Markets p.13
+pf1:poison-embalming-bear-poison	Embalming Bear Poison	poison	injury	Fort DC 17		1/round for 6 rounds	1d2 Dex and 1d2 Con		2 consecutive saves			Tears at Bitter Manor p.60
+pf1:poison-emperor-cobra-poison	Emperor Cobra Poison	poison	injury	Fort DC 17		1/round for 6 rounds	1d3 Con		2 consecutive saves			Bestiary 2 p.252
+pf1:poison-empusa-poison	Empusa Poison	poison	injury	Fort DC 25		1/round for 6 rounds	1d4 Wis damage plus confused for 1 round		2 consecutive saves			Planar Adventures p.232
+pf1:poison-energized-poison	Energized Poison	poison	inhaled	Fort		1/round for 6 rounds	1 Str, 1 Dex, and 1 Con damage		2 saves		Energized Ice Golem Poison	Construct Handbook p.38
+pf1:poison-entropic-dust	Entropic Dust	poison	inhaled	Fort DC 18		1/round for 6 rounds	1d2 Cha damage		1 save	Concentration vs poison DC for positive channel/lay on hands		Black Markets p.13
+pf1:poison-ettercap-poison	Ettercap Poison	poison	injury	Fort DC 15		1/round for 10 rounds	1d2 Dex		2 consecutive saves		Nightmare Ettercap Poison	Pathfinder RPG Bestiary p.129 | Bestiary 4 p.204
+pf1:poison-euryale-poison	Euryale Poison	poison	injury	Fort DC 32		1/round for 6 rounds	1d4 Dex damage, 1d4 Con damage, and vulnerable to sonic for 1 minute		3 consecutive saves			Bestiary 6 p.120
+pf1:poison-everwake-serum	Everwake serum	poison	ingested	Fort DC 16		1/day for 5 days	No voluntary sleep/rest; magical sleep possible; check spell recovery		2 saves			Champions of Corruption p.27
+pf1:poison-eygreas-poison	Eygreas Poison	poison	injury	Fort DC 19		1/round for 6 rounds	1d3 Str		2 consecutive saves			Mythical Monsters Revisited p.44
+pf1:poison-fairy-cap	Fairy Cap	poison	ingested	Fort DC 13	1 minute	1/minute for 6 minutes	nauseated for 1 minute		1 save			Ultimate Wilderness p.153
+pf1:poison-fen-venom	Fen Venom	poison	injury	Fort DC 22		1/round for 6 rounds	1d3 Con and 1d3 Dex		2 consecutive saves			Mystery Monsters Revisited p.56
+pf1:poison-fiddleback-venom	Fiddleback venom	poison	injury, ingested	Fort DC 13	1 minute	1/minute for 6 minutes	nauseated 1d4 rounds	1d3 Str damage and 1d4 Con damage	2 saves			Rival Guide p.53
+pf1:poison-fiendish-dexterity-venom	Fiendish Dexterity Venom	poison	injury	Fort DC 23		1/round for 6 rounds	1d4 Dex		2 consecutive saves			Pathfinder #90: The Divinity Drive p.86
+pf1:poison-fjord-linnorm-poison	Fjord Linnorm Poison	poison	injury	Fort DC 27		1/round for 10 rounds	3d6 cold damage and 1d6 Con drain		2 consecutive saves			Bestiary 3 p.183
+pf1:poison-flaming-doom	Flaming doom	poison	injury	Fort DC 18		1/round for 6 rounds	1d6 fire damage		2 saves	Check ignition		Alchemy Manual p.7
+pf1:poison-fool-s-leprosy	Fool's Leprosy	poison	ingested	Fort DC 20	1 day	1/day for 6 days	1d2 Cha damage and 1d2 Con drain		3 consecutive saves	Disguised as disease; Heal check DC 35 to identify; heal spell cures		Curse of the Crimson Throne (PFRPG) p.432
+pf1:poison-formian-myrmarch-poison	Formian Myrmarch Poison	poison	injury	Fort DC 21		1/round for 6 rounds	1d4 Dex and sickened		2 saves			Bestiary 4 p.109
+pf1:poison-formian-taskmaster-poison	Formian Taskmaster Poison	poison	injury	Fort DC 18		1/round for 6 rounds	1d4 Dex		2 consecutive saves			Bestiary 4 p.111
+pf1:poison-formian-warrior-poison	Formian Warrior Poison	poison	injury	Fort DC 14		1/round for 6 rounds	1d2 Dex		1 save			Bestiary 4 p.112
+pf1:poison-frightshade	Frightshade	poison	inhaled	Fort DC 14		1/round for 4 rounds	Shaken until next turn		1 save	Non-fear; +1d4 rounds on success or expiration		Antihero's Handbook p.29
+pf1:poison-frostspore	Frostspore	poison	ingested or injury	Fort DC 13		1/round for 6 rounds	1d6 cold damage plus staggered for 1 round		2 saves			Pathfinder #61: Shards of Sin p.64
+pf1:poison-fulgati-blood	Fulgati Blood	poison	contact	Fort DC 29		1/minute for 10 minutes	1d4 Con damage		2 consecutive saves	Undead: ignore poison immunity and substitute Cha for Con	Fulgati Poison	Concordance of Rivals p.60
+pf1:poison-fungal-crawler-poison	Fungal Crawler Poison	poison	injury	Fort DC 14		1/round for 4 rounds	1d2 Str and 1d2 Con		1 save			Bestiary 2 p.127
+pf1:poison-fungal-creature-poison	Fungal Creature Poison	poison	inhaled	Fort DC 10 + 1/2 the fungal creature's racial Hit Dice + the fungal creature's Con modifier		1/round for 6 rounds	1d2 Con damage and fatigued for 1 minute		2 saves		Fungal Nymph Poison	Bestiary 4 p.116
+pf1:poison-fungal-creature-poison-fungal-nymph-poison	Fungal Creature Poison	poison	ingested	Fort DC 10 + 1/2 the fungal creature's racial Hit Dice + the fungal creature's Con modifier		1/minute for 6 minutes	1 Str damage, 1 Dex damage, and nauseated for 1 minute		2 saves		Fungal Nymph Poison	Bestiary 4 p.116
+pf1:poison-fury-gas	Fury gas	poison	inhaled	Fort DC 16		1/minute for 4 minutes	Blinded 1 minute		2 saves	Orcs rage instead 1 min (+2 Str/Dex +1 Will -2 AC; attack nearest; no fatigue)		Alchemy Manual p.7
+pf1:poison-gare-linnorm-poison	Gare Linnorm Poison	poison	injury	Fort DC 25		1/round for 10 rounds	3d6 fire damage and 1d6 Dex drain		2 consecutive saves			Pathfinder #50: Night of Frozen Shadows p.84
+pf1:poison-gelidburn-oil	Gelidburn oil	poison	injury	Fort DC 12		1/round for 4 rounds	1d3 fire, 1d3 cold, and staggered 1 round		1 save			Potions and Poisons p.24
+pf1:poison-ghawwas-poison	Ghawwas Poison	poison	injury	Fort DC 23		1/round for 6 rounds	1d6 Str		2 consecutive saves			Bestiary 3 p.87
+pf1:poison-ghost-scorpion-poison	Ghost Scorpion Poison	poison	injury	Fort DC 13		1/round for 4 rounds	1 Str damage		1 save			Bestiary 3 p.237
+pf1:poison-ghost-syrup	Ghost Syrup	poison	ingested	Fort DC 20	1 minute	1/round for 6 rounds	1d3 Str damage		2 consecutive saves	Each damage round: 50% drop one held item		Agents of Evil p.23
+pf1:poison-giant-ant-poison	Giant Ant Poison	poison	injury	Fort DC 14		1/round for 4 rounds	1d2 Str		1 save		Giant Ant Spore Zombie Poison=15	Pathfinder RPG Bestiary p.16 | Bestiary 6 p.287
+pf1:poison-giant-assassin-bug-poison	Giant Assassin Bug Poison	poison	injury	Fort DC 13		1/round for 4 rounds	1d4 Dex		2 consecutive saves		Great Assassin Bug Poison=16	Bestiary 5 p.36, Pathfinder #81: Shifting Sands p.82
+pf1:poison-giant-bee-poison	Giant Bee Poison	poison	injury	Fort DC 12		1/round for 4 rounds	1d2 Str		1 save			Bestiary 2 p.43
+pf1:poison-giant-black-widow-poison	Giant Black Widow Poison	poison	injury	Fort DC 17		1/round for 6 rounds	1d3 Con and staggered		2 saves			Bestiary 2 p.256
+pf1:poison-giant-blowfish-poison	Giant Blowfish Poison	poison	injury	Fort DC 16		1/round for 6 rounds	1d6 Dex, prevents breath holding		1 save			Pathfinder #56: Raiders of the Fever Sea p.83
+pf1:poison-giant-centipede-poison	Giant Centipede Poison	poison	injury	Fort DC 13		1/round for 6 rounds	1d3 Dex damage		1 save			Pathfinder RPG Bestiary p.43
+pf1:poison-giant-crab-spider-poison	Giant Crab Spider Poison	poison	injury	Fort DC 14		1/round for 4 rounds	1d2 Str		1 save			Bestiary 3 p.254
+pf1:poison-giant-emperor-scorpion-poison	Giant Emperor Scorpion Poison	poison	injury	Fort DC 22		1/round for 6 rounds	1d4 Str and 1d4 Dex		1 save			Bestiary 4 p.232
+pf1:poison-giant-ground-wasp-poison	Giant Ground Wasp Poison	poison	injury	Fort DC 15		1/round for 6 rounds	1d4 Dex damage		2 consecutive saves			Pathfinder #81: Shifting Sands p.83
+pf1:poison-giant-jellyfish-poison	Giant Jellyfish Poison	poison	injury	Fort DC 17		1/round for 6 rounds	1d4 Con		2 consecutive saves			Bestiary 2 p.170
+pf1:poison-giant-octopus-poison	Giant Octopus Poison	poison	injury	Fort DC 19		1/round for 6 rounds	1d3 Str		2 saves			Pathfinder RPG Bestiary p.219
+pf1:poison-giant-queen-bee-poison	Giant Queen Bee Poison	poison	injury	Fort DC 17		1/round for 4 rounds	1d2 Con		2 consecutive saves			Bestiary 2 p.43
+pf1:poison-giant-rot-grub-poison	Giant Rot Grub Poison	poison	injury	Fort DC 16		1/round for 5 rounds	1d3 Str		1 save			Bestiary 3 p.215, Pathfinder #25: The Bastards of Erebus p.78
+pf1:poison-giant-scorpion-poison	Giant Scorpion Poison	poison	injury	Fort DC 17		1/round for 6 rounds	1d2 Str damage		1 save			Pathfinder RPG Bestiary p.242
+pf1:poison-giant-sea-anemone-poison	Giant Sea Anemone Poison	poison	injury	Fort DC 16		1/round for 6 rounds	1d2 Dex damage		2 consecutive saves			Bestiary 3 p.238
+pf1:poison-giant-sea-snake-poison	Giant Sea Snake Poison	poison	injury	Fort DC 19		1/round for 6 rounds	1d2 Dex and 1d2 Con		2 consecutive saves			Isles of the Shackles p.59
+pf1:poison-giant-spider-poison	Giant Spider Poison	poison	injury	Fort DC 14		1/round for 4 rounds	1d2 Str damage		1 save		Demonic Giant Spider Poison=15	Pathfinder RPG Bestiary p.258 | The Worldwound p.52
+pf1:poison-giant-spider-poison-mount	Giant Spider Poison	poison	injury	Fort DC 17		1/round for 4 rounds	1 Str damage		1 save		Duergar Strandrider Poison	Tombs of Golarion p.32
+pf1:poison-giant-stargazer-poison	Giant Stargazer Poison	poison	injury	Fort DC 15		1/round for 4 rounds	sickened for 1d4 rounds		2 consecutive saves			Pathfinder #124: City in the Deep p.86
+pf1:poison-giant-tarantula-poison	Giant Tarantula Poison	poison	injury	Fort DC 24		1/round for 6 rounds	1d6 Str		2 consecutive saves			Bestiary 2 p.256
+pf1:poison-giant-toad-poison	Giant Toad Poison	poison	contact	Fort DC 14		1/round for 4 rounds	1d2 Wis damage		1 save		Fey Giant Toad Poison	Bestiary 2 p.268 | Bestiary 3 p.116
+pf1:poison-giant-tube-worm-poison	Giant Tube Worm Poison	poison	injury	Fort DC 13		1/round for 6 rounds	1 Dex damage and staggered 1 round		2 consecutive saves			Bestiary 6 p.249
+pf1:poison-giant-wasp-poison	Giant Wasp Poison	poison	injury	Fort DC 18		1/round for 6 rounds	1d2 Dex damage		1 save			PRPG Core Rulebook p.559 | Pathfinder RPG Bestiary p.275 | Ultimate Equipment p.111
+pf1:poison-giant-whiptail-centipede-poison	Giant Whiptail Centipede Poison	poison	injury	Fort DC 17		1/round for 6 rounds	1d4 Dex		1 save			Bestiary 2 p.53
+pf1:poison-gigas-clam-poison	Gigas Clam Poison	poison	injury	Fort DC 24		1/round for 6 rounds	1d6 Str damage and paralysis		2 consecutive saves			Pathfinder #60: From Hell's Heart p.64
+pf1:poison-girtablilu-poison	Girtablilu Poison	poison	injury	Fort DC 20		1/round for 6 rounds	1d4 Dex		2 consecutive saves			Bestiary 3 p.130
+pf1:poison-glass-urchin-poison	Glass Urchin Poison	poison	contact or injury	Fort DC 16		1/round for 6 rounds	1d4 Wis and confused for 1 round		2 consecutive saves			Pathfinder #37: Souls for Smuggler's Shiv p.84
+pf1:poison-goblin-s-eye	Goblin's eye	poison	ingested	Fort DC 13	1 minute	1/minute for 6 minutes	1 Con damage and the creature is nauseated for 1 minute		1 save			Ultimate Wilderness p.144
+pf1:poison-goblinvine-oil	Goblinvine oil	poison	contact	Fort DC 10	1 round		sickened		2 consecutive saves or 1 minute spent washing the affected area			Heroes of the Wild p.20
+pf1:poison-gold-golem-poison	Gold Golem Poison	poison	ray	Fort DC 21		1/round for 6 rounds	1d4 Con damage		2 consecutive saves			Bestiary 6 p.140
+pf1:poison-goldpebble-poison	Goldpebble Poison	poison	injury	Fort DC 16	1d4 hours	1/day for 8 days	1d3 Con damage		2 consecutive saves	Double bleed for 24 hours after failure		Pathfinder #128: Songbird, Scion, Saboteur p.88
+pf1:poison-goliath-spider-poison	Goliath Spider Poison	poison	injury	Fort DC 23		1/round for 6 rounds	1d6 Str and paralysis 1 round		2 consecutive saves			Bestiary 4 p.252
+pf1:poison-gongorinan-poison	Gongorinan Poison	poison	injury	Fort DC 22		1/round for 6 rounds	1d3 Str damage and staggered for 1 round		2 consecutive saves			Bestiary 6 p.226, Pathfinder #64: Beyond the Doomsday Door p.90
+pf1:poison-grand-defender-poison	Grand Defender Poison	poison	inhaled	Fort DC 19		1/round for 4 rounds	1d4 Con damage		2 saves			Pathfinder #62: Curse of the Lady's Light p.88
+pf1:poison-gray-justice	Gray justice	poison	injury	Fort DC 18		1/minute for 10 minutes	1d2 Wis damage		2 saves	Compelled affirmative answers; see interrogation rules		Agents of Evil p.22
+pf1:poison-great-diadem-urchin-poison	Great Diadem Urchin Poison	poison	injury	Fort DC 18		1/round for 6 rounds	1d2 Con and stunned for 1 round		1 save			Pathfinder #56: Raiders of the Fever Sea p.89
+pf1:poison-great-old-one-poison	Great Old One Poison	poison	injury	Fort DC 41		1/round for 6 rounds	2d4 Wis damage		3 consecutive saves	At Wis 0 random insanity		Bestiary 4 p.136
+pf1:poison-green-prismatic-poison	Green Prismatic Poison	poison	spell	Fort DC varies by spell		1/round for 6 rounds	death	1 Con damage	2 consecutive saves	Prismatic spell determines DC; death		PRPG Core Rulebook p.559
+pf1:poison-greenblood-oil	Greenblood Oil	poison	injury	Fort DC 13		1/round for 4 rounds	1 Con damage		1 save			PRPG Core Rulebook / Glossary / Poisons | Ultimate Equipment p.111
+pf1:poison-greensting-scorpion-poison	Greensting Scorpion Poison	poison	injury	Fort DC 10		1/round for 6 rounds	sickened for 1 round		1 save			Bestiary 4 p.232, Ultimate Magic p.118
+pf1:poison-grinding-joint-paste	Grinding joint paste	poison	ingested	Fort DC 16	10 minutes	1/minute for 6 minutes	1d4 Dex damage		1 save	While damaged: 2d6 hp damage on two-handed attack or own movement over 10 ft/round		Adventurer's Armory 2 p.18
+pf1:poison-grioth-poison	Grioth Poison	poison	injury	Fort DC 12		1/round for 6 rounds	shaken for 1 round		1 save			Bestiary 5 p.137, The Dragon's Demand p.62
+pf1:poison-grippli-poison	Grippli Poison	poison	contact or injury	Fort DC 10 + 1/2 HD + Con modifier		1/round for 6 rounds	1d2 Dex damage		1 save			Inner Sea Races p.244
+pf1:poison-ground-wasp-swarm-poison	Ground Wasp Swarm Poison	poison	injury	Fort DC 11		1/round for 6 rounds	1 Dex damage		1 save			Pathfinder #79: The Half-Dead City p.88
+pf1:poison-guardian-dragon-poison	Guardian Dragon Poison	poison	injury	Fort DC 33		1/round for 6 rounds	1d4 Str and 1d4 Con		2 consecutive saves			Bestiary 4 p.146
+pf1:poison-guardian-naga-poison	Guardian Naga Poison	poison	injury	Fort DC 21		1/round for 6 rounds	1d4 Con damage		2 consecutive saves			Pathfinder RPG Bestiary p.212
+pf1:poison-guardian-spirit-imp-poison	Guardian Spirit Imp Poison	poison	injury	Fort DC 15		1/round for 6 rounds	1d2 Dex		1 save			Monster Summoner's Handbook p.26
+pf1:poison-hag-spit	Hag spit	poison	injury, ingested	Fort DC 16		1/round for 6 rounds	blindness for 1d10 rounds	1d4 Wis damage	2 saves			Rival Guide p.53
+pf1:poison-halo-mushroom-toxin	Halo mushroom toxin	poison	ingested	Fort DC 18	10 minutes	1/minute for 6 minutes	Distraction	1d4 Wis damage	2 consecutive saves	20% concealment miss chance until cured/expired		Adventurer's Armory 2 p.18
+pf1:poison-hazemind-concentrate	Hazemind concentrate	poison	injury	Fort DC 16	1 round	1/round for 6 rounds	Attitudes shift one step toward indifferent; influence DC +4 (Cha, Diplomacy, Handle Animal, Intimidate)		1 save			Familiar Folio p.20
+pf1:poison-hazemind-mist	Hazemind mist	poison	inhaled	Fort DC 13	1 round	1/round for 10 rounds	Attitudes shift one step toward indifferent; influence DC +4 (Cha, Diplomacy, Handle Animal, Intimidate)		1 save			Familiar Folio p.20
+pf1:poison-heathensnuff	Heathensnuff	poison	ingested	Fort DC 13		1/hour for 4 hours	Endure Pain feat for 1 hour	1 Con damage	1 save			Cities of Golarion p.42
+pf1:poison-hellwasp-swarm-poison	Hellwasp Swarm Poison	poison	injury	Fort DC 20		1/round for 6 rounds	1d6 Dex		2 consecutive saves			Bestiary 3 p.146
+pf1:poison-hemlock	Hemlock	poison	ingested	Fort DC 18	10 minutes	1/minute for 6 minutes	1d6 Dex damage		2 consecutive saves	Suffocation at Dex 0		PRPG Core Rulebook / Glossary / Poisons | Ultimate Equipment p.111 (table: 2 saves)
+pf1:poison-hive-larva-swarm-poison	Hive Larva Swarm Poison	poison	injury	Fort DC 16		1/round for 6 rounds	1d4 Str		2 consecutive saves			Horror Adventures p.236
+pf1:poison-homunculus-poison	Homunculus Poison	poison	injury	Fort DC 13		1/minute for 60 minutes	sleep for 1 minute		1 save			Pathfinder RPG Bestiary p.176
+pf1:poison-hookfang-worm-poison	Hookfang Worm Poison	poison	injury	Fort DC 19		1/round for 6 rounds	1d4 Str damage and 1d2 Con damage		2 consecutive saves			Bestiary 6 p.249
+pf1:poison-horn-caterpillar-poison	Horn Caterpillar Poison	poison	injury	Fort DC 12		1/round for 6 rounds	1d4 Str		1 save			Bestiary 5 p.51
+pf1:poison-house-centipede-poison	House Centipede Poison	poison	injury	Fort DC 10		1/round for 2 rounds	daze 1 round		1 save			Ultimate Magic p.119
+pf1:poison-hunter-urchin-poison	Hunter Urchin Poison	poison	injury	Fort DC 13		1/round for 6 rounds	staggered for 1 round		1 save			Pathfinder #37: Souls for Smuggler's Shiv p.84, Bestiary 5 p.223
+pf1:poison-hyaleth-poison	Hyaleth Poison	poison	injury	Fort DC 21		1/round for 2 rounds	Paralyzed 1d3 rounds		1 save	Stack durations on failures		Pathfinder #130: City in the Lion's Eye p.84
+pf1:poison-hydrofluoric-acid	Hydrofluoric acid	poison	contact	Fort DC 20	1 minute	1/round for 6 rounds	1d2 Str drain, 1d2 Con, and 2d6 acid		2 consecutive saves			Potions and Poisons p.24
+pf1:poison-hypnalis-poison	Hypnalis Poison	poison	injury	Fort DC 16		1/round for 6 rounds	1d3 Con damage		2 consecutive saves	Check forced transfer to Material Plane		Bestiary 4 p.154
+pf1:poison-ice-linnorm-poison	Ice Linnorm Poison	poison	injury	Fort DC 28		1/round for 10 rounds	4d6 cold damage and 1d6 Con drain		3 consecutive saves			Pathfinder RPG Bestiary p.191
+pf1:poison-id-moss	Id Moss	poison	ingested	Fort DC 14	10 minutes	1/minute for 6 minutes	1d3 Int damage		1 save			PRPG Core Rulebook / Glossary / Poisons | Ultimate Equipment p.111
+pf1:poison-illusory-poison	Illusory Poison	poison	injury	Fort DC as spell		1/round for 6 rounds	1d3 Str damage		1 save	Check illusion disbelief		Gnomes of Golarion p.27
+pf1:poison-imp-poison	Imp Poison	poison	injury	Fort DC 13		1/round for 6 rounds	1d2 Dex		1 save			Pathfinder RPG Bestiary p.78
+pf1:poison-indigo-dreams	Indigo Dreams	poison	ingested	Fort DC 13	10 minutes	1/minute for 6 minutes	1d3 Wis damage		2 saves			Ultimate Equipment p.111
+pf1:poison-infernal-kiss	Infernal Kiss	poison	contact, ingested	Fort DC 23	1d6 days	1/day	fatigued, 1d2 Str drain, and 1 Con drain		3 consecutive saves			Magnimar, City of Monuments p.45
+pf1:poison-inkanyamba-poison	Inkanyamba Poison	poison	injury	Fort DC 23		1/round for 4 rounds	1d4 ability damage		1 save	Source can change ability once per round as swift action		Pathfinder #41: The Thousand Fangs Below p.84
+pf1:poison-insanity-mist	Insanity Mist	poison	inhaled	Fort DC 15		1/round for 6 rounds	1d3 Wis damage		1 save			PRPG Core Rulebook p.560 | Ultimate Equipment p.111
+pf1:poison-insecticide	Insecticide	poison	inhaled	Fort DC 10		1/round for 3 rounds	1 Str damage		1 save	Vermin -5 on save and stunned 1 round; cloud dispersal		Potions and Poisons p.24
+pf1:poison-inubrix-golem-poison	Inubrix Golem Poison	poison	touch	Fort DC 20	1 minute	1/minute for 6 minutes	1d2 Con damage plus nauseated		2 saves	Check nausea duration		Construct Handbook p.44
+pf1:poison-iron-cobra-poison	Iron Cobra Poison	poison	injury	Fort DC 11		1/round for 6 rounds	1d2 Con damage		1 save			Pathfinder RPG Bestiary p.182
+pf1:poison-iron-colossus-poison	Iron Colossus Poison	poison	inhaled	Fort DC 21		1/round for 2 rounds	1d4 Con damage and sickened		1 save			Bestiary 4 p.34
+pf1:poison-iron-golem-poison	Iron Golem Poison	poison	inhaled	Fort DC 19		1/round for 4 rounds	1d4 Con damage		2 saves			Pathfinder RPG Bestiary p.162
+pf1:poison-irradiated-dead-poison	Irradiated Dead Poison	poison	contact	Fort DC 18		1/round for 6 rounds	1d4 Con drain		2 consecutive saves			Pathfinder #87: The Choking Tower p.84
+pf1:poison-island-venom	Island Venom	poison	injury	Fort DC 26		1/round for 6 rounds	1d6 Str		2 consecutive saves			Pathfinder #60: From Hell's Heart p.66
+pf1:poison-ivory-sentinel-poison	Ivory Sentinel Poison	poison	injury	Fort DC 15		1/round for 6 rounds	1d3 Con damage		2 consecutive saves			Pathfinder #134: It Came from Hollow Mountain p.90
+pf1:poison-jackalroot-essence	Jackalroot essence	poison	injury	Fort DC 18		1/round for 1d6 rounds	uncontrollable laughter (as per hideous laughter )		2 consecutive saves			Ultimate Wilderness p.144, Heroes of the Wild p.20
+pf1:poison-jade-toxin	Jade Toxin	poison	inhaled	DC 14		1/round for 6 rounds	1d4 Dex damage		2 consecutive saves	Dex 0 petrifies; corpses petrified with gentle repose; stone to flesh reverses		Pathfinder #27: What Lies in Dust p.82
+pf1:poison-jellyfish-swarm-poison	Jellyfish Swarm Poison	poison	injury	Fort DC 16		1/round for 6 rounds	1d4 Dex		2 consecutive saves			Bestiary 2 p.170
+pf1:poison-jinmenju-poison	Jinmenju Poison	poison	ingested	Fort DC 22		1/round for 6 rounds	1d3 Wis damage and confused for 1 round		2 consecutive saves			Bestiary 4 p.161, Pathfinder #54: The Empty Throne p.86
+pf1:poison-jorogumo-poison	Jorogumo Poison	poison	injury	Fort DC 23		1/round for 6 rounds	1d6 Wis damage		3 saves			Bestiary 3 p.156
+pf1:poison-jungle-drake-poison	Jungle Drake Poison	poison	injury	Fort DC 17		1/round for 6 rounds	1d2 Dex and Str damage		1 save			Bestiary 5 p.100
+pf1:poison-juvebloom	Juvebloom	poison	ingested	Fort DC 16	1 day	1/day for 7 days	1 Wis drain		1 save	Cosmetic youth for 1 day		Potions and Poisons p.25
+pf1:poison-juvenile-seps-poison	Juvenile Seps Poison	poison	injury	Fort DC 13		1/round for 10 rounds	1d4 acid and 1d2 Con damage		2 consecutive saves			Bestiary 4 p.237
+pf1:poison-kaiju-firebane-poison	Kaiju Firebane Poison	poison	injury	Fort DC 40		1/round for 6 rounds	staggered for 1 round plus loss of fire immunity and resistance		3 consecutive saves			Bestiary 4 p.168
+pf1:poison-kamadan-poison	Kamadan Poison	poison	injury	Fort DC 17		1/round for 6 rounds	1d2 Con		2 consecutive saves			Bestiary 3 p.158
+pf1:poison-karumzek-poison	Karumzek Poison	poison	injury	Fort DC 14		1/round for 6 rounds	1d3 Str, Dex, or Con (karumzek's choice)		2 consecutive saves			Inner Sea Gods p.301
+pf1:poison-king-ragworm-poison	King Ragworm Poison	poison	injury	Fort DC 25		1/round for 6 rounds	1d4 Dex damage and 1d2 Con damage		2 consecutive saves			Pathfinder #124: City in the Deep p.86
+pf1:poison-king-s-sleep	King's Sleep	poison	ingested	Fort DC 19	1 day	1/day	1 Con drain		2 consecutive saves			PRPG Core Rulebook / Glossary / Poisons | Ultimate Equipment p.111 (table: 2 saves)
+pf1:poison-kithangian-poison	Kithangian Poison	poison	injury	Fort DC 20		1/round for 6 rounds	1d4 Str plus nauseated		2 consecutive saves			The Worldwound p.47
+pf1:poison-knight-ant-poison	Knight Ant Poison	poison	injury	Fort DC 17		1/round for 6 rounds	1d4 Str		1 save			Bestiary 5 p.27
+pf1:poison-kraken-poison	Kraken Poison	poison	contact	Fort DC 29		1/round for 10 rounds	1 Str damage plus nausea		2 consecutive saves			Pathfinder RPG Bestiary p.184
+pf1:poison-lacridaemon-poison	Lacridaemon Poison	poison	injury	Fort DC 14		1/round for 6 rounds	1 Wis damage plus staggered for 1 round		2 consecutive saves			Bestiary 6 p.71, Book of the Damned - Volume 3: Horsemen of the Apocalypse p.48
+pf1:poison-lamhigyn-poison	Lamhigyn Poison	poison	injury	Fort DC 13		1/round for 4 rounds	1d4 Wis damage		2 consecutive saves			Bestiary 5 p.154, Pathfinder #76: The Midnight Isles p.88
+pf1:poison-large-scorpion-venom	Large Scorpion Venom	poison	injury	Fort DC 17		1/round for 6 rounds	1d2 Str damage		1 save			PRPG Core Rulebook / Glossary / Poisons | Ultimate Equipment p.111
+pf1:poison-larva-of-the-outer-gods-poison	Larva of the Outer Gods Poison	poison	injury	Fort DC 25		1/round for 6 rounds	1d4 Dex drain and 1d4 Wis drain		2 consecutive saves			Pathfinder #114: Black Stars Beckon p.88
+pf1:poison-laughing-gas	Laughing gas	poison	inhaled	Fort DC 12		1/round for 5 rounds	Dazed 1 round		1 save			Dirty Tactics Toolbox p.9
+pf1:poison-lazurite-flakes	Lazurite Flakes	poison	ingested	Fort DC 18	10 minutes	1/minute for 8 minutes	1d2 Con damage		2 consecutive saves	Dead humanoid rises as uncontrolled ghoul; see source		Black Markets p.13
+pf1:poison-lead-golem-poison	Lead Golem Poison	poison	inhaled	Fort DC 16		1/round for 6 rounds	1d3 Con and 1d3 Wis damage		2 saves			Bestiary 5 p.127
+pf1:poison-leaf-ray-poison	Leaf Ray Poison	poison	injury	Fort DC 14		1/round for 6 rounds	1d2 Dex		1 save			Bestiary 4 p.179
+pf1:poison-leech-swarm-poison	Leech Swarm Poison	poison	injury	Fort DC 15		1/round for 2 rounds	1d4 Dex drain		1 save			Pathfinder RPG Bestiary p.187
+pf1:poison-leopard-s-bane	Leopard's bane	poison	ingested	Fort DC 20	1 minute	1/round for 6 rounds	1d2 Con drain and 1d4 bleed		2 saves	Blinded while bleeding; Heal DC 15 or magical healing stops bleed		Antihero's Handbook p.29
+pf1:poison-lethe-water	Lethe water	poison	ingested	Will DC 16		1/round for 6 rounds	1d4 Int and Cha damage		2 saves	Floor 1; Int <3 grants fiendish template and +4 enhancement Str/Con until Int >3; potency limit		Feast of Dust p.42
+pf1:poison-lich-dust	Lich Dust	poison	ingested	Fort DC 17	10 minutes	1/minute for 6 minutes	1d3 Str damage		2 consecutive saves			PRPG Core Rulebook / Glossary / Poisons | Ultimate Equipment p.111 (table: 2 saves)
+pf1:poison-lich-newt-poison	Lich Newt Poison	poison	injury or contact	Fort DC 11		1/round for 2 rounds	1d2 Str damage		1 save			Pathfinder #115: Trail of the Hunted p.82
+pf1:poison-lingering-touch	Lingering Touch	poison	injury	Will DC 20		1/round for 10 rounds	1d3 damage		2 consecutive saves	Poison-like; mind-affecting immunity; end with magical healing/psychic surgery, not remove poison		Occult Bestiary p.30
+pf1:poison-liquid-influence	Liquid Influence	poison	ingested	Fort DC 13	10 minutes	1/minute for 6 minutes	1d3 Wis damage		2 consecutive saves	Spell rider: suggestion Will DC 14		Black Markets p.13
+pf1:poison-liquid-leprosy	Liquid leprosy	poison	contact	Fort DC 20	1 minute	1/minute for 6 minutes	d100: 01-30 hands 2 Dex, 31-60 arms 2 Str, 61-95 torso 2 Con, 96-100 brain 2 Int and Wis damage		2 saves	Stack distinct outcomes only; choose unused result on repeat		Antihero's Handbook p.29
+pf1:poison-liquid-persuasion	Liquid persuasion	poison	ingested	Fort DC 11	10 minutes	1/minute for 5 minutes	1 Wis damage		1 save	Next attitude improvement during poison gains extra step		Alchemy Manual p.9
+pf1:poison-locust-lord-poison	Locust Lord Poison	poison	injury	Fort DC 42		1/round for 6 rounds	1d4 Con drain plus infestation		3 consecutive saves			Pathfinder #78: City of Locusts p.88
+pf1:poison-lorelei-poison	Lorelei Poison	poison	injury	Fort DC 25		1/round for 4 rounds	1d4 Str		2 consecutive saves			Bestiary 4 p.184, Pathfinder #60: From Hell's Heart p.86
+pf1:poison-lunar-naga-poison	Lunar Naga Poison	poison	injury	Fort DC 18		1/round for 6 rounds	1d3 Con and 1 Wis		1 save			Bestiary 3 p.197
+pf1:poison-lungsap-powder	Lungsap powder	poison	inhaled	Fort DC 16		1/round for 4 rounds	Staggered		1 save	After 4 rounds unconscious for 1 minute		Antihero's Handbook p.29
+pf1:poison-lungtaker	Lungtaker	poison	inhaled	Fort DC 17		1/round for 6 rounds	1d6 Str damage		2 saves	Total loss > Str: suffocation; Heal DC 17 or magic healing stops it		Magnimar, City of Monuments p.45
+pf1:poison-lurker-in-light-poison	Lurker in Light Poison	poison	injury	Fort DC 17		1/round for 6 rounds	1 Str drain	1d3 Str damage	1 save			Bestiary 2 p.180
+pf1:poison-lusca-poison	Lusca Poison	poison	injury	Fort DC 28		1/round for 6 rounds	1d6 Dex		2 consecutive saves			Bestiary 5 p.161, Isles of the Shackles p.53
+pf1:poison-maenad-poison	Maenad Poison	poison	injury	Fort DC 19		1/round for 6 rounds	1d3 Con		2 consecutive saves			Bestiary 4 p.191
+pf1:poison-magma-ooze-poison	Magma Ooze Poison	poison	injury	Fort DC 19		1/round for 6 rounds	1d2 Con		2 consecutive saves			Bestiary 2 p.184
+pf1:poison-maiden-lily-attar	Maiden lily attar	poison	inhaled	Fort DC 13		1/round for 4 rounds	unconscious for 1 minute	unconscious for 1d4 hours	1 save			Murder's Mark p.26
+pf1:poison-malyass-root-paste	Malyass Root Paste	poison	contact	Fort DC 16	1 minute	1/minute for 6 minutes	1d2 Dex damage		1 save			PRPG Core Rulebook p.560 | Ultimate Equipment p.111
+pf1:poison-mandragora-poison	Mandragora Poison	poison	injury	Fort DC 15		1/round for 4 rounds	confusion and fatigue		no saves			Bestiary 2 p.185
+pf1:poison-manticore-poison	Manticore Poison	poison	injury	Fort DC 17		1/round for 6 rounds	1d4 Str		2 consecutive saves			Mythic Adventures p.208
+pf1:poison-marsh-special	Marsh Special	poison	ingested	Fort DC 15	1 round		nauseated for 5 rounds		1 save	Goblinoid immunity to nausea		Heroes of the Wild p.20
+pf1:poison-marvelous-fear-gas	Marvelous fear gas	poison	inhaled	Fort DC 17	injury or affected by any fear condition or effect	1/minute for 4 minutes	shaken for 10 minutes (this can't produce a more severe fear effect)	1d2 Wis damage	1 save			Inner Sea Intrigue p.50
+pf1:poison-mederach-poison	Mederach Poison	poison	injury	Fort DC 20		1/round for 6 rounds	daze		1 save			Pathfinder #105: The Inferno Gate p.88
+pf1:poison-medium-spider-venom	Medium Spider Venom	poison	injury	Fort DC 14		1/round for 4 rounds	1d2 Str damage		1 save			PRPG Core Rulebook / Glossary / Poisons | Ultimate Equipment p.111
+pf1:poison-medusa-bloodline	Medusa Bloodline	poison	injury	Fort DC 10 + 1/2 bloodrager level + Con modifier		1/round for 4 rounds	1d3 Str damage		1 save			Heroes of Golarion p.16
+pf1:poison-medusa-poison	Medusa Poison	poison	injury	Fort DC 18		1/round for 6 rounds	1d3 Str		2 consecutive saves			Pathfinder RPG Bestiary p.201
+pf1:poison-medusa-poison-mythic-medusa-poison	Medusa Poison	poison	snake bite	Fort DC 18		1/round for 6 rounds	1d4 Con		2 consecutive saves		Mythic Medusa Poison	Mythic Adventures p.209
+pf1:poison-megalania-poison	Megalania Poison	poison	bite	Fort DC 19		1/round for 6 rounds	1d4 Dex damage		2 consecutive saves			Bestiary 3 p.193
+pf1:poison-megapon-ant-poison	Megapon Ant Poison	poison	injury	Fort DC 20		1/round for 6 rounds	1d6 Str		2 consecutive saves			Bestiary 5 p.27
+pf1:poison-memento-mori	Memento Mori	poison	inhaled	Fort DC 19		1/minute for 6 rounds	1d3 Wis damage		2 consecutive saves	While damaged cannot understand/read languages		Agents of Evil p.23
+pf1:poison-merlucent-poison	Merlucent Poison	poison	injury	Fort DC 14		1/round for 4 rounds	1d3 Dex		1 save			Pathfinder #104: Wrath of Thrune p.90
+pf1:poison-might-blight	Might blight	poison	injury	Fort DC 13	1 round	1/round for 4 rounds	1 Str damage		2 consecutive saves			Merchant's Manifest p.11
+pf1:poison-mindrust	Mindrust	poison	inhaled	Fort DC 20		1/round for 6 rounds	1 Wis damage		2 consecutive saves	Suggestible 1 minute/Wis lost: Intimidate requests and -4 vs compulsion; neutralization ends		Path of the Hellknight p.45
+pf1:poison-mix-couatl-poison	Mix Couatl Poison	poison	injury	Fort DC 19		1/minute for 10 minutes	1d3 Wis damage		1 save			Pathfinder #140: Eulogy for Roslar's Coffer p.84
+pf1:poison-mome-rath-poison	Mome Rath Poison	poison	injury	Fort DC 14		1/round for 3 rounds	sickened for 1d4 rounds		1 save			Pathfinder #119: Prisoners of the Blight p.82
+pf1:poison-monitor-lizard-poison	Monitor Lizard Poison	poison	injury	Fort DC 14	1 minute	1/hour for 6 hours	1d2 Dex damage		1 save			Pathfinder RPG Bestiary p.194
+pf1:poison-moon-spider-poison	Moon Spider Poison	poison	injury	Fort DC 15		1/round for 5 rounds	1d3 Str		1 save			The Emerald Spire Superdungeon p.156
+pf1:poison-muddling-heresy	Muddling heresy	poison	injury	Fort DC 20		1/round for 6 rounds	1d4+1 Wis damage		2 saves			Pathfinder #107: Scourge of the Godclaw p.73
+pf1:poison-mythic-dragon-poison	Mythic Dragon Poison	poison	injury	Fort DC 34		1/round for 10 rounds	10d6 fire damage and 1d4 Str drain and 1d4 Dex drain and 1d4 Con drain and 1d4 Int drain and 1d4 Wis drain and 1d4 Cha drain		3 consecutive saves	Resolve simultaneous six-stat drain		Lands of the Linnorm Kings p.56
+pf1:poison-naga-aspirant-bite	Naga Aspirant Bite	poison	injury	Fort DC 10 + 1/2 druid level + Con modifier		1/round for 6 rounds	1 Con damage		1 save			Advanced Race Guide p.196
+pf1:poison-naga-bloodline	Naga Bloodline	poison	injury	Fort DC 10 + 1/2 bloodrager level + Con modifier		1/round for 6 rounds	1d2 Con damage		1 save			Blood of the Beast p.16
+pf1:poison-naga-scale-bindi-dark	Naga-scale Bindi Dark	poison	injury	Fort DC 19		1/round for 6 rounds	Sleep 1 round		1 save			Ultimate Equipment p.312
+pf1:poison-naga-scale-bindi-guardian	Naga-scale Bindi Guardian	poison	injury	Fort DC 19		1/round for 6 rounds	1d2 Con damage		1 save			Ultimate Equipment p.312
+pf1:poison-naga-scale-bindi-lunar	Naga-scale Bindi Lunar	poison	injury	Fort DC 19		1/round for 6 rounds	1d3 Con and 1 Wis damage		1 save			Ultimate Equipment p.312
+pf1:poison-naga-scale-bindi-royal	Naga-scale Bindi Royal	poison	injury	Fort DC 19		1/round for 6 rounds	1d6 bleed		1 save			Ultimate Equipment p.312
+pf1:poison-naga-scale-bindi-spirit	Naga-scale Bindi Spirit	poison	injury	Fort DC 19		1/round for 6 rounds	1d4 Con damage		1 save			Ultimate Equipment p.312
+pf1:poison-naga-scale-bindi-water	Naga-scale Bindi Water	poison	injury	Fort DC 19		1/round for 6 rounds	1 Con damage		1 save			Ultimate Equipment p.312
+pf1:poison-najikai-poison	Najikai Poison	poison	injury or contact	Fort DC 20		1/round for 6 rounds	1d2 Str damage		2 consecutive saves			Book of the Damned p.250
+pf1:poison-nanite-bloodline	Nanite Bloodline	poison	injury	Fort DC 10 + 1/2 sorcerer level + Con modifier		1/round for 6 rounds	1 Str damage		1 save			People of the River p.19
+pf1:poison-narrik-poison	Narrik Poison	poison	contact	Fort DC 19		1/round for 6 rounds	1 Wis damage and shaken for 1 minute		2 consecutive saves	Escalate shaken to frightened or frightened to panicked		Down the Blighted Path p.56
+pf1:poison-necrocraft-poison	Necrocraft Poison	poison	injury	Fort DC 15		1/round for 2 rounds	1d3 Con damage		1 save			Bestiary 4 p.200
+pf1:poison-neh-thalggu-poison	Neh-Thalggu Poison	poison	injury	Fort DC 21		1/round for 6 rounds	1d2 Str damage and staggered		2 consecutive saves			Bestiary 2 p.197
+pf1:poison-nehushtan-poison	Nehushtan Poison	poison	injury	Fort DC 12		1/round for 6 rounds	1d4 fire damage		1 save			Pathfinder #107: Scourge of the Godclaw p.86
+pf1:poison-nereid-poison	Nereid Poison	poison	contact	Fort DC 23		1/round for 6 rounds	1d2 Con plus blindness		2 consecutive saves			Bestiary 2 p.198
+pf1:poison-nerveblast	Nerveblast	poison	injury	Fort DC 19		1/round for 6 rounds	1 Dex drain and shaken for 1 hour		2 consecutive saves	Escalate fear on further failures; same duration		Potions and Poisons p.25
+pf1:poison-nightcrawler-poison	Nightcrawler Poison	poison	injury	Fort DC 28		1/round for 6 rounds	1d4 Con drain and 1 negative level		3 consecutive saves			Bestiary 2 p.200
+pf1:poison-nightmare-tears	Nightmare Tears	poison	contact	Fort DC 18	1 round	1/10 minutes for 1 hour	1d2 Wis damage and paralyzed for 10 minutes		1 save	On initial failure paralysis until cure/end; hallucinations		Adventurer's Armory 2 p.18
+pf1:poison-nightmare-vapor	Nightmare Vapor	poison	inhaled	Fort DC 20		1/round for 6 rounds	1 Wis damage and confused for 1 round		2 consecutive saves			PRPG Core Rulebook p.560 | Ultimate Equipment p.111 (table: 2 saves)
+pf1:poison-nights-eye-dust	Nights-eye dust	poison	inhaled	Fort DC 13		1/round for 6 rounds	shaken	blinded for 6 rounds	2 consecutive saves	Fear immunity blocks shaken and grants +4 on secondary save		Adventurer's Armory 2 p.18
+pf1:poison-ningyo-flesh	Ningyo Flesh	poison	ingested	Fort DC 12		1 minute	1d2 Int damage		2 saves		Ningyo Poison|Undead Ningyo Poison	Pathfinder #37: Souls for Smuggler's Shiv p.80, Bestiary 4 p.206
+pf1:poison-nitharit	Nitharit	poison	contact	Fort DC 13	1 minute	1/minute for 6 minutes	1d3 Con damage		1 save			PRPG Core Rulebook / Glossary / Poisons | Ultimate Equipment p.111
+pf1:poison-nogitsune-poison	Nogitsune Poison	poison	injury	Fort DC 14		1/round for 2 rounds	1 Con damage	unconscious for 1d3 hours	1 save			Pathfinder #50: Night of Frozen Shadows p.86
+pf1:poison-nue-poison	Nue Poison	poison	injury	Fort DC 21		1/round for 6 rounds	1d4 Str damage		2 consecutive saves			Bestiary 3 p.204
+pf1:poison-nycar-poison	Nycar Poison	poison	injury	Fort DC 12		1/round for 6 rounds	1d4 acid and 1 Con damage		2 consecutive saves			Bestiary 4 p.207
+pf1:poison-nymph-s-lure	Nymph's lure	poison	ingested	Fort DC 15	1d4 hours	1/hour for 8 hours	1d2 Str and Wis damage		1 save	-10 DC to locate/track by scent; two encounter rolls, either triggers		Ultimate Wilderness p.144
+pf1:poison-ochre-eurypterid-poison	Ochre Eurypterid Poison	poison	injury	Fort DC 10		1/round for 4 rounds	1 Dex		1 save			Pathfinder #37: Souls for Smuggler's Shiv p.78
+pf1:poison-octopus-poison	Octopus Poison	poison	injury	Fort DC 13		1/round for 6 rounds	1 Str		1 save			Pathfinder RPG Bestiary p.219
+pf1:poison-ogre-spider-poison	Ogre Spider Poison	poison	injury	Fort DC 18		1/round for 6 rounds	1d4 Str and 1d4 Dex		1 save			Bestiary 3 p.254
+pf1:poison-oil-of-taggit	Oil of Taggit	poison	ingested	Fort DC 15	1 minute		unconscious for 1d3 hours		1 save			Ultimate Equipment p.111, PRPG Core Rulebook p.560
+pf1:poison-oronci-poison	Oronci Poison	poison	injury	Fort DC 17		1/round for 6 rounds	1d3 Dex		2 consecutive saves			Inner Sea Bestiary p.36
+pf1:poison-ossivane	Ossivane	poison	injury	Fort DC 18		1/round for 6 rounds	1d3 Dex		2 saves	After exposure check only on move, standard or full-round actions		Potions and Poisons p.25
+pf1:poison-pakalchi-poison	Pakalchi Poison	poison	injury	Fort DC 22		1/round for 6 rounds	1d3 Wis damage		2 consecutive saves	While Wis damaged: no allies or willing targeting (emotion)		Bestiary 5 p.216
+pf1:poison-peasant-s-woe	Peasant's woe	poison	injury	Fort DC 15		1/round for 4 rounds	-10 ft. to base speed for 1d6 minutes	1 Dex damage	1 save			Champions of Corruption p.27
+pf1:poison-peluda-poison	Peluda Poison	poison	injury	Fort DC 20		1/round for 6 rounds	1d4 Con damage		2 consecutive saves			Bestiary 4 p.212, Pathfinder #33: The Varnhold Vanishing p.86
+pf1:poison-petrifying-demon-venom	Petrifying Demon Venom	poison	injury	Fort DC 40		1/round for 6 rounds	1d6 Dex drain		3 consecutive saves	Dex 0: petrified		Pathfinder #73: The Worldwound Incursion p.84
+pf1:poison-peuchen-poison	Peuchen Poison	poison	injury	Fort DC 21		1/round for 6 rounds	1d4 Dex damage		2 consecutive saves			Bestiary 5 p.189
+pf1:poison-phase-spider-poison	Phase Spider Poison	poison	injury	Fort DC 18		1/round for 8 rounds	1d2 Con damage		2 consecutive saves			Pathfinder RPG Bestiary p.226
+pf1:poison-pilo-poison	Pilo Poison	poison	injury	Fort DC 13		1/round for 4 rounds	1d2 Dex		1 save			Pathfinder #85: Fires of Creation p.82
+pf1:poison-piscodaemon-poison	Piscodaemon Poison	poison	injury	Fort DC 22		1/round for 6 rounds	1d2 Con plus staggered for 1 round		2 consecutive saves			Bestiary 2 p.72
+pf1:poison-planar-spider-poison	Planar Spider Poison	poison	injury	Fort DC 25		1/round for 6 rounds	1d4 Con plus confusion for 1 round		2 consecutive saves	Confusion component mind-affecting		Bestiary 2 p.176
+pf1:poison-platypus-poison	Platypus Poison	poison	injury	Fort DC 9		1/round for 4 rounds	1 nonlethal damage		1 save			Ultimate Wilderness p.203, Animal Archive p.30, Bestiary 4 p.96
+pf1:poison-poison-fangs	Poison Fangs	poison	injury	Fort DC 15 + Con modifier		1/round for 3 rounds	1d3 Str damage		1 save	Subject immune to own graft		Horror Adventures p.168
+pf1:poison-poison-frog-poison	Poison Frog Poison	poison	injury	Fort DC 10		1/round for 6 rounds	1d2 Con damage		1 save			Pathfinder RPG Bestiary p.135
+pf1:poison-pooka-poison	Pooka Poison	poison	inhaled	Fort DC 13		1/round for 6 rounds	1d2 Wis and 1d2 Cha (or intoxication)		2 consecutive saves			Bestiary 4 p.216
+pf1:poison-potion-poison-level-0	Potion Poison	poison	injury	Fort DC 10		1/round for 2 rounds	1 Dex damage		1 save		Transmute Potion to Poison level 0	Advanced Player's Guide p.250
+pf1:poison-potion-poison-level-1	Potion Poison	poison	injury	Fort DC 11		1/round for 4 rounds	1d2 Dex damage		1 save		Transmute Potion to Poison level 1	Advanced Player's Guide p.250
+pf1:poison-potion-poison-level-2	Potion Poison	poison	injury	Fort DC 13		1/round for 6 rounds	1d4 Str damage		1 save		Transmute Potion to Poison level 2	Advanced Player's Guide p.250
+pf1:poison-potion-poison-level-3	Potion Poison	poison	injury	Fort DC 14		1/round for 6 rounds	1d4 Con damage		2 consecutive saves		Transmute Potion to Poison level 3	Advanced Player's Guide p.250
+pf1:poison-promise-of-power	Promise of Power	poison	injury	Fort DC 32		2/round for 3 rounds	2d6 Str		2 consecutive saves or binding geas contract heals damage			Druma, Profit and Prophecy p.58
+pf1:poison-pseudodragon-poison	Pseudodragon Poison	poison	injury	Fort DC 14		1/minute for 10 minutes	sleep for 1 minute		1 save			Pathfinder RPG Bestiary p.229
+pf1:poison-pseudowyvern-poison	Pseudowyvern Poison	poison	injury	DC 12		1/round for 2 rounds	1 Con damage		1 save			Legacy of Dragons p.27
+pf1:poison-psyche-serpent-poison	Psyche Serpent Poison	poison	injury	Fort DC 14		1/round for 6 rounds	1d3 Wis damage		2 consecutive saves	Willing for serpent hypnotism until Wis restored		Occult Bestiary p.44
+pf1:poison-psychepore-poison	Psychepore Poison	poison	injury	Fort DC 18		1/round for 6 rounds	1d3 Wis plus visions		2 consecutive saves			Bestiary 5 p.198
+pf1:poison-pufferfish-poison	Pufferfish Poison	poison	injury	Fort DC 12		once	staggered for 1 round	1 Str damage	2 consecutive saves			Ultimate Wilderness p.203, Familiar Folio p.25
+pf1:poison-pukwudgie-poison	Pukwudgie Poison	poison	injury	Fort DC 18		1/round for 6 rounds	1d3 Con damage		2 consecutive saves			Bestiary 3 p.223
+pf1:poison-punishment-toxin	Punishment Toxin	poison	contact	Fort DC 16	1 minute	1/minute for 6 minutes	1 Dex drain and nauseated for 1 minute	1d2 Dex drain and sickened for 1 minute	1 save			Alchemy Manual p.9
+pf1:poison-pupil-s-friend	Pupil's friend	poison	ingested	Fort DC 10	10 minutes	1/minute for 15 minutes	Sickened 1 minute		1 save	Second dose while affected: nauseated 1 minute instead		Potions and Poisons p.25
+pf1:poison-purple-worm-poison	Purple Worm Poison	poison	injury	Fort DC 24		1/round for 6 rounds	1d3 Str damage		2 consecutive saves			PRPG Core Rulebook / Glossary / Poisons | Ultimate Equipment p.111 (table: 2 saves)
+pf1:poison-purple-worm-poison-bestiary	Purple Worm Poison	poison	injury	Fort DC 25		1/round for 6 rounds	1d4 Str damage		3 consecutive saves			Pathfinder RPG Bestiary p.230
+pf1:poison-qlippoth-venom	Qlippoth Venom	poison	injury	Fort DC 36		1/round for 6 rounds	1d4 Con drain		2 consecutive saves	Death spawns qlippoth up to victim CR		Bestiary 6 p.236
+pf1:poison-quasit-poison	Quasit Poison	poison	injury	Fort DC 13		1/round for 6 rounds	1d2 Dex		2 consecutive saves			Pathfinder RPG Bestiary p.66
+pf1:poison-quick-rot	Quick Rot	poison	injury	Fort DC 14		1/round for 4 rounds	1d2 Con damage		1 save	Stench ability while damaged		Black Markets p.13
+pf1:poison-quicklime	Quicklime	poison	contact or inhaled	Fort DC 18		1/round for 6 rounds	1d2 Con damage, blindness and nausea for 1d10 minutes		2 consecutive saves			Pathfinder #95: Anvil of Fire p.29
+pf1:poison-ragespittle	Ragespittle	poison	contact	Fort DC 17	1 minute	1/minute for 6 minutes	1d2 Dex damage		2 saves	Each round Will DC 17 or attack nearest; suppress as confusion/emotion; ending such effects suppresses 1d10 rounds		Agents of Evil p.22
+pf1:poison-rainbow-jellyfish-toxin	Rainbow jellyfish toxin	poison	contact, injury	Fort DC 14		1/round for 2 rounds	staggered for 1d6 rounds	paralyzed for 1d6 minutes	1 save			Rival Guide p.53
+pf1:poison-rainbow-scarab-shell	Rainbow scarab shell	poison	injury	Fort DC 14	1 round	1/round for 4 rounds	1d4 Str damage		1 save	Suffocate at Str 0 unless nonbreathing		Adventurer's Armory 2 p.18
+pf1:poison-raktavarna-poison	Raktavarna Poison	poison	injury	Fort DC 13		1/round for 6 rounds	1d2 Wis plus modify memory		1 save	Wis loss: modify memory of preceding minute		Bestiary 3 p.229
+pf1:poison-ravenous-urchin-swarm-poison	Ravenous Urchin Swarm Poison	poison	injury	Fort DC 12		1/round for 6 rounds	1d2 Dex and reduce movement speed by 10 feet (to a minimum of 5 feet)		1 save			Pathfinder #56: Raiders of the Fever Sea p.89
+pf1:poison-red-bedlam	Red bedlam	poison	ingested	Fort DC 15	10 minutes	1/minute for 10 minutes	confusion		2 consecutive saves			Ultimate Wilderness p.145, Heroes of the Wild p.20
+pf1:poison-red-tears	Red tears	poison	injury	Fort DC 15		1/round for 10 rounds	1d6 hp damage		1 save	Bleed immunity negates		Dirty Tactics Toolbox p.7
+pf1:poison-reefclaw-poison	Reefclaw Poison	poison	injury	Fort DC 13		1/round for 4 rounds	1d2 Str		1 save			Bestiary 2 p.234
+pf1:poison-revenge-toxin	Revenge Toxin	poison	ingested	Fort DC 16	consuming one or more alcoholic drinks	1/minute for 6 minutes	1d2 Dex damage		2 saves			Inner Sea Intrigue p.50
+pf1:poison-rune-poison	Rune Poison	poison	ingested	Fort DC 20		1/round for 6 rounds	Confused 1 round and 1d4 Wis drain		3 consecutive saves	Giant transforms at Wis 0	Runeslave Hill Giant Poison|Runeslave Poison	Rise of the Runelords Anniversary Edition p.412
+pf1:poison-sapphire-jellyfish-poison	Sapphire Jellyfish Poison	poison	injury	Fort DC 23		1/round for 6 rounds	1d4 Dex and 1d4 Con		2 consecutive saves			Bestiary 3 p.155
+pf1:poison-sard-poison	Sard Poison	poison	injury	Fort DC 31		1/round for 6 rounds	1d2 Dex and 4d6 electricity		2 consecutive saves			Bestiary 2 p.237
+pf1:poison-sassone-leaf-residue	Sassone Leaf Residue	poison	contact	Fort DC 16	1 minute	1/minute for 6 minutes	2d12 hp damage	1 Con damage	1 save			PRPG Core Rulebook / Glossary / Poisons | Ultimate Equipment p.111
+pf1:poison-scarlet-spider-poison	Scarlet Spider Poison	poison	injury	Fort DC 10		1/round for 4 rounds	1 Str		1 save			Ultimate Magic p.120
+pf1:poison-scholarblight	Scholarblight	poison	inhaled	Fort DC 15		1/minute for 6 minutes	1d3 Int damage		1 save	24 hours cannot read/write; immune to reading-dependent effects		Agents of Evil p.22
+pf1:poison-scorpion-aspect-venom	Scorpion Aspect Venom	poison	injury	Fort DC 10 + 1/2 shifter level + Con modifier		1/round for 6 rounds	1d3 Str damage		2 consecutive saves			Wilderness Origins p.5
+pf1:poison-scorpion-bloodline	Scorpion Bloodline	poison	injury	Fort DC 10 + 1/2 sorcerer level + Cha modifier		1/round for 6 rounds	1 Str, Dex or Con damage		1 save			Potions and Poisons p.7
+pf1:poison-scythe-glass-swarm-poison	Scythe Glass Swarm Poison	poison	injury	Fort DC 20		1/round for 6 rounds	1d6 Str damage		2 consecutive saves			Pathfinder #101: The Kintargo Contract p.86
+pf1:poison-sea-linnorm-poison	Sea Linnorm Poison	poison	injury	Fort DC 34		1/round for 10 rounds	8d8 electricity damage, 1d6 Dex drain, and 1d6 Con drain		3 consecutive saves			Pathfinder #126: Beyond the Veiled Past p.90
+pf1:poison-sea-snake-poison	Sea Snake Poison	poison	injury	Fort DC 12		1/round for 6 rounds	1d3 Con		1 save			Isles of the Shackles p.59
+pf1:poison-sea-urchin-venom	Sea Urchin Venom	poison	injury	Fort DC 11		1/minute for 6 minutes	Sickened 1 minute		1 save		Glass Urchin Poison|Hunter Urchin Poison|Ravenous Urchin Swarm Poison|Spear Urchin Poison	Pathfinder #37: Souls for Smuggler's Shiv p.84 | Bestiary 5 p.223 | Pathfinder #56: Raiders of the Fever Sea p.89
+pf1:poison-seps-poison	Seps Poison	poison	injury	Fort DC 22		1/round for 10 rounds	1d8 acid damage and 1d4 Con drain		2 consecutive saves			Bestiary 4 p.237
+pf1:poison-serpent-emperor-poison	Serpent Emperor Poison	poison	injury	Fort DC 25		1/round for 10 rounds	2d6 acid and 1d4 Str		2 consecutive saves		Bite or swallow	Pathfinder #42: Sanctum of the Serpent God p.82
+pf1:poison-serpent-emperor-poison-injury	Serpent Emperor Poison	poison	injury	Fort DC 20		1/round for 6 rounds	1d2 Con		2 consecutive saves		Snakebite	Pathfinder #42: Sanctum of the Serpent God p.82
+pf1:poison-serpent-god-poison	Serpent God Poison	poison	injury	Fort DC 40		1/round for 6 rounds	1d6 Con drain plus nauseated for 1 round		3 consecutive saves			Bestiary 6 p.150
+pf1:poison-serpent-herald-bite	Serpent Herald Bite	poison	injury	Fort DC 10 + 1/2 skald level + Con modifier		1/round for 6 rounds	1 Con damage		1 save			Legacy of the First World p.28
+pf1:poison-serpentfolk-poison	Serpentfolk Poison	poison	injury	Fort DC 15		1/round for 6 rounds	1d2 Str		2 saves		Serpentfolk Bone Prophet Poison=17|Serpentfolk High Priest Poison=17|Serpentfolk Hunter Poison=16|Serpentfolk Illusionist Poison=17|Serpentfolk Spellblade Poison=17	Bestiary 2 p.242
+pf1:poison-serpentfolk-reclaimer-poison	Serpentfolk Reclaimer Poison	poison	injury	Fort DC 17		1/round for 6 rounds	1d4 Str		2 consecutive saves			Occult Bestiary p.51
+pf1:poison-serpentfolk-spy-poison	Serpentfolk Spy Poison	poison	injury	Fort DC 16		1/round for 6 rounds	1d2 Str		2 consecutive saves			Monster Codex p.202
+pf1:poison-serpentine-bloodline	Serpentine Bloodline	poison	injury	Fort DC 10 + 1/2 sorcerer level + Con modifier		1/round for 6 rounds	1 Con damage		1 save			Advanced Player's Guide p.138
+pf1:poison-seru-poison	Seru Poison	poison	injury	Fort DC 15		1/minute for 6 minutes	1 Con damage plus blindness for 1 minute		1 save			Monster Codex p.208
+pf1:poison-seugathi-poison	Seugathi Poison	poison	injury	Fort DC 17		1/round for 6 rounds	1d2 Wis and deafness		2 consecutive saves			Bestiary 2 p.243
+pf1:poison-seugathi-savant-poison	Seugathi Savant Poison	poison	injury	Fort DC 22		1/round for 6 rounds	1d2 Wis damage and deafness		2 consecutive saves			Occult Bestiary p.52
+pf1:poison-shadow-essence	Shadow Essence	poison	injury	Fort DC 17		1/round for 6 rounds	1 Str drain	1d2 Str damage	1 save			PRPG Core Rulebook / Glossary / Poisons | Ultimate Equipment p.111
+pf1:poison-shadow-fern-poison	Shadow Fern Poison	poison	inhaled	Fort DC 15		1/round for 6 rounds	1d2 Con damage		2 consecutive saves			Nidal, Land of Shadows p.62
+pf1:poison-shamweed	Shamweed	poison	contact	Fort DC 18	immediate and 1 week, see effect	varies, see effect	+1 Con/day for 1 week	all Con gained from initial effect removed, 1d6 Con damage/day for 7 days	2 consecutive saves			Guide to the River Kingdoms p.14
+pf1:poison-shell-sentinel-poison	Shell Sentinel Poison	poison	contact	Fort DC 13		1/round for 6 rounds	staggered plus 1d4 Wis		1 save			Pathfinder #98: Turn of the Torrent p.88
+pf1:poison-shriezyx-poison	Shriezyx Poison	poison	injury	Fort DC 14		1/round for 6 rounds	1d2 Str		1 save			Bestiary 4 p.244, Dungeons of Golarion p.31, Magnimar, City of Monuments p.60
+pf1:poison-shriezyx-queen-poison	Shriezyx Queen Poison	poison	injury	Fort DC 19		1/round for 6 rounds	1d3 Str		2 consecutive saves			Pathfinder #134: It Came from Hollow Mountain p.88
+pf1:poison-silence-toxin	Silence Toxin	poison	injury	Fort DC 14		1/round for 4 rounds	unable to speak (even to cast spells) for 1 round		1 save			Inner Sea Intrigue p.50
+pf1:poison-silence-venom	Silence Venom	poison	injury	Fort DC 32		1/round for 6 rounds	2d4 Con damage and cannot speak until the ability damage is healed		2 consecutive saves			Druma, Profit and Prophecy p.58
+pf1:poison-siren-s-bed-anemone-poison	Siren's Bed Anemone Poison	poison	injury	Fort DC 21		1/round for 6 rounds	1d4 Dex damage		2 consecutive saves			Bestiary 6 p.248
+pf1:poison-skinsap-extract	Skinsap extract	poison	injury	Fort DC 16		1/round for 6 rounds	Staggered	1d2 Dex damage	1 save	Staggered until cure/end; two consecutive failures add mind-affecting confusion until cure/end		Adventurer's Armory 2 p.18
+pf1:poison-skirk-nettle-poison	Skirk Nettle Poison	poison	contact	Fort DC 16		1/round for 5 rounds	1 Dex damage		2 consecutive saves	Levitate +10 ft per failure		Pathfinder #36: Sound of a Thousand Screams p.86
+pf1:poison-skull-ripper-poison	Skull Ripper Poison	poison	injury	Fort DC 17		1/round for 6 rounds	1d4 Dex		2 consecutive saves			Rise of the Runelords Anniversary Edition p.415
+pf1:poison-slaver-s-will	Slaver's will	poison	ingested	Fort DC 14	10 minutes	1/hour for 8 hours	1 Wis damage		1 save	While damaged take worse of two saves vs mind-affecting		Heroes of the Darklands p.31
+pf1:poison-slime-naga-poison	Slime Naga Poison	poison	injury	Fort DC 21		1/round for 6 rounds	1d4 Con damage		2 consecutive saves			Bestiary 6 p.199, Pathfinder #100: A Song of Silver p.118
+pf1:poison-sloth-s-bite	Sloth's bite	poison	injury	Fort DC 18		1/round for 6 rounds	1d2 Dex damage		1 save	Flat-footed until next turn		Antihero's Handbook p.29
+pf1:poison-slow-nectar	Slow nectar	poison	injury	Fort DC 17		1/round for 6 rounds	1d3 Dex damage plus paralysis for 1 round		1 save			Pathfinder #93: Forge of the Giant God p.8
+pf1:poison-slowing-qlippoth-poison	Slowing Qlippoth Poison	poison	injury	Fort DC 37		1/round for 12 rounds	1d4 Dex drain and slowed for 1 round		3 consecutive saves			Pathfinder #64: Beyond the Doomsday Door p.66
+pf1:poison-small-centipede-poison	Small Centipede Poison	poison	injury	Fort DC 11		1/round for 4 rounds	1 Dex damage		1 save			PRPG Core Rulebook / Glossary / Poisons | Ultimate Equipment p.111
+pf1:poison-smell-of-fear	Smell of fear	poison	inhaled	Fort DC 17		1/minute for 6 minutes	1d2 Wis damage		2 saves	Escalate shaken during next minute		Alchemy Manual p.7
+pf1:poison-snake-aspect-venom	Snake Aspect Venom	poison	injury	Fort DC 10 + 1/2 shifter level + Con modifier		1/round for 6 rounds	1d3 Con damage		2 consecutive saves			Ultimate Wilderness p.30
+pf1:poison-snake-oil	Snake oil	poison	contact	Fort DC 12	1 round	1/minute for 5 minutes	1 nonlethal damage		1 save	Success heals 1d6 nonlethal		Occult Adventures p.252
+pf1:poison-snap-will	Snap will	poison	ingested	Fort DC 18	5 minutes	1/minute for 10 minutes	-4 Will and Wis skill checks for 1 minute		2 saves			Dirty Tactics Toolbox p.9
+pf1:poison-spear-urchin-poison	Spear Urchin Poison	poison	injury	Fort DC 16		1/round for 6 rounds	1d2 Str and nauseated for 1 round		1 save			Pathfinder #37: Souls for Smuggler's Shiv p.84, Bestiary 5 p.223
+pf1:poison-spellscorch	Spellscorch	poison	injury	Fort DC 14		1/round for 4 rounds	1 minute: concentration DC 10 + spell level to cast; -5 other casting concentration checks		1 save			Advanced Race Guide p.1
+pf1:poison-spider-eater-poison	Spider Eater Poison	poison	injury	Fort DC 17		1/minute for 6 minutes	paralysis for 1 minute		1 save			Bestiary 3 p.255
+pf1:poison-spider-horror-poison	Spider Horror Poison	poison	injury	Fort DC 43		1/round for 6 rounds	permanent paralysis plus 1d6 Str drain		3 consecutive saves			Pathfinder #112: The Whisper Out of Time p.84
+pf1:poison-spider-swarm-poison	Spider Swarm Poison	poison	injury	Fort DC 11		1/round for 2 rounds	1d2 Str		1 save			Pathfinder RPG Bestiary p.258
+pf1:poison-spidervine-poison	Spidervine poison	poison	injury	Fort DC 15		1/round for 6 rounds	paralysis	1d2 Con damage	2 consecutive saves			Heart of the Jungle p.6
+pf1:poison-spiny-eurypterid-poison	Spiny Eurypterid Poison	poison	injury	Fort DC 21		1/round for 6 rounds	1d4 Con and 1d2 Dex		2 consecutive saves			Pathfinder #37: Souls for Smuggler's Shiv p.78, Bestiary 6 p.122
+pf1:poison-spirit-naga-poison	Spirit Naga Poison	poison	injury	Fort DC 20		1/round for 6 rounds	1d4 Con damage		1 save			Pathfinder RPG Bestiary p.213
+pf1:poison-spirit-oni-poison	Spirit Oni Poison	poison	injury	Fort DC 12		1/round for 6 rounds	1d2 Cha		2 consecutive saves			Bestiary 3 p.209
+pf1:poison-spitting-eurypterid-poison	Spitting Eurypterid Poison	poison	injury	Fort DC 25		1/round for 6 rounds	1d6 Con and 1d4 Dex		2 consecutive saves			Pathfinder #37: Souls for Smuggler's Shiv p.79
+pf1:poison-staff-of-the-hooded-cobra-poison	Staff of the Hooded Cobra Poison	poison	injury	Fort DC 20		1/round for 6 rounds	1d2 Str and 1d2 Con damage		2 consecutive saves			Pathfinder #84: Pyramid of the Sky Pharaoh p.61
+pf1:poison-starving-nettle	Starving nettle	poison	injury	Fort DC 15		1/day for 8 days	1d3 Dex and Con damage		2 consecutive saves	Each failure: food nausea and cannot eat for 24 hours		Ultimate Wilderness p.145
+pf1:poison-stinging-herald-poison	Stinging Herald Poison	poison	injury	Fort DC 25		1/round for 6 rounds	1d6 Str		2 consecutive saves			Inner Sea Gods p.300, Pathfinder #59: The Price of Infamy p.90
+pf1:poison-stinging-tail	Stinging Tail	poison	injury	Fort DC 15 + Con modifier		1/round for 4 rounds	1d4 Dex damage		1 save	Subject immune to own graft		Horror Adventures p.169
+pf1:poison-stingray-poison	Stingray Poison	poison	injury	Fort DC 13		1/round for 4 rounds	1d2 Dex and 1 Con		1 save			Bestiary 2 p.232
+pf1:poison-stray-spray-poison	Stray Spray Poison	poison	contact	Fort DC 16		1/round for 3 rounds	1d2 Wis damage		1 save	Derro immune; confusion until successful Fort		Taldor, the First Empire p.57
+pf1:poison-striped-toadstool	Striped Toadstool	poison	ingested	Fort DC 11	10 minutes	1/minute for 4 minutes	1d3 Wis damage and 1 Int damage		1 save			PRPG Core Rulebook / Glossary / Poisons | Ultimate Equipment p.111
+pf1:poison-styx-sap	Styx sap	poison	contact	Fort DC 18	1d4 minutes	1/10 minutes for 60 minutes	1d4 Wis damage		1 save	Lose last 10 minutes of memories		Ultimate Wilderness p.145
+pf1:poison-sun-warrior-poison	Sun Warrior Poison	poison	injury	Fort DC 22		1/minute for 10 minutes	1d4 Str		2 consecutive saves			Mythical Monsters Revisited p.14
+pf1:poison-swamp-blight-poison	Swamp Blight Poison	poison	injury	Fort DC 29		1/round for 6 rounds	2d6 acid plus 1 Str drain plus staggered for 1 round		2 saves			Bestiary 6 p.44
+pf1:poison-swampseer-poison	Swampseer poison	poison	ingested	Fort DC 18	10 minutes	1/minute for 3 minutes	1d4 Wis	1d2 Wis and confusion 1 minute	2 saves			Ultimate Equipment p.111, Pathfinder #34: Blood for Blood p.63
+pf1:poison-swarm-shifter-sting	Swarm Shifter Sting	poison	injury	Fort DC 10 + 1/2 shifter level + Con modifier		1/round for 6 rounds	1d3 Dex damage		2 consecutive saves			Wilderness Origins p.7
+pf1:poison-sweat-poison	Sweat Poison	poison	injury	Fort DC 14		1/round for 4 rounds	1d2 Str damage		1 save	Caster lacks immunity; check self-exposure		Blood of the Beast p.11
+pf1:poison-sweetdream	Sweetdream	poison	inhaled	Fort DC 19	1 round	1/minute for 2 minutes	sleep for 1 minute and forget events of 1d4 rounds prior to exposure	sleep for 1d4 hours	1 save			Adventurer's Armory 2 p.18
+pf1:poison-swimming-eye-swarm-poison	Swimming Eye Swarm Poison	poison	injury	Fort DC 15		1/round for 4 rounds	1d3 Dex		1 save			Pathfinder #109: In Search of Sanity p.87
+pf1:poison-sword-to-snake-venom	Sword to Snake Venom	poison	injury	Fort DC as spell		1/round for 6 rounds	1d2 Con damage		1 save			Dirty Tactics Toolbox p.29
+pf1:poison-syricta-poison	Syricta Poison	poison	injury	Fort DC 24		1/round for 6 rounds	1d4 Str		2 consecutive saves			Bestiary 5 p.239
+pf1:poison-taiga-linnorm-poison	Taiga Linnorm Poison	poison	injury	Fort DC 30		1/round for 10 rounds	4d6 electricity damage and 1d8 Dex drain		3 consecutive saves			Bestiary 3 p.184
+pf1:poison-tarn-linnorm-poison	Tarn Linnorm Poison	poison	injury	Fort DC 32		1/round for 10 rounds	6d6 acid damage and 1d8 Con drain		3 consecutive saves			Pathfinder RPG Bestiary p.192
+pf1:poison-tatzlwyrm-poison	Tatzlwyrm Poison	poison	inhaled	Fort DC 12		1/round for 2 rounds	1d2 Str damage		1 save			Bestiary 3 p.261, Pathfinder #31: Stolen Land p.82
+pf1:poison-tears-of-death	Tears of Death	poison	contact	Fort DC 22	1 minute	1/minute for 6 minutes	1d6 Con damage and paralyzed for 1 minute					PRPG Core Rulebook p.560 | Ultimate Equipment p.111
+pf1:poison-tears-of-perfection	Tears of perfection	poison	injury	Fort DC 18	1 round	1/round for 4 rounds	1d2 Wis damage and blindness for 1 round	blindness for 24 hours	1 save			Faction Guide p.55
+pf1:poison-tenebrous-worm-poison	Tenebrous Worm Poison	poison	injury	Fort DC 20		1/round for 6 rounds	Paralyzed 1d4 rounds and 1d2 Con damage		2 consecutive saves	Stack paralysis durations		Bestiary 2 p.260
+pf1:poison-tentamort-poison	Tentamort Poison	poison	injury	Fort DC 15		2 rounds	1d4 Con plus nausea		1 save	Check interval and nausea duration		Bestiary 2 p.261
+pf1:poison-terinav-root	Terinav Root	poison	contact	Fort DC 16	1 minute	1/minute for 6 minutes	1d3 Dex damage		1 save			PRPG Core Rulebook / Glossary / Poisons | Ultimate Equipment p.111
+pf1:poison-termagant-poison	Termagant Poison	poison	injury	Fort DC 28		1/round for 10 rounds	1d4 Con, Dex, or Str		2 consecutive saves			Inner Sea Bestiary p.24
+pf1:poison-terraformer-robot-poison	Terraformer Robot Poison	poison	inhaled	Fort DC 15		1/round for 6 rounds	1d3 Con		2 consecutive saves			Bestiary 5 p.209
+pf1:poison-tetrolimulus-poison	Tetrolimulus Poison	poison	injury	Fort DC 22		once	staggered for 1 round	paralysis for 1d4 rounds	2 consecutive saves			Pathfinder #58: Island of Empty Eyes p.88
+pf1:poison-third-eye	Third eye	poison	contact	Fort DC 17	1 minute	1/round for 6 rounds	1d3 Wis damage		2 consecutive saves	On Wis damage Will DC 17 or confused this round		Ultimate Wilderness p.145
+pf1:poison-thognorok-poison	Thognorok Poison	poison	injury	Fort DC 14		1/round for 4 rounds	1d2 Str		2 consecutive saves			Inner Sea Gods p.305
+pf1:poison-thornapple	Thornapple	poison	contact	Fort DC 11	10 minutes	1/minute for 6 minutes	1 Int damage, 1 Wis damage, 1 Con damage, and blind for 1 minute		2 saves			Guide to the River Kingdoms p.14
+pf1:poison-thorny-poison	Thorny Poison	poison	injury	Fort DC 14		1/round for 3 rounds	1d2 Dex		1 save			Darklands Revisited p.63
+pf1:poison-threefold-venom	Threefold Venom	poison	injury	Fort DC 30		1/round for 6 rounds	1d6 Con damage or 1d6 Dex damage or age one category		2 consecutive saves	Attacker chooses		Bestiary 4 p.164
+pf1:poison-thriae-constructor-poison	Thriae Constructor Poison	poison	injury	Fort DC 25		1/round for 6 rounds	1d6 Str plus sickened		2 consecutive saves			Bestiary 5 p.244
+pf1:poison-thriae-dancer-poison	Thriae Dancer Poison	poison	injury	Fort DC 16		1/round for 6 rounds	1d3 Str		1 save			Bestiary 5 p.245, Pathfinder #81: Shifting Sands p.90
+pf1:poison-thriae-queen-poison	Thriae Queen Poison	poison	injury	Fort DC 29		1/round for 6 rounds	1d6 Con plus staggered for 1 round		2 consecutive saves			Bestiary 3 p.264
+pf1:poison-thriae-soldier-poison	Thriae Soldier Poison	poison	injury	Fort DC 15		1/round for 6 rounds	1d2 Str		1 save			Bestiary 3 p.267
+pf1:poison-thyrlien-poison	Thyrlien Poison	poison	injury	Fort DC 14		1/round for 6 rounds	1d3 Str		2 consecutive saves			Inner Sea Gods p.285
+pf1:poison-titan-centipede-poison	Titan Centipede Poison	poison	injury	Fort DC 24		1/round for 6 rounds	1d6 Dex		2 consecutive saves			Bestiary 2 p.53
+pf1:poison-titanic-whip-spider-poison	Titanic Whip Spider Poison	poison	injury	Fort DC 28		1/round for 6 rounds	1d4 Con drain and nauseated for 1 round		2 consecutive saves			Bestiary 6 p.275
+pf1:poison-tletli-poison	Tletli Poison	poison	injury	Fort DC 25		1/minute for 10 minutes	1d6 Str		2 consecutive saves			Pathfinder #143: Borne by the Sun's Grace p.84
+pf1:poison-tongue-twist	Tongue twist	poison	injury	Fort DC 16		1/round for 6 rounds	1d2 Int damage		2 saves	Lose random language 1 minute/failure; no verbal components if none left		Potions and Poisons p.25
+pf1:poison-tor-linnorm-poison	Tor Linnorm Poison	poison	injury	Fort DC 33		1/round for 10 rounds	8d6 fire damage and 1d8 Con drain		3 consecutive saves			Bestiary 3 p.185
+pf1:poison-tripurasura-poison	Tripurasura Poison	poison	injury	Fort DC 12		1/round for 6 rounds	1d2 Wis damage		1 save			Bestiary 3 p.24
+pf1:poison-tunche-poison	Tunche Poison	poison	injury	Fort DC 29		1/round for 6 rounds	1d4 Con and 1d4 Wis plus nauseated for 1 round		2 consecutive saves			Bestiary 4 p.265
+pf1:poison-twilight-illness	Twilight illness	poison	contact	Fort DC 19	eating food	1/hour for 8 hours	nauseated for 1 hour and then sickened for 1 day		1 save			Inner Sea Intrigue p.50
+pf1:poison-typhilipede-poison	Typhilipede Poison	poison	injury	Fort DC 12		1/round for 6 rounds	1d4 Con		2 consecutive saves			Pathfinder #103: The Hellfire Compact p.88
+pf1:poison-tyrant-jelly-poison	Tyrant Jelly Poison	poison	injury	Fort DC 21		1/round for 4 rounds	1d4 Con		2 consecutive saves			Bestiary 4 p.266
+pf1:poison-ugothokra-poison	Ugothokra Poison	poison	injury	Fort DC 19		1/round for 6 rounds	1d4 Con plus sickened for 1 round		2 consecutive saves			Pathfinder #88: Valley of the Brain Collectors p.88
+pf1:poison-ungol-dust	Ungol Dust	poison	inhaled	Fort DC 15		1/round for 4 rounds	1 Cha drain	1d2 Cha damage	1 save			PRPG Core Rulebook p.560 | Ultimate Equipment p.111
+pf1:poison-uraeus-poison	Uraeus Poison	poison	contact or injury	Fort DC 15		1/round for 2 rounds	blinded and paralyzed for 1 round	blinded for 2d4 rounds	2 consecutive saves			Bestiary 5 p.259, Osirion, Legacy of the Pharaohs p.63
+pf1:poison-vampire-s-kiss	Vampire's kiss	poison	injury	Fort DC 15		1/round for 2 rounds	1d2 Con damage	+1 non-poison bleed for 1 minute	1 save			Alchemy Manual p.9
+pf1:poison-vampire-warrior-poison	Vampire Warrior Poison	poison	injury	Fort DC 17		1/round for 6 rounds	1d2 Dex		1 save		Vishkanya Venom	Monster Codex p.240
+pf1:poison-vargouille-poison	Vargouille Poison	poison	injury	Fort DC 12		once	Magical healing of bite requires CL check DC 20		1 save			Pathfinder RPG Bestiary p.272
+pf1:poison-vendenopterix-poison	Vendenopterix Poison	poison	injury	Fort DC 16		1/round for 6 rounds	1d2 Dex damage		2 consecutive saves			Inner Sea Gods p.281
+pf1:poison-venom-siphoner-familiar	Venom Siphoner Familiar	poison	injury	Fort DC 10 + 1/2 witch level + Int modifier		1/round for 6 rounds	1d2 Dex damage		1 save			Potions and Poisons p.10
+pf1:poison-venomblock	Venomblock	poison	injury	Fort DC 14		1/round for 6 rounds	Suppress transmission of one random poison or disease by natural attacks through end of next turn		2 saves			Monster Hunter's Handbook p.27
+pf1:poison-venomous-snake-poison	Venomous Snake Poison	poison	injury	Fort DC 13		1/round for 6 rounds	1d2 Con		1 save			Pathfinder RPG Bestiary p.255
+pf1:poison-venomous-snake-swarm-poison	Venomous Snake Swarm Poison	poison	injury	Fort DC 15		1/round for 6 rounds	1d2 Con damage		2 consecutive saves			Bestiary 3 p.249, Pathfinder #39: The City of Seven Spears p.82
+pf1:poison-venomous-stare	Venomous Stare	poison	injury	Fort DC 10 + 1/2 mesmerist level + Cha modifier		1/round for 6 rounds	1d3 Dex damage		2 saves			Blood of the Beast p.17
+pf1:poison-venomroach-poison	Venomroach Poison	poison	injury	Fort DC 17		1/round for 4 rounds	1d3 Con damage		2 consecutive saves			Pathfinder #116: Fangs of War p.85
+pf1:poison-venomsweat	Venomsweat	poison	contact or injury	Fort DC 16		1/round for 6 rounds	1d3 Dex damage		1 save			Monster Codex p.9
+pf1:poison-vessel-between	Vessel between	poison	ingested	Fort DC 20	sickened	1/minute for 4 minutes	1d2 Con and Wis damage		2 saves			Inner Sea Intrigue p.50
+pf1:poison-vine-leshy-toxin	Vine Leshy Toxin	poison	injury	Fort DC 10 + 1/2 HD + Con modifier		1/round for 6 rounds	Sickened 1 round		1 save			Ultimate Wilderness p.20
+pf1:poison-violet-venom	Violet venom	poison	contact	Fort DC 13		1/minute for 6 minutes	1d2 Str and Con damage		1 save			Ultimate Wilderness p.145, Heroes of the Wild p.20
+pf1:poison-viper-poison	Viper Poison	poison	injury	Fort DC 9		1/round for 6 rounds	1d2 Con		1 save			Pathfinder RPG Bestiary p.133
+pf1:poison-vishap-poison	Vishap Poison	poison	contact or injury	Fort DC 30		1/round for 6 rounds	1d6 Con		2 consecutive saves			Bestiary 5 p.270
+pf1:poison-vishkanya-poison	Vishkanya Poison	poison	injury	Fort DC 10 + 1/2 the vishkanya's Hit Dice + the vishkanya's Constitution modifier		1/round for 6 rounds	1d2 Dex		1 save		Vishkanya Venom	Bestiary 3 p.281
+pf1:poison-vorvorak-poison	Vorvorak Poison	poison	contact	Fort DC 20		1/round for 6 rounds	1d4 Str damage and 1d4 Dex damage		1 save			Pathfinder #129: The Twilight Child p.90
+pf1:poison-vydrarch-poison	Vydrarch Poison	poison	injury	Fort DC 24		1/round for 4 rounds	1d2 Con, 1d2 Wis		2 consecutive saves			Magnimar, City of Monuments p.62
+pf1:poison-warmonger-wasp-poison	Warmonger Wasp Poison	poison	injury	Fort DC 17		1/round for 6 rounds	1d4 Dex		2 consecutive saves			Bestiary 5 p.274, The Worldwound p.61
+pf1:poison-wasp-aspect-venom	Wasp Aspect Venom	poison	injury	Fort DC 10 + 1/2 shifter level + Con modifier		1/round for 4 rounds	1d3 Dex damage		2 consecutive saves			Heroes of Golarion p.22
+pf1:poison-wasp-herald-poison	Wasp Herald Poison	poison	injury	Fort DC 25		1/round for 6 rounds	1d3 Dex damage		2 consecutive saves			Inner Sea Gods p.280
+pf1:poison-wasp-swarm-poison	Wasp Swarm Poison	poison	injury	Fort DC 13		1/round for 4 rounds	1 Dex damage		1 save			Pathfinder RPG Bestiary p.275
+pf1:poison-water-naga-poison	Water Naga Poison	poison	injury	Fort DC 19		1/round for 6 rounds	1d2 Con damage		2 saves			Bestiary 3 p.199, Bonus Bestiary p.14
+pf1:poison-weedwhip-poison	Weedwhip Poison	poison	contact	Fort DC 12		1/round for 6 rounds	nauseated 1 round		2 consecutive saves			Bestiary 4 p.276
+pf1:poison-werespider-hybrid-form-poison	Werespider (Hybrid Form) Poison	poison	injury	Fort DC 16		1/round for 4 rounds	1d2 Str damage		1 save			Bestiary 6 p.118
+pf1:poison-whaler-jellyfish-poison	Whaler Jellyfish Poison	poison	injury	Fort DC 29		1/round for 6 rounds	1d4 Con damage and paralysis for 1 round		2 consecutive saves			Bestiary 6 p.169
+pf1:poison-whisperwound	Whisperwound	poison	ingested	Fort DC 20	1 minute	1 round	1d6 Con damage		1 save	While damaged loud clear speech deals 2d6 damage		Dirty Tactics Toolbox p.9
+pf1:poison-widow-s-kiss	Widow's kiss	poison	ingested	Fort DC 24	1d4 days	1/day	1d3 Con damage		3 saves	Death by Con damage: spider swarm after 1d6 rounds		Agents of Evil p.22
+pf1:poison-winged-demon-lord-poison	Winged Demon Lord Poison	poison	injury	Fort DC 43		1/round for 6 rounds	1d6 Wis drain and nauseated		3 consecutive saves			Bestiary 4 p.50
+pf1:poison-witch-hunter-s-sword	Witch-hunter's sword	poison	ingested	Fort DC 19	10 minutes	1/hour for 8 hours	1 Int, Wis and Cha damage		2 consecutive saves	-5 concentration; concentration DC 20 + twice spell level to cast or use SLA		Ultimate Wilderness p.145
+pf1:poison-wolfsbane	Wolfsbane	poison	ingested	Fort DC 16	10 minutes	1/minute for 6 minutes	1d3 Con damage		1 save			PRPG Core Rulebook / Glossary / Poisons | Ultimate Equipment p.111
+pf1:poison-woundweal	Woundweal	poison	injury	Fort DC 18	1 round	1/day	Heal -10; magical healing requires caster level check DC 25		2 saves			Adventurer's Armory p.19
+pf1:poison-wrackworm-poison	Wrackworm Poison	poison	contact or injury	Fort DC 31		1/round for 6 rounds	1d4 Str drain and 1d4 Con drain		2 consecutive saves			Planar Adventures p.250
+pf1:poison-wyvern-poison	Wyvern Poison	poison	injury	Fort DC 17		1/round for 6 rounds	1d4 Con damage		2 consecutive saves		Advanced Wyvern Poison=19|Mythic Wyvern Poison	PRPG Core Rulebook p.560 | Isles of the Shackles p.42 | Pathfinder RPG Bestiary p.282 | Mythic Adventures p.223 | Ultimate Equipment p.111 (table: 2 saves)
+pf1:poison-xacarba-poison	Xacarba Poison	poison	injury	Fort DC 25		1/round for 6 rounds	Choose 1d4 Str damage (+2d8 hp vs good), or 1d4 Dex and 1d4 Wis with confusion 1 round, or targeted greater dispel magic CL 18		2 consecutive saves			Bestiary 2 p.288
+pf1:poison-xenopterid-poison	Xenopterid Poison	poison	injury	Fort DC 19		1/round for 6 rounds	1d4 Dex		2 consecutive saves			Bestiary 4 p.283
+pf1:poison-xensh-spores	Xensh Spores	poison	inhaled	Fort DC 16	10 minutes	1/hour for 6 hours	1d2 Dex damage		2 consecutive saves	Half healing from channel energy/conjuration healing while damaged		Black Markets p.13
+pf1:poison-xiuh-couatl-poison	Xiuh Couatl Poison	poison	injury	Fort DC 22		1/minute for 10 minutes	1d6 Str		2 consecutive saves			Pathfinder #106: For Queen and Empire p.86
+pf1:poison-yah-thelgaad-poison	Yah-Thelgaad Poison	poison	injury	Fort DC 26		1/round for 6 rounds	1d4 Str damage and nauseated for 1 round		2 consecutive saves			Pathfinder #88: Valley of the Brain Collectors p.90
+pf1:poison-yamaraj-poison	Yamaraj Poison	poison	injury	Fort DC 30		1/round for 6 rounds	1d4 Dex drain		3 consecutive saves			Bestiary 4 p.222, Pathfinder #48: Shadows of Gallowspire p.86
+pf1:poison-yaoguai-poison	Yaoguai Poison	poison	injury	Fort DC 19		1/round for 6 rounds	1d2 Str damage		1 save			Bestiary 4 p.284

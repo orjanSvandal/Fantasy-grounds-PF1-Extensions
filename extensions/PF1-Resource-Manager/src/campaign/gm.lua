@@ -1,5 +1,6 @@
 -- Host-only inspector. Selection is explicit even for identically named NPCs.
 local mode,actor,buttons,actions
+local offset,total,size=0,0,30
 local function add(text,kind,data)
     entries.createWindow().setup(text,{kind=kind,data=data})
 end
@@ -20,11 +21,57 @@ local function tools(list)
         button(i,pair[1],pair[2])
     end
 end
+function filterCatalog()
+    if mode=="definitions" then list("definitions") end
+end
+function page(direction)
+    local start=offset+direction*size
+    if start>=0 and start<total then
+        offset=start
+        tools({})
+        definition.setValue("")
+        value.setValue("")
+        show("Select a catalog row.")
+        list()
+    end
+end
+local function catalog(rm)
+    local result=rm.searchDefinitions(query.getValue(),offset,size)
+    if not result.ok then show(result.reason); return end
+    total=result.total
+    if offset>0 and offset>=total then offset=0; return catalog(rm) end
+    position.setValue(total==0 and "No matches" or ((offset+1).."-"..(offset+#result.rows).." / "..total))
+    earlier.setVisible(offset>0)
+    later.setVisible(offset+size<total)
+    for _,r in RMStore.ordered(result.rows) do
+        local dc=r.creature and r.creature.baseDC or r.baseDC
+        local label=r.creature and (r.creature.name.." / "..r.name) or r.label
+        add((r.manual and "Manual" or "Auto").."   "..label.."   "..r.kind.."   "..(r.method or "")
+            ..(dc and "   DC "..dc or "").."   "..r.origin,mode,r)
+    end
+end
 function list(tab)
     if tab then tools({}) end
     mode=tab or mode
     entries.closeAll()
     local rm=PF1ResourceManager
+    local browsing=mode=="definitions"
+    if tab then
+        chosen.setVisible(not browsing)
+        filterlabel.setVisible(browsing)
+        query.setVisible(browsing)
+        position.setVisible(browsing)
+        earlier.setVisible(false)
+        later.setVisible(false)
+        jlabel.setValue(browsing and "Catalog reference / profile JSON" or "Definition (JSON)    /    Select a row to load its settings")
+        if browsing then
+            definition.setValue("")
+            value.setValue("")
+            offset=0
+            show("Search by name, source, delivery, poison, disease, variant, standard, custom, manual or automated.")
+        else show("") end
+    end
+    if browsing then return catalog(rm) end
     local state=rm.getAfflictions()
     if not state.ok then return end
     if mode=="actors" then
@@ -40,10 +87,6 @@ function list(tab)
                 local due=r.deadline and ("   Recharge "..math.max(0,r.deadline.due-RMStore.extra().timeline.tick).." rounds") or ""
                 add(r.name.."   "..count..due.."   "..owner.."   "..r.id,mode,r)
             end
-        end
-    elseif mode=="definitions" then
-        for key,p in pairs(rm.listDefinitions().definitions) do
-            add(p.name.."   "..p.kind.."   "..p.save.." DC "..p.baseDC.."   "..key,mode,p)
         end
     elseif mode=="cases" then
         for _,c in pairs(state.cases) do
@@ -98,12 +141,43 @@ function choose(row)
             m and bind("Save edits",function() return rm.updateResource(r.owner,r.id,json(),m.revision) end)})
         show("Use confirms the configured cost now. Set rounds uses Value. Reset changes the balance only.")
     elseif row.kind=="definitions" then
-        definition.setValue(Utility.encodeJSON(r))
-        value.setValue(tostring(r.baseDC))
+        tools({})
+        local detail=rm.getReference(r.key)
+        if not detail.ok then show(detail.reason); return end
+        local ref,p=detail.reference,detail.definition
+        local function read()
+            local lines={ref.name.."  /  "..ref.kind.."  /  "..ref.method.."  /  "..ref.save,
+                "Onset "..(ref.onset or "not listed").."    Frequency "..(ref.frequency or "not listed"),
+                (ref.secondary and "Initial " or "Effect ")..ref.effect}
+            if ref.secondary then lines[#lines+1]="Secondary "..ref.secondary end
+            lines[#lines+1]="Cure "..(ref.cure or "not listed")
+            if ref.special then lines[#lines+1]=ref.special end
+            if ref.aliases then lines[#lines+1]="Also listed as (number = source DC) "..ref.aliases end
+            lines[#lines+1]=ref.source
+            definition.setValue(table.concat(lines,"\n"))
+            buttons[2].setVisible(false)
+        end
+        if not p then
+            read()
+            show("Manual only. Adjudicate "..ref.manual..". No saves or effects scheduled.")
+            return
+        end
+        local function edit()
+            definition.setValue(Utility.encodeJSON(p))
+            buttons[2].setVisible(true)
+        end
+        if detail.origin=="standard" then read() else edit() end
+        value.setValue(tostring(r.creature and r.creature.baseDC or p.baseDC))
+        local function view(label,fn)
+            return bind(label,function() fn(); return {ok=true,display=true} end)
+        end
         tools({bind("Expose",function()
-            return rm.exposeAffliction({target=target(),key=r.key,verified=true,actionId=rm.newActionId(),overrides={baseDC=number()}})
-        end),bind("Save profile",function() return rm.defineAffliction(json()) end)})
-        show("Expose confirms delivery to the selected combatant at DC in Value. Change key to save a copy.")
+            return rm.exposeAffliction({target=target(),key=p.key,verified=true,actionId=rm.newActionId(),overrides={baseDC=number()}})
+        end),bind("Save profile",function() return rm.defineAffliction(json()) end),
+            detail.origin=="standard" and view("Edit JSON",edit),
+            detail.origin=="standard" and view("Reference",read)})
+        buttons[2].setVisible(detail.origin~="standard")
+        show("Expose at DC in Value to "..(actor and chosen.getValue() or "a selected combatant")..". Change JSON key to copy.")
     elseif row.kind=="cases" then
         definition.setValue(Utility.encodeJSON(r.profile))
         local function adjust(name,op,read)
@@ -129,6 +203,7 @@ end
 function run(i)
     local ok,r=pcall(actions[i])
     if not ok or not r or not r.ok then show(tostring(ok and r and r.reason or r)); return end
+    if r.display then return end
     tools({})
     show("Recorded. Select a row for the next change.")
     list()

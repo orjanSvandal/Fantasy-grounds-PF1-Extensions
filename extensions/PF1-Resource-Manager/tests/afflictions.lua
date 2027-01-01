@@ -233,6 +233,7 @@ assert(rm.getResource(npc,daily.id).value==1)
 -- Failed second component must never replay the successful first one.
 ok(rm.controlAffliction(case().id,"remove"))
 local adds=0
+local nativeAdd=EffectManager.addEffectByTable
 EffectManager.addEffectByTable=function()
     adds=adds+1
     if adds==1 then return "ct.effect.one" end
@@ -265,6 +266,7 @@ local function control()
     return v
 end
 local panel={chosen=control(),definition=control(),status=control(),value=control()}
+for _,key in ipairs({"query","position","earlier","later","filterlabel","jlabel"}) do panel[key]=control() end
 for i=1,6 do panel["b"..i]=control() end
 local rows
 panel.entries={closeAll=function() rows={} end,createWindow=function()
@@ -281,3 +283,50 @@ assert(rm.getResource(npc,daily.id).value==0)
 panel.list("definitions")
 assert(#rows>=5)
 panel.onClose()
+if pf then
+    panel.onInit()
+    panel.list("definitions")
+    assert(#rows==30)
+    panel.page(1)
+    assert(panel.position.value:match("^31%-60"))
+    panel.query.setValue("standard manual liquid leprosy")
+    panel.filterCatalog()
+    assert(#rows==1)
+    panel.choose(rows[1])
+    assert(not panel.b1.visible and panel.status.value:find("Manual") and panel.definition.value:find("distinct"))
+    panel.query.setValue("dire rat")
+    panel.filterCatalog()
+    panel.choose(rows[1])
+    assert(panel.value.value=="11")
+    panel.query.setValue("standard automated wyvern")
+    panel.filterCatalog()
+    panel.choose(rows[1])
+    assert(panel.b1.visible and panel.value.value=="17")
+    panel.run(3)
+    assert(Utility.decodeJSON(panel.definition.value).baseDC==17)
+    panel.onClose()
+
+    EffectManager.addEffectByTable=nativeAdd
+    local key="pf1:poison-wyvern-poison"
+    local count=#effects
+    expose(key,"standard-one")
+    resolve(17,"failure")
+    assert(case().remaining==6 and #effects==count+1)
+    expose(key,"standard-two")
+    resolve(19,"failure")
+    assert(case().remaining==9 and #effects==count+2 and case().doses==2)
+    assert(expose(key,"standard-two").duplicate and #effects==count+2)
+    local p=ok(rm.getDefinition(key)).definition
+    p.key,p.name,p.checks="gm:alternate","Wyvern Poison",1
+    ok(rm.defineAffliction(p))
+    assert(case().profile.checks==6 and case().dc==19 and case().remaining==9)
+    ok(rm.controlAffliction(case().id,"remove"))
+    expose("pf1:poison-shadow-essence","secondary")
+    resolve(17,"failure")
+    assert(effects[#effects][2].sName:find("Ability Drain; STR: %-1"))
+    jump(2)
+    resolve(17,"failure")
+    assert(effects[#effects][2].sName:find("Ability Damage; STR: %-"))
+    resolve(17,"success")
+    assert(not case())
+end

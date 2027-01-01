@@ -1,5 +1,5 @@
 API_VERSION = 2
-local features = {immediateConsequences=true,afflictions=true,recharge=true,registeredResources=true,stateEvents=true,transactions=true,pools=true,native=true,actions=true,snapshots=true}
+local features = {catalogSearch=true,immediateConsequences=true,afflictions=true,recharge=true,registeredResources=true,stateEvents=true,transactions=true,pools=true,native=true,actions=true,snapshots=true}
 local pending, terminal, identities, held, listeners = {}, {}, {}, {}, {}
 local busy, notifying, rewinding = false, false, false
 local function failure(reason,id)
@@ -770,7 +770,28 @@ function takePermit(path)
 end
 
 function defineAffliction(spec) return RMAffliction.define(spec) end
-function listDefinitions() return RMAffliction.definitions() end
+function listDefinitionChoices()
+    if not Session.IsHost then return failure("Host required") end
+    return {ok=true,definitions=RMCatalog.choices(RMStore.extra().catalog)}
+end
+function getDefinition(key)
+    local p=RMAffliction.lookup(key)
+    if not p then return failure("Host and executable definition required") end
+    return {ok=true,definition=p}
+end
+function getReference(key)
+    if not Session.IsHost then return failure("Host required") end
+    return protected(RMCatalog.reference,key,RMStore.extra().catalog)
+end
+function searchDefinitions(query,offset,limit)
+    if not Session.IsHost then return failure("Host required") end
+    return protected(RMCatalog.search,query,offset,limit,RMStore.extra().catalog)
+end
+function matchDefinition(profile)
+    if not Session.IsHost then return failure("Host required") end
+    return protected(RMCatalog.match,profile,RMStore.extra().catalog)
+end
+function listDefinitions(campaignOnly) return RMAffliction.definitions(campaignOnly) end
 -- One native save (optional) and an ordered consequence list. No persistent case.
 function resolveImmediate(q,fn) return RMAffliction.expose(q,fn,true) end
 function exposeAffliction(q,fn) return RMAffliction.expose(q,fn) end
@@ -786,7 +807,7 @@ function exposeInjury(handle,key,overrides,fn)
     return protected(function()
         local ad=PF1AutoDamage
         local proof=assert(ad and ad.verifyInjury and ad.verifyInjury(handle),"Unverified injury")
-        local def=assert(listDefinitions().definitions[key],"Unknown definition")
+        local def=assert(RMAffliction.lookup(key),"Unknown definition")
         assert(def.method=="injury" and (not overrides or not overrides.method),"Expected injury definition")
         return exposeAffliction({actionId="injury:"..proof.id..":"..key,source=proof.source,
             target=proof.target,key=key,overrides=overrides,verified=true},fn)

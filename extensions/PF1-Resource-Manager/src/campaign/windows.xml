@@ -399,6 +399,20 @@
         <sheetdata>
             <pf1rm_sheet_panel name="sheetpanel" />
             <stringcontrol name="chosen"><bounds>24,20,628,22</bounds><font>sheetlabel</font><readonly /></stringcontrol>
+            <stringcontrol name="filterlabel"><bounds>24,20,56,22</bounds><font>sheetlabel</font><readonly /><static text="Find" /></stringcontrol>
+            <basicstringc name="query">
+                <bounds>80,20,280,22</bounds>
+                <script>function onValueChanged() window.filterCatalog() end</script>
+            </basicstringc>
+            <button_text_sm name="earlier">
+                <bounds>372,20,72,22</bounds><state text="Prev" />
+                <script>function onButtonPress() window.page(-1) end</script>
+            </button_text_sm>
+            <stringcontrol name="position"><bounds>450,20,110,22</bounds><font>sheetlabel</font><readonly /></stringcontrol>
+            <button_text_sm name="later">
+                <bounds>566,20,72,22</bounds><state text="Next" />
+                <script>function onButtonPress() window.page(1) end</script>
+            </button_text_sm>
             <button_text_sm name="done">
                 <bounds>658,20,76,22</bounds><state text="Close" />
                 <script>function onButtonPress() window.close() end</script>

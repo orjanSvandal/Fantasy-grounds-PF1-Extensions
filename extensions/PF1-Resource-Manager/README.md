@@ -1,6 +1,8 @@
 # PF1 Resource Manager
 
-Current version: 2.1.2
+Current version: 2.2.0
+
+In PFRPG, the GM can search 527 poisons and 122 diseases from the **Catalog** tab of `/pf1rm`. The [catalog notes](CATALOG.md) cover source checks, automated profiles, manual rulings and the [Open Game License](src/OGL.txt).
 
 The host displays ability damage, drain and temporary penalty dice using the native chat message for the affected actor. The displayed faces are the ones used for the STACK effect. No new action is dispatched. Fixed amounts keep the ordinary effect message.
 
@@ -12,7 +14,7 @@ Resources shares the Weapons commands and follows Action Links in weapon, Cast a
 
 Standalone Fantasy Grounds Unity extension for PFRPG and 3.5E. The GM and character owner can track pools on a PC, gate native rolls and automate recovery. NPCs have no added resource sheet. Extensions can use the host API for arbitrary pools and delayed action costs.
 
-Copy `PF1-Resource-Manager-v2.1.2.ext` from `dist/` to the Fantasy Grounds data folder under `extensions/`. Enable **PF1 Resource Manager** when loading the campaign. No other extension is required. Back up the campaign before the first tabletop test.
+Copy `PF1-Resource-Manager-v2.2.0.ext` from `dist/` to the Fantasy Grounds data folder under `extensions/`. Enable **PF1 Resource Manager** when loading the campaign. No other extension is required. Back up the campaign before the first tabletop test.
 
 Use `/pf1rm` as GM for the combatant, resource, affliction and pending-work panel. This alpha uses native round progression and requires no calendar extension. The five sample profiles are original examples. The design report in ARCHITECTURE.md records earlier proposals. The guide and API describe the shipped behavior.
 
