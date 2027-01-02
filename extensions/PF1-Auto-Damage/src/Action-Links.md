@@ -1,6 +1,6 @@
 # Ordered Action Links
 
-Auto Damage 1.15.0 supports PFRPG and 3.5E. Ordinary links work standalone. Install Resource Manager v2 to select afflictions and use registered resources.
+Auto Damage 1.15.1 supports PFRPG and 3.5E. Ordinary links work standalone. Install Resource Manager v2 to select afflictions and use registered resources.
 
 ## Set up an action
 

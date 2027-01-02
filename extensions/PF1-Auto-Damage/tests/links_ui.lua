@@ -177,9 +177,27 @@ assert(dispatch==3 and not request())
 -- the trigger Save callback. The integrated host test uses real TRExternal.
 Session.IsHost=true
 local provider=PF1AutoDamageConditional
-local registered,window,mode,confirm
+-- FG calculates siblings in declaration order on each row creation.
+local xml=assert(io.open(base.."campaign/windows_auto_damage.xml"))
+local row=assert(xml:read("*a"):match('<windowclass name="pf1ad_ordered_link">.-<sheetdata>(.-)</sheetdata>'))
+xml:close()
+local function verifyAnchors()
+    local seen={}
+    for name,body in row:gmatch('<pf1ad_dialog_button name="(.-)">(.-)</pf1ad_dialog_button>') do
+        for parent in body:gmatch('parent="(.-)"') do
+            assert(seen[parent],name.." anchors to uncalculated "..parent)
+        end
+        seen[name]=body
+    end
+    assert(seen.condition:find('<right parent="state" anchor="left"',1,true))
+    assert(seen.label and seen.reset_mode)
+end
+local registered,window,mode,confirm,count
 local records={}
+ui.entries.closeAll=function() count=0 end
 ui.entries.createWindow=function()
+    verifyAnchors()
+    count=count+1
     return {bind=function(_,_,_,m,c) mode,confirm=m,c end}
 end
 TRExternal={version=1,register=function(name,p) assert(name=="pf1ad"); registered=p; return true end,
@@ -192,13 +210,19 @@ TRExternal={version=1,register=function(name,p) assert(name=="pf1ad"); registere
 provider.onTabletopInit()
 local spell={id=sheet.id..".spellset.s.levels.level1.spells.b.actions.c",type="cast"}
 nodes[spell.id]=spell
-for _,case in ipairs({{weapon,"hit","hit"},{weapon,"after","damage"},{spell,"hit","cast"}}) do
+local damage={id=spell.id:gsub("%.c$",".damage"),type="damage"}
+nodes[damage.id]=damage
+for _,case in ipairs({{weapon,"hit","hit"},{weapon,"after","damage"},{spell,"hit","cast"},{damage,"after","damage"}}) do
     local source,stage,expected=unpack(case)
     local dest={id=sheet.id..".weaponlist.second",name="Other"}
     nodes[dest.id]=dest
     assert(api.save(source,{[stage]={{value="weaponlist.second"}}}))
     ui.loadLinks(source); ui.selectStage(stage)
-    assert(mode=="Always")
+    assert(count==1 and mode=="Always")
+    ui.change(1,"add")
+    assert(count==2 and mode=="Always")
+    ui.loadLinks(source); ui.selectStage(stage)
+    assert(count==1)
     ui.change(1,"toggle"); window=nil; ui.change(1,"condition")
     assert(not window and ui.status.value:find("Save"))
     ui.change(1,"toggle")

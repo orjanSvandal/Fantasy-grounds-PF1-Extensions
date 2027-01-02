@@ -1,6 +1,6 @@
 # Auto Damage
 
-Current version: 1.15.0
+Current version: 1.15.1
 
 With Trigger & Reaction Manager 0.3.0, open **Action Links**, save the desired actions and reopen. Click **Always** on an individual row to configure a condition in Reactions. See [Conditional Action Links](src/Action-Links.md#conditional-action-links) for timing, host requirements and safe reset.
 

@@ -1,5 +1,9 @@
 # Auto Damage changelog
 
+## 1.15.1
+
+- Fix invisible saved and newly added Action Link rows in weapon and spell editors. The shared row now declares anchor targets first and places Always/Conditional immediately left of On/Off.
+
 ## 1.15.0
 
 - Add Always and Conditional to individual On Hit, After Damage and After Cast links with optional Trigger & Reaction Manager 0.3.0. Existing rows stay Always until a trigger is saved.
