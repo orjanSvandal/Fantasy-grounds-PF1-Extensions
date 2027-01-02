@@ -2,7 +2,7 @@
 <root version="3.0">
     <properties>
         <name>Feature: PF1 and 3.5E Auto Damage</name>
-        <version>1.14.0</version>
+        <version>1.15.0</version>
         <description>Build player attack routines and link native actions to hits, casts, applied damage and dice results.</description>
         <loadorder>1150</loadorder>
         <ruleset><name>PFRPG</name></ruleset>
@@ -21,6 +21,7 @@
         <script name="PF1AutoDamageAfter" file="scripts/manager_auto_damage_after.lua" />
         <script name="PF1AutoDamageCasts" file="scripts/manager_auto_damage_cast.lua" />
         <script name="PF1AutoDamageLinks" file="scripts/links.lua" />
+        <script name="PF1AutoDamageConditional" file="scripts/conditional.lua" />
         <script name="PF1AutoDamage" file="scripts/manager_auto_damage.lua" />
         <includefile source="strings/strings_auto_damage.xml" />
         <includefile source="graphics/dialog.xml" />

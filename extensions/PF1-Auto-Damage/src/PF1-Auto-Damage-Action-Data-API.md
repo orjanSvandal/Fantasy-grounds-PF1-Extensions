@@ -388,3 +388,31 @@ Pass the active step.offense item unchanged, including signed representedAttack 
 ### Live checks
 
 On PFRPG with RM 2.3, use a profiled touch and a damaging attack against two targets. Check a miss, failed confirmation, confirmed critical, Death Ward, reaction delay, repeated attack and rewind. Verify source, count, DC and 24-hour due time in RM. Repeat without RM and check the warning. With Minion and Geo compare a DA longbow and PA melee full attack including critical damage and unrelated effect dice on host and client. Switch On Hit and After Damage repeatedly in light and dark themes, resize the editor and verify new rows enter the pressed category.
+
+## Conditional Action Links in 1.15.0
+
+Auto Damage registers provider `pf1ad` through optional `TRExternal.register("pf1ad", callbacks)` on each peer at tabletop initialization. The callbacks implement TRExternal v1 bind, check, changed, attack and dispatch. Auto Damage owns destinations and native execution. Trigger Manager owns eligibility, priorities, prompts, conditions and usage. Power Words evaluates expressions. No new client dispatch message is accepted.
+
+Use `PF1AutoDamageLinks.get(node, stage)` and `PF1AutoDamageLinks.save(node, stages)` as before. Re-read after Save to obtain assigned IDs. New rows omit identity fields. Round-trip existing fields unchanged. Unconfigured legacy rows are Always and receive IDs when saved. Each saved row has a random permanent `linkId` and `linkScope` (source path and list). A conditional row has `conditional=true` and the exact `triggerId`. Never treat a missing ID as permission. Reordering and display changes preserve identity. Saving a foreign copy changes its ID and retires its old binding locally. Explicit reset also retires the ID. Changing the NPC component requires a new binding. The host checks the live owner, source, stage, row and trigger again before spending usage. Reload and ownership changes use live records. Cached collision checks are invalidated on link writes and restoration.
+
+For an existing saved weapon row, use this editor flow on the GM or owning peer.
+
+```lua
+local row = PF1AutoDamageLinks.get(weapon, "hit")[1]
+local ref = { provider="pf1ad", owner=DB.getPath(sheet),
+    origin="weaponlist.id-00003", stage="hit", linkId=row.linkId }
+local X = TRExternal
+if X and X.version==1 and row.linkId then
+    local window, reason = X.open(ref, not row.conditional)
+end
+```
+
+Use the exact owner-relative weapon or spell action path as origin. A live NPC tracker attack uses `attack:<componentMode>:<attack>` from the saved filter and native range. Links with ambiguous components must be repaired. The hit list maps to hit for ordinary attacks and cast for Cast actions. The after list maps to damage. Effect actions do not publish cast events. Use X.status(ref) for local availability, X.enable(ref,false) to disable independently and X.open(ref,true) for a replacement draft after deletion. X.delete(ref) alone does not clear the Auto Damage latch.
+
+### Execution boundaries
+
+- TRExternal.attack receives a verified host roll from the existing native preliminary comparison. The provider returns the swing key, origin, exact IDs, targets and before map. TR supplies the result and rechecks it. There is no second hit publication or inferred confirmation.
+- For damage, X.publish(batch,resume) uses the native throw key across before, apply and final with a separate target CT path. The pre-roll gate retains the prepared throw. The application gate precedes native health transactions. Final waits for State events, uses frozen committed values and holds the application receipt through conditional children. HP snapshots use hp, max, temp, wounds and nonlethal where available. HPBEFORE/HPAFTER include temporary HP. DAMAGEAPPLIED is the measured target-specific application. An unavailable measurement is unknown. Use final for applied facts.
+- For a host cast the native gate ID is shared across recipients. The final batch includes original targets, the current recipient, verified phase results, level and map/location when supplied. Only qualifying IDs participate. The existing cast lease waits through an inline or asynchronous response.
+- Execution data stays host-private, keyed by stage, action, phase and recipient. Each accepted link starts one fresh child context under the live event, inheriting trigger ancestry and AD chain guards. Its final release completes the TR job. Rejected submissions release the holder. Cancelled contexts and restored timelines cannot resume stale work. There is no serialized continuation.
+- See [setup, unsupported paths and live checks](Action-Links.md#conditional-action-links). No other extension requires a production change. Exposing a preview-only ground point or supporting another peer's already-resolved comparison would require an earlier authoritative producer handoff.

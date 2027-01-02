@@ -1,9 +1,14 @@
-PF1 and 3.5E Auto Damage 1.14.0
+PF1 and 3.5E Auto Damage 1.15.0
 ===============================
 
 Replace the earlier Auto Damage .ext in the Fantasy Grounds Unity
 extensions folder. Enable
 "Feature: PF1 and 3.5E Auto Damage" when loading a PFRPG or 3.5E campaign.
+
+Optional Conditional Action Links require Trigger & Reaction Manager 0.3.0.
+Save the action list, reopen and click Always beside a saved row. Save
+the trigger to bind it. Conditional rows remain blocked without the
+provider. See Action-Links.md for timing and host limitations.
 
 On Actions, use Settings below the Weapons heading to set character-wide
 Sneak Attack damage, distance and category, plus PA and DA formulas.

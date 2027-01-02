@@ -48,7 +48,7 @@ function clean(desc)
     return ((desc or ""):gsub(sPost, ""):gsub(sChain, ""))
 end
 
-local function health(actor)
+function health(actor)
     local ct = actor and ActorManager.getCTNode(actor)
     if not ct then return end
     local maxHP = DB.getValue(ct, "hp", 0)
@@ -103,7 +103,7 @@ function begin(source, target, desc, secret, roll, kind, total)
         context = context, lease = lease, key = key,
         roll = roll or { sDesc = desc, sType = kind == "spdamage" and kind or "damage", nTotal = total, bSecret = secret } }
     local api = PF1TR and PF1TR.api
-    if route and roll and (roll.sSubtargetPath or "") == "" and PF1AutoDamage.supportsState()
+    if route and (not route.conditional or route.percent>0) and roll and (roll.sSubtargetPath or "") == "" and PF1AutoDamage.supportsState()
         and api and api.afterDamageRule and before and PF1AutoDamageRecords.actorKey(source) ~= "" then
         local ok, rule = pcall(api.afterDamageRule, path, route.percent)
         if ok then frame.rule = rule else PF1AutoDamage.tell("After Damage migration: " .. tostring(rule)) end
@@ -129,8 +129,13 @@ end
 -- Distinct linked applications have distinct tickets. Do not collapse
 -- manual rolls, separate targets or consecutive attacks with equal totals.
 function claim(source, target, roll, kind, id)
-    if kind ~= "D" and kind ~= "S" then return true end
     local key = PF1AutoDamageData.rollKey(roll)
+    if kind ~= "D" and kind ~= "S" then
+        local external=PF1AutoDamageConditional and PF1AutoDamageConditional.snapshot("damage",key,target)
+        if not external then return true end
+        if external.sourceId~=PF1AutoDamageRecords.actorKey(source) then return false end
+        return claimOnce("conditional "..key.." "..PF1AutoDamageRecords.actorKey(target))
+    end
     if not key or not id then return true end
     if PF1AutoDamageData.expiredLocal(key) then return false end
     return claimOnce("apply " .. id .. " " .. key .. " " .. PF1AutoDamageRecords.sourceKey(source)
@@ -424,6 +429,30 @@ function perform(frame, ticket, apply, complete, api, before)
     return result
 end
 
+function conditionalApply(frame,ticket,apply,done)
+    local applied,notify
+    local function finish(ok,cancelled)
+        applied=ok
+        if ok and notify then pcall(notify) end
+        done(ok,cancelled)
+    end
+    PF1AutoDamageConditional.damage(frame,"apply",function()
+        if not DB.findNode(frame.external.sourceId) or not DB.findNode(PF1AutoDamageRecords.actorKey(frame.target)) then
+            return PF1AutoDamageAfter.finish(frame,false,finish)
+        end
+        frame.before=health(frame.target)
+        local api,before=interested()
+        if api then return perform(frame,ticket,apply,finish,api,before) end
+        enter(frame)
+        local ok,why=pcall(apply)
+        PF1AutoDamageAfter.finish(frame,ok,finish)
+        if not ok then error(why,0) end
+    end)
+    return {pf1adOnApplied=function(fn)
+        if applied then fn() else notify=fn end
+    end}
+end
+
 local function committed(frame, actual, after)
     local c = frame.commit
     local values = c and c.context or {}
@@ -452,7 +481,8 @@ local function publishApplication(frame, actual, after)
     local roll = frame.roll
     if not roll.sType then roll.sType = "damage" end
     if frame.secret then roll.bSecret = true end
-    return Data.publish(frame.source, frame.target, roll, nil, committed(frame, actual, after), frame.context, frame.key)
+    frame.values,frame.settled=committed(frame,actual,after),after
+    return Data.publish(frame.source, frame.target, roll, nil, frame.values, frame.context, frame.key)
 end
 
 function finish(frame, applied, complete)
@@ -462,6 +492,10 @@ function finish(frame, applied, complete)
     local record, closed
     local function close(success)
         if closed then return end
+        if success and frame.external and not frame.sent and frame.chain and Data.isActive(frame.context) then
+            frame.sent=true
+            return PF1AutoDamageConditional.damage(frame,"final",function() close(success) end)
+        end
         closed = true
         for i = 1, #(frame.children or {}) do frame.children[i](success) end
         if success and record and Data.isActive(frame.context) then
@@ -500,7 +534,7 @@ function finish(frame, applied, complete)
                 end
                 local measured = math.max(0, dw - frame.nestedWounds) + math.max(0, dt - frame.nestedTemp)
                     + math.max(0, dn - frame.nestedNL)
-                if measured > 0 or not frame.route or frame.route.percent > 0 then actual = measured end
+                if frame.external or measured > 0 or not frame.route or frame.route.percent > 0 then actual = measured end
             end
             record = publishApplication(frame, actual, after)
         end

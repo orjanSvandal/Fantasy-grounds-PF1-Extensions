@@ -261,6 +261,27 @@ local function identifyAttack(source, roll, modified)
     end
 end
 
+-- Read only the exact native pairing or a still-live scheduled ticket.
+function conditionalRoute(source,roll)
+    local kind,id=marker(roll.sDesc)
+    if kind=="Q" then
+        local ticket=tAttempts[id]
+        if ticket and sameActor(source,ticket.source) and ticket.awaiting=="attack" then
+            local step=ticket.step
+            local first=step and step.link=="inherit" and step.damageRows and step.damageRows[1]
+            if first and first.route.kind=="links" then return first.route,ticket.producer,step end
+            return ticket.route,ticket.producer,step
+        end
+    elseif kind=="W" or kind=="N" then
+        return routeFor(source,kind,id),kind=="W" and id or nil
+    end
+end
+
+function conditionalComponent(source,roll)
+    local ticket=tDamage[roll.sPF1ADTicketId]
+    if ticket and sameActor(source,ticket.source) then return ticket.component end
+end
+
 local function prepareDamageGroup(source, _, rolls)
     if not enabled() or not source or type(rolls) ~= "table" then return end
     for _, roll in ipairs(rolls) do
@@ -434,6 +455,7 @@ local function playLinkedAction(ticket)
         return
     end
     if kind == "roll" then
+        if ticket.begin and not ticket.begin() then complete(ticket); return end
         sLastAttack = "Roll & Link started for " .. route.label .. "."
         PF1AutoDamageRoll.start(ticket.source, target, route, ticket.bSecret, ticket.bTower,
             function(resultTarget, resultRoute)
@@ -665,6 +687,47 @@ function executeLink(source, target, value, options, completeLink)
     return id
 end
 
+-- Run one validated destination under its own native ancestry. Never offer
+-- the parent list or ask for a second consent on this path.
+function executeConditional(source,origin,route,spec,batch,begin,done)
+    local id,root=Data.acquire(nil,"conditional dispatch")
+    local child=newAttempt(source,origin.target,route,route.label,nil,id)
+    child.chain,child.receipt,child.cause=origin.chain,origin.receipt,origin.cause
+    child.bSecret,child.bTower=batch.secret or origin.secret,origin.tower
+    child.critical=origin.critical==true or (batch.stage=="hit" and batch.critical=="critical")
+    child.producer=spec.origin
+    child.evidenceContext=origin.evidenceContext
+    local started
+    child.begin=function()
+        if started~=nil then return started end
+        started=begin(id)==true
+        return started
+    end
+    if route==spec.base or (route.kind=="damage" and route.path==spec.origin) then
+        child.component,child.openingRoll=spec.component,origin.opening
+        local first=origin.step and origin.step.damageRows and origin.step.damageRows[1]
+        child.row={weapon=true,settings={},modifier=0,combined=first and first.combined}
+        if origin.opening and ActorManager.isPC(source) then
+            -- Entitlement may consume Next Hit. Authorize before claiming it.
+            if not child.begin() then complete(child); Data.release(root); return "Action Link declined" end
+            child.step=origin.step
+            if not origin.offense then
+                local ok,input=pcall(PF1AutoDamagePlayer.entitlement,child)
+                if ok then origin.offense=input else tell("Combat settings unavailable: "..tostring(input)) end
+            end
+            child.offense=origin.offense
+            child.step=nil
+        end
+    end
+    Data.initializeLink(id,{parent=batch.eventId},function(_,_,problem)
+        if started then done(nil,problem or child.problem) end
+    end)
+    local ok,why=pcall(Data.dispatch,id,playLinkedAction,child)
+    if not ok then child.problem=tostring(why); complete(child,"failed") end
+    Data.release(root)
+    if not started then return child.problem or "Conditional destination unavailable" end
+end
+
 function showPrompt()
     if rPrompt then return end
     while #tPrompts > 0 do
@@ -779,8 +842,14 @@ local function finishAttack(ticket)
     end
     -- Freeze the opening before synchronous resolved listeners can move actors.
     if bHit and not uncertain and mode() ~= "off" and ticket.route and PF1AutoDamagePlayer and ticket.producer and ActorManager.isPC(ticket.source) then
-        local ok, input = pcall(PF1AutoDamagePlayer.entitlement, ticket)
-        if ok then ticket.offense = input else tell("Combat settings unavailable: "..tostring(input)) end
+        local occurrence=PF1AutoDamageConditional and PF1AutoDamageConditional.snapshot("hit",Data.rollKey(ticket.openingRoll),ticket.target)
+        local opening=occurrence and occurrence.openings[PF1AutoDamageRecords.actorKey(ticket.target)]
+        if opening and opening.offense then
+            ticket.offense=opening.offense
+        else
+            local ok, input = pcall(PF1AutoDamagePlayer.entitlement, ticket)
+            if ok then ticket.offense = input else tell("Combat settings unavailable: "..tostring(input)) end
+        end
     end
     if ticket.openingRoll then
         local result = attack.result
@@ -916,6 +985,8 @@ local function observeResult(previous, kind, source, target, roll, ...)
                 or not sameActor(target, ticket.target)) then ticket = nil end
     elseif kind == "attack" and mode() ~= "off" and PF1AutoDamageRecords.actorKey(target) ~= "" then
         local route, label = routeFor(source, tag, id)
+        local receipt=PF1AutoDamageConditional and PF1AutoDamageConditional.snapshot("hit",Data.rollKey(roll),target)
+        if receipt then route=receipt.route end
         if (route or castGate or Data.isProducer(Data.getActiveContext(), id)) and not isSkillCheck(roll) then
             ticket = newAttempt(source, target, route, label)
             ticket.producer = tag == "W" and id or nil
@@ -1280,7 +1351,7 @@ function withInjury(ticket,evidence,fn)
     if not Session.IsHost or tAttempts[ticket.id]~=ticket or ticket.completed or not ticket.receipt
         or evidence~=ticket.receipt.injury or evidence.status~="injury" then return end
     local check=verified[evidence]
-    if not check or check.context~=ticket.context or check.source~=ActorManager.getCTNodeName(ticket.source)
+    if not check or check.context~=(ticket.evidenceContext or ticket.context) or check.source~=ActorManager.getCTNodeName(ticket.source)
         or check.target~=ActorManager.getCTNodeName(ticket.target) then return end
     local proof={status="injury",amount=evidence.amount,id=nextId(),
         source=ActorManager.getCTNodeName(ticket.source),target=ActorManager.getCTNodeName(ticket.target)}
@@ -1396,6 +1467,14 @@ local function applyDamage(previous, source, target, a, b, c, ...)
     end
     if not frame then return previous(source, target, a, b, c, ...) end
     frame.receipt=ticket and ticket.receipt or {}
+    local conditional=PF1AutoDamageConditional
+    local external=conditional and conditional.snapshot("damage",frame.key,target)
+    if external and external.sourceId==PF1AutoDamageRecords.actorKey(source) and external.context==frame.context then
+        frame.external=external
+        frame.route,frame.path={},external.route.origin
+        for k,v in pairs(external.route) do frame.route[k]=v end
+        frame.chain=frame.chain or PF1AutoDamageRecords.addToChain(ticket and ticket.chain,"damage",frame.path,true)
+    end
     frame.ticket=ticket
     if enabled() and not frame.route and source and PF1AutoDamageLinks and not ActorManager.isPC(source) then
         local component=ticket and ticket.component
@@ -1422,6 +1501,9 @@ local function applyDamage(previous, source, target, a, b, c, ...)
     end
     if field and (a.sSubtargetPath or "") == "" then
         local api, before = PF1AutoDamageAfter.interested()
+        if frame.external and frame.chain then
+            return PF1AutoDamageAfter.conditionalApply(frame,ticket,apply,done)
+        end
         if api then return PF1AutoDamageAfter.perform(frame, ticket, apply, done, api, before) end
     end
     -- Preserve the native tail for legacy, subtarget and unobserved applications.
@@ -1601,6 +1683,7 @@ local function dispatchNPC(source, target, step, full, callback, options)
 end
 
 function linksBusy()
+    if PF1AutoDamageConditional and PF1AutoDamageConditional.busy() then return true end
     for _ in pairs(tAttempts) do return true end
     return rSequence~=nil or (Data and Data.hasPendingLinks()) or false
 end

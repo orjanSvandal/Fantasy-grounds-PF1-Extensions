@@ -665,6 +665,7 @@ end
 local function prepare(source, targets, rolls)
     if not rBatch or type(rolls) ~= "table" or not rolls[1] then return end
     local first = rolls[1]
+    rBatch.originalTargets=targets
     local incoming = incomingContext(first)
     local joined = first.sPF1ADContext or sDispatch or incoming
         or (isContinuation(rResult, source, targets, first) and rResult.lease.id)
@@ -746,6 +747,25 @@ local function launch(previous, source, targets, roll, ...)
         end
     end
     tThrows[key] = job
+    if Session.IsHost and PF1AutoDamageConditional then
+        local ok,gate=pcall(PF1AutoDamageConditional.launch,source,targets,roll,key,context.id,rBatch and rBatch.originalTargets)
+        if not ok then
+            PF1AutoDamage.tell("Conditional links unavailable: "..tostring(gate))
+            gate=nil
+        end
+        if gate then
+            -- The native throw lease already owns the roll. Preserve the exact
+            -- multi-target flag and never re-run modifiers on continuation.
+            local multi=...
+            local sent,result
+            gate(function()
+                if sent or tThrows[key]~=job then return end
+                sent=true
+                result=launched(key,job,pcall(previous,source,targets,roll,multi))
+            end)
+            return result
+        end
+    end
     return launched(key, job, pcall(previous, source, targets, roll, ...))
 end
 

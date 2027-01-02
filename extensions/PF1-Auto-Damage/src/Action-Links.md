@@ -1,6 +1,6 @@
 # Ordered Action Links
 
-Auto Damage 1.14.0 supports PFRPG and 3.5E. Ordinary links work standalone. Install Resource Manager v2 to select afflictions and use registered resources.
+Auto Damage 1.15.0 supports PFRPG and 3.5E. Ordinary links work standalone. Install Resource Manager v2 to select afflictions and use registered resources.
 
 ## Set up an action
 
@@ -10,6 +10,23 @@ Auto Damage 1.14.0 supports PFRPG and 3.5E. Ordinary links work standalone. Inst
 4. Use **Always** for automatic execution. In **Ask**, accept the linked chain for that hit or cast. A newly linked attack or cast can prompt again. The executing host handles prompts for player requests rebuilt on the host.
 
 Each target has its own results. A child’s nested actions, immediate saves, effects and participating reactions finish before the next row. **Also on successful save** applies per Cast row. Ordinary After Damage rows require positive applied damage. Existing percentage conditions stay with the migrated row. After Effect follows the native result and delayed update boundary. It does not test whether an equivalent effect was already present.
+
+## Conditional Action Links
+
+1. Enable Trigger & Reaction Manager 0.3.0 or a compatible TRExternal v1 provider. Set Auto Damage on Hit to Always or Ask. Add a weapon, damage or spell link in the usual editor. Save and reopen before configuring a condition. For NPC attacks use the live tracker entry and select a specific, uniquely identified attack. An unfiltered NPC row can remain Always.
+2. Click **Always** on the desired row. Configure timing, conditions, priority, usage and prompts in the Reactions editor. **Save** there binds the row. Closing an unsaved trigger leaves the row unchanged. A link cannot commit unrelated edits in either editor.
+3. Click **Conditional** to reopen the bound trigger. Existing trigger edits save live. Turning a link off and back on leaves the trigger's own Enabled preference alone. Reactions processes conditional decisions separately from the ordered Always list. Ask applies only to remaining ordinary links.
+4. If a trigger is deleted in Reactions or unavailable, the linked action stays blocked. Reopen **Conditional** to repair a missing trigger. For copied actions save the new list first, then bind new conditions. To deliberately remove a condition, click **Reset**, then **Sure?**. This takes effect immediately. Deleting a row and saving removes its attached trigger when the provider is loaded.
+
+| Source | Timing and example |
+| --- | --- |
+| On Hit | Host comparison before chat. A higher-priority defence can change the hit. This is preliminary. Confirmation and concealment follow, so keep weapons needing confirmed critical multiplication or final injury on the ordinary damage path. |
+| After Damage | Choose Before rolling, Before applying to HP or After resolution. A pre-roll link waits after native modifiers and before dice. Early triggers have no committed HP result. Final links can run at zero damage. |
+| After Cast | Final per recipient, after required attack, spell resistance and save results. A successful save admits only rows marked **Also on successful save**. Failed attacks and failed penetration stop delivery. |
+
+For example, keep a sword's own damage Always. Add a second action under After Damage, save and reopen, click Always and choose After resolution. With Power Words installed add a State condition using `[ACTION.DAMAGEAPPLIED] * 100 >= [BEFORE.T.HPMAX] * 30`. The comparison uses settled damage for this application. Ordinary After Damage rows retain their positive-damage requirement and legacy settings. After Effect remains an ordinary stage.
+
+**Host limits.** Use a host-launched native roll, including configured player weapon requests rebuilt by the GM. Client-only resolution, already printed results, unverified manual rolls, unsupported skill or maneuver comparisons, private damage paths bypassing the host apply hook and untargeted areas cannot offer the corresponding conditional gate. Use the GM to launch these actions where possible. A ground point is available only if supplied on the host roll. Spell Targeting's standard preview does not publish its cursor through TRExternal. A personal or NPC sheet copy cannot stand in for the live NPC tracker binding.
 
 ## Poisoned weapon
 
@@ -39,3 +56,11 @@ Alternatively put the affliction in **After Damage** on the action actually roll
 - Test miss, confirmation, concealment, temporary HP, complete DR, mixed damage and a separate rider. Compare charges and saves with the table. Try innate disease, a curse and a custom definition, exhausted resources, two exposures and a delayed future tick.
 - Test a cast with resistance and save, a delayed effect, Roll & Link redraws, a nested attack and Before/After reactions including GM decline. Check defeat, retarget, continue and stop while waiting. Confirm no repeated attacks, payments or prompts.
 - Attempt rewind during a save and after it finishes. Verify the restored resource balance, receipts, active cases, effects and pending work. Reconnect and repeat without Resource Manager. Check Spell Targeting, Skill Checks, Geo, Power Words and existing Minion turns.
+
+### Conditional links in live play
+
+- Check the three row buttons on both rulesets at 80%, 100% and 125% scaling with different themes. Check long names, scrolling, multiple identical destinations, owner and non-owner windows, Save, Cancel, reset confirmation and reopening after reconnect.
+- Use a full attack with two eligible weapons and a tracker NPC. Compare click and drop, miss, threat, confirmation, concealment, a higher-priority defence, GM decline and a one-use cost. The next swing must wait for all child actions.
+- Pause each damage timing with a prompt. Check dice and wounds before accepting. Include DR, temporary HP, a zero result, a nested damage spell and a later heal. Verify the history and the absence of duplicate legacy prompts.
+- Cast at several recipients with mixed SR and saves, including a remote player save. Check each opt-in, spell level, original targets and privacy. Try a ground-only spell with no recipients.
+- Disable the trigger separately, copy the character, delete the trigger in Reactions, reload with and without TR, then restore a settled Combat Rewind checkpoint. Confirm blocked links stay blocked and no past action replays.

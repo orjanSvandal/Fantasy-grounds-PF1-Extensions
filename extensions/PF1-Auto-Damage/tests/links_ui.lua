@@ -91,6 +91,7 @@ for name in ("subject hit after delivery dc dc_label resource cost cost_label co
     w.setValue=w.setText
     ui[name]=w
 end
+PF1AutoDamageConditional=loadScript("scripts/conditional.lua")
 loadScript("campaign/edit_action_links.lua",ui)
 PF1ResourceManager={API_VERSION=2,hasCapability=function() return true end,
     listDefinitions=function() return {definitions={oil={name="Oil",method="injury",kind="poison"}}} end,
@@ -171,3 +172,75 @@ assert(dispatch==2 and request())
 sheet["pf1ad_combat.sneakmode"]="auto"
 functions.onUpdate(inbox)
 assert(dispatch==3 and not request())
+
+-- Detached AD editor with simulated trigger windows. No draft is bound until
+-- the trigger Save callback. The integrated host test uses real TRExternal.
+Session.IsHost=true
+local provider=PF1AutoDamageConditional
+local registered,window,mode,confirm
+local records={}
+ui.entries.createWindow=function()
+    return {bind=function(_,_,_,m,c) mode,confirm=m,c end}
+end
+TRExternal={version=1,register=function(name,p) assert(name=="pf1ad"); registered=p; return true end,
+    open=function(x,new) window={ref=x,new=new}; return window end,
+    status=function(x)
+        local rec=records[x.linkId]
+        if rec then return {active=rec.enabled and registered.check(x,rec.id),id=rec.id} end
+    end,
+    delete=function(x) records[x.linkId]=nil; return true end}
+provider.onTabletopInit()
+local spell={id=sheet.id..".spellset.s.levels.level1.spells.b.actions.c",type="cast"}
+nodes[spell.id]=spell
+for _,case in ipairs({{weapon,"hit","hit"},{weapon,"after","damage"},{spell,"hit","cast"}}) do
+    local source,stage,expected=unpack(case)
+    local dest={id=sheet.id..".weaponlist.second",name="Other"}
+    nodes[dest.id]=dest
+    assert(api.save(source,{[stage]={{value="weaponlist.second"}}}))
+    ui.loadLinks(source); ui.selectStage(stage)
+    assert(mode=="Always")
+    ui.change(1,"toggle"); window=nil; ui.change(1,"condition")
+    assert(not window and ui.status.value:find("Save"))
+    ui.change(1,"toggle")
+    ui.loadLinks(source); ui.selectStage(stage)
+    ui.change(1,"condition")
+    assert(window.new and window.ref.stage==expected)
+    window=nil
+    assert(not api.get(source,stage)[1].conditional)
+    ui.change(1,"condition")
+    local ref=window.ref
+    local id=sheet.id..".pf1tr.trx_pf1ad_"..ref.linkId
+    Session.IsHost=false
+    ActorManager.isOwner=function() return false end
+    assert(not registered.bind(ref,id))
+    ActorManager.isOwner=function() return true end
+    assert(registered.bind(ref,id))
+    Session.IsHost=true
+    records[ref.linkId]={enabled=true,id=id}
+    registered.changed(ref,id,"saved")
+    assert(mode=="Conditional" and registered.check(ref,id))
+    ui.saveLinks()
+    ui.loadLinks(source); ui.selectStage(stage); ui.change(1,"condition")
+    assert(not window.new and mode=="Conditional")
+    records[ref.linkId].enabled=false
+    ui.change(1,"toggle"); ui.saveLinks()
+    assert(not registered.check(ref,id))
+    ui.loadLinks(source); ui.selectStage(stage); ui.change(1,"toggle"); ui.saveLinks()
+    assert(not TRExternal.status(ref).active and registered.check(ref,id))
+    records[ref.linkId]=nil
+    registered.changed(ref,id,"deleted")
+    local x=TRExternal
+    TRExternal=nil
+    ui.loadLinks(source); ui.selectStage(stage)
+    assert(mode=="Conditional")
+    ui.change(1,"condition")
+    assert(ui.status.value:find("required"))
+    local route=api.route(source,stage)
+    assert(not api.nextRoute({route=route},1))
+    ui.change(1,"reset")
+    assert(confirm and mode=="Conditional")
+    ui.change(1,"reset")
+    assert(mode=="Always" and api.get(source,stage)[1].linkId~=ref.linkId)
+    TRExternal=x
+end
+print("All conditional editor stages, owner validation, draft cancellation, disable, missing provider and reset passed")

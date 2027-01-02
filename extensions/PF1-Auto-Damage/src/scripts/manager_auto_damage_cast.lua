@@ -98,12 +98,14 @@ local function finishGate(gate, source, target, key)
     gate.lease, gate.cause = nil, nil
 end
 
-local function receive(msg, cause)
+local function receive(msg, cause, remote)
     if not Session.IsHost or not PF1AutoDamage.enabled() then return end
     if type(msg.id) ~= "string" or #msg.id > 64 or not msg.id:match("^[%w%-]+$")
         or type(msg.steps) ~= "string" or not msg.steps:match("^a?r?s?$")
         or type(msg.path) ~= "string" or not msg.path:match("^[%w%.%-%_]+$") then return end
     local source, target = ctActor(msg.source), ctActor(msg.target)
+    -- Never accept a peer's replacement verdict for a host-owned cast.
+    if remote and PF1AutoDamageConditional and PF1AutoDamageConditional.snapshot("cast",msg.id,target) then return end
     if not source or not target then return end
     local route = PF1AutoDamageRecords.characterRoute(source, msg.path)
     if not route then return end
@@ -124,6 +126,11 @@ local function receive(msg, cause)
     elseif gate.path ~= msg.path or gate.steps ~= msg.steps then
         return
     end
+    if gate.waiting and not gate.done then return end
+    local external=PF1AutoDamageConditional and PF1AutoDamageConditional.snapshot("cast",msg.id,target)
+    if external and external.context==gate.context and external.sourceId==msg.source and external.path==gate.path then
+        route=PF1AutoDamageRecords.copy(external.route)
+    else external=nil end
     if gate.done then
         -- An attack or resistance result can reject the gate before the
         -- caster's notification arrives. Acknowledge the actual request too.
@@ -153,15 +160,21 @@ local function receive(msg, cause)
     gate.tower = gate.tower or msg.tower == "1"
     if not gate.phases.cast then return end
     for step in gate.steps:gmatch("%a") do if not gate.phases[step] then return end end
-    gate.done = true
+    gate.waiting = true
     local chain = type(msg.chain) == "string" and msg.chain or ""
     local reason
     chain, reason = PF1AutoDamageRecords.addToChain(chain, "cast", gate.path, true)
     if chain then
         route.saved=gate.phases.s=="save-success"
         route.receipt={hit=gate.phases.a~=nil}
-        PF1AutoDamage.linkedHit(source, target, route, chain, gate.hidden, gate.tower, gate.phases.a == "critical", gate.context,
-            gate.cause or { action = gate.context, spellPath = gate.path })
+        local function continueCast()
+            if gate.done or (external and not Data.isActive(gate.context)) then return end
+            PF1AutoDamage.linkedHit(source, target, route, chain, gate.hidden, gate.tower, gate.phases.a == "critical", gate.context,
+                gate.cause or { action = gate.context, spellPath = gate.path })
+            finishGate(gate,source,target,keyData)
+        end
+        if external then return PF1AutoDamageConditional.cast(external,gate,target,chain,continueCast) end
+        return continueCast()
     else
         PF1AutoDamage.warnChain(reason)
     end
@@ -348,6 +361,6 @@ function onTabletopInit()
     wrapHandler("castclc", observeSR)
     wrapHandler("clc", observeCLC)
     GameManager.addEventFunction("onActionPostTargeting", renewCast)
-    OOBManager.registerOOBMsgHandler(sMessage, function(msg) receive(msg) end)
+    OOBManager.registerOOBMsgHandler(sMessage, function(msg) receive(msg,nil,true) end)
     bReady = true
 end

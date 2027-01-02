@@ -120,6 +120,15 @@ local function spellEntries(sheet)
     return spells
 end
 
+-- Enumerate only native Action Link owners for identity validation.
+function visitLinkSources(sheet,visit)
+    visit(sheet)
+    for _,weapon in ipairs(children(sheet,"weaponlist")) do visit(weapon) end
+    for _,spell in ipairs(spellEntries(sheet)) do
+        for _,action in ipairs(children(spell,"actions")) do visit(action) end
+    end
+end
+
 local function actionChoices(owner, path, stage, recordType)
     local sheet = DB.findNode(owner)
     if not sheet then return end

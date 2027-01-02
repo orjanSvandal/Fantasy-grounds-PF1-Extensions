@@ -94,7 +94,7 @@ local removed=0
 ActionAttack.onAttackResolve=function(s,t,r)
     if r.sResult=="miss" and not r.sDesc:find("[FULL]",1,true) then removed=removed+1 end
 end
-local maneuverRoll,nativeGrapple
+local maneuverRoll,nativeGrapple,testComparison
 handlers.grapple=function(s,t,r)
     maneuverRoll=r
     if nativeGrapple then r.nTotal=r.nMod+12; return nativeGrapple(s,t,r) end
@@ -107,6 +107,7 @@ handlers.attack=function(s,t,r)
         return ActionAttack.onAttackResolve(s,t,r)
     end
     r.sResult=r.sDesc:match("^Bite") and "crit" or "hit"
+    if testComparison then ActionAttack.onAttackResolve(s,t,r,{text="Test"}) end
     if t.threat then
         r.bCritThreat=true
         ActionsManager.roll(s,{t},{sType="critconfirm",sDesc="Confirmation",nMod=r.nMod,nTotal=40,aDice={{result=17}}})
@@ -184,6 +185,8 @@ end
 packageScripts("Auto-Damage")
 packageScripts("Trigger-Reaction-Manager")
 packageScripts("Power-Words")
+ActionAttack.onAttack=handlers.attack
+ActionAttack.onPostAttackResolve=noop
 TRNative.onInit()
 local ad,d,pw=PF1AutoDamage,PF1AutoDamageData,PF1StatEffects
 PF1AutoDamageCasts.onTabletopInit()
@@ -213,7 +216,7 @@ assert(complete==1 and writes==1 and not next(packets))
 TRRecords.install,TRPrompt.install,TRPrompt.close=noop,noop,noop
 TRRecords.live=function() return true end
 TRRecords.ct=path
-TRRecords.relation=function(owner,id) return owner==id and "self" or "enemy" end
+TRRecords.relation=function(owner,id) return (owner==id or owner=="charsheet.alice" and id==a.id) and "self" or "enemy" end
 TRRecords.count=function() return 0 end
 local spent=0
 TRRecords.spend=function() spent=spent+1 end
@@ -772,6 +775,152 @@ do
     assert(receive().roll.sDesc:match("^Fire") and finished==0)
     assert(receive().roll.sDesc:match("^Other"))
     assert(finished==1 and not d.isActive(ctx))
+    testComparison=true
+    do
+        local X,provider=TRExternal,PF1AutoDamageConditional
+        local pc,get,getName=ActorManager.isPC,ActorManager.getCreatureNode,ActorManager.getCreatureNodeName
+        local oldCreate,oldDelete,oldCopy,oldCT=DB.createChild,DB.deleteNode,DB.copyNode,TRRecords.ct
+        local oldName,oldChild=DB.getName,DB.getChildList
+        savedRows()
+        DB.setValue=function(n,k,_,v) if not tostring(n):find("pf1trstatus") then node(n)[k]=v end end
+        DB.copyNode=function(src,dst) for k,v in pairs(src) do if k~="id" then dst[k]=v end end end
+        DB.deleteNode=function(n) nodes[n.id]=nil; api.remove(n.id) end
+        TRRecords.ct=function(v) return v==sheet.id and a.id or path(v) end
+        provider.onTabletopInit()
+        local function bind(n,key,i,phase)
+            local row=links.get(n,key)[i]
+            local ref={owner=sheet.id,origin=n.id:sub(#sheet.id+2),stage=key=="after" and "damage" or n==cast and "cast" or "hit",
+                provider="pf1ad",linkId=row.linkId}
+            if n==a then ref.owner,ref.origin=a.id,"attack:M:"..row.attack end
+            local id=assert(X.create(ref))
+            local record=nodes[id]
+            if phase then record.phase=phase end
+            assert(X.status(ref).active,X.status(ref).problem)
+            local reaction=TRRecords.readReaction(record)
+            api.register(reaction)
+            return ref,record,reaction
+        end
+        local extra={value="weaponlist.other"}
+        assert(links.save(weapon,{hit={{value=""},extra},after={}}))
+        local hit,trigger,rule=bind(weapon,"hit",2)
+        local rows=links.get(weapon,"hit")
+        assert(rows[2].conditional and rows[2].triggerId==trigger.id)
+        assert(links.save(weapon,{hit={rows[2],rows[1]}}))
+        assert(X.status(hit).active)
+        local order=links.get(weapon,"hit")
+        assert(not links.save(weapon,{hit={order[1],order[1]}}))
+        assert(links.save(other,{hit={{value="",conditional=true,linkId=order[1].linkId,linkScope=order[1].linkScope,triggerId=trigger.id}}}))
+        local copied=links.get(other,"hit")[1]
+        assert(copied.linkId~=hit.linkId and copied.conditional and not copied.triggerId)
+        assert(links.save(other,{hit={{value=""}}}))
+        strike()
+        assert(#packets==1 and packets[1].roll.sDesc:find("Other"),table.concat(messages," / "))
+        receive()
+        assert(#packets==1 and receive().roll.sDesc:find("Blade"))
+        -- Re-enter through another conditional child. Its damage packet must
+        -- drain before the originating swing can run the ordinary link.
+        assert(links.save(other,{after={{value=suffix.."fire"}}}))
+        local nested=bind(other,"after",1)
+        local savedSpent=spent
+        rule.costs={round=1}
+        api.register(rule)
+        strike(); receive()
+        assert(spent==savedSpent+1 and #packets==1 and receive().roll.sDesc:find("Fire"))
+        assert(#packets==1 and receive().roll.sDesc:find("Blade"))
+        assert(links.save(other,{after={}}) and not X.status(nested))
+        rule.auto=false; api.register(rule)
+        strike(); assert(#packets==0 and current("attack","preliminary")); decline()
+        assert(#packets==1 and receive().roll.sDesc:find("Blade"))
+        assert(spent==savedSpent+1)
+        spent=savedSpent
+        assert(X.delete(hit))
+        strike(); assert(#packets==1 and receive().roll.sDesc:find("Blade"))
+        assert(provider.reset(weapon,"hit",order[1]))
+        assert(not links.get(weapon,"hit")[1].conditional)
+        assert(links.save(weapon,{hit={{value=""}},after={extra,extra,extra}}))
+        local _,_,first=bind(weapon,"after",1,"before")
+        local _,_,second=bind(weapon,"after",2,"apply")
+        local _,_,last=bind(weapon,"after",3,"final")
+        last.conditions={{kind="powerwords_state",value="[ACTION.DAMAGEAPPLIED] * 100 >= [BEFORE.T.HPMAX] * 30"}}
+        api.register(last)
+        strike()
+        assert(#packets==1 and receive().roll.sDesc:find("Other"))
+        assert(#packets==1 and receive().roll.sDesc:find("Blade"))
+        assert(b.wounds==25 and #packets==1 and receive().roll.sDesc:find("Other"))
+        assert(#packets==1 and receive().roll.sDesc:find("Other"))
+        assert(#packets==0)
+        strike(); b.dr=99; receive(); receive(); receive()
+        assert(#packets==0 and not ad.linksBusy())
+        -- Rewind invalidation cancels pending host tickets. An old child
+        -- application and a stale callback cannot roll the parent again.
+        strike()
+        local stale=table.remove(packets,1)
+        assert(stale and provider.busy())
+        provider.invalidate()
+        local settled=writes
+        ActionHealthD20.apply(stale.source,stale.target,stale.roll)
+        assert(writes==settled and not provider.busy() and #packets==0 and not next(api.pending()))
+        assert(links.save(weapon,{after={}}))
+        -- An authoritative injury is usable by this one isolated child.
+        assert(links.save(weapon,{after={poison}}))
+        local injury=bind(weapon,"after",1)
+        paid=4
+        strike()
+        local packet=receive()
+        assert(paid==5 and #queue==1 and ad.linksBusy())
+        ActionHealthD20.apply(a,b,packet.roll)
+        local callback=table.remove(queue,1)
+        callback({}); callback({})
+        assert(paid==5 and #queue==0 and not ad.linksBusy())
+        assert(links.save(weapon,{after={}}) and not X.status(injury))
+        local castref=bind(cast,"hit",2)
+        local publication=X.publish
+        local casts={}
+        X.publish=function(batch,resume)
+            assert(batch.stage=="cast" and batch.level==1 and #batch.targets==2)
+            assert(batch.targets[1]==b.id and batch.targets[2]==c.id)
+            casts[#casts+1]=batch
+            return publication(batch,function() resume(); resume() end)
+        end
+        local function fireball()
+            local rs={{sType="cast",sDesc="Spell",aDice={}},{sType="castsave",sDesc="[FORT DC 17]",aDice={}}}
+            PF1AutoDamageCasts.prepare(a,rs,cast.id)
+            ActionsManager.actionDirect(a,"cast",rs,{{b,c}})
+        end
+        reset(); fireball()
+        GameManager.callEventFunctions("onSavePostResolve",b,a,{sSaveDesc=save,sResult="success"})
+        GameManager.callEventFunctions("onSavePostResolve",c,a,{sSaveDesc=save,sResult="failure"})
+        X.publish=publication
+        assert(#casts==2 and casts[1].action==casts[2].action and casts[1].target~=casts[2].target)
+        assert(#packets==2 and receive().target==b and receive().target==c)
+        assert(#packets==1 and receive().roll.sDesc:find("Fire"))
+        assert(not ad.linksBusy())
+        -- Verified SR rejection suppresses both kinds of link.
+        local rs={{sType="cast",sDesc="Spell",aDice={}},{sType="castclc",sDesc="Resistance",aDice={}}}
+        PF1AutoDamageCasts.prepare(a,rs,cast.id)
+        ActionsManager.actionDirect(a,"cast",{rs[1]},{{b}})
+        local gate=PF1AutoDamageCasts.read(rs[1].sDesc)
+        PF1AutoDamageCasts.report(gate,a,b,"r","failed")
+        assert(not ad.linksBusy() and #packets==0)
+        assert(links.save(cast,{hit={}}))
+        assert(not X.status(castref))
+        ActorManager.isPC,ActorManager.getCreatureNode,ActorManager.getCreatureNodeName=oldPC,oldCreature,oldName
+        a.atk="pair"
+        assert(links.save(a,{hit={{value="",attack="Claw"}}}))
+        local claw=step("Claw","M")
+        local ref=bind(a,"hit",1)
+        reset(); ad.runRoutine(a,{steps={claw,claw}})
+        assert(#packets==1)
+        receive(); assert(#packets==1); receive()
+        assert(#packets==0)
+        assert(links.save(a,{hit={}})); a.pf1ad_links_hit=nil; a.atk=nil
+        assert(not X.status(ref))
+        DB.createChild,DB.deleteNode,DB.copyNode,TRRecords.ct=oldCreate,oldDelete,oldCopy,oldCT
+        DB.getName,DB.getChildList=oldName,oldChild
+        ActorManager.isPC,ActorManager.getCreatureNode,ActorManager.getCreatureNodeName=pc,get,getName
+        print("Conditional PC/NPC hits, nested receipts, GM decline, damage timing, thresholds, area saves and identity passed")
+    end
+    testComparison=nil
     SpellManager,EffectManager.isDelayedUpdate=oldSpell,nil
     assert(links.save(weapon,{hit={{value=""},curse,{value="weaponlist.other"}},after={poison}}))
     PF1ResourceManager=nil

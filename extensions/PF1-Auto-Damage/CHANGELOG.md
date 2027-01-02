@@ -1,5 +1,11 @@
 # Auto Damage changelog
 
+## 1.15.0
+
+- Add Always and Conditional to individual On Hit, After Damage and After Cast links with optional Trigger & Reaction Manager 0.3.0. Existing rows stay Always until a trigger is saved.
+- Persist source-scoped row identities, keep missing or disabled bindings blocked and require confirmation to reset. New copies need their own binding.
+- Join the host attack comparison queue, hold native damage before dice, before HP application and after settlement, and wait for each recipient's cast gates. Reuse normal child execution, resource receipts and rewind guards.
+
 ## 1.14.0
 
 - Deliver host-supplied Energy Drain on confirmed hits, including attacks without HP damage. Wait for the matching Resource Manager 2.3 receipt and discard stale continuations after rewind.

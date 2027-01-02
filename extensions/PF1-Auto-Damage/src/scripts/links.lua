@@ -16,6 +16,7 @@ local function read(node,stage)
     return {}
 end
 function clear(node,stage)
+    if PF1AutoDamageConditional then PF1AutoDamageConditional.deleting(node,stage) end
     if DB.getValue(node,field(stage),"")~="" then DB.setValue(node,field(stage),"string","") end
 end
 
@@ -36,10 +37,21 @@ end
 
 local function list(path,stage,rows)
     local result={kind="links",label="Action Links",origin=path,stage=stage,links=rows,percent=0}
+    local seen={}
+    for _,r in ordered(rows) do
+        if type(r)~="table" then return end
+        if r.linkId then
+            if seen[r.linkId] then
+                result.ambiguous=result.ambiguous or {}
+                result.ambiguous[r.linkId]=true
+            end
+            seen[r.linkId]=true
+        end
+    end
     for _,row in ordered(rows) do
         if type(row)~="table" or type(row.value)~="string" then return end
         if not row.disabled and row.value~="off" then
-            result.active=true
+            if row.conditional or row.triggerId then result.conditional=true else result.active=true end
             if row.onSaveSuccess then result.onSaveSuccess=true end
         end
     end
@@ -51,7 +63,7 @@ function route(node,stage)
         local route=list(DB.getPath(node),stage,rows)
         if stage=="after" then
             for _,row in ordered(rows) do
-                if row.legacy and not row.disabled then route.percent=row.percent or 0; break end
+                if row.legacy and not row.conditional and not row.triggerId and not row.disabled then route.percent=row.percent or 0; break end
             end
         end
         return route
@@ -133,7 +145,7 @@ function npc(source,base,component,links,stage,replay)
     end
 end
 
-local function resolve(spec,row)
+function resolveRow(spec,row)
     local records=PF1AutoDamageRecords
     local value=row.value
     if value=="instant" or value=="energyDrain" then
@@ -175,7 +187,7 @@ function save(node,stages)
                         if v~="" and (not tonumber(v) or tonumber(v)<1 or tonumber(v)%1~=0) then return "Use a positive integer for DC and cost" end
                     end
                 elseif row.value~="off" and not (row.value=="" and PF1AutoDamageRecords.recordKind(n)=="npc") then
-                    local dest=resolve(spec,row)
+                    local dest=resolveRow(spec,row)
                     if not dest then return "Choose an available action" end
                     local function check(target)
                         if target then return visit(target.path,target.kind=="damage" and "after" or "hit",trail,depth+1) end
@@ -194,14 +206,22 @@ function save(node,stages)
         end
         trail[key],checked[key]=nil,depth
     end
-    local encoded={}
+    local encoded,removed={},{}
     for stage,rows in pairs(stages) do
         if (stage~="hit" and stage~="after") or type(rows)~="table" then return nil,"Invalid stage" end
         local err=visit(path,stage,{},1)
         if err then return nil,err end
+        if PF1AutoDamageConditional then
+            -- A caller may reuse the same Lua table for several links.
+            rows=PF1AutoDamageRecords.copy(rows)
+            local refs,why=PF1AutoDamageConditional.reconcile(node,stage,rows)
+            if not refs then return nil,why end
+            removed[stage]=refs
+        end
         encoded[stage]=Utility.encodeJSON(rows)
     end
     for stage,text in pairs(encoded) do DB.setValue(node,field(stage),"string",text) end
+    for _,refs in pairs(removed) do PF1AutoDamageConditional.remove(refs) end
     return true
 end
 
@@ -209,7 +229,7 @@ function nextRoute(ticket,index,preview)
     local spec=ticket.route
     local row=spec.links[index]
     if not row then return end
-    if row.disabled or row.value=="off" or (spec.saved and not row.onSaveSuccess)
+    if (spec.ambiguous and spec.ambiguous[row.linkId]) or row.conditional or row.triggerId or row.disabled or row.value=="off" or (spec.saved and not row.onSaveSuccess)
         or (row.attack and row.attack~="" and row.attack~=spec.attack) then return false end
     if spec.stage=="after" and row.legacy and spec.rule and not spec.approved then return false end
     if spec.stage=="after" and row.value~="affliction" then
@@ -217,7 +237,7 @@ function nextRoute(ticket,index,preview)
         local percent=tonumber(row.percent) or 0
         if not (row.legacy and spec.rule) and percent>0 and (not spec.hp or spec.hp<=0 or spec.actual*100<percent*spec.hp) then return false end
     end
-    local target=resolve(spec,row)
+    local target=resolveRow(spec,row)
     if target and target.kind=="affliction" then
         target.once=spec.origin..":"..spec.stage..":"..index
     end
@@ -369,9 +389,11 @@ function expose(ticket,finish)
     local delivery=def.method=="injury" and "injury" or row.delivery or "injury"
     local status={action=true,hit=receipt.hit,damage=receipt.damage,injury=receipt.injury and receipt.injury.status=="injury"}
     local deliver=status[delivery]
-    local id=rm.newActionId()
+    if not deliver and not (row.resource and row.resource~="" and status[row.consume]) then return finish() end
     local dc=tonumber(row.dc)
     if dc and (dc<1 or dc%1~=0) then return finish() end
+    if ticket.begin and not ticket.begin() then return finish() end
+    local id=rm.newActionId()
     local tx
     if row.resource and row.resource~="" then
         local condition=row.consume or "delivery"
@@ -492,7 +514,7 @@ function request(source,rolls,targets)
         local kind=node and PF1AutoDamageRecords.recordKind(node)
         if kind~="weapon" and kind~="effect" then return end
         local hit,after=route(node,"hit"),route(node,"after")
-        if hit and hit.active or after and after.active then configured=true end
+        if hit and (hit.active or hit.conditional) or after and (after.active or after.conditional) then configured=true end
         table.insert(q.actions,{path=path,slot=tonumber(roll.sPF1ADSlot or roll.nOrder) or 1})
     end
     -- Serialize tracked Next Hit requests with GM attacks and routines.
@@ -538,7 +560,7 @@ local function execute(sheet,q)
         local node=DB.findNode(ref.path)
         if not node or DB.getPath(node)~=ref.path or ref.path:sub(1,#DB.getPath(sheet)+1)~=DB.getPath(sheet).."." then return end
         local hit,after=route(node,"hit"),route(node,"after")
-        if hit and hit.active or after and after.active then configured=true end
+        if hit and (hit.active or hit.conditional) or after and (after.active or after.conditional) then configured=true end
         local kind=records.recordKind(node)
         local roll
         if kind=="effect" and #q.actions==1 then
@@ -602,6 +624,7 @@ local function captureState()
     return data
 end
 local function restoreState(data)
+    if PF1AutoDamageConditional then PF1AutoDamageConditional.invalidate() end
     for path,value in pairs(data and data.modes or {}) do
         local sheet=DB.findNode(path)
         if not sheet then return false end

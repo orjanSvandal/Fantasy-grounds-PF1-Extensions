@@ -1,15 +1,22 @@
 -- Work on detached drafts. The native picker and Roll & Link editor modify
 -- just the selected row. Closing without Save never rewrites the source.
 local node,kind,stage,rows,choices,selected
-local current
+local current,confirm
+local provider=PF1AutoDamageConditional
+local function same(a,b)
+    if type(a)~="table" or type(b)~="table" then return a==b end
+    for k,v in pairs(a) do if not same(v,b[k]) then return false end end
+    for k in pairs(b) do if a[k]==nil then return false end end
+    return true
+end
 local function text(button,value)
     button.setText(value,value,value)
     button.setTooltipText(value)
 end
 local function store()
     if current and current.value=="affliction" then
-        current.dc=dc.getValue()
-        current.cost=cost.getValue()
+        if tostring(current.dc or "")~=dc.getValue() then current.dc=dc.getValue() end
+        if tostring(current.cost or 1)~=cost.getValue() then current.cost=cost.getValue() end
     end
 end
 local function titleFor(row)
@@ -41,20 +48,23 @@ local function refresh()
             dc.setValue(tostring(current.dc or ""))
             cost.setValue(tostring(current.cost or 1))
             if not PF1AutoDamageLinks.manager() then status.setValue("Resource Manager v2 unavailable. Saved links will be retained.") end
-        elseif stage=="after" then
+        elseif stage=="after" and not current.conditional and not current.triggerId then
             status.setValue("Positive applied damage required. Edit migrated conditions in Reactions.")
         end
     end
     entries.closeAll()
     for i,row in PF1AutoDamageRecords.ordered(rows[stage]) do
         local w=entries.createWindow()
-        w.bind(i,(i==selected and "> " or "")..i..".  "..titleFor(row),row.disabled)
+        local mode,why
+        if provider and kind~="effect" then mode,why=provider.describe(node,stage,row) end
+        if why and current==row then status.setValue(why) end
+        w.bind(i,(i==selected and "> " or "")..i..".  "..titleFor(row),row.disabled,mode,confirm==row)
     end
     entries.applySort()
 end
 function selectStage(key)
     store()
-    stage,selected=key,1
+    stage,selected,confirm=key,1,nil
     text(hit,kind=="cast" and "After Cast" or kind=="effect" and "After Effect" or "On Hit")
     text(after,"After Damage")
     local down,up="pf1ad_dialog_button_pressed_frame","pf1ad_dialog_button_frame"
@@ -71,6 +81,23 @@ function loadLinks(source)
     choices={hit=a,after=b}
     rows={}
     for key in pairs(choices) do rows[key]=PF1AutoDamageLinks.get(node,key) end
+    if provider then
+        provider.observe(function(x)
+            store()
+            for key,list in pairs(rows) do
+                for _,r in PF1AutoDamageRecords.ordered(list) do
+                    if r.linkId==x.linkId then
+                        for _,saved in PF1AutoDamageRecords.ordered(PF1AutoDamageLinks.get(node,key)) do
+                            if saved.linkId==r.linkId then
+                                r.conditional,r.triggerId=saved.conditional,saved.triggerId
+                                refresh()
+                            end
+                        end
+                    end
+                end
+            end
+        end)
+    end
     subject.setValue(name or other or "")
     hit.setVisible(a~=nil)
     after.setVisible(b~=nil)
@@ -79,6 +106,29 @@ end
 function change(index,op)
     store()
     local items=rows[stage]
+    local confirmed=confirm
+    confirm=nil
+    if op=="condition" or op=="reset" then
+        for key,list in pairs(rows) do
+            if not same(list,PF1AutoDamageLinks.get(node,key)) then status.setValue("Save changes and reopen first."); return end
+        end
+        local row=items[index]
+        selected=index
+        if op=="reset" and confirmed~=row then
+            confirm=row
+            refresh()
+            status.setValue("Click Sure? to delete this condition and return to Always.")
+            return
+        end
+        refresh()
+        local ok,why
+        if op=="condition" then ok,why=provider.configure(node,stage,row,titleFor(row))
+        else ok,why=provider.reset(node,stage,row)
+            if ok then rows[stage]=PF1AutoDamageLinks.get(node,stage); refresh() end
+        end
+        if not ok then status.setValue(why) end
+        return
+    end
     if op=="add" then items[#items+1]={value="off"}; index=#items
     elseif op=="delete" then table.remove(items,index)
     elseif op=="toggle" then items[index].disabled=not items[index].disabled
@@ -148,6 +198,7 @@ function saveLinks(edit)
     if linked then PF1AutoDamage.editLink(linked) end
 end
 function onClose()
+    if provider then provider.observe(nil) end
     for _,class in PF1AutoDamageRecords.ordered({"pf1ad_roll_links","pf1ad_pick_link"}) do
         local editor=Interface.findWindow(class,"")
         if editor then editor.close() end
