@@ -458,7 +458,7 @@ function onButtonPress() PF1AutoDamageUI.multiplier(window.getDatabaseNode(),"pf
         <script file="campaign/compact.lua" />
         <frame>pf1ad_dialog_panel_frame</frame>
         <placement>
-            <size width="879" height="462" />
+            <size width="931" height="462" />
             <nosave />
         </placement>
         <sheetdata>
@@ -498,43 +498,49 @@ function onButtonPress() PF1AutoDamageUI.multiplier(window.getDatabaseNode(),"pf
                 <static text="Attack #" />
             </stringcontrol>
             <stringcontrol name="col0">
-                <bounds>84,85,155,25</bounds>
+                <bounds>84,85,135,25</bounds>
                 <readonly />
                 <font>pf1ad_dialog_label</font>
                 <static text="Linked weapon" />
             </stringcontrol>
             <stringcontrol name="col1">
-                <bounds>239,85,78,25</bounds>
+                <bounds>219,85,72,25</bounds>
                 <readonly />
                 <font>pf1ad_dialog_label</font>
                 <static text="Hit Bonus" />
             </stringcontrol>
+            <stringcontrol name="link_heading">
+                <bounds>293,85,108,25</bounds>
+                <readonly />
+                <font>pf1ad_dialog_label</font>
+                <static text="On Hit" />
+            </stringcontrol>
             <stringcontrol name="col2">
-                <bounds>319,85,78,25</bounds>
+                <bounds>407,85,74,25</bounds>
                 <readonly />
                 <font>pf1ad_dialog_label</font>
                 <static text="Ability" />
             </stringcontrol>
             <stringcontrol name="col3">
-                <bounds>409,85,85,25</bounds>
+                <bounds>487,85,74,25</bounds>
                 <readonly />
                 <font>pf1ad_dialog_label</font>
                 <static text="PA / DA" />
             </stringcontrol>
             <stringcontrol name="col4">
-                <bounds>503,85,140,25</bounds>
+                <bounds>567,85,130,25</bounds>
                 <readonly />
                 <font>pf1ad_dialog_label</font>
                 <static text="Extra damage" />
             </stringcontrol>
             <stringcontrol name="col5">
-                <bounds>658,85,54,25</bounds>
+                <bounds>710,85,54,25</bounds>
                 <readonly />
                 <font>pf1ad_dialog_label</font>
                 <static text="Haste" />
             </stringcontrol>
             <windowlist name="components">
-                <bounds>18,114,828,244</bounds>
+                <bounds>18,114,880,244</bounds>
                 <datasource>.components</datasource>
                 <class>pf1ad_compact_row</class>
                 <script file="campaign/component_numbers.lua" />
@@ -584,30 +590,35 @@ function onButtonPress() PF1AutoDamageUI.multiplier(window.getDatabaseNode(),"pf
                 <font>pf1ad_dialog_label</font>
             </stringcontrol>
             <pf1ad_dialog_button name="weapon">
-                <bounds>66,4,150,25</bounds>
+                <bounds>66,4,130,25</bounds>
                 <text>Weapon</text>
                 <tooltip text="Weapon" />
                 <script>function onButtonPress() window.pick("action") end</script>
             </pf1ad_dialog_button>
             <stringfield name="offset">
-                <bounds>230,4,57,25</bounds>
+                <bounds>210,4,51,25</bounds>
                 <font>pf1ad_dialog_input_text</font>
                 <frame name="pf1ad_dialog_input_frame" offset="3,1,3,1" />
             </stringfield>
+            <pf1ad_dialog_button name="link_mode">
+                <bounds>275,4,108,25</bounds>
+                <text>Always</text>
+                <script>function onButtonPress() window.editCondition() end</script>
+            </pf1ad_dialog_button>
             <pf1ad_dialog_button name="ability">
-                <bounds>301,4,84,25</bounds>
+                <bounds>389,4,74,25</bounds>
                 <text>Inherit</text>
                 <tooltip text="Inherit" />
                 <script>function onButtonPress() PF1AutoDamageUI.multiplier(window.getDatabaseNode(),"ability",self,true) end</script>
             </pf1ad_dialog_button>
             <pf1ad_dialog_button name="offmult">
-                <bounds>391,4,84,25</bounds>
+                <bounds>469,4,74,25</bounds>
                 <text>Inherit</text>
                 <tooltip text="Inherit" />
                 <script>function onButtonPress() PF1AutoDamageUI.multiplier(window.getDatabaseNode(),"offmult",self,true) end</script>
             </pf1ad_dialog_button>
             <pf1ad_dialog_button name="extra">
-                <bounds>484,4,119,25</bounds>
+                <bounds>549,4,106,25</bounds>
                 <text>None</text>
                 <tooltip text="None" />
                 <script>function onButtonPress() window.pick("extra") end</script>
@@ -619,25 +630,25 @@ function onButtonPress() PF1AutoDamageUI.multiplier(window.getDatabaseNode(),"pf
                 <script>function onButtonPress() Interface.openWindow("pf1ad_extra",window.getDatabaseNode()) end</script>
             </buttoncontrol>
             <pf1ad_dialog_button name="haste">
-                <bounds>635,4,45,25</bounds>
+                <bounds>687,4,45,25</bounds>
                 <text>[ ]</text>
                 <tooltip text="[ ]" />
                 <script>function onButtonPress() PF1AutoDamageUI.selectHaste(window.getDatabaseNode()) end</script>
             </pf1ad_dialog_button>
             <pf1ad_dialog_button name="up">
-                <bounds>684,4,37,25</bounds>
+                <bounds>736,4,37,25</bounds>
                 <text>Up</text>
                 <tooltip text="Up" />
                 <script>function onButtonPress() PF1AutoDamageUI.move(window.getDatabaseNode(),-1) end</script>
             </pf1ad_dialog_button>
             <pf1ad_dialog_button name="down">
-                <bounds>724,4,48,25</bounds>
+                <bounds>776,4,48,25</bounds>
                 <text>Down</text>
                 <tooltip text="Down" />
                 <script>function onButtonPress() PF1AutoDamageUI.move(window.getDatabaseNode(),1) end</script>
             </pf1ad_dialog_button>
             <pf1ad_dialog_button name="remove">
-                <bounds>776,4,35,25</bounds>
+                <bounds>828,4,35,25</bounds>
                 <text>X</text>
                 <tooltip text="Delete attack" />
                 <script>function onButtonPress() PF1AutoDamageUI.move(window.getDatabaseNode(),0) end</script>

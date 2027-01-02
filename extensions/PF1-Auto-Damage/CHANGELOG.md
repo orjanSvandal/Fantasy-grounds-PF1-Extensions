@@ -1,5 +1,10 @@
 # Auto Damage changelog
 
+## 1.15.2
+
+- Anchor Action Link controls from the right edge so the label leaves room for Always/Conditional beside On/Off. Reset now acts on the selected row above the list.
+- Open inherited weapon On Hit conditions from compact Full Attack rows. Multiple links open the weapon editor for selection. Existing link identities and execution are unchanged.
+
 ## 1.15.1
 
 - Fix invisible saved and newly added Action Link rows in weapon and spell editors. The shared row now declares anchor targets first and places Always/Conditional immediately left of On/Off.

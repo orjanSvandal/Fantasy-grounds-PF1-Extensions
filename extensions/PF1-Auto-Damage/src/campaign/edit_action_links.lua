@@ -2,7 +2,7 @@
 -- just the selected row. Closing without Save never rewrites the source.
 local node,kind,stage,rows,choices,selected
 local current,confirm
-local provider=PF1AutoDamageConditional
+local provider
 local function same(a,b)
     if type(a)~="table" or type(b)~="table" then return a==b end
     for k,v in pairs(a) do if not same(v,b[k]) then return false end end
@@ -52,13 +52,18 @@ local function refresh()
             status.setValue("Positive applied damage required. Edit migrated conditions in Reactions.")
         end
     end
+    reset_mode.setVisible(false)
     entries.closeAll()
     for i,row in PF1AutoDamageRecords.ordered(rows[stage]) do
         local w=entries.createWindow()
         local mode,why
         if provider and kind~="effect" then mode,why=provider.describe(node,stage,row) end
+        if current==row and mode=="Conditional" then
+            reset_mode.setVisible(true)
+            text(reset_mode,confirm==row and "Sure?" or "Reset condition #"..i)
+        end
         if why and current==row then status.setValue(why) end
-        w.bind(i,(i==selected and "> " or "")..i..".  "..titleFor(row),row.disabled,mode,confirm==row)
+        w.bind(i,(i==selected and "> " or "")..i..".  "..titleFor(row),row.disabled,mode)
     end
     entries.applySort()
 end
@@ -73,6 +78,7 @@ function selectStage(key)
     refresh()
 end
 function loadLinks(source)
+    provider=PF1AutoDamageConditional
     node=source
     local records=PF1AutoDamageRecords
     kind=records.recordKind(node)
@@ -102,6 +108,9 @@ function loadLinks(source)
     hit.setVisible(a~=nil)
     after.setVisible(b~=nil)
     selectStage(a and "hit" or "after")
+end
+function resetSelected()
+    if current then change(selected,"reset") end
 end
 function change(index,op)
     store()

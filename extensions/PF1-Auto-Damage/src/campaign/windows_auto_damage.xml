@@ -137,6 +137,10 @@
                 <bounds>169,47,154,25</bounds><text>After Damage</text>
                 <script>function onButtonPress() window.selectStage("after") end</script>
             </pf1ad_dialog_button>
+            <pf1ad_dialog_button name="reset_mode">
+                <bounds>342,47,194,25</bounds><text>Reset condition</text>
+                <script>function onButtonPress() window.resetSelected() end</script>
+            </pf1ad_dialog_button>
             <pf1ad_dialog_button name="add">
                 <bounds>560,47,120,25</bounds><text>+ Add link</text>
                 <script>function onButtonPress() window.change(1,"add") end</script>
@@ -215,48 +219,42 @@
         <sizelimits><minimum height="31" /></sizelimits>
         <script>
             local index
-            function bind(i,title,disabled,mode,confirm)
+            function bind(i,title,disabled,mode)
                 index=i
                 PF1AutoDamageUI.text(label,title,"Select to edit")
                 condition.setVisible(mode~=nil)
-                reset_mode.setVisible(mode=="Conditional")
                 if mode then PF1AutoDamageUI.text(condition,mode,"Configure this link in Reactions") end
-                PF1AutoDamageUI.text(reset_mode,confirm and "Sure?" or "Reset","Return to Always. Click twice to confirm.")
                 PF1AutoDamageUI.text(state,disabled and "Off" or "On","Enable or disable")
             end
             function position() return index or 0 end
             function act(op) windowlist.window.change(index,op) end
         </script>
         <sheetdata>
+            <pf1ad_dialog_button name="delete_link">
+                <anchored position="insidetopright" offset="4,2" width="66" height="25" /><text>Delete</text>
+                <script>function onButtonPress() window.act("delete") end</script>
+            </pf1ad_dialog_button>
+            <pf1ad_dialog_button name="down">
+                <anchored to="delete_link" position="lefthigh" offset="5,0" width="54" height="25" /><text>Down</text>
+                <script>function onButtonPress() window.act("down") end</script>
+            </pf1ad_dialog_button>
+            <pf1ad_dialog_button name="up">
+                <anchored to="down" position="lefthigh" offset="5,0" width="39" height="25" /><text>Up</text>
+                <script>function onButtonPress() window.act("up") end</script>
+            </pf1ad_dialog_button>
             <pf1ad_dialog_button name="state">
-                <bounds>408,2,50,25</bounds><text>On</text>
+                <anchored to="up" position="lefthigh" offset="5,0" width="50" height="25" /><text>On</text>
                 <script>function onButtonPress() window.act("toggle") end</script>
             </pf1ad_dialog_button>
             <pf1ad_dialog_button name="condition">
-                <anchored height="25" width="108"><top offset="2"/><right parent="state" anchor="left" offset="-4"/></anchored>
+                <anchored to="state" position="lefthigh" offset="5,0" width="108" height="25" /><text>Always</text>
                 <script>function onButtonPress() window.act("condition") end</script>
-            </pf1ad_dialog_button>
-            <pf1ad_dialog_button name="reset_mode">
-                <anchored height="25" width="59"><top offset="2"/><right parent="condition" anchor="left" offset="-4"/></anchored>
-                <script>function onButtonPress() window.act("reset") end</script>
             </pf1ad_dialog_button>
             <pf1ad_dialog_button name="label">
                 <anchored height="25">
-                    <top offset="2"/><left offset="1"/><right parent="reset_mode" anchor="left" offset="-4"/>
+                    <top offset="2"/><left offset="1"/><right parent="condition" anchor="left" offset="-5"/>
                 </anchored><text>Select</text>
                 <script>function onButtonPress() window.act("edit") end</script>
-            </pf1ad_dialog_button>
-            <pf1ad_dialog_button name="up">
-                <bounds>464,2,39,25</bounds><text>Up</text>
-                <script>function onButtonPress() window.act("up") end</script>
-            </pf1ad_dialog_button>
-            <pf1ad_dialog_button name="down">
-                <bounds>508,2,54,25</bounds><text>Down</text>
-                <script>function onButtonPress() window.act("down") end</script>
-            </pf1ad_dialog_button>
-            <pf1ad_dialog_button name="delete_link">
-                <bounds>568,2,66,25</bounds><text>Delete</text>
-                <script>function onButtonPress() window.act("delete") end</script>
             </pf1ad_dialog_button>
         </sheetdata>
     </windowclass>

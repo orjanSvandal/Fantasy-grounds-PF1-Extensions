@@ -81,7 +81,7 @@ DB.getChildList=function() return {} end
 print("Sneak Attack owner, cycle and rewind participant passed")
 local ui={entries={closeAll=function() end,createWindow=function() return {bind=function() end} end,
     applySort=function() end},close=function() end}
-for name in ("subject hit after delivery dc dc_label resource cost cost_label consume status save_success filter_attack edit_damage"):gmatch("%S+") do
+for name in ("subject hit after reset_mode delivery dc dc_label resource cost cost_label consume status save_success filter_attack edit_damage"):gmatch("%S+") do
     local w={}
     w.setVisible=function(v) w.visible=v end
     w.setText=function(v) w.value=v end
@@ -179,26 +179,53 @@ Session.IsHost=true
 local provider=PF1AutoDamageConditional
 -- FG calculates siblings in declaration order on each row creation.
 local xml=assert(io.open(base.."campaign/windows_auto_damage.xml"))
-local row=assert(xml:read("*a"):match('<windowclass name="pf1ad_ordered_link">.-<sheetdata>(.-)</sheetdata>'))
+local script,row=xml:read("*a"):match('<windowclass name="pf1ad_ordered_link">.-<script>(.-)</script>.-<sheetdata>(.-)</sheetdata>')
 xml:close()
-local function verifyAnchors()
-    local seen={}
-    for name,body in row:gmatch('<pf1ad_dialog_button name="(.-)">(.-)</pf1ad_dialog_button>') do
-        for parent in body:gmatch('parent="(.-)"') do
-            assert(seen[parent],name.." anchors to uncalculated "..parent)
+local names={"delete_link","down","up","state","condition","label"}
+for _,width in ipairs({480,638,820}) do
+    for _,scale in ipairs({0.8,1,1.25,1.5}) do
+        local right,index=width,0
+        for name,body in row:gmatch('<pf1ad_dialog_button name="(.-)">(.-)</pf1ad_dialog_button>') do
+            index=index+1
+            assert(names[index]==name)
+            if name=="label" then
+                assert(body:find('<left offset="1"/><right parent="condition" anchor="left" offset="-5"/>',1,true))
+                assert(not body:find('width=') and right-6>120)
+            else
+                local position=index==1 and 'position="insidetopright"' or 'to="'..names[index-1]..'" position="lefthigh"'
+                assert(body:find(position,1,true))
+                local gap=tonumber(body:match('offset="(%d+),'))
+                local size=tonumber(body:match('width="(%d+)"'))
+                assert(math.floor((right-gap)*scale)<math.floor(right*scale))
+                if name=="condition" then assert(size>=108) end
+                right=right-gap-size
+            end
         end
-        seen[name]=body
+        assert(index==#names)
     end
-    assert(seen.condition:find('<right parent="state" anchor="left"',1,true))
-    assert(seen.label and seen.reset_mode)
 end
-local registered,window,mode,confirm,count
+PF1AutoDamageUI=loadScript("scripts/combat_ui.lua")
+local function button()
+    local b={}
+    b.setVisible=function(v) b.visible=v end
+    b.setText=function(v) b.value=v end
+    b.setTooltipText=function(v) b.tip=v end
+    return b
+end
+local registered,window,mode,count
 local records={}
 ui.entries.closeAll=function() count=0 end
 ui.entries.createWindow=function()
-    verifyAnchors()
     count=count+1
-    return {bind=function(_,_,_,m,c) mode,confirm=m,c end}
+    local w=setmetatable({windowlist={window=ui},label=button(),condition=button(),state=button()},{__index=_G})
+    setfenv(assert(loadstring(script)),w)()
+    local bind=w.bind
+    w.bind=function(...)
+        bind(...)
+        assert(w.condition.visible)
+        mode=w.condition.value
+    end
+    return w
 end
 TRExternal={version=1,register=function(name,p) assert(name=="pf1ad"); registered=p; return true end,
     open=function(x,new) window={ref=x,new=new}; return window end,
@@ -261,10 +288,63 @@ for _,case in ipairs({{weapon,"hit","hit"},{weapon,"after","damage"},{spell,"hit
     assert(ui.status.value:find("required"))
     local route=api.route(source,stage)
     assert(not api.nextRoute({route=route},1))
-    ui.change(1,"reset")
-    assert(confirm and mode=="Conditional")
-    ui.change(1,"reset")
-    assert(mode=="Always" and api.get(source,stage)[1].linkId~=ref.linkId)
+    ui.resetSelected()
+    assert(ui.reset_mode.visible and ui.reset_mode.value=="Sure?" and mode=="Conditional")
+    ui.resetSelected()
+    assert(not ui.reset_mode.visible and mode=="Always" and api.get(source,stage)[1].linkId~=ref.linkId)
     TRExternal=x
 end
 print("All conditional editor stages, owner validation, draft cancellation, disable, missing provider and reset passed")
+
+-- A compact attack references the same saved weapon link, even after reordering.
+local component={id=sheet.id..".routine.components.a",action="attack:weaponlist.id-00001"}
+local listeners={}
+DB.addHandler=function(path,event,fn) listeners[path..event]=fn end
+DB.removeHandler=function(path,event,fn)
+    assert(listeners[path..event]==fn)
+    listeners[path..event]=nil
+end
+DB.getChild=function(n,path)
+    if path=="..." then return sheet end
+    return nodes[n.id.."."..path]
+end
+local opened,draft
+Interface={findWindow=function() return draft end}
+PF1AutoDamage.editLink=function(source) opened=source end
+local compact=loadScript("campaign/compact_row.lua",{
+    getDatabaseNode=function() return component end,
+    weapon=button(),link_mode=button(),ability=button(),offmult=button(),haste=button(),extra=button(),
+    windowlist={window=ui}})
+compact.onInit()
+assert(compact.link_mode.visible and compact.link_mode.value=="Always")
+compact.editCondition()
+local saved=api.get(weapon,"hit")[1]
+assert(window.new and window.ref.linkId==saved.linkId and window.ref.stage=="hit")
+local id=sheet.id..".pf1tr.trx_pf1ad_"..saved.linkId
+assert(registered.bind(window.ref,id))
+records[saved.linkId]={enabled=true,id=id}
+local update=weapon.id..".pf1ad_links_hitonUpdate"
+listeners[update]()
+assert(compact.link_mode.value=="Conditional")
+compact.editCondition()
+assert(not window.new and window.ref.linkId==saved.linkId)
+assert(api.save(weapon,{hit={{value="weaponlist.second"},api.get(weapon,"hit")[1]}}))
+listeners[update]()
+assert(compact.link_mode.value=="Conditional")
+draft=true
+compact.editCondition()
+assert(not opened and ui.status.value:find("close"))
+draft=nil
+compact.editCondition()
+assert(opened==weapon)
+component.action="attack:weaponlist.second"
+compact.refresh()
+assert(not listeners[update] and compact.link_mode.value=="Always")
+compact.editCondition()
+assert(opened==nodes[sheet.id..".weaponlist.second"])
+component.action=""
+compact.refresh()
+assert(not compact.link_mode.visible)
+compact.onClose()
+assert(not next(listeners))
+print("Compact On Hit identity, live state, multiple choices, drafts and relinking passed")

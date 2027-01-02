@@ -1,6 +1,6 @@
 # Ordered Action Links
 
-Auto Damage 1.15.1 supports PFRPG and 3.5E. Ordinary links work standalone. Install Resource Manager v2 to select afflictions and use registered resources.
+Auto Damage 1.15.2 supports PFRPG and 3.5E. Ordinary links work standalone. Install Resource Manager v2 to select afflictions and use registered resources.
 
 ## Set up an action
 
@@ -11,12 +11,18 @@ Auto Damage 1.15.1 supports PFRPG and 3.5E. Ordinary links work standalone. Inst
 
 Each target has its own results. A child’s nested actions, immediate saves, effects and participating reactions finish before the next row. **Also on successful save** applies per Cast row. Ordinary After Damage rows require positive applied damage. Existing percentage conditions stay with the migrated row. After Effect follows the native result and delayed update boundary. It does not test whether an equivalent effect was already present.
 
+## Full Attack shortcut
+
+In the compact Full Attack window, use **Always** or **Conditional** between Hit Bonus and Ability. A single enabled saved On Hit link opens its Reactions configuration. For implicit damage, save the weapon link in Action Links first. Multiple links open the weapon editor so you can choose the row. The button shows Conditional if any row has a condition. Attacks without an On Hit link have no shortcut.
+
+The condition belongs to the weapon link. Changes apply to every routine and single attack using it. This does not gate the attack roll or create a separate condition per swing.
+
 ## Conditional Action Links
 
 1. Enable Trigger & Reaction Manager 0.3.0 or a compatible TRExternal v1 provider. Set Auto Damage on Hit to Always or Ask. Add a weapon, damage or spell link in the usual editor. Save and reopen before configuring a condition. For NPC attacks use the live tracker entry and select a specific, uniquely identified attack. An unfiltered NPC row can remain Always.
 2. Click **Always** on the desired row. Configure timing, conditions, priority, usage and prompts in the Reactions editor. **Save** there binds the row. Closing an unsaved trigger leaves the row unchanged. A link cannot commit unrelated edits in either editor.
 3. Click **Conditional** to reopen the bound trigger. Existing trigger edits save live. Turning a link off and back on leaves the trigger's own Enabled preference alone. Reactions processes conditional decisions separately from the ordered Always list. Ask applies only to remaining ordinary links.
-4. If a trigger is deleted in Reactions or unavailable, the linked action stays blocked. Reopen **Conditional** to repair a missing trigger. For copied actions save the new list first, then bind new conditions. To deliberately remove a condition, click **Reset**, then **Sure?**. This takes effect immediately. Deleting a row and saving removes its attached trigger when the provider is loaded.
+4. If a trigger is deleted in Reactions or unavailable, the linked action stays blocked. Reopen **Conditional** to repair a missing trigger. For copied actions save the new list first, then bind new conditions. To deliberately remove a condition, select the link label and click **Reset condition** above the list, then **Sure?**. This takes effect immediately. Deleting a row and saving removes its attached trigger when the provider is loaded.
 
 | Source | Timing and example |
 | --- | --- |
@@ -59,7 +65,7 @@ Alternatively put the affliction in **After Damage** on the action actually roll
 
 ### Conditional links in live play
 
-- Check the three row buttons on both rulesets at 80%, 100% and 125% scaling with different themes. Check long names, scrolling, multiple identical destinations, owner and non-owner windows, Save, Cancel, reset confirmation and reopening after reconnect.
+- Check the row controls and selected-link reset on both rulesets at 80%, 100% and 125% scaling with different themes. Check long names, scrolling, multiple identical destinations, owner and non-owner windows, Save, Cancel, reset confirmation and reopening after reconnect.
 - Use a full attack with two eligible weapons and a tracker NPC. Compare click and drop, miss, threat, confirmation, concealment, a higher-priority defence, GM decline and a one-use cost. The next swing must wait for all child actions.
 - Pause each damage timing with a prompt. Check dice and wounds before accepting. Include DR, temporary HP, a zero result, a nested damage spell and a later heal. Verify the history and the absence of duplicate legacy prompts.
 - Cast at several recipients with mixed SR and saves, including a remote player save. Check each opt-in, spell level, original targets and privacy. Try a ground-only spell with no recipients.
